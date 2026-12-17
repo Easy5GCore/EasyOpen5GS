@@ -1,0 +1,17 @@
+[[ template "managed" ]]
+[[ template "logger" "scp" ]]
+
+scp:
+[[- template "sbi" "scp" ]]
+[[- if and .Has5G .IMSFacing ]]
+      # L2: EasyIMS's P-CSCF reaches the PCF through this SCP (N5,
+      # delegated discovery), and the address above is host-local. A second
+      # server: the core's IMS-facing address (network.l2.ims_facing), which
+      # the firewall opens to EasyIMS's addresses only. An IP literal: it is
+      # not one of the core's names.
+      - address: [[ .IMSFacing ]]
+        port: [[ port "sbi" ]]
+[[- end ]]
+    client:
+      nrf:
+        - uri: [[ sbiURI "nrf" ]]

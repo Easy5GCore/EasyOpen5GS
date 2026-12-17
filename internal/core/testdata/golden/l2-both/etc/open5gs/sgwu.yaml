@@ -1,0 +1,24 @@
+# Managed by EasyOpen5GS: rendered from the core plan. Your edits are kept:
+# the next core deployment merges them into its new rendering. Peers and
+# listeners are named in the core's 3GPP zones (TS 23.003), served by the
+# local BIND.
+logger:
+  file:
+    path: /var/log/open5gs/sgwu.log
+#  level: info   # fatal|error|warn|info(default)|debug|trace
+
+global:
+  max:
+    ue: 1024  # The number of UE can be increased depending on memory size.
+#    peer: 64
+
+sgwu:
+  pfcp:
+    server:
+      - address: sgwu.epc.mnc070.mcc999.3gppnetwork.org
+    client:
+#      sgwc:    # SGW-U PFCP Client try to associate SGW-C PFCP Server
+#        - address: sgwc.epc.mnc070.mcc999.3gppnetwork.org
+  gtpu:
+    server:
+      - address: s1u.sgwu.epc.mnc070.mcc999.3gppnetwork.org

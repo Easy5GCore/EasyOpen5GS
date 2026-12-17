@@ -1,0 +1,34 @@
+{
+  "extra_addresses": [
+    {
+      "interface": "ens18",
+      "address": "198.51.100.20/24"
+    },
+    {
+      "interface": "ens18",
+      "address": "198.51.100.22/24"
+    },
+    {
+      "interface": "ens18",
+      "address": "198.51.100.21/24"
+    }
+  ],
+  "bgp": {
+    "asn": 65030,
+    "neighbors": [
+      {
+        "address": "198.51.100.10",
+        "remote_asn": 65010,
+        "description": "EasyIMS",
+        "bfd": true,
+        "multihop": 0,
+        "password_set": false
+      }
+    ],
+    "announce": [
+      "10.60.0.0/24",
+      "10.46.0.0/16",
+      "10.47.0.0/16"
+    ]
+  }
+}

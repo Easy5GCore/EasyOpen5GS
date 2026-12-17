@@ -1,0 +1,177 @@
+{
+  "_id": {
+    "$oid": "65a000000000000000000001"
+  },
+  "schema_version": {
+    "$numberInt": "1"
+  },
+  "imsi": "001010000000002",
+  "msisdn": [
+    "15550000099"
+  ],
+  "imeisv": [
+    "3534900698733201"
+  ],
+  "mme_host": [
+    "mme.localdomain"
+  ],
+  "purge_flag": [
+    false
+  ],
+  "security": {
+    "k": "000102030405060708090A0B0C0D0E0F",
+    "op": "00112233445566778899AABBCCDDEEFF",
+    "opc": null,
+    "amf": "9001",
+    "sqn": {
+      "$numberLong": "4321"
+    },
+    "rand": "R"
+  },
+  "ambr": {
+    "downlink": {
+      "value": {
+        "$numberInt": "1"
+      },
+      "unit": {
+        "$numberInt": "3"
+      }
+    },
+    "uplink": {
+      "value": {
+        "$numberInt": "500"
+      },
+      "unit": {
+        "$numberInt": "1"
+      }
+    }
+  },
+  "slice": [
+    {
+      "sst": {
+        "$numberInt": "1"
+      },
+      "sd": "000001",
+      "default_indicator": true,
+      "_id": "slice-id",
+      "session": [
+        {
+          "name": "internet",
+          "type": {
+            "$numberInt": "1"
+          },
+          "qos": {
+            "index": {
+              "$numberInt": "8"
+            },
+            "arp": {
+              "priority_level": {
+                "$numberInt": "7"
+              },
+              "pre_emption_capability": {
+                "$numberInt": "2"
+              },
+              "pre_emption_vulnerability": {
+                "$numberInt": "2"
+              }
+            }
+          },
+          "ambr": {
+            "downlink": {
+              "value": {
+                "$numberInt": "2"
+              },
+              "unit": {
+                "$numberInt": "3"
+              }
+            },
+            "uplink": {
+              "value": {
+                "$numberInt": "2"
+              },
+              "unit": {
+                "$numberInt": "3"
+              }
+            }
+          },
+          "ue": {
+            "ipv6": "2001:db8::9"
+          },
+          "smf": {
+            "ipv4": "127.0.0.4"
+          },
+          "pcc_rule": [
+            {
+              "flow": [],
+              "qos": {
+                "index": {
+                  "$numberInt": "1"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "ims",
+          "type": {
+            "$numberInt": "3"
+          },
+          "qos": {
+            "index": {
+              "$numberInt": "5"
+            },
+            "arp": {
+              "priority_level": {
+                "$numberInt": "1"
+              },
+              "pre_emption_capability": {
+                "$numberInt": "1"
+              },
+              "pre_emption_vulnerability": {
+                "$numberInt": "1"
+              }
+            }
+          },
+          "ambr": {
+            "downlink": {
+              "value": {
+                "$numberInt": "10"
+              },
+              "unit": {
+                "$numberInt": "2"
+              }
+            },
+            "uplink": {
+              "value": {
+                "$numberInt": "10"
+              },
+              "unit": {
+                "$numberInt": "2"
+              }
+            }
+          },
+          "pcc_rule": []
+        }
+      ]
+    }
+  ],
+  "access_restriction_data": {
+    "$numberInt": "32"
+  },
+  "subscriber_status": {
+    "$numberInt": "1"
+  },
+  "network_access_mode": {
+    "$numberInt": "2"
+  },
+  "nickname": "lab phone",
+  "__v": {
+    "$numberInt": "0"
+  },
+  "operator_determined_barring": {
+    "$numberInt": "0"
+  },
+  "subscribed_rau_tau_timer": {
+    "$numberInt": "12"
+  }
+}

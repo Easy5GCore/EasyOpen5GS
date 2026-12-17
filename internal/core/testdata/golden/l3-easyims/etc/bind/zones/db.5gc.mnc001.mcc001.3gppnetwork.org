@@ -1,0 +1,34 @@
+; Zone 5gc.mnc001.mcc001.3gppnetwork.org: the 5G core (TS 23.003 §28.3.2).
+; Managed by EasyOpen5GS: rendered from the core plan. Your edits are kept:
+; the next core deployment merges them into its new rendering.
+$ORIGIN 5gc.mnc001.mcc001.3gppnetwork.org.
+$TTL 300
+@ IN SOA ns.5gc.mnc001.mcc001.3gppnetwork.org. hostmaster.5gc.mnc001.mcc001.3gppnetwork.org. (
+	1 ; serial
+	3600 ; refresh
+	900 ; retry
+	604800 ; expire
+	300 ) ; negative TTL
+
+@                                        IN NS    ns
+ns                                       IN A     127.0.0.1
+
+smf                                      IN A     10.0.50.100
+metrics.smf                              IN A     10.0.50.100
+upf                                      IN A     10.0.50.101
+n3.upf                                   IN A     10.0.50.101
+metrics.upf                              IN A     10.0.50.101
+amf                                      IN A     10.0.50.104
+n2.amf                                   IN A     10.0.50.104
+metrics.amf                              IN A     10.0.50.104
+nrf                                      IN A     10.0.50.105
+scp                                      IN A     10.0.50.106
+ausf                                     IN A     10.0.50.107
+udm                                      IN A     10.0.50.108
+udr                                      IN A     10.0.50.109
+pcf                                      IN A     10.0.50.110
+metrics.pcf                              IN A     10.0.50.110
+nssf                                     IN A     10.0.50.111
+bsf                                      IN A     10.0.50.112
+pt00.set001.region02.amfi                IN A     10.0.50.104
+set001.region02.amfset                   IN A     10.0.50.104

@@ -1,0 +1,45 @@
+[Unit]
+Description=EasyOpen5GS management API and web UI
+Documentation=https://github.com/Easy5GCore/EasyOpen5GS
+Wants=easyopen5gs-agent.service mariadb.service
+After=network-online.target easyopen5gs-agent.service mariadb.service
+
+[Service]
+Type=simple
+User=easyopen5gs
+Group=easyopen5gs
+ExecStart=/usr/bin/easyopen5gs-api
+Restart=on-failure
+RestartSec=2
+# The key-encryption key, sealed with the host's credential key (TPM2 when
+# available): systemd-creds encrypt --name=easyopen5gs-kek ...
+LoadCredentialEncrypted=easyopen5gs-kek:/etc/easyopen5gs/credentials/easyopen5gs-kek.cred
+StateDirectory=easyopen5gs
+StateDirectoryMode=0750
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/easyopen5gs
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged
+SystemCallErrorNumber=EPERM
+CapabilityBoundingSet=
+AmbientCapabilities=
+
+[Install]
+WantedBy=multi-user.target

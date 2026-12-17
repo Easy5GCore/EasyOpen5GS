@@ -1,0 +1,325 @@
+frr defaults traditional
+log syslog informational
+service integrated-vtysh-config
+!
+ip prefix-list EASYOPEN5GS-EXPORT-V4 seq 5 permit 10.46.0.0/16
+ip prefix-list EASYOPEN5GS-EXPORT-V4 seq 10 permit 10.60.0.0/24
+ip prefix-list EASYOPEN5GS-EXPORT-V4 seq 15 permit 10.61.0.0/24
+ip prefix-list EASYOPEN5GS-IMPORT-V4 seq 5 permit 0.0.0.0/0 le 32
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 5 permit 0.0.0.0/1
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 10 permit 0.0.0.0/2
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 15 permit 0.0.0.0/3
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 20 permit 0.0.0.0/4
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 25 permit 0.0.0.0/5
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 30 permit 0.0.0.0/6
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 35 permit 0.0.0.0/7
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 40 permit 0.0.0.0/8 le 32
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 45 permit 8.0.0.0/5
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 50 permit 8.0.0.0/6
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 55 permit 10.0.0.0/7
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 60 permit 10.0.0.0/8
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 65 permit 10.0.0.0/9
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 70 permit 10.0.0.0/10
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 75 permit 10.0.0.0/11
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 80 permit 10.0.0.0/12
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 85 permit 10.0.0.0/13
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 90 permit 10.0.0.0/14
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 95 permit 10.0.0.0/15
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 100 permit 10.0.0.0/16
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 105 permit 10.0.0.0/17
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 110 permit 10.0.0.0/18
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 115 permit 10.0.32.0/19
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 120 permit 10.0.48.0/20
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 125 permit 10.0.48.0/21
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 130 permit 10.0.48.0/22
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 135 permit 10.0.50.0/23
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 140 permit 10.0.50.0/24
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 145 permit 10.0.50.0/25
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 150 permit 10.0.50.64/26
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 155 permit 10.0.50.96/27
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 160 permit 10.0.50.96/28
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 165 permit 10.0.50.96/29
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 170 permit 10.0.50.96/30
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 175 permit 10.0.50.96/31
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 180 permit 10.0.50.97/32 le 32
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 185 permit 10.0.50.98/31
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 190 permit 10.0.50.98/32 le 32
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 195 permit 10.0.50.99/32 le 32
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 200 permit 10.0.50.100/30
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 205 permit 10.0.50.100/31
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 210 permit 10.0.50.100/32 le 32
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 215 permit 10.0.50.101/32 le 32
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 220 permit 10.0.50.102/31
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 225 permit 10.0.50.102/32 le 32
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 230 permit 10.0.50.103/32 le 32
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 235 permit 10.0.50.104/29
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 240 permit 10.0.50.104/30
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 245 permit 10.0.50.104/31
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 250 permit 10.0.50.104/32 le 32
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 255 permit 10.0.50.105/32 le 32
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 260 permit 10.0.50.106/31
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 265 permit 10.0.50.106/32 le 32
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 270 permit 10.0.50.107/32 le 32
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 275 permit 10.0.50.108/30
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 280 permit 10.0.50.108/31
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 285 permit 10.0.50.108/32 le 32
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 290 permit 10.0.50.109/32 le 32
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 295 permit 10.0.50.110/31
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 300 permit 10.0.50.110/32 le 32
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 305 permit 10.0.50.111/32 le 32
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 310 permit 10.0.50.112/28
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 315 permit 10.0.50.112/29
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 320 permit 10.0.50.112/30
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 325 permit 10.0.50.112/31
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 330 permit 10.0.50.112/32 le 32
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 335 permit 10.0.50.113/32 le 32
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 340 permit 10.32.0.0/11
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 345 permit 10.32.0.0/12
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 350 permit 10.40.0.0/13
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 355 permit 10.44.0.0/14
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 360 permit 10.46.0.0/15
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 365 permit 10.46.0.0/16 le 32
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 370 permit 10.48.0.0/12
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 375 permit 10.56.0.0/13
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 380 permit 10.60.0.0/14
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 385 permit 10.60.0.0/15
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 390 permit 10.60.0.0/16
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 395 permit 10.60.0.0/17
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 400 permit 10.60.0.0/18
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 405 permit 10.60.0.0/19
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 410 permit 10.60.0.0/20
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 415 permit 10.60.0.0/21
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 420 permit 10.60.0.0/22
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 425 permit 10.60.0.0/23
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 430 permit 10.60.0.0/24 le 32
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 435 permit 10.61.0.0/16
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 440 permit 10.61.0.0/17
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 445 permit 10.61.0.0/18
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 450 permit 10.61.0.0/19
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 455 permit 10.61.0.0/20
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 460 permit 10.61.0.0/21
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 465 permit 10.61.0.0/22
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 470 permit 10.61.0.0/23
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 475 permit 10.61.0.0/24 le 32
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 480 permit 64.0.0.0/2
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 485 permit 96.0.0.0/3
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 490 permit 112.0.0.0/4
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 495 permit 120.0.0.0/5
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 500 permit 124.0.0.0/6
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 505 permit 126.0.0.0/7
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 510 permit 127.0.0.0/8 le 32
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 515 permit 128.0.0.0/1
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 520 permit 128.0.0.0/2
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 525 permit 160.0.0.0/3
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 530 permit 160.0.0.0/4
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 535 permit 168.0.0.0/5
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 540 permit 168.0.0.0/6
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 545 permit 168.0.0.0/7
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 550 permit 169.0.0.0/8
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 555 permit 169.128.0.0/9
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 560 permit 169.192.0.0/10
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 565 permit 169.224.0.0/11
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 570 permit 169.240.0.0/12
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 575 permit 169.248.0.0/13
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 580 permit 169.252.0.0/14
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 585 permit 169.254.0.0/15
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 590 permit 169.254.0.0/16 le 32
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 595 permit 172.0.0.0/6
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 600 permit 172.0.0.0/7
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 605 permit 172.0.0.0/8
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 610 permit 172.0.0.0/9
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 615 permit 172.0.0.0/10
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 620 permit 172.0.0.0/11
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 625 permit 172.16.0.0/12
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 630 permit 172.16.0.0/13
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 635 permit 172.16.0.0/14
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 640 permit 172.16.0.0/15
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 645 permit 172.16.0.0/16
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 650 permit 172.16.0.0/17
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 655 permit 172.16.0.0/18
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 660 permit 172.16.0.0/19
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 665 permit 172.16.0.0/20
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 670 permit 172.16.0.0/21
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 675 permit 172.16.0.0/22
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 680 permit 172.16.0.0/23
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 685 permit 172.16.0.0/24 le 32
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 690 permit 192.0.0.0/2
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 695 permit 192.0.0.0/3
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 700 permit 192.0.0.0/4
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 705 permit 192.0.0.0/5
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 710 permit 192.0.0.0/6
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 715 permit 192.0.0.0/7
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 720 permit 192.0.0.0/8
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 725 permit 192.128.0.0/9
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 730 permit 192.128.0.0/10
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 735 permit 192.160.0.0/11
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 740 permit 192.160.0.0/12
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 745 permit 192.168.0.0/13
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 750 permit 192.168.0.0/14
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 755 permit 192.168.0.0/15
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 760 permit 192.168.0.0/16
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 765 permit 192.168.128.0/17
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 770 permit 192.168.192.0/18
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 775 permit 192.168.224.0/19
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 780 permit 192.168.240.0/20
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 785 permit 192.168.248.0/21
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 790 permit 192.168.252.0/22
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 795 permit 192.168.252.0/23
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 800 permit 192.168.253.0/24 le 32
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 805 permit 224.0.0.0/3
+ip prefix-list EASYOPEN5GS-GUARD-V4 seq 810 permit 224.0.0.0/4 le 32
+!
+route-map EASYOPEN5GS-OUT permit 10
+ match ip address prefix-list EASYOPEN5GS-EXPORT-V4
+exit
+!
+route-map EASYOPEN5GS-OUT deny 100
+exit
+!
+route-map EASYOPEN5GS-IN deny 5
+ match ip address prefix-list EASYOPEN5GS-GUARD-V4
+exit
+!
+route-map EASYOPEN5GS-IN permit 10
+ match ip address prefix-list EASYOPEN5GS-IMPORT-V4
+ set src 10.0.50.106
+exit
+!
+route-map EASYOPEN5GS-IN deny 100
+exit
+!
+route-map EASYOPEN5GS-IN-192-168-253-210 deny 5
+ match ip address prefix-list EASYOPEN5GS-GUARD-V4
+exit
+!
+route-map EASYOPEN5GS-IN-192-168-253-210 deny 100
+exit
+!
+interface dummy-amf
+ ip ospf area 0.0.0.0 10.0.50.104
+ ip ospf passive 10.0.50.104
+exit
+!
+interface dummy-ausf
+ ip ospf area 0.0.0.0 10.0.50.107
+ ip ospf passive 10.0.50.107
+exit
+!
+interface dummy-bsf
+ ip ospf area 0.0.0.0 10.0.50.112
+ ip ospf passive 10.0.50.112
+exit
+!
+interface dummy-dns
+ ip ospf area 0.0.0.0 10.0.50.113
+ ip ospf passive 10.0.50.113
+exit
+!
+interface dummy-hss
+ ip ospf area 0.0.0.0 10.0.50.102
+ ip ospf passive 10.0.50.102
+exit
+!
+interface dummy-mme
+ ip ospf area 0.0.0.0 10.0.50.97
+ ip ospf passive 10.0.50.97
+exit
+!
+interface dummy-nrf
+ ip ospf area 0.0.0.0 10.0.50.105
+ ip ospf passive 10.0.50.105
+exit
+!
+interface dummy-nssf
+ ip ospf area 0.0.0.0 10.0.50.111
+ ip ospf passive 10.0.50.111
+exit
+!
+interface dummy-pcf
+ ip ospf area 0.0.0.0 10.0.50.110
+ ip ospf passive 10.0.50.110
+exit
+!
+interface dummy-pcrf
+ ip ospf area 0.0.0.0 10.0.50.103
+ ip ospf passive 10.0.50.103
+exit
+!
+interface dummy-scp
+ ip ospf area 0.0.0.0 10.0.50.106
+ ip ospf passive 10.0.50.106
+exit
+!
+interface dummy-sgwc
+ ip ospf area 0.0.0.0 10.0.50.98
+ ip ospf passive 10.0.50.98
+exit
+!
+interface dummy-sgwu
+ ip ospf area 0.0.0.0 10.0.50.99
+ ip ospf passive 10.0.50.99
+exit
+!
+interface dummy-smf
+ ip ospf area 0.0.0.0 10.0.50.100
+ ip ospf passive 10.0.50.100
+exit
+!
+interface dummy-udm
+ ip ospf area 0.0.0.0 10.0.50.108
+ ip ospf passive 10.0.50.108
+exit
+!
+interface dummy-udr
+ ip ospf area 0.0.0.0 10.0.50.109
+ ip ospf passive 10.0.50.109
+exit
+!
+interface dummy-upf
+ ip ospf area 0.0.0.0 10.0.50.101
+ ip ospf passive 10.0.50.101
+exit
+!
+interface ens19
+ ip ospf area 0.0.0.0
+ ip ospf dead-interval 40
+ ip ospf network broadcast
+ ip ospf priority 0
+exit
+!
+router bgp 65030
+ bgp router-id 192.168.253.232
+ bgp log-neighbor-changes
+ no bgp default ipv4-unicast
+ neighbor 192.168.253.210 remote-as 65010
+ neighbor 192.168.253.210 description EasyIMS
+ neighbor 192.168.253.210 bfd
+ neighbor 192.168.253.210 bfd profile easyopen5gs
+ neighbor 192.168.253.210 timers 60 180
+ !
+ address-family ipv4 unicast
+  network 10.46.0.0/16
+  network 10.60.0.0/24
+  network 10.61.0.0/24
+  neighbor 192.168.253.210 activate
+  neighbor 192.168.253.210 soft-reconfiguration inbound
+  neighbor 192.168.253.210 maximum-prefix 100 restart 15 force
+  neighbor 192.168.253.210 route-map EASYOPEN5GS-IN-192-168-253-210 in
+  neighbor 192.168.253.210 route-map EASYOPEN5GS-OUT out
+ exit-address-family
+exit
+!
+router ospf
+ ospf router-id 192.168.253.232
+ log-adjacency-changes
+ max-metric router-lsa administrative
+exit
+!
+ip protocol ospf route-map EASYOPEN5GS-IN
+!
+bfd
+ profile easyopen5gs
+ exit
+ !
+exit
+!

@@ -1,0 +1,40 @@
+[[ template "managed" ]]
+[[ template "logger" "mme" ]]
+
+mme:
+  freeDiameter: /etc/freeDiameter/mme.conf
+  s1ap:
+    server:
+      - address: [[ name "mme" "s1ap" ]]
+  gtpc:
+    server:
+      - address: [[ name "mme" "gtpc" ]]
+    client:
+      sgwc:
+        - address: [[ name "sgwc" "gtpc" ]]
+      smf:
+        - address: [[ name "smf" "gtpc" ]]
+[[- template "metrics" "mme" ]]
+  gummei:
+    - plmn_id:[[ template "plmn" . ]]
+      mme_gid: [[ .Site.Identity.MMEGID ]]
+      mme_code: [[ .Site.Identity.MMECode ]]
+  tai:
+    - plmn_id:[[ template "plmn" . ]]
+      tac: [[ tacs .TACs ]]
+  security:
+    integrity_order : [ EIA2, EIA1, EIA0 ]
+    ciphering_order : [ EEA0, EEA1, EEA2 ]
+  network_name:
+    full: [[ yq .Site.Identity.NetworkFull ]]
+    short: [[ yq .Site.Identity.NetworkShort ]]
+  mme_name: open5gs-mme0
+  time:
+#    t3402:
+#      value: 720   # 12 minutes * 60 = 720 seconds
+#    t3396:
+#      value: 720   # 12 minutes * 60 = 720 seconds
+#    t3412:
+#      value: 3240  # 54 minutes * 60 = 3240 seconds
+#    t3423:
+#      value: 720   # 12 minutes * 60 = 720 seconds

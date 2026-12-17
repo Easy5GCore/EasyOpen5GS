@@ -1,0 +1,18 @@
+#!/usr/sbin/nft -f
+# Managed by EasyOpen5GS: UE NAT. Loaded by easyopen5gs-nat.service.
+# Declaring then deleting the table makes reloading this file idempotent.
+table ip easyopen5gs_nat
+delete table ip easyopen5gs_nat
+
+table ip easyopen5gs_nat {
+	chain postrouting {
+		type nat hook postrouting priority srcnat; policy accept;
+[[- if and .NAT .NATExempt ]]
+		# EasyIMS reaches the UEs by their own addresses: never NAT toward it.
+		ip daddr { [[ join .NATExempt ", " ]] } return comment "EasyIMS"
+[[- end ]]
+[[- range .NAT ]]
+		ip saddr [[ .Subnet ]] oifname [[ printf "%q" .Interface ]] masquerade comment [[ printf "%q" (print "dnn " .DNN) ]]
+[[- end ]]
+	}
+}

@@ -1,0 +1,13 @@
+// Zones served by EasyOpen5GS. Managed by EasyOpen5GS: rendered from the core
+// plan. Your edits are kept: the next core deployment merges them into its new
+// rendering.
+zone "5gc.mnc001.mcc001.3gppnetwork.org" {
+	type primary;
+	file "/etc/bind/zones/db.5gc.mnc001.mcc001.3gppnetwork.org";
+	allow-update { none; };
+};
+zone "epc.mnc001.mcc001.3gppnetwork.org" {
+	type primary;
+	file "/etc/bind/zones/db.epc.mnc001.mcc001.3gppnetwork.org";
+	allow-update { none; };
+};

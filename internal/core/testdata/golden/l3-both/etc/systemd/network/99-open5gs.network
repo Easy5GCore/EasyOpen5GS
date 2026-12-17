@@ -1,0 +1,19 @@
+# Managed by EasyOpen5GS: one gateway address and route per DNN UE pool.
+[Match]
+Name=ogstun
+
+[Network]
+Address=10.60.0.1/24
+Address=10.61.0.1/24
+
+[Route]
+Gateway=0.0.0.0
+Destination=10.60.0.0/24
+
+[Route]
+Gateway=0.0.0.0
+Destination=10.61.0.0/24
+
+[Link]
+MTUBytes=1400
+RequiredForOnline=false

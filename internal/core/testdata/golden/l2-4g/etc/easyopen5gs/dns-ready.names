@@ -1,0 +1,16 @@
+s1mme.mme.epc.mnc070.mcc999.3gppnetwork.org
+mme.epc.mnc070.mcc999.3gppnetwork.org
+metrics.mme.epc.mnc070.mcc999.3gppnetwork.org
+sgwc.epc.mnc070.mcc999.3gppnetwork.org
+sgwu.epc.mnc070.mcc999.3gppnetwork.org
+s1u.sgwu.epc.mnc070.mcc999.3gppnetwork.org
+smf.5gc.mnc070.mcc999.3gppnetwork.org
+metrics.smf.5gc.mnc070.mcc999.3gppnetwork.org
+upf.5gc.mnc070.mcc999.3gppnetwork.org
+metrics.upf.5gc.mnc070.mcc999.3gppnetwork.org
+hss.epc.mnc070.mcc999.3gppnetwork.org
+metrics.hss.epc.mnc070.mcc999.3gppnetwork.org
+pcrf.epc.mnc070.mcc999.3gppnetwork.org
+metrics.pcrf.epc.mnc070.mcc999.3gppnetwork.org
+nrf.5gc.mnc070.mcc999.3gppnetwork.org
+scp.5gc.mnc070.mcc999.3gppnetwork.org

@@ -1,0 +1,8 @@
+{
+  "extra_addresses": [
+    {
+      "interface": "eth0",
+      "address": "172.16.0.225/24"
+    }
+  ]
+}

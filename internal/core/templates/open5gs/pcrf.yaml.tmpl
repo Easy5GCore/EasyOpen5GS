@@ -1,0 +1,7 @@
+[[ template "managed" ]]
+db_uri: mongodb://localhost/open5gs
+[[ template "logger" "pcrf" ]]
+
+pcrf:
+  freeDiameter: /etc/freeDiameter/pcrf.conf
+[[- template "metrics" "pcrf" ]]

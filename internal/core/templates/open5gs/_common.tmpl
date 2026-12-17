@@ -1,0 +1,46 @@
+[[- define "managed" -]]
+# Managed by EasyOpen5GS: rendered from the core plan. Your edits are kept:
+# the next core deployment merges them into its new rendering. Peers and
+# listeners are named in the core's 3GPP zones (TS 23.003), served by the
+# local BIND.
+[[- end ]]
+[[- define "logger" -]]
+logger:
+  file:
+    path: /var/log/open5gs/[[ . ]].log
+#  level: info   # fatal|error|warn|info(default)|debug|trace
+
+global:
+  max:
+    ue: 1024  # The number of UE can be increased depending on memory size.
+#    peer: 64
+[[- if eq . "smf" ]]
+  parameter:
+    # Dedicated bearers (voice) carry no "any local address" packet filter
+    # some phones reject.
+    no_ipv4v6_local_addr_in_packet_filter: true
+[[- end ]]
+[[- end ]]
+[[- define "plmn" ]]
+        mcc: [[ .MCC ]]
+        mnc: [[ .MNC ]]
+[[- end ]]
+[[- define "scp" ]]
+    client:
+#      nrf:
+#        - uri: [[ sbiURI "nrf" ]]
+      scp:
+        - uri: [[ sbiURI "scp" ]]
+[[- end ]]
+[[- define "sbi" ]]
+  sbi:
+    server:
+      - address: [[ name . "sbi" ]]
+        port: [[ port "sbi" ]]
+[[- end ]]
+[[- define "metrics" ]]
+  metrics:
+    server:
+      - address: [[ name . "metrics" ]]
+        port: [[ port "metrics" ]]
+[[- end ]]

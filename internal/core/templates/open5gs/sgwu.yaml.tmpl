@@ -1,0 +1,13 @@
+[[ template "managed" ]]
+[[ template "logger" "sgwu" ]]
+
+sgwu:
+  pfcp:
+    server:
+      - address: [[ name "sgwu" "pfcp" ]]
+    client:
+#      sgwc:    # SGW-U PFCP Client try to associate SGW-C PFCP Server
+#        - address: [[ name "sgwc" "pfcp" ]]
+  gtpu:
+    server:
+      - address: [[ name "sgwu" "gtpu" ]]

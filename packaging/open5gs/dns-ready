@@ -1,0 +1,41 @@
+#!/bin/bash
+# easyopen5gs-dns-ready: waits until the names the core's configuration uses
+# resolve, the way the network functions resolve them (getent: nsswitch and
+# the system resolver, in front of the appliance's BIND). An NF whose peer's
+# name does not resolve at start-up aborts.
+#
+#   dns-ready [TIMEOUT_SECONDS]   (default 60)
+#
+# The names: one per line in /etc/easyopen5gs/dns-ready.names when that file
+# exists; otherwise every *.3gppnetwork.org name in /etc/open5gs/*.yaml and
+# /etc/freeDiameter/*.conf, except on Realm lines (a realm is not a host).
+# Fails after the timeout, so the unit's state says whether the names
+# resolved (the core deployment checks it). The NFs only Want this unit:
+# they start anyway, and systemd restarts them until their peers resolve.
+set -u
+timeout=${1:-60}
+list=/etc/easyopen5gs/dns-ready.names
+fqdn='[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*\.3gppnetwork\.org'
+if [ -r "$list" ]; then
+	mapfile -t names < <(grep -vE '^[[:space:]]*(#|$)' "$list" | tr -d '[:blank:]' | sort -u)
+else
+	mapfile -t names < <(cat /etc/open5gs/*.yaml /etc/freeDiameter/*.conf 2>/dev/null |
+		grep -vE '^[[:space:]]*#' | grep -viE 'realm' | grep -oE "$fqdn" | sort -u)
+fi
+[ "${#names[@]}" -gt 0 ] || exit 0
+deadline=$((SECONDS + timeout))
+while :; do
+	missing=()
+	for n in "${names[@]}"; do
+		getent ahosts "$n" >/dev/null 2>&1 || missing+=("$n")
+	done
+	if [ "${#missing[@]}" -eq 0 ]; then
+		echo "all ${#names[@]} names resolve"
+		exit 0
+	fi
+	if [ "$SECONDS" -ge "$deadline" ]; then
+		echo "${#missing[@]} of ${#names[@]} names do not resolve after ${timeout}s: ${missing[*]:0:5}" >&2
+		exit 1
+	fi
+	sleep 1
+done

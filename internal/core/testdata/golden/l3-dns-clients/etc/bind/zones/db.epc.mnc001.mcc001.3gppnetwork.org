@@ -1,0 +1,33 @@
+; Zone epc.mnc001.mcc001.3gppnetwork.org: the EPC and Diameter realm (TS 23.003 §19.4.2).
+; Managed by EasyOpen5GS: rendered from the core plan. Your edits are kept:
+; the next core deployment merges them into its new rendering.
+$ORIGIN epc.mnc001.mcc001.3gppnetwork.org.
+$TTL 300
+@ IN SOA ns.epc.mnc001.mcc001.3gppnetwork.org. hostmaster.epc.mnc001.mcc001.3gppnetwork.org. (
+	1 ; serial
+	3600 ; refresh
+	900 ; retry
+	604800 ; expire
+	300 ) ; negative TTL
+
+@                                        IN NS    ns
+ns                                       IN A     127.0.0.1
+
+mme                                      IN A     192.0.2.97
+s1mme.mme                                IN A     192.0.2.97
+metrics.mme                              IN A     192.0.2.97
+sgwc                                     IN A     192.0.2.98
+sgwu                                     IN A     192.0.2.99
+s1u.sgwu                                 IN A     192.0.2.99
+hss                                      IN A     192.0.2.102
+metrics.hss                              IN A     127.0.9.6
+pcrf                                     IN A     192.0.2.103
+metrics.pcrf                             IN A     127.0.9.7
+mmec01.mmegi0002.mme                     IN A     192.0.2.97
+mmegi0002.mme                            IN A     192.0.2.97
+smf                                      IN A     192.0.2.100
+pgw                                      IN A     192.0.2.100
+upf                                      IN A     192.0.2.101
+internet.apn                             IN A     192.0.2.100
+ims.apn                                  IN A     192.0.2.100
+xcap.apn                                 IN A     192.0.2.100

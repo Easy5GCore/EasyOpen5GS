@@ -1,0 +1,163 @@
+package auth
+
+import "slices"
+
+// Permission is a fine-grained capability checked by API operations.
+type Permission string
+
+// Permissions. Keep in sync with the UI (web/src/lib/permissions.ts).
+const (
+	PermSystemRead       Permission = "system.read"
+	PermSystemWrite      Permission = "system.write"
+	PermUsersManage      Permission = "users.manage"
+	PermAuditRead        Permission = "audit.read"
+	PermServicesRead     Permission = "services.read"
+	PermServicesControl  Permission = "services.control"
+	PermLogsRead         Permission = "logs.read"
+	PermConfigRead       Permission = "config.read"
+	PermConfigWrite      Permission = "config.write"
+	PermConfigAdvanced   Permission = "config.advanced"
+	PermSubscribersRead  Permission = "subscribers.read"
+	PermSubscribersWrite Permission = "subscribers.write"
+	PermSecretsExport    Permission = "secrets.export"
+	PermNetworkRead      Permission = "network.read"
+	PermNetworkWrite     Permission = "network.write"
+	PermJobsRead         Permission = "jobs.read"
+	PermSUCIKeys         Permission = "suci.keys"
+	// PermSubscribersKeys reads subscribers' SIM keys (reveal, export with
+	// keys, the link's key import); split from subscribers.write.
+	PermSubscribersKeys Permission = "subscribers.keys"
+	// PermLinkManage pairs this core with EasyIMS and governs the link.
+	PermLinkManage Permission = "link.manage"
+	// PermBackupFull makes, downloads, schedules and restores full backups
+	// (ADR-0032): they hold every secret, the encryption key, SUCI private
+	// keys and every subscriber's K/OPc. Admin only.
+	PermBackupFull Permission = "backup.full"
+)
+
+// Link scopes: held only by the EasyIMS link's service principal (role
+// ims-link), never by people. A pairing code grants a subset of the
+// optional ones; link.peer is always granted.
+const (
+	PermLinkPeer             Permission = "link.peer"
+	PermSubscribersIMSAccess Permission = "subscribers.ims_access"
+	PermCoreRestartMobility  Permission = "core.restart_mobility"
+)
+
+// LinkScopes lists the link-only scopes with a description.
+var LinkScopes = []struct {
+	Name        Permission `json:"name"`
+	Description string     `json:"description"`
+}{
+	{PermLinkPeer, "Call the link API (/api/v1/link/*) as the paired EasyIMS"},
+	{PermSubscribersIMSAccess, "Give subscribers the ims and xcap sessions with IMS QoS (POST /link/subscribers/ims-access)"},
+	{PermCoreRestartMobility, "Restart the MME and AMF after subscriber APN/DNN changes (POST /link/core/restart-mobility)"},
+}
+
+// ValidLinkScope reports whether p may be granted to a link token: a link
+// scope, or subscribers.read / subscribers.keys.
+func ValidLinkScope(p Permission) bool {
+	if p == PermSubscribersRead || p == PermSubscribersKeys {
+		return true
+	}
+	for _, l := range LinkScopes {
+		if l.Name == p {
+			return true
+		}
+	}
+	return false
+}
+
+// AllPermissions lists every permission with a description.
+var AllPermissions = []struct {
+	Name        Permission `json:"name"`
+	Description string     `json:"description"`
+}{
+	{PermSystemRead, "View system status and settings"},
+	{PermSystemWrite, "Change system settings"},
+	{PermUsersManage, "Manage users, roles and API tokens"},
+	{PermAuditRead, "Read the audit log"},
+	{PermServicesRead, "View service status"},
+	{PermServicesControl, "Start, stop, restart and reload services"},
+	{PermLogsRead, "Read service logs"},
+	{PermConfigRead, "View component configuration"},
+	{PermConfigWrite, "Change component settings through the GUI"},
+	{PermConfigAdvanced, "Edit configuration files directly (Advanced mode)"},
+	{PermSubscribersRead, "View subscribers"},
+	{PermSubscribersWrite, "Create, change and delete subscribers"},
+	{PermSecretsExport, "Export secret material (subscriber keys)"},
+	{PermNetworkRead, "View host networking"},
+	{PermNetworkWrite, "Change host networking and firewall"},
+	{PermJobsRead, "View jobs and workflow progress"},
+	{PermSUCIKeys, "Generate, import, retire and delete the 5G SUCI home-network keys"},
+	{PermSubscribersKeys, "Read subscribers' SIM keys (K, OPc/OP): reveal, export with keys"},
+	{PermLinkManage, "Pair this core with EasyIMS, approve or reject link changes, override and unlink"},
+	{PermBackupFull, "Create, download, schedule and restore full backups (they hold every secret: the encryption key, SUCI private keys, subscriber keys)"},
+}
+
+// BuiltinRole describes a role created at first start.
+type BuiltinRole struct {
+	Name        string
+	Description string
+	Permissions []Permission
+}
+
+// BuiltinRoles are seeded on first start; they can't be deleted.
+var BuiltinRoles = []BuiltinRole{
+	{
+		Name:        "admin",
+		Description: "Full control, including users and Advanced mode",
+		Permissions: allPerms(),
+	},
+	{
+		Name:        "operator",
+		Description: "Day-to-day operation: services, settings, subscribers, network",
+		Permissions: []Permission{
+			PermSystemRead, PermAuditRead, PermServicesRead, PermServicesControl, PermLogsRead,
+			PermConfigRead, PermConfigWrite, PermSubscribersRead, PermSubscribersWrite,
+			PermNetworkRead, PermNetworkWrite, PermJobsRead, PermSUCIKeys, PermSubscribersKeys,
+		},
+	},
+	{
+		Name:        "viewer",
+		Description: "Read-only access",
+		Permissions: []Permission{
+			PermSystemRead, PermServicesRead, PermLogsRead, PermConfigRead,
+			PermSubscribersRead, PermNetworkRead, PermJobsRead,
+		},
+	},
+}
+
+// Built-in roles for service accounts (automation); people can hold them
+// too. RoleIMSLink is the EasyIMS link's: every link scope, narrowed by the
+// link token to the scopes granted at pairing.
+const RoleIMSLink = "ims-link"
+
+func init() {
+	var reads []Permission
+	for _, p := range AllPermissions {
+		if len(p.Name) > 5 && string(p.Name[len(p.Name)-5:]) == ".read" {
+			reads = append(reads, p.Name)
+		}
+	}
+	BuiltinRoles = append(BuiltinRoles,
+		BuiltinRole{Name: "automation-readonly", Description: "Machines: read everything, change nothing (no SIM keys)", Permissions: reads},
+		BuiltinRole{Name: "provisioning", Description: "Machines: create, change and delete subscribers (no SIM keys)",
+			Permissions: []Permission{PermSubscribersRead, PermSubscribersWrite}},
+		BuiltinRole{Name: RoleIMSLink, Description: "The EasyIMS link's service account (link scopes only)",
+			Permissions: []Permission{PermLinkPeer, PermSubscribersRead, PermSubscribersKeys, PermSubscribersIMSAccess, PermCoreRestartMobility}},
+	)
+}
+
+func allPerms() []Permission {
+	out := make([]Permission, 0, len(AllPermissions))
+	for _, p := range AllPermissions {
+		out = append(out, p.Name)
+	}
+	return out
+}
+
+// ValidPermission reports whether p is a known permission.
+func ValidPermission(p Permission) bool {
+	return slices.Contains(allPerms(), p)
+}

@@ -1,0 +1,282 @@
+{
+  "schema_version": {
+    "$numberInt": "1"
+  },
+  "imsi": "001010000000041",
+  "msisdn": [
+    "15550000041",
+    "15550000042"
+  ],
+  "security": {
+    "k": "465B5CE8B199B49FAA5F0A2EE238A6BC",
+    "opc": "CD63CB71954A9F4E48A5994E37A02BAF",
+    "op": null,
+    "amf": "9001",
+    "sqn": {
+      "$numberLong": "4660"
+    }
+  },
+  "ambr": {
+    "downlink": {
+      "value": {
+        "$numberInt": "750"
+      },
+      "unit": {
+        "$numberInt": "2"
+      }
+    },
+    "uplink": {
+      "value": {
+        "$numberInt": "2"
+      },
+      "unit": {
+        "$numberInt": "3"
+      }
+    }
+  },
+  "slice": [
+    {
+      "sst": {
+        "$numberInt": "1"
+      },
+      "default_indicator": true,
+      "session": [
+        {
+          "name": "internet",
+          "type": {
+            "$numberInt": "1"
+          },
+          "qos": {
+            "index": {
+              "$numberInt": "8"
+            },
+            "arp": {
+              "priority_level": {
+                "$numberInt": "3"
+              },
+              "pre_emption_capability": {
+                "$numberInt": "2"
+              },
+              "pre_emption_vulnerability": {
+                "$numberInt": "2"
+              }
+            }
+          },
+          "ambr": {
+            "downlink": {
+              "value": {
+                "$numberInt": "1"
+              },
+              "unit": {
+                "$numberInt": "4"
+              }
+            },
+            "uplink": {
+              "value": {
+                "$numberInt": "512"
+              },
+              "unit": {
+                "$numberInt": "1"
+              }
+            }
+          },
+          "ue": {
+            "ipv4": "10.45.0.41",
+            "ipv6": "2001:db8::41"
+          },
+          "smf": {
+            "ipv4": "10.0.50.100",
+            "ipv6": "2001:db8:50::100"
+          },
+          "ipv4_framed_routes": [
+            "192.168.41.0/24"
+          ],
+          "ipv6_framed_routes": [
+            "2001:db8:41::/48"
+          ],
+          "lbo_roaming_allowed": true,
+          "pcc_rule": [
+            {
+              "flow": [
+                {
+                  "direction": {
+                    "$numberInt": "1"
+                  },
+                  "description": "permit out udp from any 1-65535 to 10.45.0.41"
+                },
+                {
+                  "direction": {
+                    "$numberInt": "2"
+                  },
+                  "description": "permit out udp from 10.45.0.41 to any 1-65535"
+                }
+              ],
+              "qos": {
+                "index": {
+                  "$numberInt": "1"
+                },
+                "arp": {
+                  "priority_level": {
+                    "$numberInt": "2"
+                  },
+                  "pre_emption_capability": {
+                    "$numberInt": "2"
+                  },
+                  "pre_emption_vulnerability": {
+                    "$numberInt": "1"
+                  }
+                },
+                "mbr": {
+                  "downlink": {
+                    "value": {
+                      "$numberInt": "128"
+                    },
+                    "unit": {
+                      "$numberInt": "1"
+                    }
+                  },
+                  "uplink": {
+                    "value": {
+                      "$numberInt": "128"
+                    },
+                    "unit": {
+                      "$numberInt": "1"
+                    }
+                  }
+                },
+                "gbr": {
+                  "downlink": {
+                    "value": {
+                      "$numberInt": "64"
+                    },
+                    "unit": {
+                      "$numberInt": "1"
+                    }
+                  },
+                  "uplink": {
+                    "value": {
+                      "$numberInt": "64"
+                    },
+                    "unit": {
+                      "$numberInt": "1"
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "ims",
+          "type": {
+            "$numberInt": "3"
+          },
+          "qos": {
+            "index": {
+              "$numberInt": "5"
+            },
+            "arp": {
+              "priority_level": {
+                "$numberInt": "1"
+              },
+              "pre_emption_capability": {
+                "$numberInt": "1"
+              },
+              "pre_emption_vulnerability": {
+                "$numberInt": "1"
+              }
+            }
+          },
+          "ambr": {
+            "downlink": {
+              "value": {
+                "$numberInt": "10"
+              },
+              "unit": {
+                "$numberInt": "2"
+              }
+            },
+            "uplink": {
+              "value": {
+                "$numberInt": "10"
+              },
+              "unit": {
+                "$numberInt": "2"
+              }
+            }
+          },
+          "pcc_rule": []
+        }
+      ]
+    },
+    {
+      "sst": {
+        "$numberInt": "2"
+      },
+      "sd": "0000ab",
+      "default_indicator": false,
+      "session": [
+        {
+          "name": "iot",
+          "type": {
+            "$numberInt": "3"
+          },
+          "qos": {
+            "index": {
+              "$numberInt": "9"
+            },
+            "arp": {
+              "priority_level": {
+                "$numberInt": "8"
+              },
+              "pre_emption_capability": {
+                "$numberInt": "1"
+              },
+              "pre_emption_vulnerability": {
+                "$numberInt": "1"
+              }
+            }
+          },
+          "ambr": {
+            "downlink": {
+              "value": {
+                "$numberInt": "2"
+              },
+              "unit": {
+                "$numberInt": "2"
+              }
+            },
+            "uplink": {
+              "value": {
+                "$numberInt": "500"
+              },
+              "unit": {
+                "$numberInt": "1"
+              }
+            }
+          },
+          "pcc_rule": []
+        }
+      ]
+    }
+  ],
+  "access_restriction_data": {
+    "$numberInt": "0"
+  },
+  "subscriber_status": {
+    "$numberInt": "1"
+  },
+  "operator_determined_barring": {
+    "$numberInt": "5"
+  },
+  "network_access_mode": {
+    "$numberInt": "2"
+  },
+  "subscribed_rau_tau_timer": {
+    "$numberInt": "54"
+  },
+  "__v": {
+    "$numberInt": "0"
+  },
+  "imeisv": "3534900698733201"
+}

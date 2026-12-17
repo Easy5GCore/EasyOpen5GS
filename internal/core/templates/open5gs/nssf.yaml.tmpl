@@ -1,0 +1,15 @@
+[[ template "managed" ]]
+[[ template "logger" "nssf" ]]
+
+nssf:
+[[- template "sbi" "nssf" ]]
+[[- template "scp" ]]
+      nsi:
+[[- range .Slices ]]
+        - uri: [[ sbiURI "nrf" ]]
+          s_nssai:
+            sst: [[ .SST ]]
+[[- if .SD ]]
+            sd: [[ .SD ]]
+[[- end ]]
+[[- end ]]

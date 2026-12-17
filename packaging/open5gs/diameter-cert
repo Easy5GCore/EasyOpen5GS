@@ -1,0 +1,32 @@
+#!/bin/bash
+# diameter-cert NF IDENTITY: makes sure /etc/open5gs/tls/NF.crt is issued to
+# IDENTITY, the NF's Diameter Identity (its FQDN). freeDiameter refuses to
+# start when its certificate's owner is not its Identity ("TLS: The
+# certificate owner does not match the hostname"). When the certificate does
+# not match (or is missing, or the core CA did not sign it), a new key and
+# certificate are issued from the core CA (/etc/open5gs/tls/ca.key, made by
+# install-open5gs.sh), with CN and subjectAltName DNS = IDENTITY.
+# Prints "kept" or "issued"; run by the core deployment (as root) for the MME,
+# HSS, SMF and PCRF before they start.
+set -euo pipefail
+tls=/etc/open5gs/tls
+nf=${1:-} id=${2:-}
+[[ $nf =~ ^[a-z]{2,5}$ ]] || { echo "usage: diameter-cert NF IDENTITY" >&2; exit 2; }
+[[ $id =~ ^[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$ ]] || { echo "diameter-cert: bad identity '$id'" >&2; exit 2; }
+crt=$tls/$nf.crt key=$tls/$nf.key
+if [ -s "$crt" ] && [ -s "$key" ] &&
+	openssl verify -CAfile "$tls/ca.crt" "$crt" >/dev/null 2>&1 &&
+	openssl x509 -in "$crt" -noout -checkhost "$id" 2>/dev/null | grep -q 'does match'; then
+	echo kept
+	exit 0
+fi
+[ -r "$tls/ca.key" ] || { echo "diameter-cert: no core CA key ($tls/ca.key): run install-open5gs.sh" >&2; exit 1; }
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+printf 'subjectAltName=DNS:%s\nextendedKeyUsage=serverAuth,clientAuth\nbasicConstraints=CA:FALSE\n' "$id" >"$tmp/ext"
+openssl req -newkey rsa:2048 -nodes -subj "/CN=$id" -keyout "$tmp/key" -out "$tmp/csr" >/dev/null 2>&1
+openssl x509 -req -in "$tmp/csr" -CA "$tls/ca.crt" -CAkey "$tls/ca.key" -set_serial "0x$(openssl rand -hex 16)" \
+	-days 3650 -extfile "$tmp/ext" -out "$tmp/crt" >/dev/null 2>&1
+install -m 0640 -o root -g open5gs "$tmp/key" "$key.new" && mv "$key.new" "$key"
+install -m 0644 "$tmp/crt" "$crt.new" && mv "$crt.new" "$crt"
+echo issued

@@ -1,0 +1,18 @@
+[Unit]
+Description=EasyOpen5GS firewall (loads table inet easyopen5gs)
+Documentation=https://github.com/Easy5GCore/EasyOpen5GS
+DefaultDependencies=no
+After=local-fs.target easyopen5gs-net-guard.service
+Before=network-pre.target shutdown.target
+Wants=network-pre.target
+Conflicts=shutdown.target
+ConditionPathExists=/etc/easyopen5gs/firewall.nft
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /etc/easyopen5gs/firewall.nft
+ExecReload=/usr/sbin/nft -f /etc/easyopen5gs/firewall.nft
+
+[Install]
+WantedBy=sysinit.target

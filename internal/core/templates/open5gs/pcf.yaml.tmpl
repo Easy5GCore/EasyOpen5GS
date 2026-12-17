@@ -1,0 +1,14 @@
+[[ template "managed" ]]
+db_uri: mongodb://localhost/open5gs
+[[ template "logger" "pcf" ]]
+
+pcf:
+[[- if .VoNR ]]
+  # VoNR: the QoS profile EasyIMS's P-CSCF asks for over N5 (5QI 1).
+  qos_profiles:
+    - reference: qosVoNR
+      qos_index: "1"
+[[- end ]]
+[[- template "sbi" "pcf" ]]
+[[- template "scp" ]]
+[[- template "metrics" "pcf" ]]

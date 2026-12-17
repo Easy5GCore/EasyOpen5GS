@@ -1,0 +1,111 @@
+package provision
+
+import (
+	"context"
+	"fmt"
+	"net/netip"
+	"strconv"
+	"strings"
+
+	"github.com/paulmataruso/easyopen5gs/internal/core"
+	"github.com/paulmataruso/easyopen5gs/internal/network"
+)
+
+// nfTitles name the NFs in firewall rules and status pages.
+var nfTitles = map[string]string{
+	"mme": "MME", "sgwc": "SGW-C", "sgwu": "SGW-U", "smf": "SMF", "upf": "UPF", "hss": "HSS", "pcrf": "PCRF",
+	"amf": "AMF", "nrf": "NRF", "scp": "SCP", "ausf": "AUSF", "udm": "UDM", "udr": "UDR", "pcf": "PCF",
+	"nssf": "NSSF", "bsf": "BSF",
+}
+
+// NFTitle is an NF's display name.
+func NFTitle(nf string) string {
+	if t, ok := nfTitles[nf]; ok {
+		return t
+	}
+	return strings.ToUpper(nf)
+}
+
+// Bindings are the firewall bindings of a plan: the RAN-facing listeners
+// (S1-MME, NGAP, S1-U and N3 GTP-U) are open to anyone; every other
+// listener is local (the NFs reach each other on this host). OSPF on the
+// transit link is the network module's own rule.
+func Bindings(s core.Site) []network.Binding {
+	var out []network.Binding
+	seen := map[string]bool{}
+	for _, l := range core.Listeners(s) {
+		from := network.FromLocal
+		used := fmt.Sprintf("Open5GS %s %s", NFTitle(l.NF), l.Role)
+		if a, err := netip.ParseAddr(l.Address); err == nil && !a.IsLoopback() && core.IMSOpens(s, l.NF, l.Role) {
+			from = network.FromCore
+			used = fmt.Sprintf("Open5GS %s %s (EasyIMS)", NFTitle(l.NF), l.Role)
+		}
+		if l.External {
+			from = network.FromAny
+			if l.RAN != "" {
+				used = fmt.Sprintf("Open5GS %s %s (%s)", NFTitle(l.NF), l.RAN, strings.ToUpper(l.Role))
+			}
+		}
+		k := l.Address + "/" + l.Proto + "/" + strconv.Itoa(l.Port) + "/" + from
+		if seen[k] {
+			continue
+		}
+		seen[k] = true
+		out = append(out, network.Binding{Address: l.Address, UsedBy: used, Proto: l.Proto, Ports: strconv.Itoa(l.Port), From: from})
+	}
+	// BIND also answers EasyIMS (the epc/5gc zones) on the IMS-facing
+	// address (L2) or its own /32 (L3); BIND is not an NF, so it has no
+	// listener above.
+	if x := core.IMSDNSAddress(s); x != "" {
+		for _, proto := range []string{"udp", "tcp"} {
+			out = append(out, network.Binding{Address: x, UsedBy: "BIND DNS (EasyIMS)", Proto: proto, Ports: "53", From: network.FromCore})
+		}
+	}
+	// DNS clients (Wi-Fi networks, UE pools handing out BIND's address)
+	// are not known to the firewall as sources, and UEs and access points
+	// change address: open DNS on BIND's address to everyone and let BIND's
+	// own ACL ("clients", with allow-query and allow-recursion) restrict
+	// who is answered.
+	if x := core.DNSAddress(s); x != "" && len(core.DNSClients(s)) > 0 {
+		for _, proto := range []string{"udp", "tcp"} {
+			out = append(out, network.Binding{Address: x, UsedBy: "BIND DNS (DNS clients)", Proto: proto, Ports: "53", From: network.FromAny})
+		}
+	}
+	return out
+}
+
+// FirewallPeers are EasyIMS's addresses (P-CSCF, Rx peer) that reach the
+// bindings opened to it, from the plan in force (or the one a deployment
+// acts for).
+func (p *Provisioner) FirewallPeers(ctx context.Context) []string {
+	if s := siteFrom(ctx); s != nil {
+		return core.IMSPeers(*s)
+	}
+	st, _, err := p.load(ctx)
+	if err != nil || st.Applied == nil || !st.Deployed {
+		return nil
+	}
+	a := st.Applied.Clone()
+	core.Normalize(&a)
+	return core.IMSPeers(a)
+}
+
+// FirewallBindings are the core's bindings for the network services
+// callback: those of the site a deployment acts for (WithSite), else those
+// of the plan in force, else none.
+func (p *Provisioner) FirewallBindings(ctx context.Context) []network.Binding {
+	if s := siteFrom(ctx); s != nil {
+		return Bindings(*s)
+	}
+	st, _, err := p.load(ctx)
+	if err != nil {
+		p.log.Warn("core: firewall bindings: load the plan in force", "err", err)
+		return nil
+	}
+	if st.Applied == nil || !st.Deployed {
+		return nil
+	}
+	a := st.Applied.Clone()
+	core.Normalize(&a)
+	return Bindings(a)
+}

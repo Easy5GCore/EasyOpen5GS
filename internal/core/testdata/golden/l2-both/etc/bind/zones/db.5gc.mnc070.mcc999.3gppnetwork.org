@@ -1,0 +1,34 @@
+; Zone 5gc.mnc070.mcc999.3gppnetwork.org: the 5G core (TS 23.003 §28.3.2).
+; Managed by EasyOpen5GS: rendered from the core plan. Your edits are kept:
+; the next core deployment merges them into its new rendering.
+$ORIGIN 5gc.mnc070.mcc999.3gppnetwork.org.
+$TTL 300
+@ IN SOA ns.5gc.mnc070.mcc999.3gppnetwork.org. hostmaster.5gc.mnc070.mcc999.3gppnetwork.org. (
+	1 ; serial
+	3600 ; refresh
+	900 ; retry
+	604800 ; expire
+	300 ) ; negative TTL
+
+@                                        IN NS    ns
+ns                                       IN A     127.0.0.1
+
+smf                                      IN A     127.0.0.4
+metrics.smf                              IN A     127.0.9.4
+upf                                      IN A     127.0.0.7
+n3.upf                                   IN A     172.16.0.226
+metrics.upf                              IN A     127.0.9.5
+amf                                      IN A     127.0.0.5
+n2.amf                                   IN A     172.16.0.225
+metrics.amf                              IN A     127.0.9.8
+nrf                                      IN A     127.0.0.10
+scp                                      IN A     127.0.0.200
+ausf                                     IN A     127.0.0.11
+udm                                      IN A     127.0.0.12
+udr                                      IN A     127.0.0.20
+pcf                                      IN A     127.0.0.13
+metrics.pcf                              IN A     127.0.9.14
+nssf                                     IN A     127.0.0.14
+bsf                                      IN A     127.0.0.15
+pt00.set001.region02.amfi                IN A     127.0.0.5
+set001.region02.amfset                   IN A     127.0.0.5

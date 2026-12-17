@@ -1,0 +1,103 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 600" font-family="inherit" role="img" aria-labelledby="network-zones-title network-zones-desc">
+  <title id="network-zones-title">Network zones, NF addresses and firewall sets</title>
+  <desc id="network-zones-desc">The EasyOpen5GS host sits between the management network, the RAN, the data network and other packet-core hosts. The management network reaches the web UI, the API and SSH through the @mgmt set. eNodeBs reach the MME on S1-MME (SCTP 36412) and the SGW-U on S1-U (GTP-U, UDP 2152); gNodeBs reach the AMF on N2 (SCTP 38412) and the UPF on N3 (GTP-U, UDP 2152). The UPF sends the UEs' traffic, from the UE pools, to the data network, whose router needs a route to the pools via the host; the @ue set holds the UEs' addresses. The other NFs (NRF, SCP, SMF, SGW-C, AUSF, UDM, UDR, PCF, NSSF, BSF, HSS, PCRF) talk to each other over SBI, PFCP and Diameter, and MongoDB holds the subscribers, inside the host. Other packet-core hosts are the @core set, reaching only what a rule allows them. The nftables table inet easyopen5gs drops everything else in appliance mode.</desc>
+  <defs>
+    <marker id="network-zones-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="var(--color-fg-muted)"/>
+    </marker>
+  </defs>
+
+  <!-- Management zone -->
+  <rect x="300" y="12" width="360" height="74" rx="10" fill="var(--color-bg)" stroke="var(--color-line-strong)" stroke-dasharray="6 4"/>
+  <text x="480" y="38" font-size="14" font-weight="600" text-anchor="middle" fill="var(--color-fg)">Management network</text>
+  <text x="480" y="57" font-size="12" text-anchor="middle" fill="var(--color-fg-muted)">Administrators' browsers and SSH clients</text>
+  <text x="480" y="74" font-size="11" text-anchor="middle" fill="var(--color-fg-subtle)">e.g. 192.0.2.0/24</text>
+
+  <!-- RAN zone -->
+  <rect x="12" y="180" width="200" height="200" rx="10" fill="var(--color-bg)" stroke="var(--color-line-strong)" stroke-dasharray="6 4"/>
+  <text x="112" y="206" font-size="14" font-weight="600" text-anchor="middle" fill="var(--color-fg)">RAN</text>
+  <g font-size="13" font-weight="600" text-anchor="middle" fill="var(--color-fg)">
+    <rect x="32" y="220" width="160" height="38" rx="8" fill="var(--color-info-soft)" stroke="var(--color-info)" stroke-width="1.5"/>
+    <text x="112" y="244">eNodeBs (4G)</text>
+    <rect x="32" y="268" width="160" height="38" rx="8" fill="var(--color-info-soft)" stroke="var(--color-info)" stroke-width="1.5"/>
+    <text x="112" y="292">gNodeBs (5G)</text>
+  </g>
+  <g font-size="11" text-anchor="middle">
+    <text x="112" y="328" fill="var(--color-fg-muted)">S1-MME, N2: SCTP</text>
+    <text x="112" y="344" fill="var(--color-fg-muted)">S1-U, N3: GTP-U</text>
+    <text x="112" y="364" fill="var(--color-fg-subtle)">e.g. 198.51.100.0/24</text>
+  </g>
+
+  <!-- Data network zone -->
+  <rect x="748" y="180" width="200" height="200" rx="10" fill="var(--color-bg)" stroke="var(--color-line-strong)" stroke-dasharray="6 4"/>
+  <text x="848" y="206" font-size="14" font-weight="600" text-anchor="middle" fill="var(--color-fg)">Data network</text>
+  <rect x="768" y="226" width="160" height="48" rx="8" fill="var(--color-pink-soft)" stroke="var(--color-pink)" stroke-width="1.5"/>
+  <text x="848" y="247" font-size="13" font-weight="600" text-anchor="middle" fill="var(--color-fg)">Router</text>
+  <text x="848" y="264" font-size="11" text-anchor="middle" fill="var(--color-fg-muted)">internet or enterprise</text>
+  <g font-size="11" text-anchor="middle">
+    <text x="848" y="300" fill="var(--color-fg-muted)">needs a route to the</text>
+    <text x="848" y="316" fill="var(--color-fg-muted)">UE pools via the host</text>
+    <text x="848" y="364" fill="var(--color-fg-subtle)">SGi / N6</text>
+  </g>
+
+  <!-- Core peers zone -->
+  <rect x="300" y="520" width="360" height="68" rx="10" fill="var(--color-bg)" stroke="var(--color-line-strong)" stroke-dasharray="6 4"/>
+  <text x="480" y="546" font-size="14" font-weight="600" text-anchor="middle" fill="var(--color-fg)">Other packet-core hosts</text>
+  <text x="480" y="566" font-size="12" text-anchor="middle" fill="var(--color-fg-muted)">the @core set: only what a rule allows them</text>
+
+  <!-- Firewall and host -->
+  <rect x="236" y="102" width="488" height="400" rx="14" fill="none" stroke="var(--color-warn)" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <rect x="246" y="112" width="468" height="380" rx="12" fill="var(--color-surface)" stroke="var(--color-line-strong)" stroke-width="1.5"/>
+  <text x="262" y="146" font-size="12" font-weight="600" fill="var(--color-fg-muted)">EasyOpen5GS host</text>
+
+  <!-- Management services -->
+  <rect x="400" y="126" width="240" height="46" rx="8" fill="var(--color-accent-soft)" stroke="var(--color-accent)" stroke-width="1.5"/>
+  <text x="520" y="146" font-size="13" font-weight="600" text-anchor="middle" fill="var(--color-fg)">Web UI and API (HTTPS) · SSH</text>
+  <text x="520" y="163" font-size="11" text-anchor="middle" fill="var(--color-fg-muted)">port 8443 · SSH port 22</text>
+
+  <!-- RAN-facing NFs -->
+  <rect x="262" y="194" width="210" height="132" rx="8" fill="var(--color-violet-soft)" stroke="var(--color-violet)" stroke-width="1.5"/>
+  <text x="278" y="216" font-size="13" font-weight="600" fill="var(--color-fg)">RAN-facing NFs</text>
+  <g font-size="11" fill="var(--color-fg-muted)">
+    <text x="278" y="238">MME · S1-MME, SCTP 36412</text>
+    <text x="278" y="256">AMF · N2, SCTP 38412</text>
+    <text x="278" y="274">SGW-U · S1-U, UDP 2152</text>
+    <text x="278" y="292">UPF · N3, UDP 2152</text>
+    <text x="278" y="314" fill="var(--color-fg-subtle)">L2: host addresses · L3: /32s</text>
+  </g>
+
+  <!-- User plane out -->
+  <rect x="490" y="194" width="208" height="132" rx="8" fill="var(--color-violet-soft)" stroke="var(--color-violet)" stroke-width="1.5"/>
+  <text x="506" y="216" font-size="13" font-weight="600" fill="var(--color-fg)">User plane out</text>
+  <g font-size="11" fill="var(--color-fg-muted)">
+    <text x="506" y="238">UPF toward the data network</text>
+    <text x="506" y="256">UE pool, e.g. 10.45.0.0/16</text>
+    <text x="506" y="292" fill="var(--color-fg)">@ue: the UEs' addresses,</text>
+    <text x="506" y="310" fill="var(--color-fg)">for services they reach here</text>
+  </g>
+
+  <!-- Internal -->
+  <rect x="262" y="344" width="436" height="104" rx="8" fill="var(--color-bg)" stroke="var(--color-line-strong)" stroke-width="1.5"/>
+  <text x="278" y="366" font-size="13" font-weight="600" fill="var(--color-fg)">Inside the host only</text>
+  <g font-size="11" fill="var(--color-fg-muted)">
+    <text x="278" y="388">NRF, SCP, SMF, SGW-C, AUSF, UDM, UDR, PCF, NSSF, BSF, HSS, PCRF</text>
+    <text x="278" y="406">SBI, PFCP and Diameter between the NFs</text>
+  </g>
+  <rect x="278" y="418" width="150" height="22" rx="11" fill="var(--color-ok-soft)" stroke="var(--color-ok)" stroke-width="1.5"/>
+  <text x="353" y="433" font-size="11" font-weight="600" text-anchor="middle" fill="var(--color-fg)">MongoDB: subscribers</text>
+
+  <text x="262" y="478" font-size="11" fill="var(--color-fg-muted)">Firewall (nftables, inet easyopen5gs): appliance mode drops the rest</text>
+
+  <!-- Arrows -->
+  <g stroke="var(--color-fg-muted)" stroke-width="1.5" fill="none">
+    <line x1="520" y1="86" x2="520" y2="124" marker-end="url(#network-zones-arrow)"/>
+    <line x1="192" y1="239" x2="260" y2="239" marker-end="url(#network-zones-arrow)"/>
+    <line x1="192" y1="287" x2="260" y2="287" marker-end="url(#network-zones-arrow)"/>
+    <line x1="698" y1="250" x2="766" y2="250" marker-start="url(#network-zones-arrow)" marker-end="url(#network-zones-arrow)"/>
+    <line x1="480" y1="518" x2="480" y2="450" stroke-dasharray="4 3" marker-end="url(#network-zones-arrow)"/>
+  </g>
+  <g font-size="11" font-weight="600" fill="var(--color-fg)">
+    <text x="530" y="98">@mgmt</text>
+    <text x="490" y="514">@core</text>
+  </g>
+</svg>

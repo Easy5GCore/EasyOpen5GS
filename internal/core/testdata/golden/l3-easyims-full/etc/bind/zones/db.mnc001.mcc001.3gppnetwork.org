@@ -1,0 +1,19 @@
+; Zone mnc001.mcc001.3gppnetwork.org: the PLMN's domain; its ims subdomain is EasyIMS's, delegated to its DNS.
+; Managed by EasyOpen5GS: rendered from the core plan. Your edits are kept:
+; the next core deployment merges them into its new rendering.
+$ORIGIN mnc001.mcc001.3gppnetwork.org.
+$TTL 300
+@ IN SOA ns.mnc001.mcc001.3gppnetwork.org. hostmaster.mnc001.mcc001.3gppnetwork.org. (
+	1 ; serial
+	3600 ; refresh
+	900 ; retry
+	604800 ; expire
+	300 ) ; negative TTL
+
+@                                        IN NS    ns
+ns                                       IN A     127.0.0.1
+
+ims                                      IN NS    ns.ims
+ns.ims                                   IN A     192.0.2.72
+5gc                                      IN NS    ns
+epc                                      IN NS    ns

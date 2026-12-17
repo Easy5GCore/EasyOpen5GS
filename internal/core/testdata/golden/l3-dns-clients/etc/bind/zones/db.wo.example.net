@@ -1,0 +1,16 @@
+; Zone wo.example.net: the local record (the core plan's DNS records).
+; Managed by EasyOpen5GS: rendered from the core plan. Your edits are kept:
+; the next core deployment merges them into its new rendering.
+$ORIGIN wo.example.net.
+$TTL 300
+@ IN SOA ns.wo.example.net. hostmaster.wo.example.net. (
+	1 ; serial
+	3600 ; refresh
+	900 ; retry
+	604800 ; expire
+	300 ) ; negative TTL
+
+@                                        IN NS    ns
+ns                                       IN A     127.0.0.1
+
+@                                        IN A     192.0.2.60

@@ -1,0 +1,25 @@
+# EasyOpen5GS: the Open5GS NRF, from the core build in
+# /usr/lib/easyopen5gs/open5gs (packaging/open5gs/install-open5gs.sh).
+# The configuration is EasyOpen5GS's: /etc/open5gs/nrf.yaml.
+[Unit]
+Description=Open5GS NRF Daemon
+Wants=easyopen5gs-dns-ready.service mongod.service
+After=network-online.target easyopen5gs-dns-ready.service
+# Never give up: an NF that cannot reach its peers, MongoDB or DNS yet
+# exits (some with status 0) and is started again.
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+
+User=open5gs
+Group=open5gs
+
+Restart=always
+ExecStart=/usr/lib/easyopen5gs/open5gs/bin/open5gs-nrfd -c /etc/open5gs/nrf.yaml
+RestartSec=3
+RestartPreventExitStatus=1
+ExecReload=/bin/kill -HUP $MAINPID
+
+[Install]
+WantedBy=multi-user.target

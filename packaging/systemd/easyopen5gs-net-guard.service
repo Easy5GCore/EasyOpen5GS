@@ -1,0 +1,17 @@
+[Unit]
+Description=EasyOpen5GS network guard (reverts a network change that was not confirmed before a restart)
+Documentation=https://github.com/Easy5GCore/EasyOpen5GS
+DefaultDependencies=no
+After=local-fs.target
+# frr.service too: an unconfirmed change's FRR files are restored before
+# FRR starts.
+Before=systemd-networkd.service network-pre.target easyopen5gs-firewall.service frr.service
+Wants=network-pre.target
+ConditionPathExists=/var/lib/easyopen5gs/net/pending
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/easyopen5gs-agent net-guard
+
+[Install]
+WantedBy=sysinit.target

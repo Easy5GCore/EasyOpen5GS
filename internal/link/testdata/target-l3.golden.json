@@ -1,0 +1,201 @@
+{
+  "changes": [
+    {
+      "path": "ims.bgp",
+      "before": null,
+      "after": {
+        "address": "192.0.2.10",
+        "bfd": false,
+        "description": "EasyIMS (link)",
+        "multihop": 0,
+        "password_set": false,
+        "remote_asn": 64512
+      },
+      "text": "EasyIMS as BGP neighbor 192.0.2.10 (AS 64512)"
+    },
+    {
+      "path": "ims.dns",
+      "before": "",
+      "after": "192.0.2.72",
+      "text": "Delegate the IMS zones to EasyIMS's DNS 192.0.2.72"
+    },
+    {
+      "path": "ims.enabled",
+      "before": false,
+      "after": true,
+      "text": "Work next to EasyIMS"
+    },
+    {
+      "path": "ims.n5",
+      "before": false,
+      "after": true,
+      "text": "N5: open the SCP to EasyIMS's P-CSCF (5G voice QoS, PCF qosVoNR)"
+    },
+    {
+      "path": "ims.networks",
+      "before": [],
+      "after": [
+        "192.0.2.64/27"
+      ],
+      "text": "EasyIMS's addresses: firewall and NAT exemption"
+    },
+    {
+      "path": "ims.pcscf",
+      "before": null,
+      "after": [
+        "192.0.2.70"
+      ],
+      "text": "Hand the P-CSCF [192.0.2.70] to UEs on the IMS DNN"
+    },
+    {
+      "path": "ims.pcscf_address",
+      "before": "",
+      "after": "192.0.2.70",
+      "text": "Peer the PCRF with the P-CSCF on Rx"
+    },
+    {
+      "path": "ims.pcscf_identity",
+      "before": "",
+      "after": "pcscf.ims.mnc001.mcc001.3gppnetwork.org",
+      "text": "Peer the PCRF with the P-CSCF on Rx"
+    },
+    {
+      "path": "ims.pcscf_port",
+      "before": 3871,
+      "after": 3868,
+      "text": "Peer the PCRF with the P-CSCF on Rx"
+    },
+    {
+      "path": "ims.share_metrics",
+      "before": false,
+      "after": true,
+      "text": "Share the NF metrics with EasyIMS: true"
+    },
+    {
+      "path": "ims.sms_over_ims",
+      "before": "",
+      "after": "sip:smsc.ims.mnc001.mcc001.3gppnetwork.org:7090",
+      "text": "HSS sms_over_ims = sip:smsc.ims.mnc001.mcc001.3gppnetwork.org:7090"
+    },
+    {
+      "path": "ims.sources",
+      "before": [],
+      "after": [
+        "192.0.2.70",
+        "192.0.2.72",
+        "192.0.2.10"
+      ],
+      "text": "EasyIMS's addresses: firewall and NAT exemption"
+    },
+    {
+      "path": "ims.xcap",
+      "before": false,
+      "after": true,
+      "text": "The xcap DNN for Ut"
+    },
+    {
+      "path": "dnns[1]",
+      "before": null,
+      "after": {
+        "name": "ims",
+        "subnet": "10.46.0.0/16",
+        "gateway": "10.46.0.1",
+        "dns": [
+          "192.0.2.72"
+        ],
+        "mtu": 1380,
+        "nat": false,
+        "announce": true,
+        "purpose": "ims"
+      },
+      "text": "Add the ims DNN (10.46.0.0/16, no NAT, announced to EasyIMS)"
+    },
+    {
+      "path": "dnns[2]",
+      "before": null,
+      "after": {
+        "name": "xcap",
+        "subnet": "10.47.0.0/16",
+        "gateway": "10.47.0.1",
+        "dns": [
+          "192.0.2.72"
+        ],
+        "mtu": 1400,
+        "nat": false,
+        "announce": true,
+        "purpose": "ut"
+      },
+      "text": "Add the xcap DNN (10.47.0.0/16, no NAT, announced to EasyIMS)"
+    }
+  ],
+  "dnns": [
+    {
+      "name": "internet",
+      "subnet": "10.45.0.0/24",
+      "gateway": "10.45.0.1",
+      "dns": [
+        "9.9.9.9"
+      ],
+      "mtu": 1400,
+      "nat": true,
+      "announce": false
+    },
+    {
+      "name": "ims",
+      "subnet": "10.46.0.0/16",
+      "gateway": "10.46.0.1",
+      "dns": [
+        "192.0.2.72"
+      ],
+      "mtu": 1380,
+      "nat": false,
+      "announce": true,
+      "purpose": "ims"
+    },
+    {
+      "name": "xcap",
+      "subnet": "10.47.0.0/16",
+      "gateway": "10.47.0.1",
+      "dns": [
+        "192.0.2.72"
+      ],
+      "mtu": 1400,
+      "nat": false,
+      "announce": true,
+      "purpose": "ut"
+    }
+  ],
+  "ims": {
+    "enabled": true,
+    "dnn": "ims",
+    "pcscf": [
+      "192.0.2.70"
+    ],
+    "pcscf_identity": "pcscf.ims.mnc001.mcc001.3gppnetwork.org",
+    "pcscf_address": "192.0.2.70",
+    "pcscf_port": 3868,
+    "n5": true,
+    "xcap": true,
+    "sms_over_ims": "sip:smsc.ims.mnc001.mcc001.3gppnetwork.org:7090",
+    "aaa_peers": [],
+    "share_metrics": true,
+    "sources": [
+      "192.0.2.70",
+      "192.0.2.72",
+      "192.0.2.10"
+    ],
+    "managed_by": "",
+    "networks": [
+      "192.0.2.64/27"
+    ],
+    "dns": "192.0.2.72",
+    "bgp": {
+      "address": "192.0.2.10",
+      "remote_asn": 64512,
+      "description": "EasyIMS (link)",
+      "bfd": false,
+      "multihop": 0,
+      "password_set": false
+    }
+  }
+}

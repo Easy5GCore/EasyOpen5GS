@@ -1,0 +1,199 @@
+{
+  "schema_version": {
+    "$numberInt": "1"
+  },
+  "imsi": "001010000000001",
+  "msisdn": [
+    "15551230001"
+  ],
+  "security": {
+    "k": "465B5CE8B199B49FAA5F0A2EE238A6BC",
+    "opc": "CD63CB71954A9F4E48A5994E37A02BAF",
+    "op": null,
+    "amf": "8000",
+    "sqn": {
+      "$numberLong": "1"
+    }
+  },
+  "ambr": {
+    "downlink": {
+      "value": {
+        "$numberInt": "150500"
+      },
+      "unit": {
+        "$numberInt": "1"
+      }
+    },
+    "uplink": {
+      "value": {
+        "$numberInt": "50"
+      },
+      "unit": {
+        "$numberInt": "2"
+      }
+    }
+  },
+  "slice": [
+    {
+      "sst": {
+        "$numberInt": "1"
+      },
+      "default_indicator": true,
+      "session": [
+        {
+          "name": "internet",
+          "type": {
+            "$numberInt": "3"
+          },
+          "qos": {
+            "index": {
+              "$numberInt": "9"
+            },
+            "arp": {
+              "priority_level": {
+                "$numberInt": "8"
+              },
+              "pre_emption_capability": {
+                "$numberInt": "1"
+              },
+              "pre_emption_vulnerability": {
+                "$numberInt": "1"
+              }
+            }
+          },
+          "ambr": {
+            "downlink": {
+              "value": {
+                "$numberInt": "1000"
+              },
+              "unit": {
+                "$numberInt": "2"
+              }
+            },
+            "uplink": {
+              "value": {
+                "$numberInt": "1000"
+              },
+              "unit": {
+                "$numberInt": "2"
+              }
+            }
+          },
+          "pcc_rule": []
+        },
+        {
+          "name": "ims",
+          "type": {
+            "$numberInt": "3"
+          },
+          "qos": {
+            "index": {
+              "$numberInt": "5"
+            },
+            "arp": {
+              "priority_level": {
+                "$numberInt": "1"
+              },
+              "pre_emption_capability": {
+                "$numberInt": "1"
+              },
+              "pre_emption_vulnerability": {
+                "$numberInt": "1"
+              }
+            }
+          },
+          "ambr": {
+            "downlink": {
+              "value": {
+                "$numberInt": "2"
+              },
+              "unit": {
+                "$numberInt": "2"
+              }
+            },
+            "uplink": {
+              "value": {
+                "$numberInt": "2"
+              },
+              "unit": {
+                "$numberInt": "2"
+              }
+            }
+          },
+          "ue": {
+            "ipv4": "10.46.0.7"
+          },
+          "pcc_rule": []
+        }
+      ]
+    },
+    {
+      "sst": {
+        "$numberInt": "1"
+      },
+      "sd": "00000a",
+      "default_indicator": false,
+      "session": [
+        {
+          "name": "internet",
+          "type": {
+            "$numberInt": "3"
+          },
+          "qos": {
+            "index": {
+              "$numberInt": "9"
+            },
+            "arp": {
+              "priority_level": {
+                "$numberInt": "8"
+              },
+              "pre_emption_capability": {
+                "$numberInt": "1"
+              },
+              "pre_emption_vulnerability": {
+                "$numberInt": "1"
+              }
+            }
+          },
+          "ambr": {
+            "downlink": {
+              "value": {
+                "$numberInt": "1000"
+              },
+              "unit": {
+                "$numberInt": "2"
+              }
+            },
+            "uplink": {
+              "value": {
+                "$numberInt": "1000"
+              },
+              "unit": {
+                "$numberInt": "2"
+              }
+            }
+          },
+          "pcc_rule": []
+        }
+      ]
+    }
+  ],
+  "access_restriction_data": {
+    "$numberInt": "32"
+  },
+  "subscriber_status": {
+    "$numberInt": "0"
+  },
+  "operator_determined_barring": {
+    "$numberInt": "0"
+  },
+  "network_access_mode": {
+    "$numberInt": "0"
+  },
+  "subscribed_rau_tau_timer": {
+    "$numberInt": "12"
+  },
+  "__v": {
+    "$numberInt": "0"
+  }
+}

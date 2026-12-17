@@ -1,0 +1,13 @@
+[[ template "managed" ]]
+[[ template "logger" "sgwc" ]]
+
+sgwc:
+  gtpc:
+    server:
+      - address: [[ name "sgwc" "gtpc" ]]
+  pfcp:
+    server:
+      - address: [[ name "sgwc" "pfcp" ]]
+    client:
+      sgwu:
+        - address: [[ name "sgwu" "pfcp" ]]

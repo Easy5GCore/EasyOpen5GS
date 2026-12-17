@@ -1,0 +1,1714 @@
+# Open5GS settings catalog: transport keys (GTP-C, GTP-U, PFCP, freeDiameter YAML form, socket options).
+# Written from the Open5GS v2.8.0 parsers (lib/gtp, lib/pfcp, lib/app, lib/core, lib/sctp, lib/diameter, src/mme, src/smf, src/sgwc, src/upf, src/hss, src/pcrf).
+
+# ---------------------------------------------------------------------------
+# Socket options (ogs_app_parse_sockopt_config, defaults from ogs_sockopt_init)
+# ---------------------------------------------------------------------------
+- match: "**.option"
+  group: "Socket options"
+  type: "section"
+  example: |-
+    option:
+      sctp:
+        spp_hbinterval: 5000
+        srto_max: 5000
+      sctp_nodelay: true
+  desc: >-
+    Per-socket tuning block written inside one server item (or SGsAP client item). It is accepted in
+    amf.ngap.server[], mme.s1ap.server[], mme.sgsap.client[], every NF's sbi.server[] and
+    metrics.server[], and in gtpc.server[], gtpu.server[] and pfcp.server[]. Only options that fit the
+    socket type take effect: the sctp options, sctp_nodelay and so_linger on the SCTP (Stream Control
+    Transmission Protocol) sockets of NGAP, S1AP and SGsAP; tcp_nodelay and so_linger on the SBI
+    (Service Based Interface) HTTP/2 TCP listener; so_bindtodevice on the UDP servers of GTP-C, GTP-U
+    and PFCP. On metrics.server the block is parsed and stored but never applied. Options you leave
+    out keep their built-in defaults, which are also used when the whole block is absent. Unlike most
+    sections, an unknown key here is a hard error and the NF refuses to start.
+- match: "**.option.sctp"
+  group: "Socket options"
+  type: "section"
+  example: |-
+    sctp:
+      spp_hbinterval: 5000
+      srto_initial: 3000
+      srto_min: 1000
+      srto_max: 5000
+      sinit_num_ostreams: 30
+  desc: >-
+    SCTP (Stream Control Transmission Protocol) association parameters, applied with setsockopt
+    (SCTP_PEER_ADDR_PARAMS, SCTP_RTOINFO, SCTP_INITMSG) when the socket is created. They matter only
+    on SCTP sockets: NGAP (N2, AMF to gNB), S1AP (S1-MME, MME to eNB) and SGsAP (SGs, MME to
+    MSC/VLR). On TCP and UDP sockets they are ignored. Diameter over SCTP is run by freeDiameter and
+    does not use these values. Times are in milliseconds. If the kernel rejects a value (for example
+    srto_min above srto_max) the NF aborts at startup. An unknown key inside this block is an error.
+- match: "**.option.sctp.spp_hbinterval"
+  group: "Socket options"
+  type: "int"
+  default: "5000"
+  default_text: "5000 (5 seconds)"
+  unit: "ms"
+  example: "5000"
+  desc: >-
+    SCTP heartbeat interval in milliseconds (spp_hbinterval of SCTP_PEER_ADDR_PARAMS, RFC 9260 §8.3).
+    SCTP sends a HEARTBEAT chunk on an idle path this often to check that the peer (gNB, eNB or
+    MSC/VLR) is still alive; Linux adds the current retransmission timeout and some jitter. A lower
+    value detects a dead peer sooner at the cost of a little extra traffic. Open5GS sets 5000 ms
+    when absent (the Linux kernel default would be 30000 ms).
+- match: "**.option.sctp.spp_sackdelay"
+  group: "Socket options"
+  type: "int"
+  default: "200"
+  unit: "ms"
+  range: "1-500"
+  example: "200"
+  desc: >-
+    Delayed SACK (Selective Acknowledgement) timer in milliseconds (spp_sackdelay of
+    SCTP_PEER_ADDR_PARAMS). The receiver waits up to this long before acknowledging received data so
+    the acknowledgement can ride along with outgoing data. Linux rejects values above 500 ms (the RFC
+    9260 limit), which makes the NF abort at startup. Open5GS sets 200 ms when absent.
+- match: "**.option.sctp.srto_initial"
+  group: "Socket options"
+  type: "int"
+  default: "3000"
+  default_text: "3000 (3 seconds)"
+  unit: "ms"
+  example: "3000"
+  desc: >-
+    Initial RTO (Retransmission Timeout) in milliseconds (srto_initial of SCTP_RTOINFO). This is how
+    long SCTP waits for an acknowledgement before the first retransmission, until it has measured
+    the real round-trip time. Must lie between srto_min and srto_max. Open5GS sets 3000 ms when
+    absent, the RFC 9260 recommended value.
+- match: "**.option.sctp.srto_min"
+  group: "Socket options"
+  type: "int"
+  default: "1000"
+  default_text: "1000 (1 second)"
+  unit: "ms"
+  example: "1000"
+  desc: >-
+    Lower bound of the RTO (Retransmission Timeout) in milliseconds (srto_min of SCTP_RTOINFO).
+    The measured timeout never goes below this value. Must not exceed srto_initial or srto_max.
+    Open5GS sets 1000 ms when absent, the RFC 9260 recommended value.
+- match: "**.option.sctp.srto_max"
+  group: "Socket options"
+  type: "int"
+  default: "5000"
+  default_text: "5000 (5 seconds)"
+  unit: "ms"
+  example: "5000"
+  desc: >-
+    Upper bound of the RTO (Retransmission Timeout) in milliseconds (srto_max of SCTP_RTOINFO). After
+    repeated losses the timeout doubles up to this ceiling. Open5GS sets 5000 ms when absent, far
+    below the RFC 9260 value of 60000 ms, so a dead RAN (Radio Access Network) node is noticed
+    within seconds. Must not be lower than srto_min or srto_initial.
+- match: "**.option.sctp.sinit_num_ostreams"
+  group: "Socket options"
+  type: "int"
+  default: "30"
+  default_text: "30 outbound streams"
+  unit: "count"
+  range: "2-65535"
+  example: "30"
+  desc: >-
+    Number of outbound SCTP streams requested in the INIT chunk (sinit_num_ostreams of
+    SCTP_INITMSG). The association gets the smaller of this value and the peer's inbound stream
+    limit. Open5GS sends non-UE-associated signalling on stream 0 and spreads UE-associated messages
+    over streams 1 to n-1, so the value must be at least 2 (Open5GS asserts and aborts otherwise).
+    Default 30 (OGS_DEFAULT_SCTP_MAX_NUM_OF_OSTREAMS). On mme.sgsap.client it also sets the stream
+    count used towards the MSC/VLR.
+- match: "**.option.sctp.sinit_max_instreams"
+  group: "Socket options"
+  type: "int"
+  default: "65535"
+  default_text: "65535 inbound streams"
+  unit: "count"
+  range: "1-65535"
+  example: "65535"
+  desc: >-
+    Maximum number of inbound SCTP streams this end accepts (sinit_max_instreams of SCTP_INITMSG),
+    announced to the peer in INIT/INIT-ACK. The peer may open at most this many streams towards
+    Open5GS. Default 65535, the protocol maximum, so the peer's own setting decides.
+- match: "**.option.sctp.sinit_max_attempts"
+  group: "Socket options"
+  type: "int"
+  default: "4"
+  default_text: "4 attempts"
+  unit: "count"
+  example: "4"
+  desc: >-
+    How many times SCTP retransmits an INIT chunk before giving up on setting up an association
+    (sinit_max_attempts of SCTP_INITMSG). Relevant where Open5GS opens the association itself, as on
+    the SGsAP client towards the MSC/VLR. Default 4 (the RFC 9260 default is 8).
+- match: "**.option.sctp.sinit_max_init_timeo"
+  group: "Socket options"
+  type: "int"
+  default: "8000"
+  default_text: "8000 (8 seconds)"
+  unit: "ms"
+  example: "8000"
+  desc: >-
+    Maximum retransmission timeout for INIT chunks in milliseconds (sinit_max_init_timeo of
+    SCTP_INITMSG). The wait between INIT retransmissions grows up to this cap while an association
+    is being set up. Default 8000 ms.
+- match: "**.option.sctp_nodelay"
+  group: "Socket options"
+  type: "bool"
+  default: "true"
+  example: "true"
+  desc: >-
+    Sets SCTP_NODELAY on SCTP sockets (NGAP, S1AP, SGsAP). true (the default) sends each signalling
+    message at once instead of holding small messages back to bundle them, which keeps call setup
+    and paging latency low. false re-enables bundling delay and logs "SCTP NO_DELAY Disabled".
+    No effect on TCP or UDP sockets.
+- match: "**.option.so_bindtodevice"
+  group: "Socket options"
+  type: "string"
+  example: "vrf-core"
+  desc: >-
+    Network interface name passed to SO_BINDTODEVICE on the UDP server sockets of GTP-C, GTP-U and
+    PFCP. The socket then only sends and receives through that interface; when the name is a Linux
+    VRF (Virtual Routing and Forwarding) device the socket uses that VRF's routing table, which is
+    how a UPF interface can be placed in a separate routing domain. Needs CAP_NET_RAW (root or the
+    capability); otherwise the bind fails, that address is skipped and the NF fails to start if no
+    address is left. Not applied to SCTP or TCP sockets. Absent: no device binding.
+- match: "**.option.so_linger"
+  group: "Socket options"
+  type: "section"
+  example: |-
+    so_linger:
+      l_onoff: true
+      l_linger: 0
+  desc: >-
+    SO_LINGER setting for SCTP sockets (NGAP, S1AP, SGsAP) and the SBI TCP listener: what close()
+    does with data still waiting to be sent. It is applied only when l_onoff is true; when absent
+    the operating system default is kept (close returns at once and the stack finishes sending in
+    the background). An unknown key inside this block is an error.
+- match: "**.option.so_linger.l_onoff"
+  group: "Socket options"
+  type: "bool"
+  default: "false"
+  example: "true"
+  desc: >-
+    Turns SO_LINGER on. true: close() waits up to l_linger seconds for queued data to be delivered;
+    with l_linger 0 the connection is aborted at once (TCP sends RST, SCTP sends ABORT instead of a
+    graceful SHUTDOWN). false (the default): SO_LINGER is not set and l_linger is ignored.
+- match: "**.option.so_linger.l_linger"
+  group: "Socket options"
+  type: "int"
+  default: "0"
+  unit: "seconds"
+  example: "0"
+  desc: >-
+    Linger time in seconds used when l_onoff is true: the longest close() blocks while unsent data
+    drains. 0 means abort the connection immediately on close. Ignored when l_onoff is false.
+    Default 0.
+- match: "**.option.tcp_nodelay"
+  group: "Socket options"
+  type: "bool"
+  default: "true"
+  example: "true"
+  desc: >-
+    Sets TCP_NODELAY (turns off Nagle's algorithm) on the TCP listener of the SBI (Service Based
+    Interface) HTTP/2 server. true (the default) sends small HTTP/2 frames immediately, which keeps
+    SBI request latency low. false lets the kernel hold small segments back to coalesce them. No
+    effect on SCTP or UDP sockets.
+
+# ---------------------------------------------------------------------------
+# freeDiameter (YAML form) - hss, mme, pcrf, smf
+# ---------------------------------------------------------------------------
+- match: "NF.freeDiameter"
+  nfs: [hss]
+  group: "Diameter"
+  type: "section"
+  wizard: true
+  example: "/etc/freeDiameter/hss.conf"
+  desc: >-
+    Diameter stack settings of the HSS (Home Subscriber Server), which serves S6a (MME), Cx (IMS
+    I-CSCF/S-CSCF, TS 29.228) and SWx (3GPP AAA server). Two forms are accepted. A string is the path
+    of a freeDiameter configuration file (the EasyOpen5GS wizard writes /etc/freeDiameter/hss.conf).
+    A mapping with identity, realm, listen_on and the other keys below makes Open5GS build the
+    freeDiameter configuration itself; it is used only when no file path is given. Required: without
+    a path, or with a mapping missing identity, realm or listen_on, the HSS stops at startup with
+    "No hss.freeDiameter".
+- match: "NF.freeDiameter"
+  nfs: [mme]
+  group: "Diameter"
+  type: "section"
+  wizard: true
+  example: "/etc/freeDiameter/mme.conf"
+  desc: >-
+    Diameter stack settings of the MME (Mobility Management Entity), used for S6a towards the HSS
+    (TS 29.272: authentication, location update, subscriber data). Two forms are accepted. A string
+    is the path of a freeDiameter configuration file (the EasyOpen5GS wizard writes
+    /etc/freeDiameter/mme.conf). A mapping with identity, realm, listen_on and the other keys below
+    makes Open5GS build the configuration itself; it is used only when no file path is given.
+    Required: without either form, or with a mapping missing identity, realm or listen_on, the MME
+    stops at startup with "No mme.freeDiameter".
+- match: "NF.freeDiameter"
+  nfs: [pcrf]
+  group: "Diameter"
+  type: "section"
+  wizard: true
+  example: "/etc/freeDiameter/pcrf.conf"
+  desc: >-
+    Diameter stack settings of the PCRF (Policy and Charging Rules Function): Gx from the SMF acting
+    as PGW-C (TS 29.212) and Rx from the IMS P-CSCF (TS 29.214, used for VoLTE bearers). Two forms
+    are accepted. A string is the path of a freeDiameter configuration file (the EasyOpen5GS wizard
+    writes /etc/freeDiameter/pcrf.conf). A mapping with identity, realm, listen_on and the other keys
+    below makes Open5GS build the configuration itself; it is used only when no file path is given.
+    Required: without either form, or with a mapping missing identity, realm or listen_on, the PCRF
+    stops at startup with "No pcrf.freeDiameter".
+- match: "NF.freeDiameter"
+  nfs: [smf]
+  group: "Diameter"
+  type: "section"
+  wizard: true
+  example: "/etc/freeDiameter/smf.conf"
+  desc: >-
+    Diameter stack settings of the SMF when it acts as PGW-C in a 4G (EPC) core: Gx to the PCRF
+    (TS 29.212), Gy to an OCS (Online Charging System, TS 32.299) and S6b to a 3GPP AAA server
+    (TS 29.273). Two forms are accepted: a string with the path of a freeDiameter configuration file
+    (the EasyOpen5GS wizard writes /etc/freeDiameter/smf.conf when 4G is enabled), or a mapping with
+    identity, realm, listen_on and the other keys below, used only when no path is given. Optional:
+    when absent, or when the mapping lacks identity, realm or listen_on, the SMF logs "No diameter
+    configuration" and runs without Diameter, which is correct for a 5G-only core (policy comes from
+    the PCF over SBI).
+- match: "NF.freeDiameter.identity"
+  group: "Diameter"
+  type: "string"
+  example: "hss.epc.mnc001.mcc001.3gppnetwork.org"
+  desc: >-
+    Diameter Identity of this node (mapping form only), sent as Origin-Host in every message and in
+    the CER/CEA (Capabilities-Exchange-Request/Answer) handshake. Use the node's FQDN (Fully
+    Qualified Domain Name); 3GPP naming (TS 23.003 §19) is <nf>.epc.mnc<MNC>.mcc<MCC>.3gppnetwork.org.
+    Peers list this exact string as connect[].identity. Required in the mapping form; ignored when
+    freeDiameter is given as a file path.
+- match: "NF.freeDiameter.realm"
+  group: "Diameter"
+  type: "string"
+  example: "epc.mnc001.mcc001.3gppnetwork.org"
+  desc: >-
+    Diameter realm of this node (mapping form only), sent as Origin-Realm. Requests are routed by
+    Destination-Realm, so all EPC nodes normally share one realm such as
+    epc.mnc<MNC>.mcc<MCC>.3gppnetwork.org (TS 23.003 §19.2); IMS peers typically use
+    ims.mnc<MNC>.mcc<MCC>.3gppnetwork.org. Required in the mapping form.
+- match: "NF.freeDiameter.listen_on"
+  group: "Diameter"
+  type: "string"
+  example: "10.10.0.8"
+  desc: >-
+    Local address freeDiameter listens on (mapping form only), on port and sec_port over SCTP and
+    TCP. Must be one numeric IPv4 or IPv6 address: it is parsed with AI_NUMERICHOST, so a DNS name
+    is rejected and Diameter fails to start. Required in the mapping form. Use the file form if you
+    need several listen addresses.
+- match: "NF.freeDiameter.port"
+  group: "Diameter"
+  type: "int"
+  default: "3868"
+  default_text: "3868 (IANA Diameter port, RFC 6733)"
+  range: "1-65535"
+  example: "3868"
+  desc: >-
+    Port for plain (non-TLS) Diameter connections, used on SCTP and TCP (mapping form only). Default
+    3868, the IANA Diameter port that all peers expect. A value of 0 is ignored and keeps 3868 (it
+    cannot disable the listener).
+- match: "NF.freeDiameter.sec_port"
+  group: "Diameter"
+  type: "int"
+  default: "5868"
+  default_text: "5868 (IANA Diameter over TLS/DTLS port, RFC 6733)"
+  range: "1-65535"
+  example: "5868"
+  desc: >-
+    Port for Diameter over TLS/DTLS (Transport/Datagram Transport Layer Security), mapping form only.
+    Default 5868. The mapping form has no keys for TLS certificates and its connect peers are set up
+    without TLS, so this listener is not usable in practice; use the file form for TLS. A value of 0
+    is ignored and keeps 5868.
+- match: "NF.freeDiameter.no_fwd"
+  group: "Diameter"
+  type: "bool"
+  default: "false"
+  example: "true"
+  desc: >-
+    When true, freeDiameter does not act as a relay (its NoRelay flag): messages that are not for a
+    local application are not forwarded to other peers. false (the default) lets the node relay
+    requests between peers. Open5GS network functions are end points, so the sample configs set true.
+- match: "NF.freeDiameter.tc_timer"
+  group: "Diameter"
+  type: "int"
+  default: "30"
+  default_text: "30 (freeDiameter default)"
+  unit: "seconds"
+  example: "30"
+  desc: >-
+    Tc timer in seconds (RFC 6733 §2.1): how long to wait before trying again to connect to a peer
+    whose connection is down or failed. Applies to all connect peers that do not set their own
+    tc_timer. Default 30 seconds; 0 or absent keeps 30.
+- match: "NF.freeDiameter.load_extension"
+  group: "Diameter"
+  type: "list-of-mappings"
+  example: |-
+    - module: dict_nasreq.fdx
+    - module: dict_dcca_3gpp/dict_dcca_3gpp.fdx
+    - module: dbg_msg_dumps.fdx
+      conf: 0x8888
+  desc: >-
+    freeDiameter extensions (.fdx shared objects) to load, in order (mapping form only), like
+    LoadExtension lines in a freeDiameter file. Open5GS registers the 3GPP applications it needs
+    itself; extensions add dictionaries (dict_rfc5777, dict_mip6i, dict_nasreq, dict_nas_mipv6,
+    dict_dcca, dict_dcca_3gpp as in the Open5GS test configs), routing (rt_*), access control
+    (acl_wl) or debugging (dbg_msg_dumps). Items without module are skipped.
+- match: "NF.freeDiameter.load_extension[].module"
+  group: "Diameter"
+  type: "string"
+  example: "dict_dcca_3gpp/dict_dcca_3gpp.fdx"
+  desc: >-
+    Path of the extension's .fdx file. An absolute path is used as is. A relative path is tried as
+    given and then under freeDiameter's extension directory (DEFAULT_EXTENSIONS_PATH of the
+    freeDiameter build, for example /usr/lib/x86_64-linux-gnu/freeDiameter in the Debian/Ubuntu
+    packages). A file that cannot be loaded makes Diameter, and so the NF, fail to start. Required in
+    each item.
+- match: "NF.freeDiameter.load_extension[].conf"
+  group: "Diameter"
+  type: "string"
+  example: "0x8888"
+  desc: >-
+    Optional parameter handed to the extension when it loads. For most extensions it is the path of
+    the extension's own configuration file; a relative path that does not exist as given is looked
+    up in freeDiameter's configuration directory (DEFAULT_CONF_PATH, normally /etc/freeDiameter).
+    Some extensions take a literal value instead, for example dbg_msg_dumps takes a hexadecimal
+    dump-flags mask such as 0x8888. Absent: the extension gets no parameter.
+- match: "NF.freeDiameter.connect"
+  group: "Diameter"
+  type: "list-of-mappings"
+  example: |-
+    - identity: hss.epc.mnc001.mcc001.3gppnetwork.org
+      address: 10.10.0.8
+  desc: >-
+    Diameter peers this node connects to (mapping form only), like ConnectPeer lines in a
+    freeDiameter file. Each peer is persistent (reconnected after Tc when lost), tried over SCTP
+    first with TCP as fallback, and without TLS. freeDiameter rejects incoming connections from
+    identities it does not know unless an access-control extension such as acl_wl is loaded, so
+    every peer that talks to this node should appear here on at least the accepting side. Typical
+    lists: MME to HSS (S6a); SMF to PCRF (Gx); PCRF to SMF and the IMS P-CSCF (Rx); HSS to MME and
+    the IMS I-CSCF/S-CSCF (Cx). Items missing identity or address are silently skipped.
+- match: "NF.freeDiameter.connect[].identity"
+  group: "Diameter"
+  type: "string"
+  example: "pcrf.epc.mnc001.mcc001.3gppnetwork.org"
+  desc: >-
+    Diameter Identity of the peer. It must equal the Origin-Host the peer sends in its CER/CEA
+    (Capabilities-Exchange-Request/Answer), otherwise the connection is refused. Required; an item
+    without it is skipped.
+- match: "NF.freeDiameter.connect[].address"
+  group: "Diameter"
+  type: "string"
+  example: "10.10.0.9"
+  desc: >-
+    IP address of the peer. Must be a numeric IPv4 or IPv6 address: it is parsed with
+    AI_NUMERICHOST, so a DNS name is rejected and Diameter fails to start. Required; an item
+    without it is skipped. Use the freeDiameter file form if peers must be found by DNS name.
+- match: "NF.freeDiameter.connect[].port"
+  group: "Diameter"
+  type: "int"
+  default: "3868"
+  default_text: "0 = freeDiameter's default 3868"
+  range: "0-65535"
+  example: "3868"
+  desc: >-
+    Port of the peer's Diameter listener. Absent or 0 means freeDiameter's default, 3868 (plain
+    Diameter; these peers never use TLS). Set it only when the peer listens on a non-standard port.
+- match: "NF.freeDiameter.connect[].tc_timer"
+  group: "Diameter"
+  type: "int"
+  default_text: "0 = use the global tc_timer (30 s unless changed)"
+  unit: "seconds"
+  example: "10"
+  desc: >-
+    Reconnect timer (Tc, RFC 6733 §2.1) for this peer only, in seconds: the wait before a new
+    connection attempt after the connection is lost or fails. Absent or 0 uses the global
+    freeDiameter.tc_timer, which defaults to 30 seconds.
+
+# ---------------------------------------------------------------------------
+# GTP-C (lib/gtp/context.c server; src/mme/mme-context.c clients)
+# ---------------------------------------------------------------------------
+- match: "NF.gtpc"
+  nfs: [mme]
+  group: "GTP-C"
+  type: "section"
+  example: |-
+    server:
+      - address: mme.epc.mnc001.mcc001.3gppnetwork.org
+    client:
+      sgwc:
+        - address: sgwc.epc.mnc001.mcc001.3gppnetwork.org
+      smf:
+        - address: smf.epc.mnc001.mcc001.3gppnetwork.org
+  desc: >-
+    GTP-C (GPRS Tunnelling Protocol, control plane) settings of the MME: its local server and the
+    peers it knows. The MME speaks GTPv2-C (TS 29.274) on S11 to the SGW-C and GTPv1-C (TS 29.060)
+    on Gn to a 2G/3G SGSN, both on the same socket. server and client.sgwc and client.smf are all
+    required.
+- match: "NF.gtpc"
+  nfs: [sgwc]
+  group: "GTP-C"
+  type: "section"
+  example: |-
+    server:
+      - address: sgwc.epc.mnc001.mcc001.3gppnetwork.org
+  desc: >-
+    GTP-C (GPRS Tunnelling Protocol, control plane, GTPv2-C, TS 29.274) settings of the SGW-C
+    (Serving Gateway control plane). Only server is used: one socket serves S11 from the MME and
+    S5/S8-C towards the SMF/PGW-C. The SGW-C learns its peers from the messages it receives, so no
+    client list is needed. Required.
+- match: "NF.gtpc"
+  nfs: [smf]
+  group: "GTP-C"
+  type: "section"
+  example: |-
+    server:
+      - address: smf.epc.mnc001.mcc001.3gppnetwork.org
+  desc: >-
+    GTP-C (GPRS Tunnelling Protocol, control plane) settings of the SMF when it also plays the 4G
+    PGW-C role. The server takes S5/S8-C from the SGW-C and S2b from an ePDG (Wi-Fi calling) over
+    GTPv2-C (TS 29.274), and Gn/Gp from a 2G/3G SGSN over GTPv1-C (TS 29.060, GGSN role). Needed only
+    for 4G, ePDG or 2G/3G access; a 5G-only SMF works without it.
+- match: "NF.gtpc"
+  nfs: [sgwu, upf]
+  group: "GTP-C"
+  type: "section"
+  desc: >-
+    Accepted because these NFs share the GTP library parser, but the SGW-U and UPF never use GTP-C
+    (GPRS Tunnelling Protocol, control plane): no socket is opened. Leave it out; they are
+    controlled over PFCP instead.
+- match: "NF.gtpc.server"
+  nfs: [mme]
+  group: "GTP-C server"
+  type: "list-of-mappings"
+  example: |-
+    - address: mme.epc.mnc001.mcc001.3gppnetwork.org
+  wizard: true
+  desc: >-
+    Local UDP endpoints of the MME's GTP-C: S11 (GTPv2-C with the SGW-C) and Gn (GTPv1-C with an
+    SGSN). Each item binds the addresses from address and/or dev on its port. Required: if no item
+    yields an address the MME does not start ("No mme.gtpc.address").
+- match: "NF.gtpc.server"
+  nfs: [sgwc]
+  group: "GTP-C server"
+  type: "list-of-mappings"
+  example: |-
+    - address: sgwc.epc.mnc001.mcc001.3gppnetwork.org
+  wizard: true
+  desc: >-
+    Local UDP endpoints of the SGW-C's GTP-C, shared by S11 (from the MME) and S5/S8-C (to the
+    SMF/PGW-C). Each item binds the addresses from address and/or dev on its port. Required: if no
+    item yields an address the SGW-C does not start ("No sgwc.gtpc").
+- match: "NF.gtpc.server"
+  nfs: [smf]
+  group: "GTP-C server"
+  type: "list-of-mappings"
+  example: |-
+    - address: smf.epc.mnc001.mcc001.3gppnetwork.org
+  wizard: true
+  desc: >-
+    Local UDP endpoints of the SMF's GTP-C (PGW-C/GGSN role): S5/S8-C from the SGW-C, S2b from an
+    ePDG and Gn/Gp from an SGSN. The MME hands this address to the SGW-C, so it must match the
+    MME's gtpc.client.smf entry. Optional for a 5G-only core.
+- match: "NF.gtpc.server"
+  nfs: [sgwu, upf]
+  group: "GTP-C server"
+  type: "list-of-mappings"
+  desc: >-
+    Parsed by the shared GTP library but unused: the SGW-U and UPF open no GTP-C socket. Leave it
+    out.
+- match: "NF.gtpc.server[].address"
+  nfs: [mme]
+  group: "GTP-C server"
+  type: "list"
+  example: "mme.epc.mnc001.mcc001.3gppnetwork.org"
+  wizard: true
+  desc: >-
+    IP address(es) or hostname(s) the MME's GTP-C (S11/Gn) socket binds to: one value or a list of
+    up to 16. A hostname is resolved once at startup through the system resolver (for example
+    BIND) and every IPv4 and IPv6 result gets its own socket; if resolution fails the MME aborts.
+    The SGW-C and SGSN must send to this address. No default: give address or dev.
+- match: "NF.gtpc.server[].address"
+  nfs: [sgwc]
+  group: "GTP-C server"
+  type: "list"
+  example: "sgwc.epc.mnc001.mcc001.3gppnetwork.org"
+  wizard: true
+  desc: >-
+    IP address(es) or hostname(s) the SGW-C's GTP-C (S11 and S5/S8-C) socket binds to: one value or
+    a list of up to 16. A hostname is resolved once at startup through the system resolver (for
+    example BIND) and every result gets its own socket; if resolution fails the SGW-C aborts. It must
+    match the MME's gtpc.client.sgwc[].address. No default: give address or dev.
+- match: "NF.gtpc.server[].address"
+  nfs: [smf]
+  group: "GTP-C server"
+  type: "list"
+  example: "smf.epc.mnc001.mcc001.3gppnetwork.org"
+  wizard: true
+  desc: >-
+    IP address(es) or hostname(s) the SMF's GTP-C (S5/S8-C, S2b, Gn) socket binds to: one value or a
+    list of up to 16. A hostname is resolved once at startup through the system resolver (for
+    example BIND) and every result gets its own socket; if resolution fails the SMF aborts. It must
+    match the MME's gtpc.client.smf[].address, which the MME passes to the SGW-C.
+- match: "NF.gtpc.server[].address"
+  nfs: [sgwu, upf]
+  group: "GTP-C server"
+  type: "list"
+  desc: >-
+    Parsed but unused on the SGW-U and UPF (they open no GTP-C socket). Leave it out.
+- match: "NF.gtpc.server[].port"
+  group: "GTP-C server"
+  type: "int"
+  default: "2123"
+  default_text: "2123 (IANA GTP-C port)"
+  range: "1-65535"
+  example: "2123"
+  wizard: true
+  desc: >-
+    Local UDP port of this GTP-C server item. Default 2123, the IANA GTP-C port (TS 29.274). Changing
+    it only moves the local listener: Open5GS still contacts peers it learns from F-TEIDs (Fully
+    qualified Tunnel Endpoint Identifiers) on 2123, and the MME's client entries default to 2123,
+    so keep the default unless every peer is configured to match.
+- match: "NF.gtpc.server[].dev"
+  group: "GTP-C server"
+  type: "string"
+  example: "eth0"
+  desc: >-
+    Name of a network interface whose addresses this GTP-C item binds, instead of or in addition to
+    address. At startup Open5GS takes every IPv4 address and every global IPv6 address on the
+    interface (loopback and point-to-point interfaces, link-local and site-local IPv6 are skipped)
+    and opens a socket on each with this item's port. Addresses added later need a restart.
+    Optional; no default.
+- match: "NF.gtpc.server[].family"
+  group: "GTP-C server"
+  type: "enum"
+  values: ["0", "2", "10"]
+  value_labels: {"0": "AF_UNSPEC (IPv4 and IPv6)", "2": "AF_INET (IPv4 only)", "10": "AF_INET6 (IPv6 only)"}
+  default: "0"
+  default_text: "0 (any family)"
+  example: "2"
+  desc: >-
+    Address family used when resolving the address hostnames of this item: 0 = AF_UNSPEC (IPv4 and
+    IPv6 results, the default), 2 = AF_INET (IPv4 only), 10 = AF_INET6 (IPv6 only). These are the
+    Linux socket constants. Any other number is logged as a warning and treated as 0. Independently,
+    global.parameter.no_ipv4 / no_ipv6 drop the matching sockets.
+- match: "NF.gtpc.server[].tac"
+  group: "GTP-C server"
+  type: "list"
+  desc: >-
+    Accepted and ignored: a leftover from older layouts in which SGW selection keys sat next to the
+    GTP-C address. To steer UEs by TAC (Tracking Area Code), set tac on the MME's
+    gtpc.client.sgwc[] or gtpc.client.smf[] items instead.
+- match: "NF.gtpc.server[].e_cell_id"
+  group: "GTP-C server"
+  type: "list"
+  desc: >-
+    Accepted and ignored: a leftover from older layouts in which SGW selection keys sat next to the
+    GTP-C address. To steer UEs by E-UTRAN Cell Identity, set e_cell_id on the MME's
+    gtpc.client.sgwc[] or gtpc.client.smf[] items instead.
+- match: "NF.gtpc.client"
+  nfs: [mme]
+  group: "GTP-C peers"
+  type: "section"
+  example: |-
+    sgwc:
+      - address: sgwc.epc.mnc001.mcc001.3gppnetwork.org
+    smf:
+      - address: smf.epc.mnc001.mcc001.3gppnetwork.org
+  desc: >-
+    GTP-C peers of the MME: sgwc (SGW-C on S11), smf (the SMF/PGW-C address the MME tells the SGW-C
+    to use on S5/S8-C) and sgsn (2G/3G SGSN on Gn). The MME only accepts GTP-C from known peers:
+    GTPv2 messages from an address not in sgwc are dropped as "Unknown SGW" and GTPv1 messages
+    from an address not in sgsn as "Unknown SGSN".
+- match: "NF.gtpc.client"
+  nfs: [sgwc, sgwu, smf, upf]
+  group: "GTP-C peers"
+  type: "section"
+  desc: >-
+    Accepted and ignored: only the MME reads gtpc.client. The SGW-C and SMF learn their GTP-C peers
+    from the F-TEIDs (Fully qualified Tunnel Endpoint Identifiers) in the messages they receive,
+    and the SGW-U and UPF do not use GTP-C at all.
+
+# MME -> SGW-C (S11)
+- match: "NF.gtpc.client.sgwc"
+  group: "GTP-C peers: SGW-C (S11)"
+  type: "list-of-mappings"
+  example: |-
+    - address: sgwc.epc.mnc001.mcc001.3gppnetwork.org
+    - address: sgwc2.epc.mnc001.mcc001.3gppnetwork.org
+      tac: [25000, 27000]
+  wizard: true
+  desc: >-
+    SGW-C (Serving Gateway control plane) instances the MME can use on S11. At least one is
+    required ("No sgw.gtpc.address" otherwise). At attach the MME walks this list round-robin from
+    its last choice and picks the next item whose tac or e_cell_id matches the eNodeB's TAI/ECGI
+    (Tracking Area Identity / E-UTRAN Cell Global Identifier); if none matches it simply takes the
+    next item. On an X2 handover (Path Switch Request) into a cell that matches a different item,
+    the MME relocates the UE to that SGW-C.
+- match: "NF.gtpc.client.sgwc[].address"
+  group: "GTP-C peers: SGW-C (S11)"
+  type: "list"
+  example: "sgwc.epc.mnc001.mcc001.3gppnetwork.org"
+  wizard: true
+  desc: >-
+    IP address(es) or hostname of the SGW-C's GTP-C server, one value or a list of up to 16. A
+    hostname is resolved once at startup (for example through BIND); results are filtered by family
+    and global.parameter.no_ipv4 / no_ipv6, and prefer_ipv4 puts IPv4 first. An item that resolves
+    to nothing is skipped; an unresolvable name aborts the MME. Must match the SGW-C's
+    gtpc.server[].address.
+- match: "NF.gtpc.client.sgwc[].port"
+  group: "GTP-C peers: SGW-C (S11)"
+  type: "int"
+  default: "2123"
+  default_text: "2123 (IANA GTP-C port)"
+  range: "1-65535"
+  example: "2123"
+  wizard: true
+  desc: >-
+    UDP port of the SGW-C's GTP-C server. Default 2123, the IANA GTP-C port. Change it only if the
+    SGW-C's gtpc.server[].port was changed too.
+- match: "NF.gtpc.client.sgwc[].family"
+  group: "GTP-C peers: SGW-C (S11)"
+  type: "enum"
+  values: ["0", "2", "10"]
+  value_labels: {"0": "AF_UNSPEC (IPv4 and IPv6)", "2": "AF_INET (IPv4 only)", "10": "AF_INET6 (IPv6 only)"}
+  default: "0"
+  default_text: "0 (any family)"
+  example: "2"
+  desc: >-
+    Which DNS results of address are kept: 0 = AF_UNSPEC (IPv4 and IPv6, the default), 2 = AF_INET
+    (IPv4 only), 10 = AF_INET6 (IPv6 only). Any other number is logged as a warning and treated as
+    0. Matters only when address is a hostname with both A and AAAA records.
+- match: "NF.gtpc.client.sgwc[].tac"
+  group: "GTP-C peers: SGW-C (S11)"
+  type: "list"
+  example: "[25000, 27000, 28000]"
+  desc: >-
+    TACs (Tracking Area Codes) for which this SGW-C is preferred, written in decimal: one value or a
+    list of up to 16 (more aborts the MME). A UE attaching from an eNodeB cell in one of these
+    tracking areas is placed on this SGW-C. Items without tac or e_cell_id are used only in plain
+    round-robin. Range 0-65535 (4G TACs are 16 bits).
+- match: "NF.gtpc.client.sgwc[].e_cell_id"
+  group: "GTP-C peers: SGW-C (S11)"
+  type: "list"
+  example: "[abcde01, a9413]"
+  desc: >-
+    E-UTRAN Cell Identities (ECI, 28 bits: 20-bit eNB ID plus 8-bit cell ID) for which this SGW-C
+    is preferred, written in hexadecimal (abcde01 means 0xabcde01; a 0x prefix is allowed): one value
+    or a list of up to 16. A UE attaching from one of these cells is placed on this SGW-C.
+
+# MME -> SMF/PGW-C
+- match: "NF.gtpc.client.smf"
+  group: "GTP-C peers: SMF/PGW-C"
+  type: "list-of-mappings"
+  example: |-
+    - address: smf.epc.mnc001.mcc001.3gppnetwork.org
+    - address: smf-ims.epc.mnc001.mcc001.3gppnetwork.org
+      apn: ims
+  wizard: true
+  desc: >-
+    SMF/PGW-C (PDN Gateway control plane) addresses the MME puts into the Create Session Request as
+    the PGW S5/S8-C address; the SGW-C then contacts that SMF. At least one is required ("No
+    pgw.gtpc.address" otherwise). Per session the MME takes the first item (list order, not
+    round-robin) whose apn, tac or e_cell_id matches; if none matches it uses the first item. A PGW
+    address in the subscriber's HSS profile overrides this list. The MME does not exchange GTP-C
+    with the SMF directly.
+- match: "NF.gtpc.client.smf[].address"
+  group: "GTP-C peers: SMF/PGW-C"
+  type: "list"
+  example: "smf.epc.mnc001.mcc001.3gppnetwork.org"
+  wizard: true
+  desc: >-
+    IP address(es) or hostname of the SMF's GTP-C server (gtpc.server on the SMF), one value or a
+    list of up to 16. A hostname is resolved once at startup (for example through BIND); the
+    resulting IP is what the MME sends to the SGW-C. Results are filtered by family and
+    global.parameter.no_ipv4 / no_ipv6, with prefer_ipv4 putting IPv4 first. An unresolvable name
+    aborts the MME.
+- match: "NF.gtpc.client.smf[].port"
+  group: "GTP-C peers: SMF/PGW-C"
+  type: "int"
+  default: "2123"
+  default_text: "2123 (IANA GTP-C port)"
+  range: "1-65535"
+  example: "2123"
+  wizard: true
+  desc: >-
+    Port used when resolving the SMF address. The S5/S8-C address the MME signals carries no port,
+    so the SGW-C always contacts the SMF on 2123; leave the default.
+- match: "NF.gtpc.client.smf[].family"
+  group: "GTP-C peers: SMF/PGW-C"
+  type: "enum"
+  values: ["0", "2", "10"]
+  value_labels: {"0": "AF_UNSPEC (IPv4 and IPv6)", "2": "AF_INET (IPv4 only)", "10": "AF_INET6 (IPv6 only)"}
+  default: "0"
+  default_text: "0 (any family)"
+  example: "2"
+  desc: >-
+    Which DNS results of address are kept: 0 = AF_UNSPEC (IPv4 and IPv6, the default), 2 = AF_INET
+    (IPv4 only), 10 = AF_INET6 (IPv6 only). Any other number is logged as a warning and treated as
+    0. With both families the MME can signal an IPv4v6 PGW address.
+- match: "NF.gtpc.client.smf[].apn"
+  group: "GTP-C peers: SMF/PGW-C"
+  type: "list"
+  example: "[ims]"
+  desc: >-
+    APNs (Access Point Names) served by this SMF/PGW-C, compared case-insensitively with the APN of
+    the PDN connection: one value or a list of up to 16. Lets one SMF handle ims and another
+    internet. Only the key apn is accepted here (dnn is an unknown key for the MME).
+- match: "NF.gtpc.client.smf[].tac"
+  group: "GTP-C peers: SMF/PGW-C"
+  type: "list"
+  example: "[25000, 27000]"
+  desc: >-
+    TACs (Tracking Area Codes, decimal, 0-65535) for which this SMF/PGW-C is chosen: one value or a
+    list of up to 16. Matched against the UE's current TAI (Tracking Area Identity).
+- match: "NF.gtpc.client.smf[].e_cell_id"
+  group: "GTP-C peers: SMF/PGW-C"
+  type: "list"
+  example: "[abcde01]"
+  desc: >-
+    E-UTRAN Cell Identities (ECI, 28 bits) in hexadecimal for which this SMF/PGW-C is chosen: one
+    value or a list of up to 16. Matched against the UE's current ECGI (E-UTRAN Cell Global
+    Identifier).
+
+# MME -> SGSN (Gn)
+- match: "NF.gtpc.client.sgsn"
+  group: "GTP-C peers: SGSN (Gn)"
+  type: "list-of-mappings"
+  example: |-
+    - address: sgsn.mnc001.mcc001.gprs
+      routes:
+        - rai:
+            lai:
+              plmn_id:
+                mcc: "001"
+                mnc: "01"
+              lac: 43690
+            rac: 187
+          ci: 1223
+    - address: 10.20.0.5
+      default_route: true
+  desc: >-
+    2G/3G SGSNs (Serving GPRS Support Nodes) the MME talks to over Gn (GTPv1-C, TS 29.060) for
+    inter-RAT mobility. When a UE arrives with a GUTI mapped from a P-TMSI and RAI (Routing Area
+    Identity), the MME finds the SGSN by that RAI and fetches the UE context with an SGSN Context
+    Request. Lookup order: a route with the same RAI and CI, then any route with the same RAI,
+    then the first item with default_route. If nothing matches the TAU is rejected ("UE identity
+    cannot be derived by the network"). Only needed when the network also has 2G/3G.
+- match: "NF.gtpc.client.sgsn[].address"
+  group: "GTP-C peers: SGSN (Gn)"
+  type: "list"
+  example: "10.20.0.5"
+  desc: >-
+    IP address(es) or hostname of the SGSN's GTP-C endpoint, one value or a list of up to 16.
+    Resolved once at startup, filtered by family and global.parameter.no_ipv4 / no_ipv6, with
+    prefer_ipv4 putting IPv4 first. GTPv1 messages from addresses not listed are dropped. An item
+    without address is skipped; the name: key used in one upstream sample is not accepted (it only
+    logs "unknown key").
+- match: "NF.gtpc.client.sgsn[].port"
+  group: "GTP-C peers: SGSN (Gn)"
+  type: "int"
+  default: "2123"
+  default_text: "2123 (IANA GTP-C port)"
+  range: "1-65535"
+  example: "2123"
+  desc: >-
+    UDP port of the SGSN's GTP-C endpoint. Default 2123, the GTP-C port also used by GTPv1-C.
+- match: "NF.gtpc.client.sgsn[].family"
+  group: "GTP-C peers: SGSN (Gn)"
+  type: "enum"
+  values: ["0", "2", "10"]
+  value_labels: {"0": "AF_UNSPEC (IPv4 and IPv6)", "2": "AF_INET (IPv4 only)", "10": "AF_INET6 (IPv6 only)"}
+  default: "0"
+  default_text: "0 (any family)"
+  example: "2"
+  desc: >-
+    Which DNS results of address are kept: 0 = AF_UNSPEC (IPv4 and IPv6, the default), 2 = AF_INET
+    (IPv4 only), 10 = AF_INET6 (IPv6 only). Any other number is logged as a warning and treated as 0.
+- match: "NF.gtpc.client.sgsn[].default_route"
+  group: "GTP-C peers: SGSN (Gn)"
+  type: "bool"
+  example: "true"
+  desc: >-
+    Marks this SGSN as the fallback used when no route matches the UE's old RAI (Routing Area
+    Identity). The parser only checks that the key is present: any value, even false, turns it
+    on, so write default_route: true on one item and omit it elsewhere. If several items have it,
+    the first one wins.
+- match: "NF.gtpc.client.sgsn[].routes"
+  group: "GTP-C peers: SGSN (Gn)"
+  type: "list-of-mappings"
+  example: |-
+    - rai:
+        lai:
+          plmn_id:
+            mcc: "001"
+            mnc: "01"
+          lac: 43690
+        rac: 187
+      ci: 1223
+  desc: >-
+    Routing areas served by this SGSN. Each item needs both rai and ci; a missing one makes the
+    MME abort at startup.
+- match: "NF.gtpc.client.sgsn[].routes[].ci"
+  group: "GTP-C peers: SGSN (Gn)"
+  type: "list"
+  range: "0-65535"
+  example: "1223"
+  desc: >-
+    CI (Cell Identity, 16 bits, decimal) of a 2G/3G cell in this routing area. Required in each route.
+    Only one value is kept: if a list is given the last element wins. In v2.8.0 the TAU lookup
+    passes CI 65535, so in practice the RAI alone selects the SGSN unless ci is 65535.
+- match: "NF.gtpc.client.sgsn[].routes[].rai"
+  group: "GTP-C peers: SGSN (Gn)"
+  type: "section"
+  example: |-
+    lai:
+      plmn_id:
+        mcc: "001"
+        mnc: "01"
+      lac: 43690
+    rac: 187
+  desc: >-
+    RAI (Routing Area Identity, TS 23.003 §4.2) of the route: the LAI (Location Area Identity) plus
+    the RAC (Routing Area Code). Both lai and rac are required; otherwise the MME aborts at startup.
+- match: "NF.gtpc.client.sgsn[].routes[].rai.lai"
+  group: "GTP-C peers: SGSN (Gn)"
+  type: "section"
+  example: |-
+    plmn_id:
+      mcc: "001"
+      mnc: "01"
+    lac: 43690
+  desc: >-
+    LAI (Location Area Identity, TS 23.003 §4.1) of the route: the PLMN (Public Land Mobile Network)
+    identity plus the LAC (Location Area Code). Both plmn_id and lac are required.
+- match: "NF.gtpc.client.sgsn[].routes[].rai.lai.plmn_id"
+  group: "GTP-C peers: SGSN (Gn)"
+  type: "section"
+  example: |-
+    mcc: "001"
+    mnc: "01"
+  desc: >-
+    PLMN (Public Land Mobile Network) identity of the 2G/3G network: mcc and mnc, both required.
+- match: "NF.gtpc.client.sgsn[].routes[].rai.lai.plmn_id.mcc"
+  group: "GTP-C peers: SGSN (Gn)"
+  type: "string"
+  range: "3 digits"
+  example: "001"
+  desc: >-
+    MCC (Mobile Country Code), three decimal digits. Quote it in YAML when it has leading zeros.
+- match: "NF.gtpc.client.sgsn[].routes[].rai.lai.plmn_id.mnc"
+  group: "GTP-C peers: SGSN (Gn)"
+  type: "string"
+  range: "2-3 digits"
+  example: "01"
+  desc: >-
+    MNC (Mobile Network Code), two or three decimal digits. The number of digits written matters:
+    "01" and "001" are different MNCs, so quote it and match the network's real length.
+- match: "NF.gtpc.client.sgsn[].routes[].rai.lai.lac"
+  group: "GTP-C peers: SGSN (Gn)"
+  type: "int"
+  range: "0-65535"
+  example: "43690"
+  desc: >-
+    LAC (Location Area Code), 16 bits, written in decimal (43690 is 0xAAAA). Required.
+- match: "NF.gtpc.client.sgsn[].routes[].rai.rac"
+  group: "GTP-C peers: SGSN (Gn)"
+  type: "int"
+  range: "0-255"
+  example: "187"
+  desc: >-
+    RAC (Routing Area Code), 8 bits, written in decimal. Required.
+
+# ---------------------------------------------------------------------------
+# GTP-U (lib/gtp/context.c)
+# ---------------------------------------------------------------------------
+- match: "NF.gtpu"
+  nfs: [upf]
+  group: "GTP-U"
+  type: "section"
+  example: |-
+    server:
+      - address: upf.5gc.mnc001.mcc001.3gppnetwork.org
+  desc: >-
+    GTP-U (GPRS Tunnelling Protocol, user plane, TS 29.281) settings of the UPF: the endpoints user
+    traffic tunnels arrive on. Required.
+- match: "NF.gtpu"
+  nfs: [sgwu]
+  group: "GTP-U"
+  type: "section"
+  example: |-
+    server:
+      - address: sgwu.epc.mnc001.mcc001.3gppnetwork.org
+  desc: >-
+    GTP-U (GPRS Tunnelling Protocol, user plane, TS 29.281) settings of the SGW-U (Serving Gateway
+    user plane): the endpoints for S1-U and S5/S8-U tunnels. Required.
+- match: "NF.gtpu"
+  nfs: [smf]
+  group: "GTP-U"
+  type: "section"
+  example: |-
+    server:
+      - address: smf.5gc.mnc001.mcc001.3gppnetwork.org
+  desc: >-
+    GTP-U (GPRS Tunnelling Protocol, user plane) endpoint of the SMF itself, used for the small
+    amount of user-plane traffic the UPF forwards to the control plane (IPv6 Router Solicitations).
+    Required.
+- match: "NF.gtpu"
+  nfs: [mme, sgwc]
+  group: "GTP-U"
+  type: "section"
+  desc: >-
+    Parsed by the shared GTP library but unused: the MME and SGW-C carry no user plane and open no
+    GTP-U socket. Leave it out.
+- match: "NF.gtpu.server"
+  nfs: [upf]
+  group: "GTP-U server"
+  type: "list-of-mappings"
+  example: |-
+    - address: upf.5gc.mnc001.mcc001.3gppnetwork.org
+  wizard: true
+  desc: >-
+    GTP-U endpoints of the UPF: N3 from gNBs, N9 from other UPFs and, in the PGW-U role, S5/S8-U from
+    the SGW-U (also S2b-U and Gn-U). Each item becomes one User Plane IP Resource (TS 29.244
+    §8.2.82). The UPF always chooses the F-TEIDs (Fully qualified Tunnel Endpoint Identifiers)
+    itself: it takes the first item whose network_instance and source_interface fit the rule and
+    puts that item's advertise address (else its first IPv4 and first IPv6 address) into the F-TEID.
+    At most 4 items are used; later ones are dropped with an overflow warning. Required ("No
+    upf.gtpu.address").
+- match: "NF.gtpu.server"
+  nfs: [sgwu]
+  group: "GTP-U server"
+  type: "list-of-mappings"
+  example: |-
+    - address: sgwu.epc.mnc001.mcc001.3gppnetwork.org
+  wizard: true
+  desc: >-
+    GTP-U endpoints of the SGW-U: S1-U from eNodeBs and S5/S8-U towards the PGW-U/UPF. Each item
+    becomes one User Plane IP Resource (TS 29.244 §8.2.82); the SGW-U chooses F-TEIDs (Fully
+    qualified Tunnel Endpoint Identifiers) itself from the first item whose network_instance and
+    source_interface fit, using that item's advertise address or else its first IPv4/IPv6 address.
+    At most 4 items are used. Required ("No sgwu.gtpu").
+- match: "NF.gtpu.server"
+  nfs: [smf]
+  group: "GTP-U server"
+  type: "list-of-mappings"
+  example: |-
+    - address: smf.5gc.mnc001.mcc001.3gppnetwork.org
+  wizard: true
+  desc: >-
+    GTP-U endpoint of the SMF. For IPv6 and IPv4v6 sessions the SMF installs a rule in the UPF that
+    tunnels the UE's Router Solicitations to this address, and the SMF answers with a Router
+    Advertisement carrying the UE's IPv6 prefix. Required even in IPv4-only cores ("No
+    smf.gtpu.address"). One item is enough.
+- match: "NF.gtpu.server"
+  nfs: [mme, sgwc]
+  group: "GTP-U server"
+  type: "list-of-mappings"
+  desc: >-
+    Parsed but unused on the MME and SGW-C (no GTP-U socket is opened). Leave it out.
+- match: "NF.gtpu.server[].address"
+  nfs: [upf]
+  group: "GTP-U server"
+  type: "list"
+  example: "upf.5gc.mnc001.mcc001.3gppnetwork.org"
+  wizard: true
+  desc: >-
+    IP address(es) or hostname(s) the UPF's GTP-U socket binds to: one value or a list of up to 16.
+    A hostname is resolved once at startup through the system resolver (for example BIND) and every
+    IPv4 and IPv6 result gets its own socket; if resolution fails the UPF aborts. Unless advertise
+    is set, the first IPv4 and first IPv6 address of the item are what gNBs and peer gateways send
+    tunnels to, so use addresses they can reach. No default: give address or dev.
+- match: "NF.gtpu.server[].address"
+  nfs: [sgwu]
+  group: "GTP-U server"
+  type: "list"
+  example: "sgwu.epc.mnc001.mcc001.3gppnetwork.org"
+  wizard: true
+  desc: >-
+    IP address(es) or hostname(s) the SGW-U's GTP-U socket binds to: one value or a list of up to 16.
+    A hostname is resolved once at startup (for example through BIND) and every result gets its own
+    socket; if resolution fails the SGW-U aborts. Unless advertise is set, the item's first IPv4 and
+    IPv6 address are sent to eNodeBs (S1-U) and the PGW-U (S5/S8-U), so they must be reachable.
+- match: "NF.gtpu.server[].address"
+  nfs: [smf]
+  group: "GTP-U server"
+  type: "list"
+  example: "smf.5gc.mnc001.mcc001.3gppnetwork.org"
+  wizard: true
+  desc: >-
+    IP address(es) or hostname(s) the SMF's GTP-U socket binds to: one value or a list of up to 16.
+    A hostname is resolved once at startup (for example through BIND). Unless advertise is set, the
+    bound address is what the SMF tells the UPF to tunnel Router Solicitations to, so the UPF must
+    reach it.
+- match: "NF.gtpu.server[].address"
+  nfs: [mme, sgwc]
+  group: "GTP-U server"
+  type: "list"
+  desc: >-
+    Parsed but unused on the MME and SGW-C. Leave it out.
+- match: "NF.gtpu.server[].advertise"
+  nfs: [upf, sgwu]
+  group: "GTP-U server"
+  type: "list"
+  example: "upf.5gc.mnc001.mcc001.3gppnetwork.org"
+  desc: >-
+    Address(es) or hostname to publish in the F-TEIDs (Fully qualified Tunnel Endpoint Identifiers)
+    this item hands out instead of the bound address, i.e. where the gNB/eNodeB and peer gateways
+    send GTP-U. Use it when the socket is bound to a private or wildcard address behind NAT
+    (Network Address Translation), or with dev. A hostname is resolved once at startup; the first
+    IPv4 and first IPv6 result are used. Absent: the item's own first IPv4/IPv6 address.
+- match: "NF.gtpu.server[].advertise"
+  nfs: [smf]
+  group: "GTP-U server"
+  type: "list"
+  example: "smf.5gc.mnc001.mcc001.3gppnetwork.org"
+  desc: >-
+    Address(es) or hostname the SMF puts into the UPF rule that tunnels UE Router Solicitations to
+    the SMF, instead of the bound address. Use it when the SMF is bound to an address the UPF cannot
+    reach directly (for example behind NAT). Resolved once at startup. Absent: the bound address.
+- match: "NF.gtpu.server[].advertise"
+  nfs: [mme, sgwc]
+  group: "GTP-U server"
+  type: "list"
+  desc: >-
+    Parsed but unused on the MME and SGW-C. Leave it out.
+- match: "NF.gtpu.server[].port"
+  group: "GTP-U server"
+  type: "int"
+  default: "2152"
+  default_text: "2152 (IANA GTP-U port)"
+  range: "1-65535"
+  example: "2152"
+  wizard: true
+  desc: >-
+    Local UDP port of this GTP-U item. Default 2152, the IANA GTP-U port (TS 29.281). Only the local
+    listener moves: Open5GS always sends GTP-U to peers on 2152, and gNBs/eNodeBs expect 2152 too, so
+    keep the default.
+- match: "NF.gtpu.server[].dev"
+  group: "GTP-U server"
+  type: "string"
+  example: "ens3"
+  desc: >-
+    Name of a network interface whose addresses this GTP-U item binds, instead of or in addition to
+    address. At startup Open5GS takes every IPv4 address and every global IPv6 address on the
+    interface (loopback and point-to-point interfaces, link-local and site-local IPv6 are skipped)
+    and opens a socket on each. Combine with advertise when the published address differs.
+    Addresses added later need a restart. Optional; no default.
+- match: "NF.gtpu.server[].family"
+  group: "GTP-U server"
+  type: "enum"
+  values: ["0", "2", "10"]
+  value_labels: {"0": "AF_UNSPEC (IPv4 and IPv6)", "2": "AF_INET (IPv4 only)", "10": "AF_INET6 (IPv6 only)"}
+  default: "0"
+  default_text: "0 (any family)"
+  example: "2"
+  desc: >-
+    Address family used when resolving the address and advertise hostnames of this item: 0 =
+    AF_UNSPEC (IPv4 and IPv6, the default), 2 = AF_INET (IPv4 only), 10 = AF_INET6 (IPv6 only). These
+    are the Linux socket constants. Any other number is logged as a warning and treated as 0.
+- match: "NF.gtpu.server[].network_instance"
+  group: "GTP-U server"
+  type: "string"
+  range: "up to 100 characters"
+  example: "ims"
+  desc: >-
+    Network Instance this GTP-U item is reserved for (UPF and SGW-U only; ignored elsewhere). In
+    Open5GS the network instance of a rule is the session's DNN (Data Network Name, APN in 4G), so
+    write the DNN, for example ims, to give IMS sessions their own GTP-U address. Compared
+    case-insensitively; an item without it matches every DNN. Items are tried in order, so list
+    specific items before a catch-all item. Sets the ASSONI flag of the User Plane IP Resource
+    Information (TS 29.244 §8.2.82).
+- match: "NF.gtpu.server[].source_interface"
+  group: "GTP-U server"
+  type: "enum"
+  values: ["0", "1", "2", "3", "4"]
+  value_labels: {"0": "Access (N3, S1-U)", "1": "Core (N9, S5/S8-U)", "2": "SGi-LAN/N6-LAN", "3": "CP-function", "4": "LI function"}
+  example: "0"
+  desc: >-
+    Source Interface this GTP-U item is reserved for (UPF and SGW-U only), as the number defined in
+    TS 29.244 §8.2.2: 0 = Access (tunnels from the RAN: N3, S1-U), 1 = Core (tunnels from another
+    gateway: N9, S5/S8-U), 2 = SGi-LAN/N6-LAN, 3 = CP-function, 4 = LI (Lawful Intercept) function.
+    Lets one item serve the RAN and another the core side. Absent: the item matches every
+    interface. Sets the ASSOSI flag of the User Plane IP Resource Information.
+- match: "NF.gtpu.server[].teid_range_indication"
+  group: "GTP-U server"
+  type: "int"
+  default: "0"
+  default_text: "absent = no TEID partitioning"
+  range: "0-7"
+  example: "4"
+  desc: >-
+    TEIDRI (TEID Range Indication, TS 29.244 §8.2.82), UPF and SGW-U only: how many of the most
+    significant bits of every TEID (Tunnel Endpoint Identifier) chosen for this item are fixed to
+    teid_range. This partitions the TEID space so that different items or UP instances never hand out
+    the same TEID. Only the low 3 bits of the number are kept, so the range is 0-7; 0 or absent
+    means no partitioning.
+- match: "NF.gtpu.server[].teid_range"
+  group: "GTP-U server"
+  type: "int"
+  range: "0 to 2^teid_range_indication - 1"
+  example: "10"
+  desc: >-
+    TEID Range value, UPF and SGW-U only: the fixed value written into the top teid_range_indication
+    bits of each TEID chosen for this item (TEID = index OR teid_range shifted left by
+    32 - teid_range_indication). With teid_range_indication 4 and teid_range 10, every TEID starts
+    with binary 1010. Must fit in teid_range_indication bits. Read only when teid_range_indication
+    is set; ignored otherwise.
+
+# ---------------------------------------------------------------------------
+# PFCP (lib/pfcp/context.c)
+# ---------------------------------------------------------------------------
+- match: "NF.pfcp"
+  nfs: [smf]
+  group: "PFCP"
+  type: "section"
+  example: |-
+    server:
+      - address: smf.5gc.mnc001.mcc001.3gppnetwork.org
+    client:
+      upf:
+        - address: upf.5gc.mnc001.mcc001.3gppnetwork.org
+  desc: >-
+    PFCP (Packet Forwarding Control Protocol, TS 29.244) settings of the SMF: its server for N4 (5G)
+    and Sxb (4G, PGW-C to PGW-U), and the UPFs it controls with UPF selection rules.
+- match: "NF.pfcp"
+  nfs: [upf]
+  group: "PFCP"
+  type: "section"
+  example: |-
+    server:
+      - address: upf.5gc.mnc001.mcc001.3gppnetwork.org
+  desc: >-
+    PFCP (Packet Forwarding Control Protocol, TS 29.244) settings of the UPF: its server for N4/Sxb
+    from the SMF and, optionally, SMFs it should associate with on its own.
+- match: "NF.pfcp"
+  nfs: [sgwc]
+  group: "PFCP"
+  type: "section"
+  example: |-
+    server:
+      - address: sgwc.epc.mnc001.mcc001.3gppnetwork.org
+    client:
+      sgwu:
+        - address: sgwu.epc.mnc001.mcc001.3gppnetwork.org
+  desc: >-
+    PFCP (Packet Forwarding Control Protocol, TS 29.244) settings of the SGW-C: its server for Sxa
+    and the SGW-Us it controls with SGW-U selection rules.
+- match: "NF.pfcp"
+  nfs: [sgwu]
+  group: "PFCP"
+  type: "section"
+  example: |-
+    server:
+      - address: sgwu.epc.mnc001.mcc001.3gppnetwork.org
+  desc: >-
+    PFCP (Packet Forwarding Control Protocol, TS 29.244) settings of the SGW-U: its server for Sxa
+    from the SGW-C and, optionally, SGW-Cs it should associate with on its own.
+- match: "NF.pfcp.server"
+  nfs: [smf]
+  group: "PFCP server"
+  type: "list-of-mappings"
+  example: |-
+    - address: smf.5gc.mnc001.mcc001.3gppnetwork.org
+  wizard: true
+  desc: >-
+    Local UDP endpoints of the SMF's PFCP, one socket per address for both N4 (to UPFs) and Sxb.
+    Its address (or advertise) also becomes the SMF's PFCP Node ID and the F-SEID (Fully qualified
+    Session Endpoint Identifier) address in session messages. Required: the SMF does not start
+    without one ("No smf.pfcp.address").
+- match: "NF.pfcp.server"
+  nfs: [upf]
+  group: "PFCP server"
+  type: "list-of-mappings"
+  example: |-
+    - address: upf.5gc.mnc001.mcc001.3gppnetwork.org
+  wizard: true
+  desc: >-
+    Local UDP endpoints of the UPF's PFCP (N4/Sxb), where the SMF sends Association Setup and
+    session requests. Its address (or advertise) also becomes the UPF's PFCP Node ID and F-SEID
+    (Fully qualified Session Endpoint Identifier) address. Required ("No upf.pfcp.address").
+- match: "NF.pfcp.server"
+  nfs: [sgwc]
+  group: "PFCP server"
+  type: "list-of-mappings"
+  example: |-
+    - address: sgwc.epc.mnc001.mcc001.3gppnetwork.org
+  wizard: true
+  desc: >-
+    Local UDP endpoints of the SGW-C's PFCP (Sxa, towards SGW-Us). Its address (or advertise) also
+    becomes the SGW-C's PFCP Node ID and F-SEID (Fully qualified Session Endpoint Identifier)
+    address. Required ("No sgwc.pfcp.address").
+- match: "NF.pfcp.server"
+  nfs: [sgwu]
+  group: "PFCP server"
+  type: "list-of-mappings"
+  example: |-
+    - address: sgwu.epc.mnc001.mcc001.3gppnetwork.org
+  wizard: true
+  desc: >-
+    Local UDP endpoints of the SGW-U's PFCP (Sxa, from the SGW-C). Its address (or advertise) also
+    becomes the SGW-U's PFCP Node ID and F-SEID (Fully qualified Session Endpoint Identifier)
+    address. Required ("No sgwu.pfcp.address").
+- match: "NF.pfcp.server[].address"
+  nfs: [smf, upf, sgwc, sgwu]
+  group: "PFCP server"
+  type: "list"
+  example: "upf.5gc.mnc001.mcc001.3gppnetwork.org"
+  wizard: true
+  desc: >-
+    IP address(es) or hostname(s) the PFCP socket binds to: one value or a list of up to 16. A
+    hostname is resolved once at startup through the system resolver (for example BIND) and every
+    IPv4 and IPv6 result gets its own socket; if resolution fails the NF aborts. With a hostname
+    (and no advertise) the PFCP Node ID is sent as that FQDN (Fully Qualified Domain Name); with a
+    numeric address it is an IPv4/IPv6 Node ID. Peers must list this address in their
+    pfcp.client entries. No default: give address or dev.
+- match: "NF.pfcp.server[].advertise"
+  group: "PFCP server"
+  type: "list"
+  example: "upf.5gc.mnc001.mcc001.3gppnetwork.org"
+  desc: >-
+    Address(es) or hostname to announce instead of the bound address in this node's PFCP Node ID and
+    F-SEID (Fully qualified Session Endpoint Identifier). A hostname makes the Node ID an FQDN and is
+    resolved once at startup for the F-SEID. Only the first server item with advertise counts; a
+    port in it is ignored. Use it when bound to a private or wildcard address (for example with dev)
+    behind NAT. Absent: the bound address.
+- match: "NF.pfcp.server[].port"
+  group: "PFCP server"
+  type: "int"
+  default: "8805"
+  default_text: "8805 (IANA PFCP port)"
+  range: "1-65535"
+  example: "8805"
+  wizard: true
+  desc: >-
+    Local UDP port of the PFCP server. Default 8805, the IANA PFCP port (TS 29.244). Setting it also
+    changes the default port of every pfcp.client item written after the server block, so changing
+    it on one NF means changing it on its peers too.
+- match: "NF.pfcp.server[].dev"
+  group: "PFCP server"
+  type: "string"
+  example: "eth0"
+  desc: >-
+    Name of a network interface whose addresses the PFCP server binds, instead of or in addition to
+    address. At startup Open5GS takes every IPv4 address and every global IPv6 address on the
+    interface (loopback and point-to-point interfaces, link-local and site-local IPv6 are skipped).
+    The Node ID is then numeric unless advertise gives a hostname. Addresses added later need a
+    restart. Optional; no default.
+- match: "NF.pfcp.server[].family"
+  group: "PFCP server"
+  type: "enum"
+  values: ["0", "2", "10"]
+  value_labels: {"0": "AF_UNSPEC (IPv4 and IPv6)", "2": "AF_INET (IPv4 only)", "10": "AF_INET6 (IPv6 only)"}
+  default: "0"
+  default_text: "0 (any family)"
+  example: "2"
+  desc: >-
+    Address family used when resolving the address and advertise hostnames of this item: 0 =
+    AF_UNSPEC (IPv4 and IPv6, the default), 2 = AF_INET (IPv4 only), 10 = AF_INET6 (IPv6 only). These
+    are the Linux socket constants. Any other number is logged as a warning and treated as 0.
+- match: "NF.pfcp.server[].apn"
+  group: "PFCP server"
+  type: "list"
+  aliases: [dnn]
+  desc: >-
+    Accepted and ignored: a leftover from older layouts where UPF selection by APN (Access Point
+    Name) sat next to the PFCP address. Put apn/dnn on the SMF's pfcp.client.upf[] (or the SGW-C's
+    pfcp.client.sgwu[]) items instead.
+- match: "NF.pfcp.server[].dnn"
+  group: "PFCP server"
+  type: "list"
+  aliases: [apn]
+  desc: >-
+    Accepted and ignored: a leftover from older layouts where UPF selection by DNN (Data Network
+    Name) sat next to the PFCP address. Put dnn on the SMF's pfcp.client.upf[] items instead.
+- match: "NF.pfcp.client"
+  nfs: [smf]
+  group: "PFCP peers: UPF (N4/Sxb)"
+  type: "section"
+  example: |-
+    upf:
+      - address: upf.5gc.mnc001.mcc001.3gppnetwork.org
+  desc: >-
+    PFCP peers of the SMF. Only the upf list is read; other keys under client are ignored.
+- match: "NF.pfcp.client"
+  nfs: [sgwc]
+  group: "PFCP peers: SGW-U (Sxa)"
+  type: "section"
+  example: |-
+    sgwu:
+      - address: sgwu.epc.mnc001.mcc001.3gppnetwork.org
+  desc: >-
+    PFCP peers of the SGW-C. Only the sgwu list is read; other keys under client are ignored.
+- match: "NF.pfcp.client"
+  nfs: [upf]
+  group: "PFCP peers: SMF (N4/Sxb)"
+  type: "section"
+  example: |-
+    smf:
+      - address: smf.5gc.mnc001.mcc001.3gppnetwork.org
+  desc: >-
+    Optional PFCP peers of the UPF. Only the smf list is read. Normally left empty because the SMF
+    starts the association.
+- match: "NF.pfcp.client"
+  nfs: [sgwu]
+  group: "PFCP peers: SGW-C (Sxa)"
+  type: "section"
+  example: |-
+    sgwc:
+      - address: sgwc.epc.mnc001.mcc001.3gppnetwork.org
+  desc: >-
+    Optional PFCP peers of the SGW-U. Only the sgwc list is read. Normally left empty because the
+    SGW-C starts the association.
+
+# SMF -> UPF (N4/Sxb)
+- match: "NF.pfcp.client.upf"
+  group: "PFCP peers: UPF (N4/Sxb)"
+  type: "list-of-mappings"
+  example: |-
+    - address: upf.5gc.mnc001.mcc001.3gppnetwork.org
+    - address: upf-ims.5gc.mnc001.mcc001.3gppnetwork.org
+      dnn: ims
+  wizard: true
+  desc: >-
+    UPFs this SMF controls over N4 (and Sxb for 4G sessions). At startup the SMF sends a PFCP
+    Association Setup Request to each and keeps retrying until it answers; UPFs that associate on
+    their own are added too. For each new session the SMF goes round-robin from its last choice and
+    takes the next associated UPF whose dnn, tac, e_cell_id or nr_cell_id matches (any one is
+    enough). If none matches it falls back to plain round-robin over all associated UPFs, unless
+    global.parameter.no_pfcp_rr_select is true, in which case it logs an error and uses the first
+    item. Items without selection keys therefore only get sessions in the fallback.
+- match: "NF.pfcp.client.upf[].address"
+  group: "PFCP peers: UPF (N4/Sxb)"
+  type: "list"
+  example: "upf.5gc.mnc001.mcc001.3gppnetwork.org"
+  wizard: true
+  desc: >-
+    IP address(es) or hostname of the UPF's PFCP server, one value or a list of up to 16. A hostname
+    is resolved once at startup (for example through BIND); results are filtered by family and
+    global.parameter.no_ipv4 / no_ipv6, and prefer_ipv4 puts IPv4 first. An item that resolves to
+    nothing is skipped. Must match the UPF's pfcp.server[].address.
+- match: "NF.pfcp.client.upf[].port"
+  group: "PFCP peers: UPF (N4/Sxb)"
+  type: "int"
+  default: "8805"
+  default_text: "8805, or this NF's pfcp.server port if that was changed above"
+  range: "1-65535"
+  example: "8805"
+  wizard: true
+  desc: >-
+    UDP port of the UPF's PFCP server. Default 8805, the IANA PFCP port; if this SMF's own
+    pfcp.server port was changed earlier in the file, that value becomes the default instead.
+- match: "NF.pfcp.client.upf[].family"
+  group: "PFCP peers: UPF (N4/Sxb)"
+  type: "enum"
+  values: ["0", "2", "10"]
+  value_labels: {"0": "AF_UNSPEC (IPv4 and IPv6)", "2": "AF_INET (IPv4 only)", "10": "AF_INET6 (IPv6 only)"}
+  default: "0"
+  default_text: "0 (any family)"
+  example: "2"
+  desc: >-
+    Which DNS results of address are kept: 0 = AF_UNSPEC (IPv4 and IPv6, the default), 2 = AF_INET
+    (IPv4 only), 10 = AF_INET6 (IPv6 only). Any other number is logged as a warning and treated as 0.
+- match: "NF.pfcp.client.upf[].advertise"
+  group: "PFCP peers: UPF (N4/Sxb)"
+  type: "list"
+  desc: >-
+    Accepted and ignored in client items; advertise only has an effect under pfcp.server.
+- match: "NF.pfcp.client.upf[].dnn"
+  group: "PFCP peers: UPF (N4/Sxb)"
+  type: "list"
+  aliases: [apn]
+  example: "[internet, web]"
+  desc: >-
+    DNNs (Data Network Names; APNs in 4G) this UPF is preferred for, compared case-insensitively
+    with the session's DNN: one value or a list of up to 16 (more aborts the SMF). For example dnn:
+    ims sends IMS sessions to a dedicated UPF. dnn and apn are the same key.
+- match: "NF.pfcp.client.upf[].apn"
+  group: "PFCP peers: UPF (N4/Sxb)"
+  type: "list"
+  aliases: [dnn]
+  example: "[ims]"
+  desc: >-
+    APNs (Access Point Names; DNNs in 5G) this UPF is preferred for, compared case-insensitively
+    with the session's APN/DNN: one value or a list of up to 16. apn and dnn are the same key.
+- match: "NF.pfcp.client.upf[].tac"
+  group: "PFCP peers: UPF (N4/Sxb)"
+  type: "list"
+  example: "[3, 5, 8]"
+  desc: >-
+    TACs (Tracking Area Codes, decimal) where this UPF is preferred: one value or a list of up to
+    16. Compared with the 4G TAI for E-UTRAN sessions and with the 5G TAI otherwise. Values are
+    stored in 16 bits, so a 5G TAC above 65535 cannot match.
+- match: "NF.pfcp.client.upf[].e_cell_id"
+  group: "PFCP peers: UPF (N4/Sxb)"
+  type: "list"
+  example: "[463]"
+  desc: >-
+    E-UTRAN Cell Identities (ECI, 28 bits) in hexadecimal (463 means 0x463; a 0x prefix is allowed)
+    where this UPF is preferred: one value or a list of up to 16. Checked only for 4G (E-UTRAN)
+    sessions.
+- match: "NF.pfcp.client.upf[].nr_cell_id"
+  group: "PFCP peers: UPF (N4/Sxb)"
+  type: "list"
+  example: "[123456789, 9413]"
+  desc: >-
+    NR Cell Identities (NCI, 36 bits: gNB ID plus cell ID) in hexadecimal where this UPF is
+    preferred: one value or a list of up to 16. Matched against the 5G cell of the session.
+
+# SGW-C -> SGW-U (Sxa)
+- match: "NF.pfcp.client.sgwu"
+  group: "PFCP peers: SGW-U (Sxa)"
+  type: "list-of-mappings"
+  example: |-
+    - address: sgwu.epc.mnc001.mcc001.3gppnetwork.org
+    - address: sgwu2.epc.mnc001.mcc001.3gppnetwork.org
+      tac: [3, 5, 8]
+  wizard: true
+  desc: >-
+    SGW-Us (Serving Gateway user plane) this SGW-C controls over Sxa. At startup the SGW-C sends a
+    PFCP Association Setup Request to each and keeps retrying. For each new PDN connection it goes
+    round-robin from its last choice and takes the next associated SGW-U whose apn/dnn, tac or
+    e_cell_id matches (TAC and cell come from the User Location Information in the Create Session
+    Request). If none matches it falls back to plain round-robin, unless
+    global.parameter.no_pfcp_rr_select is true (then it logs an error and uses the first item).
+- match: "NF.pfcp.client.sgwu[].address"
+  group: "PFCP peers: SGW-U (Sxa)"
+  type: "list"
+  example: "sgwu.epc.mnc001.mcc001.3gppnetwork.org"
+  wizard: true
+  desc: >-
+    IP address(es) or hostname of the SGW-U's PFCP server, one value or a list of up to 16. A
+    hostname is resolved once at startup (for example through BIND); results are filtered by family
+    and global.parameter.no_ipv4 / no_ipv6, and prefer_ipv4 puts IPv4 first. An item that resolves
+    to nothing is skipped. Must match the SGW-U's pfcp.server[].address.
+- match: "NF.pfcp.client.sgwu[].port"
+  group: "PFCP peers: SGW-U (Sxa)"
+  type: "int"
+  default: "8805"
+  default_text: "8805, or this NF's pfcp.server port if that was changed above"
+  range: "1-65535"
+  example: "8805"
+  wizard: true
+  desc: >-
+    UDP port of the SGW-U's PFCP server. Default 8805, the IANA PFCP port; if this SGW-C's own
+    pfcp.server port was changed earlier in the file, that value becomes the default instead.
+- match: "NF.pfcp.client.sgwu[].family"
+  group: "PFCP peers: SGW-U (Sxa)"
+  type: "enum"
+  values: ["0", "2", "10"]
+  value_labels: {"0": "AF_UNSPEC (IPv4 and IPv6)", "2": "AF_INET (IPv4 only)", "10": "AF_INET6 (IPv6 only)"}
+  default: "0"
+  default_text: "0 (any family)"
+  example: "2"
+  desc: >-
+    Which DNS results of address are kept: 0 = AF_UNSPEC (IPv4 and IPv6, the default), 2 = AF_INET
+    (IPv4 only), 10 = AF_INET6 (IPv6 only). Any other number is logged as a warning and treated as 0.
+- match: "NF.pfcp.client.sgwu[].advertise"
+  group: "PFCP peers: SGW-U (Sxa)"
+  type: "list"
+  desc: >-
+    Accepted and ignored in client items; advertise only has an effect under pfcp.server.
+- match: "NF.pfcp.client.sgwu[].apn"
+  group: "PFCP peers: SGW-U (Sxa)"
+  type: "list"
+  aliases: [dnn]
+  example: "[ims]"
+  desc: >-
+    APNs (Access Point Names) this SGW-U is preferred for, compared case-insensitively with the PDN
+    connection's APN: one value or a list of up to 16 (more aborts the SGW-C). apn and dnn are the
+    same key.
+- match: "NF.pfcp.client.sgwu[].dnn"
+  group: "PFCP peers: SGW-U (Sxa)"
+  type: "list"
+  aliases: [apn]
+  example: "[internet, web]"
+  desc: >-
+    Same as apn: APNs/DNNs (Data Network Names) this SGW-U is preferred for, compared
+    case-insensitively: one value or a list of up to 16.
+- match: "NF.pfcp.client.sgwu[].tac"
+  group: "PFCP peers: SGW-U (Sxa)"
+  type: "list"
+  example: "[3, 5, 8]"
+  desc: >-
+    TACs (Tracking Area Codes, decimal, 0-65535) where this SGW-U is preferred: one value or a list
+    of up to 16. Compared with the TAI in the User Location Information of the Create Session
+    Request; ignored when that is absent.
+- match: "NF.pfcp.client.sgwu[].e_cell_id"
+  group: "PFCP peers: SGW-U (Sxa)"
+  type: "list"
+  example: "[463]"
+  desc: >-
+    E-UTRAN Cell Identities (ECI, 28 bits) in hexadecimal where this SGW-U is preferred: one value
+    or a list of up to 16. Compared with the ECGI in the User Location Information of the Create
+    Session Request.
+- match: "NF.pfcp.client.sgwu[].nr_cell_id"
+  group: "PFCP peers: SGW-U (Sxa)"
+  type: "list"
+  desc: >-
+    Parsed (hexadecimal NR Cell Identities, up to 16) but not used by the SGW-C's SGW-U selection,
+    which only looks at apn/dnn, tac and e_cell_id. Leave it out.
+
+# UPF -> SMF (optional UP-initiated association)
+- match: "NF.pfcp.client.smf"
+  group: "PFCP peers: SMF (N4/Sxb)"
+  type: "list-of-mappings"
+  example: |-
+    - address: smf.5gc.mnc001.mcc001.3gppnetwork.org
+  wizard: true
+  desc: >-
+    Optional: SMFs this UPF should associate with on its own. The UPF sends a PFCP Association Setup
+    Request to each and retries until it answers (UP-initiated association, TS 29.244 §6.2.6).
+    Normally left empty, because the SMF already associates with the UPFs in its
+    pfcp.client.upf list; useful when the SMF does not know the UPF in advance.
+- match: "NF.pfcp.client.smf[].address"
+  group: "PFCP peers: SMF (N4/Sxb)"
+  type: "list"
+  example: "smf.5gc.mnc001.mcc001.3gppnetwork.org"
+  wizard: true
+  desc: >-
+    IP address(es) or hostname of the SMF's PFCP server, one value or a list of up to 16. Resolved
+    once at startup (for example through BIND), filtered by family and global.parameter.no_ipv4 /
+    no_ipv6, with prefer_ipv4 putting IPv4 first. An item that resolves to nothing is skipped.
+- match: "NF.pfcp.client.smf[].port"
+  group: "PFCP peers: SMF (N4/Sxb)"
+  type: "int"
+  default: "8805"
+  default_text: "8805, or this NF's pfcp.server port if that was changed above"
+  range: "1-65535"
+  example: "8805"
+  wizard: true
+  desc: >-
+    UDP port of the SMF's PFCP server. Default 8805, the IANA PFCP port; if this UPF's own
+    pfcp.server port was changed earlier in the file, that value becomes the default instead.
+- match: "NF.pfcp.client.smf[].family"
+  group: "PFCP peers: SMF (N4/Sxb)"
+  type: "enum"
+  values: ["0", "2", "10"]
+  value_labels: {"0": "AF_UNSPEC (IPv4 and IPv6)", "2": "AF_INET (IPv4 only)", "10": "AF_INET6 (IPv6 only)"}
+  default: "0"
+  default_text: "0 (any family)"
+  example: "2"
+  desc: >-
+    Which DNS results of address are kept: 0 = AF_UNSPEC (IPv4 and IPv6, the default), 2 = AF_INET
+    (IPv4 only), 10 = AF_INET6 (IPv6 only). Any other number is logged as a warning and treated as 0.
+- match: "NF.pfcp.client.smf[].advertise"
+  group: "PFCP peers: SMF (N4/Sxb)"
+  type: "list"
+  desc: >-
+    Accepted and ignored in client items; advertise only has an effect under pfcp.server.
+- match: "NF.pfcp.client.smf[].apn"
+  group: "PFCP peers: SMF (N4/Sxb)"
+  type: "list"
+  aliases: [dnn]
+  desc: >-
+    Parsed but unused on the UPF: UPF selection keys only matter in the SMF's pfcp.client.upf list.
+    Leave it out.
+- match: "NF.pfcp.client.smf[].dnn"
+  group: "PFCP peers: SMF (N4/Sxb)"
+  type: "list"
+  aliases: [apn]
+  desc: >-
+    Parsed but unused on the UPF (same key as apn). Selection by DNN (Data Network Name) belongs in
+    the SMF's pfcp.client.upf list. Leave it out.
+- match: "NF.pfcp.client.smf[].tac"
+  group: "PFCP peers: SMF (N4/Sxb)"
+  type: "list"
+  desc: >-
+    Parsed but unused on the UPF. Selection by TAC (Tracking Area Code) belongs in the SMF's
+    pfcp.client.upf list. Leave it out.
+- match: "NF.pfcp.client.smf[].e_cell_id"
+  group: "PFCP peers: SMF (N4/Sxb)"
+  type: "list"
+  desc: >-
+    Parsed but unused on the UPF. Selection by E-UTRAN Cell Identity belongs in the SMF's
+    pfcp.client.upf list. Leave it out.
+- match: "NF.pfcp.client.smf[].nr_cell_id"
+  group: "PFCP peers: SMF (N4/Sxb)"
+  type: "list"
+  desc: >-
+    Parsed but unused on the UPF. Selection by NR Cell Identity belongs in the SMF's
+    pfcp.client.upf list. Leave it out.
+
+# SGW-U -> SGW-C (optional UP-initiated association)
+- match: "NF.pfcp.client.sgwc"
+  group: "PFCP peers: SGW-C (Sxa)"
+  type: "list-of-mappings"
+  example: |-
+    - address: sgwc.epc.mnc001.mcc001.3gppnetwork.org
+  wizard: true
+  desc: >-
+    Optional: SGW-Cs this SGW-U should associate with on its own. The SGW-U sends a PFCP Association
+    Setup Request to each and retries until it answers (UP-initiated association, TS 29.244
+    §6.2.6). Normally left empty, because the SGW-C already associates with the SGW-Us in its
+    pfcp.client.sgwu list.
+- match: "NF.pfcp.client.sgwc[].address"
+  group: "PFCP peers: SGW-C (Sxa)"
+  type: "list"
+  example: "sgwc.epc.mnc001.mcc001.3gppnetwork.org"
+  wizard: true
+  desc: >-
+    IP address(es) or hostname of the SGW-C's PFCP server, one value or a list of up to 16. Resolved
+    once at startup (for example through BIND), filtered by family and global.parameter.no_ipv4 /
+    no_ipv6, with prefer_ipv4 putting IPv4 first. An item that resolves to nothing is skipped.
+- match: "NF.pfcp.client.sgwc[].port"
+  group: "PFCP peers: SGW-C (Sxa)"
+  type: "int"
+  default: "8805"
+  default_text: "8805, or this NF's pfcp.server port if that was changed above"
+  range: "1-65535"
+  example: "8805"
+  wizard: true
+  desc: >-
+    UDP port of the SGW-C's PFCP server. Default 8805, the IANA PFCP port; if this SGW-U's own
+    pfcp.server port was changed earlier in the file, that value becomes the default instead.
+- match: "NF.pfcp.client.sgwc[].family"
+  group: "PFCP peers: SGW-C (Sxa)"
+  type: "enum"
+  values: ["0", "2", "10"]
+  value_labels: {"0": "AF_UNSPEC (IPv4 and IPv6)", "2": "AF_INET (IPv4 only)", "10": "AF_INET6 (IPv6 only)"}
+  default: "0"
+  default_text: "0 (any family)"
+  example: "2"
+  desc: >-
+    Which DNS results of address are kept: 0 = AF_UNSPEC (IPv4 and IPv6, the default), 2 = AF_INET
+    (IPv4 only), 10 = AF_INET6 (IPv6 only). Any other number is logged as a warning and treated as 0.
+- match: "NF.pfcp.client.sgwc[].advertise"
+  group: "PFCP peers: SGW-C (Sxa)"
+  type: "list"
+  desc: >-
+    Accepted and ignored in client items; advertise only has an effect under pfcp.server.
+- match: "NF.pfcp.client.sgwc[].apn"
+  group: "PFCP peers: SGW-C (Sxa)"
+  type: "list"
+  aliases: [dnn]
+  desc: >-
+    Parsed but unused on the SGW-U: SGW-U selection keys only matter in the SGW-C's
+    pfcp.client.sgwu list. Leave it out.
+- match: "NF.pfcp.client.sgwc[].dnn"
+  group: "PFCP peers: SGW-C (Sxa)"
+  type: "list"
+  aliases: [apn]
+  desc: >-
+    Parsed but unused on the SGW-U (same key as apn). Selection by APN/DNN belongs in the SGW-C's
+    pfcp.client.sgwu list. Leave it out.
+- match: "NF.pfcp.client.sgwc[].tac"
+  group: "PFCP peers: SGW-C (Sxa)"
+  type: "list"
+  desc: >-
+    Parsed but unused on the SGW-U. Selection by TAC (Tracking Area Code) belongs in the SGW-C's
+    pfcp.client.sgwu list. Leave it out.
+- match: "NF.pfcp.client.sgwc[].e_cell_id"
+  group: "PFCP peers: SGW-C (Sxa)"
+  type: "list"
+  desc: >-
+    Parsed but unused on the SGW-U. Selection by E-UTRAN Cell Identity belongs in the SGW-C's
+    pfcp.client.sgwu list. Leave it out.
+- match: "NF.pfcp.client.sgwc[].nr_cell_id"
+  group: "PFCP peers: SGW-C (Sxa)"
+  type: "list"
+  desc: >-
+    Parsed but unused on the SGW-U (and the SGW-C never selects by NR cell). Leave it out.

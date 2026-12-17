@@ -1,0 +1,114 @@
+package api
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/paulmataruso/easyopen5gs/internal/audit"
+	"github.com/paulmataruso/easyopen5gs/internal/link"
+	"github.com/paulmataruso/easyopen5gs/internal/version"
+)
+
+// secretSealer keeps the pairing retry window's token in the secret store
+// (encrypted at rest); the sealed handle is the secret's name.
+type secretSealer struct{ d *Deps }
+
+func (s secretSealer) Seal(identity string, plaintext []byte) ([]byte, error) {
+	if _, err := s.d.Secrets.Put(context.Background(), identity, string(plaintext), "EasyIMS pairing retry (10 minutes)"); err != nil {
+		return nil, err
+	}
+	return []byte(identity), nil
+}
+
+func (s secretSealer) Open(_ string, sealed []byte) ([]byte, error) {
+	v, err := s.d.Secrets.Get(context.Background(), string(sealed))
+	return []byte(v), err
+}
+
+// NewLink builds the EasyIMS link service from the API's dependencies and
+// makes the provisioner ask it who owns the EasyIMS settings. nil without
+// a provisioner.
+func NewLink(d Deps) *link.Service {
+	if d.Core == nil || d.DB == nil || d.Auth == nil {
+		return nil
+	}
+	ld := link.Deps{Store: link.SQLStore{DB: d.DB}, Core: d.Core, Principals: d.Auth, Log: d.Log, Version: version.Version}
+	if d.Jobs != nil {
+		ld.Jobs = d.Jobs
+	}
+	if d.Secrets != nil {
+		ld.Sealer = secretSealer{d: &d}
+	}
+	if d.SubsStatus.Subscribers != nil {
+		ld.Subs = d.SubsStatus.Subscribers
+	}
+	if d.TLS != nil {
+		tls := d.TLS
+		ld.CAPEM = func() ([]byte, error) {
+			pem, _, err := tls.CA()
+			return pem, err
+		}
+	} else {
+		ld.CAPEM = func() ([]byte, error) { return nil, errors.New("no certificate store") }
+	}
+	if d.Audit != nil {
+		al := d.Audit
+		ld.Audit = func(ctx context.Context, action, actor string, details map[string]any, err error) {
+			e := audit.Entry{Actor: audit.Actor{Type: "token", Name: actor}, Action: action, TargetType: "link", Details: details, Result: resultOf(err), Error: errText(err)}
+			if a := actorOf(ctx); a.Name != "" {
+				e.Actor = a
+			}
+			_ = al.Write(ctx, e)
+		}
+	}
+	if st := d.SubsStatus.Status; st != nil {
+		ld.BGPStates = func(ctx context.Context) map[string]string {
+			out := map[string]string{}
+			if cs := st.Status(ctx); cs != nil {
+				for _, n := range cs.BGP.Neighbors {
+					out[n.Address] = n.State
+				}
+			}
+			return out
+		}
+		ld.CoreStatus = func(ctx context.Context) link.CoreStatus {
+			out := link.CoreStatus{NFsDown: []string{}, UpdatedAt: time.Now().UTC()}
+			cs := st.Status(ctx)
+			if cs == nil {
+				return out
+			}
+			out.Deployed = cs.Deployed
+			out.ENBs, out.GNBs, out.UEs4G, out.UEs5G, out.Sessions = cs.RAN.ENBs, cs.RAN.GNBs, cs.RAN.UEs4G, cs.RAN.UEs5G, cs.RAN.Sessions
+			for _, nf := range cs.NFs {
+				if nf.Enabled && nf.ActiveState != "active" {
+					out.NFsDown = append(out.NFsDown, nf.NF)
+				}
+			}
+			return out
+		}
+	}
+	if d.Agent != nil {
+		ag := d.Agent
+		ld.Time = func(ctx context.Context) link.TimeStatus {
+			out := link.TimeStatus{Sources: []string{}}
+			ts, err := ag.TimeState(ctx)
+			if err != nil || ts == nil {
+				return out
+			}
+			out.Synchronised = ts.Synchronized
+			if ts.Tracking != nil {
+				out.OffsetMs = ts.Tracking.Offset * 1000
+			}
+			for _, src := range ts.Sources {
+				if src.State == "*" || src.State == "+" {
+					out.Sources = append(out.Sources, src.Name)
+				}
+			}
+			return out
+		}
+	}
+	svc := link.New(ld)
+	d.Core.SetIMSOwner(svc.Owner)
+	return svc
+}

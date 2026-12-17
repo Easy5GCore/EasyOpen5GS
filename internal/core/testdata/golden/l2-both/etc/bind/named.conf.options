@@ -1,0 +1,26 @@
+// BIND options. Managed by EasyOpen5GS: rendered from the core plan. Your
+// edits are kept: the next core deployment merges them into its new rendering.
+//
+// BIND answers this host only (127.0.0.1 and ::1): systemd-resolved sends it
+// the core's 3GPP zones (/etc/systemd/resolved.conf.d/easyopen5gs-dns.conf), and
+// every Open5GS and freeDiameter file names its peers from them. Other names
+// keep the host's own DNS servers.
+options {
+	directory "/var/cache/bind";
+	listen-on port 53 { 127.0.0.1; };
+	listen-on-v6 port 53 { ::1; };
+	allow-query { localhost; };
+	allow-transfer { none; };
+	// Authoritative only: BIND serves its own zones and resolves nothing else.
+	recursion no;
+	// 3gppnetwork.org names are private to the operator: there is no public
+	// trust chain to validate them against.
+	dnssec-validation no;
+	version none;
+	minimal-responses yes;
+};
+
+// BIND's statistics for the Prometheus BIND exporter (this host only).
+statistics-channels {
+	inet 127.0.0.1 port 8053 allow { 127.0.0.1; };
+};

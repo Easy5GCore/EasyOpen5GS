@@ -1,0 +1,13 @@
+# EasyOpen5GS: every Open5GS NF unit starts after this check (Wants/After).
+# It stays active once the names resolve (the core deployment restarts it
+# after BIND changes and checks that it is active) and fails after 60 s
+# when they do not; the NFs start either way. See /usr/lib/easyopen5gs/dns-ready.
+[Unit]
+Description=EasyOpen5GS: wait until the core's 3GPP names resolve
+After=network-online.target named.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/lib/easyopen5gs/dns-ready 60
+TimeoutStartSec=90

@@ -1,0 +1,32 @@
+#!/bin/bash
+# easyopen5gs-mongo-ready: waits until MongoDB answers a ping on the URI the
+# core uses (db_uri in the UDR, PCF, HSS or PCRF configuration). Those NFs
+# exit, with status 0, when the database is not there yet.
+#
+#   mongo-ready [TIMEOUT_SECONDS]   (default 120)
+#
+# Exits 0 after the timeout too, with a warning: the NFs then start and
+# systemd restarts them until MongoDB answers; nothing waits forever.
+set -u
+timeout=${1:-120}
+uri=""
+for nf in udr pcf hss pcrf; do
+	f=/etc/open5gs/$nf.yaml
+	[ -r "$f" ] || continue
+	uri=$(sed -n 's/^[[:space:]]*db_uri:[[:space:]]*//p' "$f" | head -n1 | tr -d "\"'" | sed 's/[[:space:]]*#.*$//')
+	[ -n "$uri" ] && break
+done
+uri=${uri:-mongodb://localhost/open5gs}
+if ! command -v mongosh >/dev/null; then
+	echo "warning: mongosh is not installed; not waiting for MongoDB" >&2
+	exit 0
+fi
+deadline=$((SECONDS + timeout))
+until timeout 10 mongosh "$uri" --norc --quiet --eval 'db.runCommand({ ping: 1 }).ok' 2>/dev/null | grep -qx 1; do
+	if [ "$SECONDS" -ge "$deadline" ]; then
+		echo "warning: MongoDB does not answer after ${timeout}s; starting anyway" >&2
+		exit 0
+	fi
+	sleep 2
+done
+echo "MongoDB answers"

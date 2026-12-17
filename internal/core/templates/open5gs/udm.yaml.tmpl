@@ -1,0 +1,14 @@
+[[ template "managed" ]]
+[[ template "logger" "udm" ]]
+
+udm:
+[[- with .Site.SUCI.ActiveKeys ]]
+  hnet:
+[[- range . ]]
+    - id: [[ .ID ]]
+      scheme: [[ .Scheme ]]
+      key: [[ .Path ]]
+[[- end ]]
+[[- end ]]
+[[- template "sbi" "udm" ]]
+[[- template "scp" ]]

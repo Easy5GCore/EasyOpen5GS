@@ -1,0 +1,294 @@
+package link
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"net/netip"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/paulmataruso/easyopen5gs/internal/core"
+)
+
+// ManifestInput is what the core manifest is built from.
+type ManifestInput struct {
+	// Site is the plan in force (or the draft when Deployed is false).
+	Site       core.Site
+	Deployed   bool
+	Host       core.HostFacts
+	InstanceID string
+	UIURL      string
+	Version    string
+	Build      core.BuildInfo
+	// BGPStates maps a neighbor's address to its session state.
+	BGPStates map[string]string
+	Pending   Pending
+	Time      TimeStatus
+	Revision  int64
+	Now       time.Time
+	// MetricsWanted: EasyIMS asked for metrics (for the L2 warning).
+	MetricsWanted bool
+}
+
+// BuildCoreManifest describes the core to EasyIMS. It is pure: the same
+// input gives the same manifest.
+func BuildCoreManifest(in ManifestInput) CoreManifest {
+	s := in.Site.Clone()
+	core.Normalize(&s)
+	v := core.IMSViewOf(s)
+	ims := s.IMS
+	has4G, has5G := core.Has4G(s.CoreType), core.Has5G(s.CoreType)
+	m := CoreManifest{
+		SchemaVer: SchemaVersion, Kind: "easyopen5gs.core", InstanceID: in.InstanceID, Revision: in.Revision,
+		GeneratedAt: in.Now.UTC().Format(time.RFC3339),
+		Product:     CoreProduct{Name: "EasyOpen5GS", Version: in.Version, LinkAPI: slices.Clone(APIVersions), CoreBuild: in.Build},
+		UIURL:       in.UIURL, Deployed: in.Deployed, CoreType: s.CoreType, Mode: s.Network.Mode,
+		PLMN:       PLMN{MCC: s.Identity.MCC, MNC: s.Identity.MNC},
+		Domains:    CoreDomains{EPC: core.ZoneEPC(s), FiveGC: core.Zone5GC(s), IMS: core.ZoneIMS(s)},
+		DNS:        CoreDNS{Servers: []string{}, Zones: core.Zones(s), Delegations: []Delegation{}},
+		HSS:        CoreHSS{AAAPeers: []core.AAAPeer{}},
+		DNNs:       []CoreDNN{},
+		BGP:        CoreBGP{PeeringAddresses: []string{}, Announced: []string{}, Neighbors: []CoreBGPPeer{}},
+		Egress:     []string{},
+		Metrics:    []MetricsURL{},
+		Pending:    in.Pending,
+		Time:       in.Time,
+		Dashboards: []Dashboard{},
+		Warnings:   []ManifestNote{},
+	}
+	if m.Time.Sources == nil {
+		m.Time.Sources = []string{}
+	}
+	if in.UIURL != "" {
+		m.Dashboards = append(m.Dashboards, Dashboard{Title: "Monitoring (Grafana)", URL: strings.TrimSuffix(in.UIURL, "/") + "/grafana/"})
+	}
+	facing := m.Mode == core.ModeL3 || core.IMSFacingAddress(s) != ""
+	// A plan in force that predates network.l3.dns_address gets one from
+	// Normalize above, but no deployment has put it on the dummy interface
+	// (or into OSPF) yet: publish it only once it is in the applied plan.
+	dnsPending := in.Deployed && v.DNSAddress != "" && v.DNSAddress == core.DNSServiceAddress(s) &&
+		(in.Site.Network.L3 == nil || strings.TrimSpace(in.Site.Network.L3.DNSAddress) == "")
+	if dnsPending {
+		m.Warnings = append(m.Warnings, ManifestNote{Code: "link.dns_pending",
+			Message: fmt.Sprintf("BIND's address %s goes live with the next deployment of the core plan; until then the core's DNS answers this host only", v.DNSAddress)})
+	} else if v.DNSAddress != "" {
+		m.DNS.Servers = append(m.DNS.Servers, v.DNSAddress)
+	} else if ims.Enabled {
+		m.Warnings = append(m.Warnings, ManifestNote{Code: "link.dns_local_only",
+			Message: "The core's DNS answers this host only: keep the core's epc/5gc names on EasyIMS with this manifest's addresses"})
+	}
+	if ims.Enabled && ims.DNS != "" {
+		for _, parent := range core.ParentZones(s) {
+			z := "ims." + parent
+			m.DNS.Delegations = append(m.DNS.Delegations, Delegation{Zone: z, Parent: parent, Method: "ns",
+				NS: []NSGlue{{Name: "ns." + z, Address: ims.DNS}}})
+		}
+	}
+
+	// Rx: the PCRF.
+	m.Rx = CoreRx{Available: has4G, Transport: "tcp"}
+	if has4G {
+		m.Rx.PCRFIdentity, m.Rx.Realm, m.Rx.Address, m.Rx.Port, m.Rx.Reachable =
+			v.PCRFIdentity, v.Realm, v.PCRFAddress, v.PCRFPort, v.PCRFReachable
+		if core.RxPeer(s) {
+			m.Rx.PeerConfigured = ims.PCSCFIdentity
+		}
+	}
+	// N5: the SCP and the PCF.
+	if has5G {
+		port := core.RolePort("sbi")
+		m.N5 = CoreN5{Available: v.SCPReachable,
+			SCP: SBIPeer{Name: v.SCPName, Address: v.SCPAddress, Port: port, Scheme: "http"},
+			PCF: SBIPeer{Name: v.PCFName, Address: v.PCFAddress, Port: port, Scheme: "http"},
+			NRF: SBIPeer{Name: core.NameOf(s, "nrf", "sbi")}, QoSReferences: []string{}}
+		if ims.Enabled && ims.N5 {
+			m.N5.QoSReferences = append(m.N5.QoSReferences, "qosVoNR")
+		}
+		if a := core.IMSFacingAddress(s); a != "" {
+			// In L2 the PCF stays on loopback; its notifications leave from
+			// the host (the IMS-facing address or the routed source).
+			m.N5.PCF.Address = a
+		}
+	} else {
+		m.N5 = CoreN5{QoSReferences: []string{}}
+	}
+	if !has5G && !has4G {
+		m.N5.QoSReferences = []string{}
+	}
+
+	// HSS.
+	if has4G && ims.Enabled {
+		m.HSS.SMSOverIMS = ims.SMSOverIMS
+		m.HSS.AAAPeers = append(m.HSS.AAAPeers, core.AAAPeersOf(s)...)
+	}
+
+	// DNNs.
+	minMTU := 0
+	for i, d := range s.DNNs {
+		if i == 0 || d.MTU < minMTU {
+			minMTU = d.MTU
+		}
+	}
+	exempt := core.NATExempt(s)
+	if exempt == nil {
+		exempt = []string{}
+	}
+	announced := core.AnnouncedPools(s)
+	for _, d := range s.DNNs {
+		cd := CoreDNN{Name: d.Name, IPv4Pool: d.Subnet, NAT: d.NAT, NATExempt: []string{}, Purpose: d.Purpose,
+			PCSCF: []string{}, UEDNS: slices.Clone(d.DNS), MTU: minMTU}
+		if cd.UEDNS == nil {
+			cd.UEDNS = []string{}
+		}
+		if d.NAT {
+			cd.NATExempt = slices.Clone(exempt)
+		}
+		if p, err := netip.ParsePrefix(d.Subnet); err == nil {
+			cd.Announced = slices.Contains(announced, p.Masked().String())
+		}
+		if ims.Enabled && strings.EqualFold(d.Name, ims.DNN) {
+			cd.PCSCF = slices.Clone(ims.PCSCF)
+			cd.DefaultQoS = &DefaultQoS{QCI: 5, ARPPriority: 1}
+		} else if len(d.PCSCF) > 0 {
+			cd.PCSCF = slices.Clone(d.PCSCF)
+		}
+		if cd.PCSCF == nil {
+			cd.PCSCF = []string{}
+		}
+		m.DNNs = append(m.DNNs, cd)
+	}
+
+	// BGP.
+	if b := core.EffectiveBGP(s); b != nil {
+		m.BGP.LocalASN = b.ASN
+		m.BGP.Announced = append(m.BGP.Announced, announced...)
+		for _, n := range b.Neighbors {
+			isLink := ims.Enabled && ims.BGP != nil && n.Address == ims.BGP.Address
+			m.BGP.Neighbors = append(m.BGP.Neighbors, CoreBGPPeer{Address: n.Address, RemoteASN: n.RemoteASN,
+				State: in.BGPStates[n.Address], Link: isLink})
+			if isLink {
+				m.BGP.BFD = n.BFD
+				if pa := PeerAddress(s, in.Host, n); pa != "" {
+					m.BGP.PeeringAddresses = append(m.BGP.PeeringAddresses, pa)
+					m.BGP.RouterID = pa
+				}
+			}
+		}
+	}
+	if l3 := s.Network.L3; s.Network.Mode == core.ModeL3 && l3 != nil {
+		if p, err := netip.ParsePrefix(l3.TransitAddress); err == nil && m.BGP.RouterID == "" {
+			m.BGP.RouterID = p.Addr().String()
+		}
+	}
+
+	// Egress: where the core's traffic to EasyIMS comes from.
+	egress := func(a string) {
+		if ip, err := netip.ParseAddr(a); err == nil && !ip.IsLoopback() && !slices.Contains(m.Egress, a) {
+			m.Egress = append(m.Egress, a)
+		}
+	}
+	for _, a := range m.BGP.PeeringAddresses {
+		egress(a)
+	}
+	egress(m.Rx.Address)
+	egress(m.N5.SCP.Address)
+	egress(m.N5.PCF.Address)
+	for _, a := range m.DNS.Servers {
+		egress(a)
+	}
+	if s.Network.Mode == core.ModeL2 && in.Host.MgmtAddress != "" {
+		a := in.Host.MgmtAddress
+		if p, err := netip.ParsePrefix(a); err == nil {
+			a = p.Addr().String()
+		}
+		egress(a)
+	}
+
+	// Capabilities.
+	var aaaIDs []string
+	for _, a := range m.HSS.AAAPeers {
+		aaaIDs = append(aaaIDs, a.Identity)
+	}
+	if aaaIDs == nil {
+		aaaIDs = []string{}
+	}
+	m.Caps = Capabilities{Rx: has4G, N5: has5G && v.SCPReachable, IMSVoPS4G: has4G, IMSVoPS5G: has5G, S2b: has4G,
+		SWxPeers: aaaIDs, S6bPeers: slices.Clone(aaaIDs), QoSProfiles: has5G, SMSOverIMS: has4G, RestartMobility: true, UELookup: true,
+		IMSFacing: facing}
+	if has4G {
+		m.S2b = CoreS2b{SMFGTPCAddress: publicAddr(core.NFAddress(s, "smf", "gtpc")), UPFGTPUAddress: publicAddr(core.NFAddress(s, "upf", "gtpu"))}
+	}
+
+	// Metrics EasyIMS may scrape.
+	for _, nf := range core.IMSMetricsNFs() {
+		if !slices.Contains(core.EnabledNFs(s.CoreType), nf) || !core.IMSMetricsShared(s, nf) {
+			continue
+		}
+		if a := core.NFAddress(s, nf, "metrics"); a != "" {
+			m.Metrics = append(m.Metrics, MetricsURL{NF: nf, URL: fmt.Sprintf("http://%s:%d/metrics", a, core.RolePort("metrics"))})
+		}
+	}
+	if ims.Enabled && s.Network.Mode == core.ModeL2 && (ims.ShareMetrics || in.MetricsWanted) {
+		m.Warnings = append(m.Warnings, ManifestNote{Code: "link.metrics_unavailable",
+			Message: "In L2 mode the NF metrics listen on host-local addresses: they are not shared (use L3 mode)"})
+	} else if ims.Enabled && in.MetricsWanted && !ims.ShareMetrics {
+		m.Warnings = append(m.Warnings, ManifestNote{Code: "link.metrics_refused",
+			Message: "The core's administrator doesn't share the NF metrics"})
+	}
+	if ims.Enabled && s.Network.Mode == core.ModeL2 && core.IMSFacingAddress(s) == "" {
+		m.Warnings = append(m.Warnings, ManifestNote{Code: "link.ims_facing_missing",
+			Message: "L2 mode without an IMS-facing address: EasyIMS can't reach the PCRF, SCP or DNS"})
+	}
+	return m
+}
+
+// publicAddr is a, or "" for a loopback address.
+func publicAddr(a string) string {
+	if ip, err := netip.ParseAddr(a); err == nil && !ip.IsLoopback() {
+		return a
+	}
+	return ""
+}
+
+// PeerAddress is the address of this host a BGP neighbor talks to: the
+// update source, else the host's address on the neighbor's subnet.
+func PeerAddress(s core.Site, h core.HostFacts, n core.BGPNeighbor) string {
+	if n.UpdateSource != "" {
+		return n.UpdateSource
+	}
+	a, err := netip.ParseAddr(n.Address)
+	if err != nil {
+		return ""
+	}
+	var cands []string
+	for _, hi := range h.Interfaces {
+		cands = append(cands, hi.Addresses...)
+	}
+	if l3 := s.Network.L3; s.Network.Mode == core.ModeL3 && l3 != nil {
+		cands = append(cands, l3.TransitAddress)
+	}
+	for _, c := range cands {
+		if p, err := netip.ParsePrefix(c); err == nil && p.Bits() < 32 && p.Masked().Contains(a) {
+			return p.Addr().String()
+		}
+	}
+	return ""
+}
+
+// ContentHash hashes a manifest's content: generated_at, revision,
+// pending, time and BGP session states are not content.
+func ContentHash(m CoreManifest) string {
+	m.GeneratedAt, m.Revision, m.Pending, m.Time = "", 0, Pending{}, TimeStatus{}
+	nb := make([]CoreBGPPeer, len(m.BGP.Neighbors))
+	for i, n := range m.BGP.Neighbors {
+		n.State = ""
+		nb[i] = n
+	}
+	m.BGP.Neighbors = nb
+	b, _ := json.Marshal(m)
+	h := sha256.Sum256(b)
+	return hex.EncodeToString(h[:])
+}

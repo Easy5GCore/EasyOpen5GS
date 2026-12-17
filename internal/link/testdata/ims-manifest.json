@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "kind": "easyims.ims",
+  "instance_id": "2b7f1e0a-58e4-4f0f-8a5e-0d4b1f6c9e77",
+  "revision": 17,
+  "product": {"name": "EasyIMS", "version": "1.0.0", "link_api": [1]},
+  "ui_url": "https://ims.example.net:8443/",
+  "plmn": {"mcc": "001", "mnc": "01"},
+  "ims_domain": "ims.mnc001.mcc001.3gppnetwork.org",
+  "access": {"volte": true, "vonr": true, "vowifi": false},
+  "pcscf": {"ipv4": ["192.0.2.70"], "ipv6": [], "identity": "pcscf.ims.mnc001.mcc001.3gppnetwork.org"},
+  "rx": {"enabled": true, "address": "192.0.2.70", "port": 3868, "realm": "ims.mnc001.mcc001.3gppnetwork.org"},
+  "n5": {"enabled": true, "notify_address": "192.0.2.70", "notify_port": 7777},
+  "dns": {"servers": ["192.0.2.72"], "zones": ["ims.mnc001.mcc001.3gppnetwork.org"], "ue_resolver": "192.0.2.72", "delegation": "ns"},
+  "n5_qos_profiles": [{"reference": "qosVoNR", "qos_index": 1}],
+  "smsc": {"enabled": true, "sip_uri": "sip:smsc.ims.mnc001.mcc001.3gppnetwork.org:7090"},
+  "bgp": {"asn": 64512, "address": "192.0.2.10", "bfd": false, "multihop": 0},
+  "dnns_requested": [
+    {"name": "ims", "purpose": "ims", "ipv6": false, "mtu": 1380, "default_qos": {"qci": 5, "arp_priority": 1}, "voice_qci": [1, 2]},
+    {"name": "xcap", "purpose": "ut", "ipv6": false}
+  ],
+  "networks": ["192.0.2.64/27"],
+  "receive_pools": "ims_only",
+  "metrics": {"wanted": true},
+  "sources": ["192.0.2.70", "192.0.2.72", "192.0.2.10"]
+}

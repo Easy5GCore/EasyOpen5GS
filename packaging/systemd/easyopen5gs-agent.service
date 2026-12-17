@@ -1,0 +1,30 @@
+[Unit]
+Description=EasyOpen5GS privileged agent
+Documentation=https://github.com/Easy5GCore/EasyOpen5GS
+After=local-fs.target
+Before=easyopen5gs-api.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/easyopen5gs-agent
+Restart=on-failure
+RestartSec=2
+# The agent writes allow-listed files under /etc and controls the core's units, so
+# it runs as root; it accepts connections only from root and the easyopen5gs user.
+RuntimeDirectory=easyopen5gs
+RuntimeDirectoryMode=0750
+RuntimeDirectoryPreserve=yes
+UMask=0022
+PrivateTmp=yes
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RestrictRealtime=yes
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,470 @@
+package provision
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"slices"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/paulmataruso/easyopen5gs/internal/agentapi"
+	"github.com/paulmataruso/easyopen5gs/internal/configengine"
+	"github.com/paulmataruso/easyopen5gs/internal/core"
+	"github.com/paulmataruso/easyopen5gs/internal/network"
+	"github.com/paulmataruso/easyopen5gs/internal/observability"
+)
+
+// File statuses in a preview.
+const (
+	StatusNew       = "new"
+	StatusChanged   = "changed"
+	StatusUnchanged = "unchanged"
+	StatusDelete    = "delete"
+)
+
+// Unit actions in a preview.
+const (
+	ActStart   = "start"
+	ActRestart = "restart"
+	ActStop    = "stop"
+	ActNone    = "none"
+)
+
+// PreviewFile is one file a deployment writes, with the live file (secrets
+// masked) for a diff.
+type PreviewFile struct {
+	Path     string `json:"path"`
+	Status   string `json:"status" enum:"new,changed,unchanged,delete"`
+	Original string `json:"original"`
+	Modified string `json:"modified"`
+	Language string `json:"language"`
+	// Edits is what happens to the admin's own edits of the live file
+	// (changes made since the last deployment wrote it): kept (the new
+	// rendering doesn't change this file), merged (into the new
+	// rendering), conflict (both changed the same lines: the deployment
+	// refuses until the file is fixed or listed in overwrite), overwrite
+	// (replaced by the rendering, as asked). Empty: no edits.
+	Edits     string   `json:"edits,omitempty" required:"false" enum:"kept,merged,conflict,overwrite"`
+	Conflicts []string `json:"conflicts,omitempty" required:"false" doc:"The conflicting places (line ranges) when edits is conflict"`
+}
+
+// Edit outcomes.
+const (
+	EditsKept      = "kept"
+	EditsMerged    = "merged"
+	EditsConflict  = "conflict"
+	EditsOverwrite = "overwrite"
+)
+
+// UnitAction is what a deployment does with a service.
+type UnitAction struct {
+	Unit   string `json:"unit"`
+	Action string `json:"action" enum:"start,restart,stop,none"`
+	Reason string `json:"reason"`
+}
+
+// Risk is a consequence of the network change the deployment must be told
+// to accept (acknowledge_risks).
+type Risk struct {
+	ID      string `json:"id"`
+	Message string `json:"message"`
+}
+
+// NetworkPlan is the host network part of a deployment.
+type NetworkPlan struct {
+	Summary []string      `json:"summary"`
+	Files   []PreviewFile `json:"files"`
+	Risks   []Risk        `json:"risks"`
+}
+
+// Preview is what deploying the draft would do.
+type Preview struct {
+	Files     []PreviewFile          `json:"files"`
+	Units     []UnitAction           `json:"units"`
+	Network   NetworkPlan            `json:"network"`
+	Listeners []core.ListenerBinding `json:"listeners"`
+	Problems  []core.Problem         `json:"problems"`
+	// Expect hashes the plan in force, the target and this preview: a
+	// deployment given it runs only if nothing changed since (409 stale).
+	Expect string `json:"expect" doc:"Hash of the plan in force, the target and this preview: pass it to POST /core/deploy (expect) to deploy exactly what was previewed" example:"2f6d0c4e9a1b7c33"`
+	// ComponentDrafts are the open component drafts (set by the API; not
+	// part of expect).
+	ComponentDrafts []ComponentDraft `json:"component_drafts,omitempty" required:"false" doc:"Unapplied component drafts (Open5GS function pages, BIND, ...): a draft of a file this deployment rewrites becomes stale, and applying it unrebased would revert the deployment's change"`
+}
+
+// ComponentDraft is an open component draft, as the core review shows it.
+type ComponentDraft struct {
+	Component string   `json:"component" example:"upf"`
+	Title     string   `json:"title" example:"UPF"`
+	Files     []string `json:"files" doc:"The draft's files"`
+	Stale     []string `json:"stale,omitempty" required:"false" doc:"Files whose draft is already stale (the live file changed since the draft was made)"`
+	Touched   []string `json:"touched,omitempty" required:"false" doc:"Files this deployment rewrites: their drafts become stale"`
+}
+
+// NoteDrafts lists the open component drafts in the preview, marking the
+// files the deployment rewrites.
+func (pv *Preview) NoteDrafts(drafts []configengine.OpenDraft) {
+	writes := map[string]bool{}
+	for _, f := range pv.Files {
+		if f.Status != StatusUnchanged {
+			writes[f.Path] = true
+		}
+	}
+	pv.ComponentDrafts = nil
+	for _, d := range drafts {
+		cd := ComponentDraft{Component: d.Component, Title: d.Title, Files: []string{}}
+		for _, f := range d.Files {
+			cd.Files = append(cd.Files, f.Path)
+			if f.Stale {
+				cd.Stale = append(cd.Stale, f.Path)
+			}
+			if writes[f.Path] {
+				cd.Touched = append(cd.Touched, f.Path)
+			}
+		}
+		pv.ComponentDrafts = append(pv.ComponentDrafts, cd)
+	}
+}
+
+// plan is a computed deployment: the preview plus what the job needs.
+type plan struct {
+	site     core.Site
+	host     core.HostFacts
+	files    []core.File
+	changed  map[string]bool // rendered paths whose live content differs
+	units    []UnitAction
+	enable   []string
+	disable  []string
+	model    *network.Model // nil: no network change
+	before   network.Model  // the model in force
+	owned    NetOwned
+	netAuto  bool // the network change may be kept without confirmation
+	preview  *Preview
+	netFiles []network.FileChange
+	// rendered is each file's rendering before the admin's edits were
+	// merged in: the base the next deployment merges against.
+	rendered map[string]string
+	// suci are the SUCI key files to write (suci.go).
+	suci []suciFile
+}
+
+// Preview shows what deploying the saved draft would do.
+func (p *Provisioner) Preview(ctx context.Context, admin network.Admin, overwrite ...string) (*Preview, error) {
+	st, _, err := p.load(ctx)
+	if err != nil {
+		return nil, err
+	}
+	s := st.Site
+	if !st.Saved {
+		if st.Applied != nil {
+			s = st.Applied.Clone()
+		} else {
+			h, err := p.HostFacts(ctx)
+			if err != nil {
+				return nil, err
+			}
+			s = core.Defaults(h)
+		}
+	}
+	if err := p.ensureDraftSUCI(ctx, &st, &s); err != nil {
+		return nil, err
+	}
+	pl, err := p.plan(ctx, s, st, admin, overwrite...)
+	if err != nil {
+		return nil, err
+	}
+	pl.preview.Expect = planExpect(st.Applied, pl)
+	return pl.preview, nil
+}
+
+// PreviewSite shows what deploying s would do (a rollback's target).
+func (p *Provisioner) PreviewSite(ctx context.Context, s core.Site, admin network.Admin) (*Preview, error) {
+	st, _, err := p.load(ctx)
+	if err != nil {
+		return nil, err
+	}
+	pl, err := p.plan(ctx, s, st, admin)
+	if err != nil {
+		return nil, err
+	}
+	pl.preview.Expect = planExpect(st.Applied, pl)
+	return pl.preview, nil
+}
+
+// plan resolves and validates s, renders it, and works out the files,
+// services and host network a deployment changes.
+//
+// Files the admin edited since the last deployment wrote them keep those
+// edits: they are merged into the new rendering (mergeEdits). Overlapping
+// changes are conflicts (errors) unless the path is in overwrite.
+func (p *Provisioner) plan(ctx context.Context, s core.Site, st stored, admin network.Admin, overwrite ...string) (*plan, error) {
+	h, err := p.HostFacts(ctx)
+	if err != nil {
+		return nil, err
+	}
+	s = s.Clone()
+	if err := p.withSecrets(ctx, &s); err != nil {
+		return nil, err
+	}
+	core.Resolve(&s, h)
+	pv := &Preview{Files: []PreviewFile{}, Units: []UnitAction{}, Listeners: []core.ListenerBinding{}, Problems: []core.Problem{},
+		Network: NetworkPlan{Summary: []string{}, Files: []PreviewFile{}, Risks: []Risk{}}}
+	pl := &plan{site: s, host: h, changed: map[string]bool{}, preview: pv, rendered: map[string]string{}}
+	pv.Problems = nonNil(core.Validate(s, h))
+	pv.Problems = append(pv.Problems, p.suciProblems(ctx, s)...)
+	// Software the plan needs (BIND, FRR, the Diameter certificate helper):
+	// refused here rather than crash-looping after the files are written.
+	if pre, err := p.agent.Prerequisites(ctx); err == nil {
+		if miss := missingSoftware(pre, s); len(miss) > 0 {
+			pv.Problems = append(pv.Problems, core.Problem{Field: "", Severity: core.SeverityError,
+				Message: "Missing on this host: " + strings.Join(miss, "; ") + ". Run install.sh (upgrade) first."})
+		}
+	}
+	if core.HasErrors(pv.Problems) {
+		return pl, nil
+	}
+	files, err := core.Render(s)
+	if err != nil {
+		pv.Problems = append(pv.Problems, core.Problem{Field: "", Message: err.Error(), Severity: core.SeverityError})
+		return pl, nil
+	}
+	// Prometheus's list of the NFs' metrics endpoints follows the plan.
+	files = append(files, observability.CoreFiles(s)...)
+	pl.files = files
+	pv.Listeners = nonNil(core.Listeners(s))
+
+	// Files: the live content (masked) against the rendering.
+	paths := make([]string, len(files))
+	for i, f := range files {
+		paths[i] = f.Path
+	}
+	stats, err := p.agent.StatFiles(ctx, paths)
+	if err != nil {
+		return nil, err
+	}
+	exists := map[string]bool{}
+	for _, x := range stats {
+		exists[x.Path] = x.Exists
+	}
+	now := time.Now()
+	for i := range files {
+		f := &files[i]
+		pf := PreviewFile{Path: f.Path, Language: languageOf(f.Path), Status: StatusNew}
+		liveContent, liveOK := "", false
+		if exists[f.Path] {
+			live, err := p.agent.ReadFile(ctx, f.Path)
+			if err != nil && !agentapi.IsCode(err, "not_found") {
+				return nil, fmt.Errorf("%s: %w", f.Path, err)
+			}
+			if err == nil && live.Exists {
+				liveContent, liveOK = live.Content, true
+			}
+		}
+		e, err := p.mergeEdits(ctx, f, liveContent, liveOK, slices.Contains(overwrite, f.Path), now)
+		if err != nil {
+			return nil, err
+		}
+		pl.rendered[f.Path] = e.rendered
+		pf.Modified, pf.Edits, pf.Conflicts = f.Content, e.status, e.conflicts
+		if e.status == EditsConflict {
+			pv.Problems = append(pv.Problems, core.Problem{Field: "files", Severity: core.SeverityError,
+				Message: fmt.Sprintf("Your edits in %s conflict with the new configuration (%s): fix the file, or choose to replace your edits.", f.Path, strings.Join(e.conflicts, "; "))})
+		}
+		if liveOK {
+			masked, _ := configengine.Mask(component(f.Path), f.Path, liveContent)
+			pf.Original = masked
+			pf.Status = StatusChanged
+			if liveContent == f.Content {
+				pf.Status = StatusUnchanged
+			}
+		}
+		if pf.Status != StatusUnchanged {
+			pl.changed[f.Path] = true
+		}
+		pv.Files = append(pv.Files, pf)
+	}
+
+	// Services.
+	pl.enable, pl.disable = core.Units(s)
+	pl.units, err = p.unitPlan(ctx, pl)
+	if err != nil {
+		return nil, err
+	}
+	if err := p.planSUCI(ctx, pl); err != nil {
+		return nil, err
+	}
+	pv.Units = pl.units
+
+	// Host network.
+	if err := p.planNetwork(ctx, pl, st, admin); err != nil {
+		return nil, err
+	}
+	return pl, nil
+}
+
+// unitPlan decides what happens to each service: enabled NFs whose files
+// changed restart, stopped ones start; the NFs the core type doesn't use
+// stop.
+func (p *Provisioner) unitPlan(ctx context.Context, pl *plan) ([]UnitAction, error) {
+	all := slices.Concat(pl.enable, pl.disable)
+	all = append(all, "systemd-sysctl.service")
+	states, err := p.agent.Units(ctx, all)
+	if err != nil {
+		return nil, err
+	}
+	byName := map[string]agentapi.UnitStatus{}
+	for _, u := range states {
+		byName[u.Name] = u
+	}
+	why := map[string][]string{}
+	for _, f := range pl.files {
+		if !pl.changed[f.Path] {
+			continue
+		}
+		for _, u := range f.Units {
+			why[u] = append(why[u], f.Path)
+		}
+	}
+	var out []UnitAction
+	for _, u := range pl.enable {
+		st := byName[u]
+		switch {
+		case st.LoadState == "not-found":
+			out = append(out, UnitAction{Unit: u, Action: ActStart, Reason: "installed by this deployment"})
+		case st.ActiveState != "active":
+			r := "not running"
+			if len(why[u]) > 0 {
+				r += "; configuration changed: " + strings.Join(why[u], ", ")
+			}
+			out = append(out, UnitAction{Unit: u, Action: ActStart, Reason: r})
+		case len(why[u]) > 0:
+			out = append(out, UnitAction{Unit: u, Action: ActRestart, Reason: "configuration changed: " + strings.Join(why[u], ", ")})
+		default:
+			r := "running with this configuration"
+			if st.UnitFileState != "enabled" {
+				r += " (enabled at boot by this deployment)"
+			}
+			out = append(out, UnitAction{Unit: u, Action: ActNone, Reason: r})
+		}
+	}
+	if len(why[core.ResolvedUnit]) > 0 {
+		out = append(out, UnitAction{Unit: core.ResolvedUnit, Action: ActRestart, Reason: "routes the core's 3GPP zones to BIND (" + core.ResolvedDropIn + ")"})
+	}
+	if len(why["systemd-sysctl.service"]) > 0 {
+		out = append(out, UnitAction{Unit: "systemd-sysctl.service", Action: ActRestart, Reason: "applies " + core.SysctlPath})
+	}
+	for _, u := range pl.disable {
+		st := byName[u]
+		if st.LoadState == "not-found" || st.LoadState == "" {
+			continue
+		}
+		if st.ActiveState == "active" || st.ActiveState == "activating" || st.UnitFileState == "enabled" {
+			out = append(out, UnitAction{Unit: u, Action: ActStop, Reason: "not used by a " + coreTypeName(pl.site.CoreType) + " core (stopped and disabled)"})
+		}
+	}
+	return nonNil(out), nil
+}
+
+func coreTypeName(ct string) string {
+	switch ct {
+	case core.Core4G:
+		return "4G"
+	case core.Core5G:
+		return "5G"
+	}
+	return "4G+5G"
+}
+
+// planNetwork works out the host network change: the model in force without
+// what earlier deployments added, plus this site's intent.
+func (p *Provisioner) planNetwork(ctx context.Context, pl *plan, st stored, admin network.Admin) error {
+	pv := pl.preview
+	cur, err := p.net.Current(ctx)
+	if err != nil {
+		return err
+	}
+	pl.before = cur
+	in := core.Network(pl.site)
+	m, owned, err := coreModel(cur, st.Owned, pl.site, pl.host)
+	if err != nil {
+		pv.Problems = append(pv.Problems, core.Problem{Field: "network", Message: err.Error(), Severity: core.SeverityError})
+		return nil
+	}
+	pl.owned = owned
+	pv.Network.Summary = netSummary(pl.site, in, owned, st.Owned)
+	np, err := p.net.Preview(WithSite(ctx, &pl.site), m, admin)
+	if err != nil {
+		return err
+	}
+	for _, msg := range np.Problems {
+		pv.Problems = append(pv.Problems, core.Problem{Field: "network", Message: "Host network: " + msg, Severity: core.SeverityError})
+	}
+	pl.netFiles = np.Files
+	for _, f := range np.Files {
+		pf := PreviewFile{Path: f.Path, Language: languageOf(f.Path), Original: f.Before, Modified: f.After}
+		switch f.Status {
+		case "added":
+			pf.Status = StatusNew
+		case "removed":
+			pf.Status = StatusDelete
+		case "unchanged":
+			pf.Status = StatusUnchanged
+		default:
+			pf.Status = StatusChanged
+		}
+		if pf.Path == "" {
+			pf.Path = network.NetworkDir + "/" + f.Name
+		}
+		pv.Network.Files = append(pv.Network.Files, pf)
+	}
+	if !np.Changed {
+		pv.Network.Summary = append(pv.Network.Summary, "The host network already matches; it is not changed")
+		pl.netAuto = true
+		return nil
+	}
+	pl.model = &m
+	// Risks: the network module's warnings, a netplan takeover, and any
+	// change to the management interface. Without them the change is kept
+	// at once; with them it waits for confirmation like any network change.
+	for _, w := range np.Warnings {
+		pv.Network.Risks = append(pv.Network.Risks, Risk{ID: riskID(w), Message: w})
+	}
+	if np.Takeover {
+		pv.Network.Risks = append(pv.Network.Risks, Risk{ID: "takeover", Message: "EasyOpen5GS takes the host network over from netplan (its files are moved aside and every interface is rewritten as systemd-networkd files). The change must be confirmed on the Network page within 3 minutes or it is reverted."})
+	}
+	if mi := mgmtInterface(pl.host); mi != "" && !np.Takeover && mgmtTouched(np.Files, mi) {
+		pv.Network.Risks = append(pv.Network.Risks, Risk{ID: "mgmt-interface", Message: fmt.Sprintf("The management interface %s changes. The change must be confirmed on the Network page within 3 minutes or it is reverted.", mi)})
+	}
+	pl.netAuto = len(pv.Network.Risks) == 0
+	if pl.netAuto {
+		pv.Network.Summary = append(pv.Network.Summary, "The network change is kept at once (no risks, the management interface is untouched)")
+	} else {
+		pv.Network.Summary = append(pv.Network.Summary, "The network change has risks: acknowledge them to deploy; it then waits for confirmation (Keep) on the Network page")
+	}
+	sort.SliceStable(pv.Network.Files, func(i, j int) bool { return pv.Network.Files[i].Path < pv.Network.Files[j].Path })
+	return nil
+}
+
+// mgmtTouched reports whether a network preview changes the management
+// interface's networkd files.
+func mgmtTouched(files []network.FileChange, iface string) bool {
+	for _, f := range files {
+		if f.Status == "unchanged" {
+			continue
+		}
+		base := strings.TrimPrefix(f.Name, network.FilePrefix)
+		if i := strings.LastIndexByte(base, '.'); i > 0 && base[:i] == iface {
+			return true
+		}
+	}
+	return false
+}
+
+// riskID is a stable identifier of a risk message.
+func riskID(msg string) string {
+	h := sha256.Sum256([]byte(msg))
+	return "net-" + hex.EncodeToString(h[:5])
+}

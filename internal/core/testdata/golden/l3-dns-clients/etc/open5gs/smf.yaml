@@ -1,0 +1,64 @@
+# Managed by EasyOpen5GS: rendered from the core plan. Your edits are kept:
+# the next core deployment merges them into its new rendering. Peers and
+# listeners are named in the core's 3GPP zones (TS 23.003), served by the
+# local BIND.
+logger:
+  file:
+    path: /var/log/open5gs/smf.log
+#  level: info   # fatal|error|warn|info(default)|debug|trace
+
+global:
+  max:
+    ue: 1024  # The number of UE can be increased depending on memory size.
+#    peer: 64
+  parameter:
+    # Dedicated bearers (voice) carry no "any local address" packet filter
+    # some phones reject.
+    no_ipv4v6_local_addr_in_packet_filter: true
+
+smf:
+  sbi:
+    server:
+      - address: smf.5gc.mnc001.mcc001.3gppnetwork.org
+        port: 7777
+    client:
+#      nrf:
+#        - uri: http://nrf.5gc.mnc001.mcc001.3gppnetwork.org:7777
+      scp:
+        - uri: http://scp.5gc.mnc001.mcc001.3gppnetwork.org:7777
+  pfcp:
+    server:
+      - address: smf.5gc.mnc001.mcc001.3gppnetwork.org
+    client:
+      upf:
+        - address: upf.5gc.mnc001.mcc001.3gppnetwork.org
+  gtpc:
+    server:
+      - address: smf.5gc.mnc001.mcc001.3gppnetwork.org
+  gtpu:
+    server:
+      - address: smf.5gc.mnc001.mcc001.3gppnetwork.org
+  metrics:
+    server:
+      - address: metrics.smf.5gc.mnc001.mcc001.3gppnetwork.org
+        port: 9090
+  session:
+    - subnet: 10.60.0.0/24
+      gateway: 10.60.0.1
+      dnn: internet
+    - subnet: 10.46.0.0/16
+      gateway: 10.46.0.1
+      dnn: ims
+    - subnet: 10.47.0.0/16
+      gateway: 10.47.0.1
+      dnn: xcap
+  dns:
+    - 192.0.2.113
+    - 8.8.8.8
+    - 192.0.2.72
+  mtu: 1380
+  p-cscf:
+    - 192.0.2.70
+#  ctf:
+#    enabled: auto   # auto(default)|yes|no
+  freeDiameter: /etc/freeDiameter/smf.conf

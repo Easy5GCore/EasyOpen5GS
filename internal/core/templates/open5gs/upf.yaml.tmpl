@@ -1,0 +1,38 @@
+[[ template "managed" ]]
+[[ template "logger" "upf" ]]
+
+upf:
+[[- with .Site.UPF ]][[ if .Native ]]
+  performance:
+    backend: native
+[[- if .Workers ]]
+    workers: [[ .Workers ]]
+[[- end ]]
+[[- if .CPUAffinity ]]
+    cpu_affinity: [[ cpuList .CPUAffinity ]]
+[[- end ]]
+    n6_steering: [[ .N6Steering ]]
+[[- if .ReceiveBatch ]]
+    receive_batch: [[ .ReceiveBatch ]]
+[[- end ]]
+[[- if .TransmitBatch ]]
+    transmit_batch: [[ .TransmitBatch ]]
+[[- end ]]
+[[- end ]][[ end ]]
+  pfcp:
+    server:
+      - address: [[ name "upf" "pfcp" ]]
+    client:
+#      smf:     #  UPF PFCP Client try to associate SMF PFCP Server
+#        - address: [[ name "smf" "pfcp" ]]
+  gtpu:
+    server:
+      - address: [[ name "upf" "gtpu" ]]
+  session:
+[[- range .DNNs ]]
+    - subnet: [[ .Subnet ]]
+      gateway: [[ .Gateway ]]
+      dnn: [[ .Name ]]
+      dev: ogstun
+[[- end ]]
+[[- template "metrics" "upf" ]]

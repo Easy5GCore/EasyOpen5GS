@@ -1,0 +1,42 @@
+// BIND options. Managed by EasyOpen5GS: rendered from the core plan. Your
+// edits are kept: the next core deployment merges them into its new rendering.
+//
+// BIND answers this host (127.0.0.1 and ::1): systemd-resolved sends it the
+// core's 3GPP zones (/etc/systemd/resolved.conf.d/easyopen5gs-dns.conf), and every Open5GS and
+// freeDiameter file names its peers from them. Other names keep the host's
+// own DNS servers. It also answers EasyIMS on BIND's own service address
+// 10.0.50.113 (network.l3.dns_address: a /32 on dummy-dns, advertised into OSPF
+// like the NF /32s), so EasyIMS can forward the core's epc and 5gc zones
+// here and resolve the PCRF and SCP names.
+//
+// acl "easyims": EasyIMS's addresses (its P-CSCF, Rx, DNS and the other
+// sources it declared). Only they, and this host, may ask; the firewall
+// opens UDP and TCP 53 on 10.0.50.113 to the same addresses.
+acl "easyims" { 192.0.2.70; 192.0.2.74; 192.168.253.210; 192.0.2.72; };
+
+options {
+	directory "/var/cache/bind";
+	// listen-on: the loopback for this host, and BIND's service address for
+	// EasyIMS (port 53, UDP and TCP).
+	listen-on port 53 { 127.0.0.1; 10.0.50.113; };
+	listen-on-v6 port 53 { ::1; };
+	// allow-query: this host and EasyIMS. EasyIMS gets authoritative answers
+	// for the core's own zones only (no recursion for it, below).
+	allow-query { localhost; easyims; };
+	// allow-transfer none: nobody copies the zones (EasyIMS forwards).
+	allow-transfer { none; };
+	// Recursion is on for this host only, to follow the delegation of the
+	// IMS domain to EasyIMS's DNS (named.conf.local).
+	recursion yes;
+	allow-recursion { localhost; };
+	// 3gppnetwork.org names are private to the operator: there is no public
+	// trust chain to validate them against.
+	dnssec-validation no;
+	version none;
+	minimal-responses yes;
+};
+
+// BIND's statistics for the Prometheus BIND exporter (this host only).
+statistics-channels {
+	inet 127.0.0.1 port 8053 allow { 127.0.0.1; };
+};

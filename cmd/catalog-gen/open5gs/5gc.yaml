@@ -1,0 +1,1345 @@
+# Open5GS settings catalog: 5GC NF-specific keys (AMF, PCF, SCP, UDM).
+# Written from the Open5GS v2.8.0 parsers (src/amf, src/pcf, src/scp, src/udm, lib/app, lib/sbi).
+- match: "amf.ngap"
+  group: "NGAP server (N2)"
+  type: "section"
+  example: |-
+    server:
+      - address: 10.0.0.5
+  desc: >-
+    NGAP (NG Application Protocol, TS 38.413) settings of the AMF (Access and Mobility Management
+    Function). NGAP runs over SCTP on the N2 interface that gNBs (5G base stations) connect to for
+    all control signalling. The block holds the server list of local listen endpoints.
+- match: "amf.ngap.server"
+  group: "NGAP server (N2)"
+  type: "list-of-mappings"
+  example: |-
+    - address: 10.0.0.5
+      port: 38412
+  wizard: true
+  desc: >-
+    Local SCTP endpoints the AMF listens on for gNB connections. Each item binds the addresses given
+    by address and/or the interface named by dev on one port; per-item SCTP socket tuning goes in
+    the item's option block. Required: if no item yields an address the AMF stops at start-up with
+    "No amf.ngap.address".
+- match: "amf.ngap.server[].address"
+  group: "NGAP server (N2)"
+  type: "list"
+  example: "10.0.0.5"
+  wizard: true
+  desc: >-
+    IP address(es) or hostname(s) the NGAP server binds to: one value or a YAML list (up to 16) of
+    strings. Hostnames are resolved once at start-up and every resolved address is bound. IPv4
+    results are dropped when global.parameter.no_ipv4 is set and IPv6 results when no_ipv6 is set.
+    Use an address the gNBs can reach (gNBs are configured with it as their AMF address), not a
+    loopback address. No default: give address or dev.
+- match: "amf.ngap.server[].dev"
+  group: "NGAP server (N2)"
+  type: "string"
+  example: "eth0"
+  desc: >-
+    Name of a network interface (for example eth0) whose addresses the NGAP server binds to, as an
+    alternative or in addition to address. At start-up the AMF reads every IPv4 and IPv6 address on
+    that interface and listens on each with this item's port. Addresses added to the interface later
+    are only picked up after a restart. Optional; no default.
+- match: "amf.ngap.server[].family"
+  group: "NGAP server (N2)"
+  type: "enum"
+  values: ["0", "2", "10"]
+  value_labels: {"0": "AF_UNSPEC (IPv4 and IPv6)", "2": "AF_INET (IPv4 only)", "10": "AF_INET6 (IPv6 only)"}
+  default: "0"
+  default_text: "0 (any family)"
+  example: "2"
+  desc: >-
+    Address family used when resolving address: 0 = AF_UNSPEC (IPv4 and IPv6, the default), 2 =
+    AF_INET (IPv4 only), 10 = AF_INET6 (IPv6 only). These are the Linux socket constants. Any other
+    number is logged as a warning and treated as 0. It only filters hostname resolution of address
+    and has no effect on dev.
+- match: "amf.ngap.server[].port"
+  group: "NGAP server (N2)"
+  type: "int"
+  default: "38412"
+  default_text: "38412 (NGAP's IANA-assigned SCTP port)"
+  range: "1-65535"
+  example: "38412"
+  wizard: true
+  desc: >-
+    SCTP port the NGAP server listens on. Default 38412, the IANA-registered NGAP port (TS 38.412)
+    that gNBs use unless configured otherwise. Change it only if every gNB is set to the same custom
+    port.
+- match: "amf.guami"
+  group: "GUAMI (AMF identity)"
+  type: "list-of-mappings"
+  example: |-
+    - plmn_id:
+        mcc: 999
+        mnc: 70
+      amf_id:
+        region: 2
+        set: 1
+  wizard: true
+  desc: >-
+    Served GUAMIs (Globally Unique AMF Identifiers, TS 23.003 clause 2.10.1). A GUAMI is a PLMN plus
+    an AMF ID (region, set, pointer) and is the AMF's network-wide name: it is sent to gNBs in the
+    NG Setup Response (Served GUAMI List) and embedded in every 5G-GUTI (5G Globally Unique
+    Temporary Identity) the AMF assigns. When a UE registers, the AMF uses the GUAMI whose PLMN
+    matches the UE's home PLMN. Required: the AMF does not start without at least one complete
+    entry. Up to 256 entries; an entry missing mcc, mnc, region or set is logged and ignored.
+- match: "amf.guami[].plmn_id"
+  group: "GUAMI (AMF identity)"
+  type: "section"
+  example: |-
+    mcc: 999
+    mnc: 70
+  wizard: true
+  desc: >-
+    PLMN (Public Land Mobile Network) of this GUAMI, as MCC plus MNC. Normally your own network's
+    PLMN, the same one used in tai, plmn_support and the other NFs.
+- match: "amf.guami[].plmn_id.mcc"
+  group: "GUAMI (AMF identity)"
+  type: "string"
+  range: "3 digits"
+  example: "999"
+  wizard: true
+  desc: >-
+    MCC (Mobile Country Code) of the GUAMI's PLMN: three decimal digits (TS 23.003 clause 2.2), for
+    example 001 or 999 for test networks, 310 for the USA or 234 for the UK. The value is read as
+    text, so leading zeros such as 001 are kept without quoting. Required: without both mcc and mnc
+    the PLMN is not set.
+- match: "amf.guami[].plmn_id.mnc"
+  group: "GUAMI (AMF identity)"
+  type: "string"
+  range: "2 or 3 digits"
+  example: "70"
+  wizard: true
+  desc: >-
+    MNC (Mobile Network Code) of the GUAMI's PLMN: two or three decimal digits (TS 23.003 clause
+    2.2). The number of digits matters, because Open5GS takes the MNC length from the text: 01 (two
+    digits) and 001 (three digits) are different PLMNs. It must match the MNC in the SIMs' IMSIs and
+    the PLMN used in the rest of the core. Required together with mcc.
+- match: "amf.guami[].amf_id"
+  group: "GUAMI (AMF identity)"
+  type: "section"
+  example: |-
+    region: 2
+    set: 1
+    pointer: 0
+  wizard: true
+  desc: >-
+    AMF Identifier (TS 23.003 clause 2.10.1): AMF Region ID (8 bits), AMF Set ID (10 bits) and AMF
+    Pointer (6 bits), 24 bits in total. region and set are required; pointer defaults to 0. Because
+    the AMF ID is part of every 5G-GUTI, changing it makes the GUTIs stored in UEs unknown and the
+    UEs register again with their SUCI.
+- match: "amf.guami[].amf_id.region"
+  group: "GUAMI (AMF identity)"
+  type: "int"
+  range: "0-255"
+  example: "2"
+  wizard: true
+  desc: >-
+    AMF Region ID, an 8-bit number (0-255) that identifies a region of AMFs within the PLMN.
+    Required: an entry without region is ignored. Larger numbers are silently cut to their low 8
+    bits, so stay in range.
+- match: "amf.guami[].amf_id.set"
+  group: "GUAMI (AMF identity)"
+  type: "int"
+  range: "0-1023"
+  example: "1"
+  wizard: true
+  desc: >-
+    AMF Set ID, a 10-bit number (0-1023) that identifies a set of interchangeable AMFs within the
+    region (AMFs of one set can take over each other's UEs). Required: an entry without set is
+    ignored. Larger numbers are silently cut to their low 10 bits.
+- match: "amf.guami[].amf_id.pointer"
+  group: "GUAMI (AMF identity)"
+  type: "int"
+  default: "0"
+  range: "0-63"
+  example: "0"
+  wizard: true
+  desc: >-
+    AMF Pointer, a 6-bit number (0-63) that identifies one AMF within its AMF Set. Optional; 0 when
+    absent. Give AMFs that share a region and set different pointers. Larger numbers are cut to
+    their low 6 bits.
+- match: "amf.tai"
+  group: "Tracking areas (TAI)"
+  type: "list-of-mappings"
+  example: |-
+    - plmn_id:
+        mcc: 999
+        mnc: 70
+      tac: [1, 2]
+  wizard: true
+  desc: >-
+    Served TAIs (Tracking Area Identities: PLMN plus TAC) of this AMF. A gNB's NG Setup is rejected
+    with cause "unknown PLMN or SNPN" unless at least one tracking area it reports is listed here,
+    and a UE registering from a TAI not listed is rejected with 5GMM cause 12 (Tracking area not
+    allowed). The list is also sent to the UE in the Registration Accept as its TAI list (TS 24.501
+    clause 9.11.3.9), which holds at most 16 TAIs. Required: the AMF does not start without at least
+    one valid entry; an entry without mcc, mnc or a valid tac is logged and ignored.
+- match: "amf.tai[].plmn_id"
+  group: "Tracking areas (TAI)"
+  type: "section"
+  example: |-
+    mcc: 999
+    mnc: 70
+  wizard: true
+  desc: >-
+    PLMN of these tracking areas, i.e. the PLMN the gNBs broadcast in their cells. Usually your own
+    PLMN.
+- match: "amf.tai[].plmn_id.mcc"
+  group: "Tracking areas (TAI)"
+  type: "string"
+  range: "3 digits"
+  example: "999"
+  wizard: true
+  desc: >-
+    MCC (Mobile Country Code) of the tracking areas' PLMN: three decimal digits (TS 23.003 clause
+    2.2), for example 001 or 999 for test networks, 310 for the USA or 234 for the UK. The value is
+    read as text, so leading zeros such as 001 are kept without quoting. Required: without both mcc
+    and mnc the PLMN is not set.
+- match: "amf.tai[].plmn_id.mnc"
+  group: "Tracking areas (TAI)"
+  type: "string"
+  range: "2 or 3 digits"
+  example: "70"
+  wizard: true
+  desc: >-
+    MNC (Mobile Network Code) of the tracking areas' PLMN: two or three decimal digits (TS 23.003
+    clause 2.2). The number of digits matters, because Open5GS takes the MNC length from the text:
+    01 (two digits) and 001 (three digits) are different PLMNs. It must match the MNC in the SIMs'
+    IMSIs and the PLMN used in the rest of the core. Required together with mcc.
+- match: "amf.tai[].tac"
+  group: "Tracking areas (TAI)"
+  type: "list"
+  range: "0-16777215"
+  example: "[1, 3, 6-10]"
+  wizard: true
+  desc: >-
+    TAC (Tracking Area Code) or codes served in this PLMN: one value or a YAML list. Each item is a
+    decimal number (5GS TACs are 24-bit, 0-16777215, TS 23.003) or a range written low-high, such as
+    6-10. A range may cover at most 16 codes and high must not be below low; bad ranges are logged
+    and skipped. At most 16 items per entry. The TAC must equal the one set on the gNBs (gNB tools
+    often show it in hexadecimal; write it here in decimal). Required.
+- match: "amf.plmn_support"
+  group: "PLMN and slice support"
+  type: "list-of-mappings"
+  example: |-
+    - plmn_id:
+        mcc: 999
+        mnc: 70
+      s_nssai:
+        - sst: 1
+  wizard: true
+  desc: >-
+    PLMNs and network slices this AMF supports. Sent to gNBs in the NG Setup Response (PLMN Support
+    List, TS 38.413). A gNB's NG Setup is rejected ("unknown PLMN or SNPN") unless one of the PLMNs
+    it broadcasts is listed here. It is also used to check the slices a UE requests: if none of the
+    S-NSSAIs a UE requests is supported, registration fails with 5GMM cause 62 (No network slices
+    available). Required. Up to 12 PLMNs; an entry without mcc/mnc or without any s_nssai is logged
+    and ignored.
+- match: "amf.plmn_support[].plmn_id"
+  group: "PLMN and slice support"
+  type: "section"
+  example: |-
+    mcc: 999
+    mnc: 70
+  wizard: true
+  desc: >-
+    PLMN whose slices are listed in s_nssai. Usually your own PLMN.
+- match: "amf.plmn_support[].plmn_id.mcc"
+  group: "PLMN and slice support"
+  type: "string"
+  range: "3 digits"
+  example: "999"
+  wizard: true
+  desc: >-
+    MCC (Mobile Country Code) of the supported PLMN: three decimal digits (TS 23.003 clause 2.2),
+    for example 001 or 999 for test networks, 310 for the USA or 234 for the UK. The value is read
+    as text, so leading zeros such as 001 are kept without quoting. Required: without both mcc and
+    mnc the PLMN is not set.
+- match: "amf.plmn_support[].plmn_id.mnc"
+  group: "PLMN and slice support"
+  type: "string"
+  range: "2 or 3 digits"
+  example: "70"
+  wizard: true
+  desc: >-
+    MNC (Mobile Network Code) of the supported PLMN: two or three decimal digits (TS 23.003 clause
+    2.2). The number of digits matters, because Open5GS takes the MNC length from the text: 01 (two
+    digits) and 001 (three digits) are different PLMNs. It must match the MNC in the SIMs' IMSIs and
+    the PLMN used in the rest of the core. Required together with mcc.
+- match: "amf.plmn_support[].s_nssai"
+  group: "PLMN and slice support"
+  type: "list-of-mappings"
+  example: |-
+    - sst: 1
+    - sst: 1
+      sd: 000001
+  wizard: true
+  desc: >-
+    S-NSSAIs (Single Network Slice Selection Assistance Information, TS 23.501 clause 5.15.2)
+    supported in this PLMN, each an SST plus an optional SD. Up to 1024 per PLMN. List every slice
+    your subscribers use; it must agree with the slices configured in the NSSF, SMF and subscriber
+    profiles. Items without sst are ignored.
+- match: "amf.plmn_support[].s_nssai[].sst"
+  group: "PLMN and slice support"
+  type: "int"
+  range: "1-255"
+  example: "1"
+  wizard: true
+  desc: >-
+    SST (Slice/Service Type) of the slice, an 8-bit number. Standard values (TS 23.501 clause
+    5.15.2.2): 1 = eMBB (enhanced Mobile Broadband, the normal internet slice), 2 = URLLC
+    (Ultra-Reliable Low-Latency Communications), 3 = MIoT (massive Internet of Things), 4 = V2X
+    (Vehicle-to-Everything), 5 = HMTC (High-Performance Machine-Type Communications), 6 = HDLLC
+    (High Data rate and Low Latency Communications); 128-255 are operator-specific. 0 is not a valid
+    slice type. Required: an s_nssai item without sst is ignored.
+- match: "amf.plmn_support[].s_nssai[].sd"
+  group: "PLMN and slice support"
+  type: "string"
+  range: "6 hex digits"
+  example: "000001"
+  wizard: true
+  desc: >-
+    SD (Slice Differentiator), an optional 24-bit value written as six hexadecimal digits, for
+    example 000001 or 010203, that tells apart slices with the same SST. Without sd the slice has no
+    SD (stored as FFFFFF, the value 3GPP reserves for "no SD"). A slice with an SD and one without
+    are different slices, so it must match exactly what the UEs, the gNBs and the subscriber
+    profiles use. Optional.
+- match: "amf.relative_capacity"
+  group: "AMF general"
+  type: "int"
+  default: "255"
+  range: "0-255"
+  example: "100"
+  desc: >-
+    Relative AMF Capacity (NGAP IE, TS 38.413; AMF load balancing, TS 23.501 clause 5.21.2), sent to
+    gNBs in the NG Setup Response. When a gNB is connected to several AMFs it uses this weight to
+    share new UEs between them: an AMF announcing 200 gets about twice as many as one announcing
+    100. Default 255 (the maximum). With a single AMF the value has no visible effect.
+- match: "amf.amf_name"
+  group: "AMF general"
+  type: "string"
+  range: "1-150 characters"
+  example: "open5gs-amf0"
+  desc: >-
+    AMF Name sent to gNBs in the NG Setup Response (AMF Name IE, TS 38.413); gNBs show it in their
+    status pages and logs. Free text of 1-150 printable characters. Required: the AMF stops at
+    start-up with "No amf.amf_name" when it is missing. EasyOpen5GS writes open5gs-amf0.
+- match: "amf.network_name"
+  group: "Network name"
+  type: "section"
+  example: |-
+    full: Open5GS
+    short: Next
+  wizard: true
+  desc: >-
+    Operator name the AMF sends to UEs in the NAS Configuration Update Command after registration,
+    together with the time zone (NITZ, Network Identity and Time Zone; TS 24.501 clause 8.2.19).
+    Phones show it as the carrier name. Optional: when absent no name is sent and the phone shows a
+    name from its own PLMN list or from the SIM.
+- match: "amf.network_name.full"
+  group: "Network name"
+  type: "string"
+  range: "1-126 ASCII characters"
+  example: "Open5GS"
+  wizard: true
+  desc: >-
+    Full network name (Full name for network IE, TS 24.008 clause 10.5.3.5a) shown by phones as the
+    operator name. Open5GS sends it in UCS-2 coding (two bytes per character) by copying each byte
+    of the text, so use plain ASCII letters, digits and spaces only, at most 126 characters.
+    Optional; omitted from the message when not set.
+- match: "amf.network_name.short"
+  group: "Network name"
+  type: "string"
+  range: "1-126 ASCII characters"
+  example: "Next"
+  wizard: true
+  desc: >-
+    Short network name (Short name for network IE, TS 24.008 clause 10.5.3.5a), used by phones where
+    space is limited. Open5GS sends it in UCS-2 coding (two bytes per character) by copying each
+    byte of the text, so use plain ASCII letters, digits and spaces only, at most 126 characters.
+    Optional; omitted from the message when not set.
+- match: "amf.access_control"
+  group: "PLMN access control"
+  type: "list-of-mappings"
+  example: |-
+    - default_reject_cause: 13
+    - plmn_id:
+        mcc: 999
+        mnc: 70
+    - plmn_id:
+        mcc: 001
+        mnc: 01
+        reject_cause: 15
+  desc: >-
+    Optional admission list by home PLMN. When it contains at least one plmn_id entry, the AMF
+    compares the home PLMN of a registering UE (taken from its SUCI) with the list: a listed PLMN is
+    accepted unless that entry has its own reject_cause, and any other PLMN is rejected with
+    default_reject_cause (5GMM cause 11 when not set). When the list is empty or absent every PLMN
+    is accepted, which is the normal single-operator setup. Up to 12 plmn_id entries.
+- match: "amf.access_control[].default_reject_cause"
+  group: "PLMN access control"
+  type: "int"
+  default: "11"
+  default_text: "11 (PLMN not allowed)"
+  range: "1-255"
+  example: "13"
+  desc: >-
+    5GMM cause (TS 24.501 clause 9.11.3.2) sent in the Registration Reject to UEs whose home PLMN is
+    not in the list. Written as its own list item (- default_reject_cause: 13) and only used when at
+    least one plmn_id entry exists. Default 11 = PLMN not allowed: the UE puts the PLMN on its
+    forbidden list and does not try it again until it is switched off or the SIM is changed. Other
+    common values: 13 = roaming not allowed in this tracking area (the UE marks the tracking area
+    forbidden for roaming and selects another PLMN), 15 = no suitable cells in tracking area (the UE
+    looks for another tracking area of the same PLMN), 7 = 5GS services not allowed and 3 = illegal
+    UE (the UE treats its SIM as invalid for 5G until switched off), 27 = N1 mode not allowed (the
+    UE disables 5G and falls back to 4G if it can).
+- match: "amf.access_control[].plmn_id"
+  group: "PLMN access control"
+  type: "section"
+  example: |-
+    mcc: 001
+    mnc: 01
+    reject_cause: 15
+  desc: >-
+    One PLMN on the access-control list, given by mcc and mnc (both required, otherwise the entry is
+    ignored) and an optional reject_cause. Without reject_cause UEs from this home PLMN are
+    admitted.
+- match: "amf.access_control[].plmn_id.mcc"
+  group: "PLMN access control"
+  type: "string"
+  range: "3 digits"
+  example: "999"
+  desc: >-
+    MCC (Mobile Country Code) of a home PLMN on the access-control list: three decimal digits (TS
+    23.003 clause 2.2), for example 001 or 999 for test networks, 310 for the USA or 234 for the UK.
+    The value is read as text, so leading zeros such as 001 are kept without quoting. Required:
+    without both mcc and mnc the PLMN is not set.
+- match: "amf.access_control[].plmn_id.mnc"
+  group: "PLMN access control"
+  type: "string"
+  range: "2 or 3 digits"
+  example: "70"
+  desc: >-
+    MNC (Mobile Network Code) of a home PLMN on the access-control list: two or three decimal digits
+    (TS 23.003 clause 2.2). The number of digits matters, because Open5GS takes the MNC length from
+    the text: 01 (two digits) and 001 (three digits) are different PLMNs. It must match the MNC in
+    the SIMs' IMSIs and the PLMN used in the rest of the core. Required together with mcc.
+- match: "amf.access_control[].plmn_id.reject_cause"
+  group: "PLMN access control"
+  type: "int"
+  default_text: "none (UEs of this PLMN are accepted)"
+  range: "1-255"
+  example: "15"
+  desc: >-
+    Optional 5GMM cause (TS 24.501 clause 9.11.3.2) used to reject UEs of this home PLMN instead of
+    admitting them, for example 11 (PLMN not allowed), 13 (roaming not allowed in this tracking
+    area) or 15 (no suitable cells in tracking area); see default_reject_cause for what each does on
+    the phone. When absent or 0 the PLMN is accepted. Do not use 16: Open5GS uses that number
+    internally to mean "accepted".
+- match: "amf.security"
+  group: "NAS security"
+  type: "section"
+  example: |-
+    integrity_order: [NIA2, NIA1, NIA0]
+    ciphering_order: [NEA0, NEA1, NEA2]
+  desc: >-
+    NAS (Non-Access Stratum) security algorithm preferences used by the AMF in the Security Mode
+    Command (TS 33.501 clause 6.7.2). For each list the AMF picks the first algorithm the UE also
+    supports, according to the UE security capability it sent. These protect signalling between UE
+    and AMF only; radio (AS) security is chosen by the gNB. Both lists are required.
+- match: "amf.security.integrity_order"
+  group: "NAS security"
+  type: "list"
+  values: ["NIA0", "NIA1", "NIA2", "NIA3"]
+  example: "[NIA2, NIA1, NIA0]"
+  desc: >-
+    NAS integrity algorithms in order of preference: NIA0 = null integrity (no protection; TS 33.501
+    allows it only for unauthenticated emergency sessions and most UEs refuse it otherwise), NIA1 =
+    128-NIA1 (SNOW 3G), NIA2 = 128-NIA2 (AES-CMAC), NIA3 = 128-NIA3 (ZUC). The first entry the UE
+    supports is used; if none matches, NIA0 is selected. Names are case-sensitive and unknown names
+    are silently skipped. Required: the AMF does not start with an empty list. EasyOpen5GS and the
+    Open5GS sample use [NIA2, NIA1, NIA0].
+- match: "amf.security.ciphering_order"
+  group: "NAS security"
+  type: "list"
+  values: ["NEA0", "NEA1", "NEA2", "NEA3"]
+  example: "[NEA2, NEA1, NEA0]"
+  desc: >-
+    NAS ciphering (encryption) algorithms in order of preference: NEA0 = null ciphering (signalling
+    sent unencrypted), NEA1 = 128-NEA1 (SNOW 3G), NEA2 = 128-NEA2 (AES-CTR), NEA3 = 128-NEA3 (ZUC).
+    The first entry the UE supports is used; if none matches, NEA0 is selected. Names are
+    case-sensitive and unknown names are silently skipped. Required: the AMF does not start with an
+    empty list. The Open5GS sample and EasyOpen5GS use [NEA0, NEA1, NEA2], which leaves NAS
+    signalling unencrypted (handy for Wireshark traces); put NEA2 first to encrypt it.
+- match: "pcf.policy"
+  group: "Local policy match"
+  type: "list-of-mappings"
+  example: |-
+    - plmn_id:
+        mcc: 999
+        mnc: 70
+      slice:
+        - sst: 1
+          default_indicator: true
+          session:
+            - name: internet
+              type: 3
+              ambr:
+                downlink: {value: 1, unit: 3}
+                uplink: {value: 1, unit: 3}
+              qos:
+                index: 9
+                arp: {priority_level: 8, pre_emption_capability: 1, pre_emption_vulnerability: 1}
+  desc: >-
+    Optional local policy that replaces the subscriber's policy data from the database for matching
+    UEs. For every SM (Session Management) policy request the PCF (Policy Control Function) walks
+    this list in order and uses the first entry whose supi_range and/or plmn_id match the UE; the
+    slice and DNN of the session must then exist in that entry, otherwise the request fails (404,
+    "Cannot find SUPI in DB"). UEs that match no entry get their session QoS, AMBR and PCC rules
+    from MongoDB (the subscriber profile), which is the normal behaviour when policy is absent. Each
+    entry needs supi_range or plmn_id (or both) and at least one slice with default_indicator: true;
+    an invalid entry stops the PCF at start-up. Limits: 12 entries, 8 slice items and 32 session
+    items in total.
+- match: "pcf.policy[].plmn_id"
+  group: "Local policy match"
+  type: "section"
+  example: |-
+    mcc: 999
+    mnc: 70
+  desc: >-
+    Match UEs by home PLMN: the PLMN of the serving network in the SMF's request, replaced by the
+    PLMN found in the SUPI when the UE is roaming. When both plmn_id and supi_range are set, both
+    must match. Optional when supi_range is given; mcc and mnc must both be present or the PLMN is
+    not used.
+- match: "pcf.policy[].plmn_id.mcc"
+  group: "Local policy match"
+  type: "string"
+  range: "3 digits"
+  example: "999"
+  desc: >-
+    MCC (Mobile Country Code) of the home PLMN this policy applies to: three decimal digits (TS
+    23.003 clause 2.2), for example 001 or 999 for test networks, 310 for the USA or 234 for the UK.
+    The value is read as text, so leading zeros such as 001 are kept without quoting. Required:
+    without both mcc and mnc the PLMN is not set.
+- match: "pcf.policy[].plmn_id.mnc"
+  group: "Local policy match"
+  type: "string"
+  range: "2 or 3 digits"
+  example: "70"
+  desc: >-
+    MNC (Mobile Network Code) of the home PLMN this policy applies to: two or three decimal digits
+    (TS 23.003 clause 2.2). The number of digits matters, because Open5GS takes the MNC length from
+    the text: 01 (two digits) and 001 (three digits) are different PLMNs. It must match the MNC in
+    the SIMs' IMSIs and the PLMN used in the rest of the core. Required together with mcc.
+- match: "pcf.policy[].supi_range"
+  group: "Local policy match"
+  type: "list"
+  example: "[999700000000001-999700000099999]"
+  desc: >-
+    SUPI (Subscription Permanent Identifier, the IMSI digits) ranges this policy applies to: a list
+    of strings start-end, for example 999700000000001-999700000099999. Bounds are inclusive and
+    compared as numbers. Both bounds are required; a range missing one stops the PCF at start-up. Up
+    to 16 ranges per entry. Optional when plmn_id is given.
+- match: "pcf.policy[].slice"
+  group: "Local policy slices"
+  type: "list-of-mappings"
+  example: |-
+    - sst: 1
+      sd: 000001
+      default_indicator: true
+      session:
+        - name: internet
+  desc: >-
+    Slices (S-NSSAIs) this policy covers, each with its sessions. The S-NSSAI of the PDU session
+    must match an item exactly (same SST and same SD, or both without SD), otherwise the request
+    fails. At least one item must have default_indicator: true and every item needs at least one
+    session, otherwise the PCF stops at start-up. At most 8 slice items across all policy entries.
+- match: "pcf.policy[].slice[].sst"
+  group: "Local policy slices"
+  type: "int"
+  range: "1-255"
+  example: "1"
+  desc: >-
+    SST (Slice/Service Type) of this slice. Standard values (TS 23.501 clause 5.15.2.2): 1 = eMBB
+    (enhanced Mobile Broadband, the normal internet slice), 2 = URLLC (Ultra-Reliable Low-Latency
+    Communications), 3 = MIoT (massive Internet of Things), 4 = V2X (Vehicle-to-Everything), 5 =
+    HMTC (High-Performance Machine-Type Communications), 6 = HDLLC (High Data rate and Low Latency
+    Communications); 128-255 are operator-specific. 0 is not a valid slice type. Required: an item
+    without sst stops the PCF at start-up ("No SST").
+- match: "pcf.policy[].slice[].sd"
+  group: "Local policy slices"
+  type: "string"
+  range: "6 hex digits"
+  example: "000001"
+  desc: >-
+    SD (Slice Differentiator), an optional 24-bit value written as six hexadecimal digits, for
+    example 000001 or 010203, that tells apart slices with the same SST. Without sd the slice has no
+    SD (stored as FFFFFF, the value 3GPP reserves for "no SD"). A slice with an SD and one without
+    are different slices, so it must match exactly what the UEs, the gNBs and the subscriber
+    profiles use. Optional.
+- match: "pcf.policy[].slice[].default_indicator"
+  group: "Local policy slices"
+  type: "bool"
+  default: "false"
+  example: "true"
+  desc: >-
+    Marks this slice as a default S-NSSAI of the matching subscribers, like the "default" flag of a
+    slice in the subscriber profile. Every policy entry needs at least one slice with true, or the
+    PCF refuses to start ("At least 1 Default S-NSSAI is required"). true, yes or a non-zero number
+    mean true; anything else is false. It has no other effect on the PCF's decisions.
+- match: "pcf.policy[].slice[].session"
+  group: "Local policy sessions"
+  type: "list-of-mappings"
+  example: |-
+    - name: internet
+      type: 3
+      ambr: ...
+      qos: ...
+  desc: >-
+    Per-DNN (Data Network Name, the 5G name for an APN) policy inside this slice: Session-AMBR,
+    default QoS and optional PCC rules. The DNN of the PDU session must match a name here exactly,
+    otherwise the request fails. Each item needs name, ambr and qos. At most 32 session items in
+    total across all slices.
+- match: "pcf.policy[].slice[].session[].name"
+  group: "Local policy sessions"
+  type: "string"
+  example: "internet"
+  desc: >-
+    DNN this session policy applies to, for example internet or ims. Compared exactly
+    (case-sensitive) with the DNN the UE requested. Required: an item without name stops the PCF at
+    start-up ("No APN/DNN").
+- match: "pcf.policy[].slice[].session[].type"
+  group: "Local policy sessions"
+  type: "enum"
+  values: ["1", "2", "3", "4", "5"]
+  value_labels: {"1": "IPv4", "2": "IPv6", "3": "IPv4v6 (dual stack)", "4": "Unstructured", "5": "Ethernet"}
+  example: "3"
+  desc: >-
+    PDU session type: 1 = IPv4, 2 = IPv6, 3 = IPv4v6 (dual stack), 4 = Unstructured, 5 = Ethernet.
+    Any other value stops the PCF at start-up. Parsed for parity with the subscriber data format;
+    the PCF does not use it in its decisions (the session type comes from the SMF's request and the
+    UDM subscription). Optional.
+- match: "pcf.policy[].slice[].session[].ambr"
+  group: "Local policy sessions"
+  type: "section"
+  example: |-
+    downlink:
+      value: 1
+      unit: 3
+    uplink:
+      value: 1
+      unit: 3
+  desc: >-
+    Session-AMBR (Session Aggregate Maximum Bit Rate, TS 23.501 clause 5.7.2.6): the limit on the
+    combined non-GBR traffic of one PDU session. The PCF returns it to the SMF as the authorised
+    Session-AMBR, replacing the subscribed value. Both downlink and uplink are required and must be
+    non-zero, otherwise the PCF stops at start-up.
+- match: "pcf.policy[].slice[].session[].ambr.downlink"
+  group: "Local policy sessions"
+  type: "section"
+  example: |-
+    value: 100
+    unit: 2
+  desc: >-
+    Session-AMBR in the downlink (network to UE) direction, written as a number (value) and a unit
+    (unit). Required: without a non-zero downlink and uplink value the PCF stops at start-up.
+- match: "pcf.policy[].slice[].session[].ambr.downlink.value"
+  group: "Local policy sessions"
+  type: "int"
+  range: "0-2147483647"
+  example: "100"
+  desc: >-
+    Session-AMBR downlink number, multiplied by unit (value 100 with unit 2 means 100 Mbps). Whole
+    numbers only (read with atoi): write 500 with unit 2 rather than 0.5 with unit 3. Default 0,
+    which for the Session-AMBR is an error.
+- match: "pcf.policy[].slice[].session[].ambr.downlink.unit"
+  group: "Local policy sessions"
+  type: "enum"
+  values: ["0", "1", "2", "3", "4"]
+  value_labels: {"0": "bps", "1": "Kbps", "2": "Mbps", "3": "Gbps", "4": "Tbps"}
+  default: "0"
+  default_text: "0 (bps)"
+  example: "2"
+  desc: >-
+    Unit of the Session-AMBR downlink value: 0 = bps, 1 = Kbps, 2 = Mbps, 3 = Gbps, 4 = Tbps (each
+    step multiplies value by 1000, so value 1 with unit 3 is 1 000 000 000 bit/s). Default 0 (bps)
+    when absent, which is easy to get wrong: always set it. Any other number stops the PCF at
+    start-up.
+- match: "pcf.policy[].slice[].session[].ambr.uplink"
+  group: "Local policy sessions"
+  type: "section"
+  example: |-
+    value: 100
+    unit: 2
+  desc: >-
+    Session-AMBR in the uplink (UE to network) direction, written as a number (value) and a unit
+    (unit). Required: without a non-zero downlink and uplink value the PCF stops at start-up.
+- match: "pcf.policy[].slice[].session[].ambr.uplink.value"
+  group: "Local policy sessions"
+  type: "int"
+  range: "0-2147483647"
+  example: "100"
+  desc: >-
+    Session-AMBR uplink number, multiplied by unit (value 100 with unit 2 means 100 Mbps). Whole
+    numbers only (read with atoi): write 500 with unit 2 rather than 0.5 with unit 3. Default 0,
+    which for the Session-AMBR is an error.
+- match: "pcf.policy[].slice[].session[].ambr.uplink.unit"
+  group: "Local policy sessions"
+  type: "enum"
+  values: ["0", "1", "2", "3", "4"]
+  value_labels: {"0": "bps", "1": "Kbps", "2": "Mbps", "3": "Gbps", "4": "Tbps"}
+  default: "0"
+  default_text: "0 (bps)"
+  example: "2"
+  desc: >-
+    Unit of the Session-AMBR uplink value: 0 = bps, 1 = Kbps, 2 = Mbps, 3 = Gbps, 4 = Tbps (each
+    step multiplies value by 1000, so value 1 with unit 3 is 1 000 000 000 bit/s). Default 0 (bps)
+    when absent, which is easy to get wrong: always set it. Any other number stops the PCF at
+    start-up.
+- match: "pcf.policy[].slice[].session[].qos"
+  group: "Session default QoS"
+  type: "section"
+  example: |-
+    index: 9
+    arp:
+      priority_level: 8
+      pre_emption_capability: 1
+      pre_emption_vulnerability: 1
+  desc: >-
+    Default QoS of the PDU session, i.e. of its default QoS flow (TS 23.501 clause 5.7): the 5QI and
+    the ARP. index and all three ARP values are required; a missing one stops the PCF at start-up.
+    The PCF returns it to the SMF as the authorised default QoS, replacing the subscribed one. mbr
+    and gbr are accepted here but ignored, because the default flow is non-GBR.
+- match: "pcf.policy[].slice[].session[].qos.index"
+  group: "Session default QoS"
+  type: "enum"
+  values: ["1", "2", "3", "4", "65", "66", "67", "75", "71", "72", "73", "74", "76", "5", "6", "7", "8", "9", "69", "70", "79", "80", "82", "83", "84", "85", "86"]
+  example: "9"
+  desc: >-
+    5QI (5G QoS Identifier) of the session's default QoS flow; use a non-GBR value, normally 9 for
+    internet and 5 for the IMS DNN. For IMS, the PCF only accepts an AF's request for signalling QoS
+    without a matching PCC rule when this is 5 with ARP priority level 1. Required. Allowed values
+    and their standard use (TS 23.501 table 5.7.4-1). GBR (Guaranteed Bit Rate) 5QIs: 1 =
+    conversational voice (VoNR/VoLTE speech); 2 = conversational video (live streaming); 3 =
+    real-time gaming, V2X messages, process automation; 4 = non-conversational (buffered) video; 65
+    = mission-critical push-to-talk voice (MCPTT); 66 = non-mission-critical push-to-talk voice; 67
+    = mission-critical video; 75 = V2X messages (Release 15 value); 71, 72, 73, 74, 76 = live uplink
+    streaming (TS 26.238) with different delay/loss budgets. Non-GBR 5QIs: 5 = IMS signalling (SIP);
+    6 = buffered video and TCP applications (web, e-mail, file transfer); 7 = voice, live video,
+    interactive gaming; 8 and 9 = buffered video and TCP applications (9 is the usual default for
+    internet access); 69 = mission-critical delay-sensitive signalling; 70 = mission-critical data;
+    79 = V2X messages; 80 = low-latency eMBB and augmented reality. Delay-critical GBR 5QIs: 82 and
+    83 = discrete automation (small/large packets); 84 = intelligent transport systems; 85 =
+    electricity distribution (high voltage) and V2X remote driving; 86 = V2X collision avoidance and
+    platooning. Any other number (for example 10 or 87-90) is rejected and stops the PCF at
+    start-up.
+- match: "pcf.policy[].slice[].session[].qos.arp"
+  group: "Session default QoS"
+  type: "section"
+  example: |-
+    priority_level: 8
+    pre_emption_capability: 1
+    pre_emption_vulnerability: 1
+  desc: >-
+    ARP (Allocation and Retention Priority, TS 23.501 clause 5.7.2.2) of this session's default QoS
+    flow: its priority and whether it may pre-empt, or be pre-empted by, other flows when the radio
+    or core runs short of resources. All three keys are required.
+- match: "pcf.policy[].slice[].session[].qos.arp.priority_level"
+  group: "Session default QoS"
+  type: "int"
+  range: "1-15"
+  example: "8"
+  desc: >-
+    ARP priority level: 1 is the highest priority, 15 the lowest. Values 1-8 are meant for services
+    the operator prioritises; 9-15 for services the home network authorises when the UE roams.
+    Typical: 1 for IMS signalling and voice, 8 or 9 for internet. Values outside 1-15 stop the PCF
+    at start-up. Required: a session without it stops the PCF at start-up.
+- match: "pcf.policy[].slice[].session[].qos.arp.pre_emption_capability"
+  group: "Session default QoS"
+  type: "enum"
+  values: ["1", "2"]
+  value_labels: {"1": "disabled (NOT_PREEMPT)", "2": "enabled (MAY_PREEMPT)"}
+  example: "1"
+  desc: >-
+    Whether this flow may take resources from lower-priority flows: 1 = disabled (NOT_PREEMPT, it
+    never pre-empts others), 2 = enabled (MAY_PREEMPT). This is the 5GC coding (1/2), not the 0/1
+    coding of the EPC Diameter AVP. Other values stop the PCF at start-up. Required: a session
+    without it stops the PCF at start-up.
+- match: "pcf.policy[].slice[].session[].qos.arp.pre_emption_vulnerability"
+  group: "Session default QoS"
+  type: "enum"
+  values: ["1", "2"]
+  value_labels: {"1": "disabled (NOT_PREEMPTABLE)", "2": "enabled (PREEMPTABLE)"}
+  example: "1"
+  desc: >-
+    Whether this flow may be dropped to make room for higher-priority flows: 1 = disabled
+    (NOT_PREEMPTABLE, it is protected), 2 = enabled (PREEMPTABLE). This is the 5GC coding (1/2).
+    Other values stop the PCF at start-up. Required: a session without it stops the PCF at start-up.
+- match: "pcf.policy[].slice[].session[].qos.mbr"
+  group: "Session default QoS"
+  type: "section"
+  desc: >-
+    MBR (Maximum Bit Rate) block. Accepted for format compatibility with the PCC-rule QoS but not
+    used by the PCF for the session's default QoS flow, which is non-GBR and limited by the
+    Session-AMBR instead. Leave it out.
+- match: "pcf.policy[].slice[].session[].qos.mbr.downlink"
+  group: "Session default QoS"
+  type: "section"
+  desc: >-
+    MBR downlink block (value + unit). Accepted here but not used by the PCF; see the parent qos.mbr
+    entry. Leave it out.
+- match: "pcf.policy[].slice[].session[].qos.mbr.downlink.value"
+  group: "Session default QoS"
+  type: "int"
+  range: "0-2147483647"
+  desc: >-
+    MBR downlink number (multiplied by unit). Parsed for format compatibility but not used by the
+    PCF for the session's default QoS flow. Leave it out.
+- match: "pcf.policy[].slice[].session[].qos.mbr.downlink.unit"
+  group: "Session default QoS"
+  type: "enum"
+  values: ["0", "1", "2", "3", "4"]
+  value_labels: {"0": "bps", "1": "Kbps", "2": "Mbps", "3": "Gbps", "4": "Tbps"}
+  default: "0"
+  default_text: "0 (bps)"
+  desc: >-
+    Unit of the unused MBR downlink value: 0 = bps, 1 = Kbps, 2 = Mbps, 3 = Gbps, 4 = Tbps (default
+    0). Any other number stops the PCF at start-up even though the value is not used here. Leave it
+    out.
+- match: "pcf.policy[].slice[].session[].qos.mbr.uplink"
+  group: "Session default QoS"
+  type: "section"
+  desc: >-
+    MBR uplink block (value + unit). Accepted here but not used by the PCF; see the parent qos.mbr
+    entry. Leave it out.
+- match: "pcf.policy[].slice[].session[].qos.mbr.uplink.value"
+  group: "Session default QoS"
+  type: "int"
+  range: "0-2147483647"
+  desc: >-
+    MBR uplink number (multiplied by unit). Parsed for format compatibility but not used by the PCF
+    for the session's default QoS flow. Leave it out.
+- match: "pcf.policy[].slice[].session[].qos.mbr.uplink.unit"
+  group: "Session default QoS"
+  type: "enum"
+  values: ["0", "1", "2", "3", "4"]
+  value_labels: {"0": "bps", "1": "Kbps", "2": "Mbps", "3": "Gbps", "4": "Tbps"}
+  default: "0"
+  default_text: "0 (bps)"
+  desc: >-
+    Unit of the unused MBR uplink value: 0 = bps, 1 = Kbps, 2 = Mbps, 3 = Gbps, 4 = Tbps (default
+    0). Any other number stops the PCF at start-up even though the value is not used here. Leave it
+    out.
+- match: "pcf.policy[].slice[].session[].qos.gbr"
+  group: "Session default QoS"
+  type: "section"
+  desc: >-
+    GBR (Guaranteed Bit Rate) block. Accepted for format compatibility with the PCC-rule QoS but not
+    used by the PCF: the default QoS flow is non-GBR. Leave it out.
+- match: "pcf.policy[].slice[].session[].qos.gbr.downlink"
+  group: "Session default QoS"
+  type: "section"
+  desc: >-
+    GBR downlink block (value + unit). Accepted here but not used by the PCF; see the parent qos.gbr
+    entry. Leave it out.
+- match: "pcf.policy[].slice[].session[].qos.gbr.downlink.value"
+  group: "Session default QoS"
+  type: "int"
+  range: "0-2147483647"
+  desc: >-
+    GBR downlink number (multiplied by unit). Parsed for format compatibility but not used by the
+    PCF for the session's default QoS flow. Leave it out.
+- match: "pcf.policy[].slice[].session[].qos.gbr.downlink.unit"
+  group: "Session default QoS"
+  type: "enum"
+  values: ["0", "1", "2", "3", "4"]
+  value_labels: {"0": "bps", "1": "Kbps", "2": "Mbps", "3": "Gbps", "4": "Tbps"}
+  default: "0"
+  default_text: "0 (bps)"
+  desc: >-
+    Unit of the unused GBR downlink value: 0 = bps, 1 = Kbps, 2 = Mbps, 3 = Gbps, 4 = Tbps (default
+    0). Any other number stops the PCF at start-up even though the value is not used here. Leave it
+    out.
+- match: "pcf.policy[].slice[].session[].qos.gbr.uplink"
+  group: "Session default QoS"
+  type: "section"
+  desc: >-
+    GBR uplink block (value + unit). Accepted here but not used by the PCF; see the parent qos.gbr
+    entry. Leave it out.
+- match: "pcf.policy[].slice[].session[].qos.gbr.uplink.value"
+  group: "Session default QoS"
+  type: "int"
+  range: "0-2147483647"
+  desc: >-
+    GBR uplink number (multiplied by unit). Parsed for format compatibility but not used by the PCF
+    for the session's default QoS flow. Leave it out.
+- match: "pcf.policy[].slice[].session[].qos.gbr.uplink.unit"
+  group: "Session default QoS"
+  type: "enum"
+  values: ["0", "1", "2", "3", "4"]
+  value_labels: {"0": "bps", "1": "Kbps", "2": "Mbps", "3": "Gbps", "4": "Tbps"}
+  default: "0"
+  default_text: "0 (bps)"
+  desc: >-
+    Unit of the unused GBR uplink value: 0 = bps, 1 = Kbps, 2 = Mbps, 3 = Gbps, 4 = Tbps (default
+    0). Any other number stops the PCF at start-up even though the value is not used here. Leave it
+    out.
+- match: "pcf.policy[].slice[].session[].pcc_rule"
+  group: "PCC rules"
+  type: "list-of-mappings"
+  example: |-
+    - qos:
+        index: 1
+        arp: {priority_level: 2, pre_emption_capability: 2, pre_emption_vulnerability: 1}
+        mbr:
+          downlink: {value: 128, unit: 1}
+          uplink: {value: 128, unit: 1}
+        gbr:
+          downlink: {value: 128, unit: 1}
+          uplink: {value: 128, unit: 1}
+  desc: >-
+    Predefined PCC (Policy and Charging Control, TS 23.503) rules for this DNN, each a QoS plus
+    optional IP flows. Rules that have flows are installed when the PDU session is set up and create
+    dedicated QoS flows. Rules without flows act as templates: when an AF (Application Function)
+    such as an IMS P-CSCF asks for media QoS over N5 (Npcf_PolicyAuthorization), the PCF picks the
+    rule whose 5QI matches the media (voice 1, video 2, or the qos_profiles mapping) and takes the
+    flows from the request; with no such rule the request is refused (403). A rule needs qos.index
+    and all three ARP values, otherwise it is skipped with a warning. Up to 8 rules per session;
+    they are named <dnn>-n1, <dnn>-n2, ... and get precedence in list order.
+- match: "pcf.policy[].slice[].session[].pcc_rule[].qos"
+  group: "PCC rules"
+  type: "section"
+  example: |-
+    index: 1
+    arp:
+      priority_level: 2
+      pre_emption_capability: 2
+      pre_emption_vulnerability: 1
+  desc: >-
+    QoS of the dedicated QoS flow this rule creates: 5QI and ARP (required), plus MBR and GBR for
+    GBR 5QIs.
+- match: "pcf.policy[].slice[].session[].pcc_rule[].qos.index"
+  group: "PCC rules"
+  type: "enum"
+  values: ["1", "2", "3", "4", "65", "66", "67", "75", "71", "72", "73", "74", "76", "5", "6", "7", "8", "9", "69", "70", "79", "80", "82", "83", "84", "85", "86"]
+  example: "1"
+  desc: >-
+    5QI (5G QoS Identifier) of this rule's QoS flow. For IMS voice use 1 and for video 2; the PCF
+    matches AF media requests to rules by this value. Required: a rule without it is skipped.
+    Allowed values and their standard use (TS 23.501 table 5.7.4-1). GBR (Guaranteed Bit Rate) 5QIs:
+    1 = conversational voice (VoNR/VoLTE speech); 2 = conversational video (live streaming); 3 =
+    real-time gaming, V2X messages, process automation; 4 = non-conversational (buffered) video; 65
+    = mission-critical push-to-talk voice (MCPTT); 66 = non-mission-critical push-to-talk voice; 67
+    = mission-critical video; 75 = V2X messages (Release 15 value); 71, 72, 73, 74, 76 = live uplink
+    streaming (TS 26.238) with different delay/loss budgets. Non-GBR 5QIs: 5 = IMS signalling (SIP);
+    6 = buffered video and TCP applications (web, e-mail, file transfer); 7 = voice, live video,
+    interactive gaming; 8 and 9 = buffered video and TCP applications (9 is the usual default for
+    internet access); 69 = mission-critical delay-sensitive signalling; 70 = mission-critical data;
+    79 = V2X messages; 80 = low-latency eMBB and augmented reality. Delay-critical GBR 5QIs: 82 and
+    83 = discrete automation (small/large packets); 84 = intelligent transport systems; 85 =
+    electricity distribution (high voltage) and V2X remote driving; 86 = V2X collision avoidance and
+    platooning. Any other number (for example 10 or 87-90) is rejected and stops the PCF at
+    start-up.
+- match: "pcf.policy[].slice[].session[].pcc_rule[].qos.arp"
+  group: "PCC rules"
+  type: "section"
+  example: |-
+    priority_level: 8
+    pre_emption_capability: 1
+    pre_emption_vulnerability: 1
+  desc: >-
+    ARP (Allocation and Retention Priority, TS 23.501 clause 5.7.2.2) of this PCC rule's QoS flow:
+    its priority and whether it may pre-empt, or be pre-empted by, other flows when the radio or
+    core runs short of resources. All three keys are required.
+- match: "pcf.policy[].slice[].session[].pcc_rule[].qos.arp.priority_level"
+  group: "PCC rules"
+  type: "int"
+  range: "1-15"
+  example: "2"
+  desc: >-
+    ARP priority level: 1 is the highest priority, 15 the lowest. Values 1-8 are meant for services
+    the operator prioritises; 9-15 for services the home network authorises when the UE roams.
+    Typical: 1 for IMS signalling and voice, 8 or 9 for internet. Values outside 1-15 stop the PCF
+    at start-up. Required: a PCC rule without all three ARP values is skipped with a warning.
+- match: "pcf.policy[].slice[].session[].pcc_rule[].qos.arp.pre_emption_capability"
+  group: "PCC rules"
+  type: "enum"
+  values: ["1", "2"]
+  value_labels: {"1": "disabled (NOT_PREEMPT)", "2": "enabled (MAY_PREEMPT)"}
+  example: "1"
+  desc: >-
+    Whether this flow may take resources from lower-priority flows: 1 = disabled (NOT_PREEMPT, it
+    never pre-empts others), 2 = enabled (MAY_PREEMPT). This is the 5GC coding (1/2), not the 0/1
+    coding of the EPC Diameter AVP. Other values stop the PCF at start-up. Required: a PCC rule
+    without all three ARP values is skipped with a warning.
+- match: "pcf.policy[].slice[].session[].pcc_rule[].qos.arp.pre_emption_vulnerability"
+  group: "PCC rules"
+  type: "enum"
+  values: ["1", "2"]
+  value_labels: {"1": "disabled (NOT_PREEMPTABLE)", "2": "enabled (PREEMPTABLE)"}
+  example: "1"
+  desc: >-
+    Whether this flow may be dropped to make room for higher-priority flows: 1 = disabled
+    (NOT_PREEMPTABLE, it is protected), 2 = enabled (PREEMPTABLE). This is the 5GC coding (1/2).
+    Other values stop the PCF at start-up. Required: a PCC rule without all three ARP values is
+    skipped with a warning.
+- match: "pcf.policy[].slice[].session[].pcc_rule[].qos.mbr"
+  group: "PCC rules"
+  type: "section"
+  example: |-
+    downlink:
+      value: 128
+      unit: 1
+    uplink:
+      value: 128
+      unit: 1
+  desc: >-
+    MBR (Maximum Bit Rate) of this rule's QoS flow, sent to the SMF as maxbrDl/maxbrUl. Give it for
+    GBR 5QIs (1-4, 65-67, 71-76, 82-86) together with gbr; MBR must not be below GBR. Optional; a
+    direction left out is not sent.
+- match: "pcf.policy[].slice[].session[].pcc_rule[].qos.mbr.downlink"
+  group: "PCC rules"
+  type: "section"
+  example: |-
+    value: 100
+    unit: 2
+  desc: >-
+    MBR in the downlink (network to UE) direction, written as a number (value) and a unit (unit).
+    Optional; when absent this direction is not sent.
+- match: "pcf.policy[].slice[].session[].pcc_rule[].qos.mbr.downlink.value"
+  group: "PCC rules"
+  type: "int"
+  range: "0-2147483647"
+  example: "100"
+  desc: >-
+    MBR downlink number, multiplied by unit (value 100 with unit 2 means 100 Mbps). Whole numbers
+    only (read with atoi): write 500 with unit 2 rather than 0.5 with unit 3. Default 0, which for
+    this rule means the rate is not sent.
+- match: "pcf.policy[].slice[].session[].pcc_rule[].qos.mbr.downlink.unit"
+  group: "PCC rules"
+  type: "enum"
+  values: ["0", "1", "2", "3", "4"]
+  value_labels: {"0": "bps", "1": "Kbps", "2": "Mbps", "3": "Gbps", "4": "Tbps"}
+  default: "0"
+  default_text: "0 (bps)"
+  example: "2"
+  desc: >-
+    Unit of the MBR downlink value: 0 = bps, 1 = Kbps, 2 = Mbps, 3 = Gbps, 4 = Tbps (each step
+    multiplies value by 1000, so value 1 with unit 3 is 1 000 000 000 bit/s). Default 0 (bps) when
+    absent, which is easy to get wrong: always set it. Any other number stops the PCF at start-up.
+- match: "pcf.policy[].slice[].session[].pcc_rule[].qos.mbr.uplink"
+  group: "PCC rules"
+  type: "section"
+  example: |-
+    value: 100
+    unit: 2
+  desc: >-
+    MBR in the uplink (UE to network) direction, written as a number (value) and a unit (unit).
+    Optional; when absent this direction is not sent.
+- match: "pcf.policy[].slice[].session[].pcc_rule[].qos.mbr.uplink.value"
+  group: "PCC rules"
+  type: "int"
+  range: "0-2147483647"
+  example: "100"
+  desc: >-
+    MBR uplink number, multiplied by unit (value 100 with unit 2 means 100 Mbps). Whole numbers only
+    (read with atoi): write 500 with unit 2 rather than 0.5 with unit 3. Default 0, which for this
+    rule means the rate is not sent.
+- match: "pcf.policy[].slice[].session[].pcc_rule[].qos.mbr.uplink.unit"
+  group: "PCC rules"
+  type: "enum"
+  values: ["0", "1", "2", "3", "4"]
+  value_labels: {"0": "bps", "1": "Kbps", "2": "Mbps", "3": "Gbps", "4": "Tbps"}
+  default: "0"
+  default_text: "0 (bps)"
+  example: "2"
+  desc: >-
+    Unit of the MBR uplink value: 0 = bps, 1 = Kbps, 2 = Mbps, 3 = Gbps, 4 = Tbps (each step
+    multiplies value by 1000, so value 1 with unit 3 is 1 000 000 000 bit/s). Default 0 (bps) when
+    absent, which is easy to get wrong: always set it. Any other number stops the PCF at start-up.
+- match: "pcf.policy[].slice[].session[].pcc_rule[].qos.gbr"
+  group: "PCC rules"
+  type: "section"
+  example: |-
+    downlink:
+      value: 128
+      unit: 1
+    uplink:
+      value: 128
+      unit: 1
+  desc: >-
+    GBR (Guaranteed Bit Rate) of this rule's QoS flow, sent to the SMF as gbrDl/gbrUl: the rate the
+    network reserves for it. Needed for GBR 5QIs (1-4, 65-67, 71-76, 82-86); leave it out for
+    non-GBR 5QIs. Optional in the parser; a direction left out is not sent.
+- match: "pcf.policy[].slice[].session[].pcc_rule[].qos.gbr.downlink"
+  group: "PCC rules"
+  type: "section"
+  example: |-
+    value: 100
+    unit: 2
+  desc: >-
+    GBR in the downlink (network to UE) direction, written as a number (value) and a unit (unit).
+    Optional; when absent this direction is not sent.
+- match: "pcf.policy[].slice[].session[].pcc_rule[].qos.gbr.downlink.value"
+  group: "PCC rules"
+  type: "int"
+  range: "0-2147483647"
+  example: "100"
+  desc: >-
+    GBR downlink number, multiplied by unit (value 100 with unit 2 means 100 Mbps). Whole numbers
+    only (read with atoi): write 500 with unit 2 rather than 0.5 with unit 3. Default 0, which for
+    this rule means the rate is not sent.
+- match: "pcf.policy[].slice[].session[].pcc_rule[].qos.gbr.downlink.unit"
+  group: "PCC rules"
+  type: "enum"
+  values: ["0", "1", "2", "3", "4"]
+  value_labels: {"0": "bps", "1": "Kbps", "2": "Mbps", "3": "Gbps", "4": "Tbps"}
+  default: "0"
+  default_text: "0 (bps)"
+  example: "2"
+  desc: >-
+    Unit of the GBR downlink value: 0 = bps, 1 = Kbps, 2 = Mbps, 3 = Gbps, 4 = Tbps (each step
+    multiplies value by 1000, so value 1 with unit 3 is 1 000 000 000 bit/s). Default 0 (bps) when
+    absent, which is easy to get wrong: always set it. Any other number stops the PCF at start-up.
+- match: "pcf.policy[].slice[].session[].pcc_rule[].qos.gbr.uplink"
+  group: "PCC rules"
+  type: "section"
+  example: |-
+    value: 100
+    unit: 2
+  desc: >-
+    GBR in the uplink (UE to network) direction, written as a number (value) and a unit (unit).
+    Optional; when absent this direction is not sent.
+- match: "pcf.policy[].slice[].session[].pcc_rule[].qos.gbr.uplink.value"
+  group: "PCC rules"
+  type: "int"
+  range: "0-2147483647"
+  example: "100"
+  desc: >-
+    GBR uplink number, multiplied by unit (value 100 with unit 2 means 100 Mbps). Whole numbers only
+    (read with atoi): write 500 with unit 2 rather than 0.5 with unit 3. Default 0, which for this
+    rule means the rate is not sent.
+- match: "pcf.policy[].slice[].session[].pcc_rule[].qos.gbr.uplink.unit"
+  group: "PCC rules"
+  type: "enum"
+  values: ["0", "1", "2", "3", "4"]
+  value_labels: {"0": "bps", "1": "Kbps", "2": "Mbps", "3": "Gbps", "4": "Tbps"}
+  default: "0"
+  default_text: "0 (bps)"
+  example: "2"
+  desc: >-
+    Unit of the GBR uplink value: 0 = bps, 1 = Kbps, 2 = Mbps, 3 = Gbps, 4 = Tbps (each step
+    multiplies value by 1000, so value 1 with unit 3 is 1 000 000 000 bit/s). Default 0 (bps) when
+    absent, which is easy to get wrong: always set it. Any other number stops the PCF at start-up.
+- match: "pcf.policy[].slice[].session[].pcc_rule[].flow"
+  group: "PCC rules"
+  type: "list-of-mappings"
+  example: |-
+    - direction: 2
+      description: "permit out udp from 10.0.0.1/32 5004 to assigned 1-65535"
+    - direction: 1
+      description: "permit out udp from 10.0.0.1/32 5004 to assigned 1-65535"
+  desc: >-
+    IP packet filters (the service data flow template) of this rule. Each item needs direction and
+    description; an item missing either is silently dropped. Up to 15 flows per rule. A rule with no
+    flows is not installed at session set-up and only serves as a template for AF media requests.
+- match: "pcf.policy[].slice[].session[].pcc_rule[].flow[].direction"
+  group: "PCC rules"
+  type: "enum"
+  values: ["1", "2"]
+  value_labels: {"1": "downlink (to the UE)", "2": "uplink (from the UE)"}
+  example: "1"
+  desc: >-
+    Direction this filter applies to: 1 = downlink (traffic to the UE), 2 = uplink (traffic from the
+    UE). Any other value, including 3 (bidirectional), stops the PCF at start-up; for both
+    directions add two flows. Required.
+- match: "pcf.policy[].slice[].session[].pcc_rule[].flow[].description"
+  group: "PCC rules"
+  type: "string"
+  example: "permit out udp from 10.0.0.1/32 5004 to assigned 1-65535"
+  desc: >-
+    Packet filter in IPFilterRule syntax (RFC 6733 clause 4.3.1; the Flow-Description format of TS
+    29.214, carried as flowDescription in 5GC): permit out <protocol> from <address> [ports] to
+    <address> [ports]. protocol is ip, udp, tcp, icmp or a protocol number; an address is any, an IP
+    address, an IP/prefix, or assigned (the UE's own address); ports are a number or a range
+    low-high. Always write it in the downlink sense (from the remote side to assigned); for
+    direction 2 the SMF swaps source and destination. Required.
+- match: "pcf.qos_profiles"
+  group: "QoS profiles (N5)"
+  type: "list-of-mappings"
+  example: |-
+    - reference: conversational-voice
+      qos_index: 1
+    - reference: ims-signalling
+      qos_index: 5
+  desc: >-
+    Maps qosReference names that an AF (Application Function, for example an IMS P-CSCF) sends in
+    Npcf_PolicyAuthorization media components (TS 29.514) to 5QI values. Needed only when AFs send
+    qosReference. Without a qosReference the PCF maps by media type instead: audio to 5QI 1, video
+    to 5QI 2, control to 5QI 5. A qosReference that is not listed here is refused with 403
+    Forbidden. Up to 64 entries; invalid entries are logged and ignored.
+- match: "pcf.qos_profiles[].reference"
+  group: "QoS profiles (N5)"
+  type: "string"
+  example: "conversational-voice"
+  desc: >-
+    qosReference string as sent by the AF, for example conversational-voice. Compared exactly
+    (case-sensitive). Must be non-empty and unique: empty values and duplicates are ignored with a
+    warning. Required.
+- match: "pcf.qos_profiles[].qos_index"
+  group: "QoS profiles (N5)"
+  type: "int"
+  range: "1-255"
+  example: "1"
+  desc: >-
+    5QI that the reference maps to. A whole number 1-255; anything else makes the entry ignored with
+    a warning. It is not checked against the 5QI table here, but the PCF then needs a PCC rule with
+    this 5QI in the subscriber's session policy (database or policy), otherwise the AF request is
+    refused (403). Required.
+- match: "scp.info"
+  group: "SCP info"
+  type: "section"
+  example: |-
+    port:
+      http: 7777
+    domain:
+      - name: SCP_Domain_1
+        fqdn: scp.localdomain
+        port:
+          http: 7777
+  desc: >-
+    ScpInfo that the SCP (Service Communication Proxy) advertises in its NF profile when it
+    registers with the NRF (TS 29.510): the ports it accepts requests on and optional SCP domains.
+    Optional: without it the SCP advertises the ports of its own SBI servers. It only matters when
+    other NFs or SCPs discover this SCP through the NRF, for example with several SCP domains; a
+    single-site core does not need it.
+- match: "scp.info.port"
+  group: "SCP info"
+  type: "section"
+  example: |-
+    http: 7777
+    https: 8888
+  desc: >-
+    SCP ports per URI scheme (scpPorts). Each key set here replaces the port taken from the SCP's
+    SBI server configuration. When ScpInfo carries no port for a scheme, clients use 80 for http and
+    443 for https (RFC 7540).
+- match: "scp.info.port.http"
+  group: "SCP info"
+  type: "int"
+  default_text: "port of the SCP's http SBI server (its advertise port when set)"
+  range: "1-65535"
+  example: "7777"
+  desc: >-
+    TCP port advertised for http:// requests to this SCP. Default: the port of the SCP's own
+    plain-HTTP SBI server (the advertise port if one is configured).
+- match: "scp.info.port.https"
+  group: "SCP info"
+  type: "int"
+  default_text: "port of the SCP's https SBI server (its advertise port when set)"
+  range: "1-65535"
+  example: "8888"
+  desc: >-
+    TCP port advertised for https:// requests to this SCP. Default: the port of the SCP's own TLS
+    SBI server (the advertise port if one is configured); not advertised when it has none.
+- match: "scp.info.domain"
+  group: "SCP info"
+  type: "list-of-mappings"
+  example: |-
+    - name: SCP_Domain_1
+      fqdn: scp.localdomain
+      port:
+        http: 7777
+  desc: >-
+    SCP domains this SCP belongs to (scpDomainInfoList), each with a name, an optional FQDN and
+    optional ports. SCP domains group SCPs and NFs for routing in multi-SCP deployments (TS 23.501
+    clause 6.2.19). Items without name are ignored. At most 8 domains.
+- match: "scp.info.domain[].name"
+  group: "SCP info"
+  type: "string"
+  example: "SCP_Domain_1"
+  desc: >-
+    Name of the SCP domain, used as the key of the domain entry in the NF profile. Required: an item
+    without name is ignored.
+- match: "scp.info.domain[].fqdn"
+  group: "SCP info"
+  type: "string"
+  example: "scp.5gc.mnc070.mcc999.3gppnetwork.org"
+  desc: >-
+    FQDN (Fully Qualified Domain Name) under which this SCP is reached within the domain (scpFqdn).
+    Optional; not advertised when absent.
+- match: "scp.info.domain[].port"
+  group: "SCP info"
+  type: "section"
+  example: |-
+    http: 7777
+    https: 8888
+  desc: >-
+    Ports of this SCP within the domain. When present they take precedence over info.port for
+    requests sent within this domain.
+- match: "scp.info.domain[].port.http"
+  group: "SCP info"
+  type: "int"
+  range: "1-65535"
+  example: "7777"
+  desc: >-
+    TCP port for http:// requests to this SCP within the domain. Optional; when absent the domain
+    has no own http port and info.port.http applies.
+- match: "scp.info.domain[].port.https"
+  group: "SCP info"
+  type: "int"
+  range: "1-65535"
+  example: "8888"
+  desc: >-
+    TCP port for https:// requests to this SCP within the domain. Optional; when absent the domain
+    has no own https port and info.port.https applies.
+- match: "udm.hnet"
+  group: "SUCI home network keys"
+  type: "list-of-mappings"
+  example: |-
+    - id: 1
+      scheme: 1
+      key: /etc/open5gs/hnet/curve25519-1.key
+    - id: 2
+      scheme: 2
+      key: /etc/open5gs/hnet/secp256r1-2.key
+  desc: >-
+    Home network private keys that the UDM's SIDF (Subscription Identifier De-concealing Function)
+    uses to decrypt SUCIs (Subscription Concealed Identifiers, TS 33.501 clause 6.12 and Annex C). A
+    SIM that hides its IMSI sends the key id and protection scheme inside the SUCI and the UDM uses
+    the matching entry here. SUCIs with the null scheme (IMSI sent in clear) need no entry. Invalid
+    entries are logged and skipped and the UDM still starts; a SUCI whose key is missing cannot be
+    resolved and that UE cannot register.
+- match: "udm.hnet[].id"
+  group: "SUCI home network keys"
+  type: "int"
+  range: "1-254"
+  example: "1"
+  desc: >-
+    Home Network Public Key Identifier (TS 23.003 clause 2.2B), 1-254: the number programmed into
+    the SIM next to the public key. Values outside 1-254 make the entry invalid. Each id holds one
+    key; a later entry with the same id replaces the earlier one. Required.
+- match: "udm.hnet[].scheme"
+  group: "SUCI home network keys"
+  type: "enum"
+  values: ["1", "2"]
+  value_labels: {"1": "Profile A (X25519)", "2": "Profile B (secp256r1)"}
+  example: "1"
+  desc: >-
+    Protection scheme of this key (TS 33.501 Annex C.3): 1 = ECIES Profile A (X25519 / Curve25519
+    key), 2 = ECIES Profile B (secp256r1 / NIST P-256 key). It must match the key type in key and
+    the scheme programmed into the SIM. Any other value makes the entry invalid. Required.
+- match: "udm.hnet[].key"
+  group: "SUCI home network keys"
+  type: "string"
+  example: "/etc/open5gs/hnet/curve25519-1.key"
+  desc: >-
+    Path of the PEM private key file for this id, readable by the UDM. Create it with "openssl
+    genpkey -algorithm X25519 -out curve25519-1.key" (profile A) or "openssl ecparam -name
+    prime256v1 -genkey -conv_form compressed -out secp256r1-2.key" (profile B). The matching public
+    key, shown by "openssl pkey -in <file> -text" (or "openssl ec -in <file> -conv_form compressed
+    -text"), is what gets programmed into the SIMs. Keep the file private: anyone holding it can
+    reveal subscribers' IMSIs. A file that cannot be read or decoded makes the entry invalid.
+    Required.

@@ -1,0 +1,1825 @@
+# EasyOpen5GS settings catalog: EPC, session and user-plane NF-specific keys
+# (mme, sgwc, sgwu, smf, upf, hss, pcrf; root-level time) of Open5GS v2.8.0.
+
+- match: "mme.mme_name"
+  group: "MME Identity"
+  type: "string"
+  example: "open5gs-mme0"
+  wizard: true
+  desc: >-
+    Human-readable MME name sent to every eNB (eNodeB, the LTE base station) in the S1 Setup
+    Response as the MME Name IE (Information Element, TS 36.413 §9.1.8.5); eNB consoles and traces
+    show it. It is also reported by the MME's eNB-info API. Optional: when absent the IE is left
+    out. Use printable ASCII. The EasyOpen5GS wizard writes the fixed name open5gs-mme0. It is not
+    the name used on SGs: there the MME identifies itself with a name built from the first GUMMEI.
+
+- match: "mme.relative_capacity"
+  group: "MME Identity"
+  type: "int"
+  default: "255"
+  range: "0-255"
+  example: "100"
+  desc: >-
+    Relative MME Capacity sent to every eNB in the S1 Setup Response (TS 36.413 §9.2.3.17; TS 23.401
+    §4.3.7.2 MME load balancing). An eNB connected to several MMEs of the same pool picks MMEs for
+    new UEs in proportion to this weight, so an MME with 200 receives about twice as many UEs as one
+    with 100. Absent means 255 (set in mme_context_prepare). The value is stored in 8 bits, so
+    numbers above 255 wrap around. Only matters when eNBs connect to more than one MME.
+
+- match: "mme.gummei"
+  group: "MME Identity"
+  type: "list-of-mappings"
+  example: |-
+    - plmn_id:
+        mcc: 999
+        mnc: 70
+      mme_gid: 2
+      mme_code: 1
+  desc: >-
+    Served GUMMEIs (Globally Unique MME Identifiers, TS 23.003 §2.8): PLMN (Public Land Mobile
+    Network) + MME Group ID + MME Code. The MME lists them to eNBs in the S1 Setup Response; the
+    first entry also builds every UE's GUTI (Globally Unique Temporary Identity) and the MME name
+    used on SGs. Each entry needs plmn_id, mme_gid and mme_code: an incomplete entry is ignored with
+    a warning and the MME refuses to start without one complete entry. Up to 8 entries.
+
+- match: "mme.gummei[].plmn_id"
+  group: "MME Identity"
+  type: "list-of-mappings"
+  example: |-
+    mcc: 999
+    mnc: 70
+  desc: >-
+    PLMN(s) of this GUMMEI: a single mcc/mnc mapping or a list of them (up to 32 per GUMMEI, the
+    S1AP maxnoofPLMNs). An item without both mcc and mnc is skipped. The PLMN must match the one the
+    eNBs broadcast, or UEs cannot attach. Normally the core's own PLMN.
+
+- match: "mme.gummei[].plmn_id[].mcc"
+  group: "MME Identity"
+  type: "string"
+  example: "999"
+  wizard: true
+  desc: >-
+    MCC (Mobile Country Code): exactly 3 digits (TS 23.003 §2.2), for example 999 or 001 for test
+    networks. Part of the served GUMMEI.
+
+- match: "mme.gummei[].plmn_id[].mnc"
+  group: "MME Identity"
+  type: "string"
+  example: "70"
+  wizard: true
+  desc: >-
+    MNC (Mobile Network Code): 2 or 3 digits. Open5GS keeps the number of digits you write, so "01"
+    and "001" are different networks; keep leading zeros. Part of the served GUMMEI.
+
+- match: "mme.gummei[].mme_gid"
+  group: "MME Identity"
+  type: "list"
+  range: "0-65535"
+  example: "2"
+  wizard: true
+  desc: >-
+    MME Group ID (MMEGI): a 16-bit number (0-65535) naming the pool of MMEs this MME belongs to (TS
+    23.003 §2.8). Write one number or a list (up to 256). It goes into the GUMMEI and into every
+    GUTI and S-TMSI (SAE Temporary Mobile Subscriber Identity) the MME assigns, so changing it
+    invalidates the temporary identities UEs hold (they re-attach with their IMSI). With a single
+    MME any value works; keep it unique per pool when several MMEs share eNBs.
+
+- match: "mme.gummei[].mme_code"
+  group: "MME Identity"
+  type: "list"
+  range: "0-255"
+  example: "1"
+  wizard: true
+  desc: >-
+    MME Code (MMEC): an 8-bit number (0-255) that identifies this MME inside its MME group (TS
+    23.003 §2.8). Write one number or a list (up to 256). The MMEC is part of each UE's S-TMSI,
+    which eNBs use to route a returning UE to the right MME, so every MME of a pool needs a
+    different code. Larger numbers wrap around (8-bit storage).
+
+- match: "mme.tai"
+  group: "Tracking Areas (TAI)"
+  type: "list-of-mappings"
+  example: |-
+    - plmn_id:
+        mcc: 999
+        mnc: 70
+      tac: [1, 2, 10-12]
+  desc: >-
+    Served TAIs (Tracking Area Identities = PLMN + TAC, TS 23.003 §19.4.2.3). Each `tai:` block
+    becomes one TAI list that the MME hands to UEs in Attach/TAU (Tracking Area Update) Accept (TS
+    24.301 §9.9.3.33): an item with a single TAC joins a type-2 list (which may mix PLMNs), an item
+    with several TACs forms a type-0 list, and each TAC range a type-1 list. A UE in a tracking area
+    that no block contains is rejected with EMM (EPS Mobility Management) cause #12 (Tracking area
+    not allowed). Required: the MME refuses to start without a TAC. To give different areas
+    different lists, repeat the `tai:` key (Open5GS reads duplicate keys in order, up to 256 blocks;
+    strict YAML tools may reject duplicate keys).
+
+- match: "mme.tai[].plmn_id"
+  group: "Tracking Areas (TAI)"
+  type: "section"
+  desc: >-
+    PLMN of this TAI item (a single mcc/mnc mapping). Items without both mcc and mnc are ignored
+    with a warning.
+
+- match: "mme.tai[].plmn_id.mcc"
+  group: "Tracking Areas (TAI)"
+  type: "string"
+  example: "999"
+  wizard: true
+  desc: >-
+    MCC (Mobile Country Code): exactly 3 digits (TS 23.003 §2.2), for example 999 or 001 for test
+    networks. PLMN part of the tracking area identity; must match what the eNBs broadcast.
+
+- match: "mme.tai[].plmn_id.mnc"
+  group: "Tracking Areas (TAI)"
+  type: "string"
+  example: "70"
+  wizard: true
+  desc: >-
+    MNC (Mobile Network Code): 2 or 3 digits. Open5GS keeps the number of digits you write, so "01"
+    and "001" are different networks; keep leading zeros. PLMN part of the tracking area identity;
+    must match what the eNBs broadcast.
+
+- match: "mme.tai[].tac"
+  group: "Tracking Areas (TAI)"
+  type: "list"
+  range: "0-65535"
+  example: "[1, 3, 10-12]"
+  wizard: true
+  desc: >-
+    TAC (Tracking Area Code) values for this PLMN: one number, a list, or ranges written low-high
+    (for example 10-12). LTE TACs are 16-bit (0-65535); TS 23.003 reserves 0 and 65534 (0xFFFE).
+    Every TAC configured on the eNBs must be listed here, or their UEs are rejected. One item holds
+    at most 16 TAC entries; a range spanning more than 16 TACs is skipped with an "Overflow TAI
+    range" error, as is a range whose high end is below its low end.
+
+- match: "mme.security"
+  group: "NAS Security"
+  type: "section"
+  example: |-
+    integrity_order: [EIA2, EIA1, EIA0]
+    ciphering_order: [EEA0, EEA1, EEA2]
+  desc: >-
+    NAS (Non-Access Stratum) security algorithm preferences between UE and MME (TS 33.401
+    §5.1.3-5.1.4, chosen in the Security Mode Command). Both lists are required: the MME refuses to
+    start if either is empty.
+
+- match: "mme.security.integrity_order"
+  group: "NAS Security"
+  type: "list"
+  values: [EIA0, EIA1, EIA2, EIA3]
+  example: "[EIA2, EIA1, EIA0]"
+  desc: >-
+    NAS integrity algorithms in order of preference. The MME picks the first one the UE declares in
+    its UE network capability. EIA0 = null integrity (no protection; meant for unauthenticated
+    emergency calls only), EIA1 = 128-EIA1 (SNOW 3G), EIA2 = 128-EIA2 (AES-CMAC), EIA3 = 128-EIA3
+    (ZUC). Unknown names are silently ignored. If none matches the UE, the MME falls back to EIA0,
+    which most UEs refuse.
+
+- match: "mme.security.ciphering_order"
+  group: "NAS Security"
+  type: "list"
+  values: [EEA0, EEA1, EEA2, EEA3]
+  example: "[EEA0, EEA1, EEA2]"
+  desc: >-
+    NAS ciphering (encryption) algorithms in order of preference. The MME picks the first one the UE
+    supports. EEA0 = null ciphering (signalling sent in clear; the Open5GS default puts it first,
+    which eases tracing), EEA1 = 128-EEA1 (SNOW 3G), EEA2 = 128-EEA2 (AES-CTR), EEA3 = 128-EEA3
+    (ZUC). Unknown names are silently ignored. If none matches, the MME falls back to EEA0. Put EEA2
+    first for real confidentiality.
+
+- match: "mme.network_name"
+  group: "Network Name"
+  type: "section"
+  example: |-
+    full: Open5GS
+    short: Next
+  desc: >-
+    Operator name shown on UEs. After attach the MME sends it in the EMM Information message (TS
+    24.301 §8.2.13) as Full and Short Name for Network (TS 24.008 §10.5.3.5a). Each part is
+    optional; when both are absent no network name is sent and phones show their built-in name for
+    the PLMN.
+
+- match: "mme.network_name.full"
+  group: "Network Name"
+  type: "string"
+  example: "Open5GS"
+  wizard: true
+  desc: >-
+    Full network name (the long operator name). ASCII only: Open5GS turns each byte into a UCS-2
+    character, so accented or other non-ASCII text is garbled. Keep it under 127 characters; longer
+    names are not encoded correctly.
+
+- match: "mme.network_name.short"
+  group: "Network Name"
+  type: "string"
+  example: "Next"
+  wizard: true
+  desc: >-
+    Short network name, shown by phones with little room on the status bar. ASCII only, same
+    encoding as the full name.
+
+- match: "mme.s1ap"
+  group: "S1AP Server (S1-MME)"
+  type: "section"
+  example: |-
+    server:
+      - address: s1mme.mme.epc.mnc070.mcc999.3gppnetwork.org
+  desc: >-
+    S1-MME signalling listener: S1AP (S1 Application Protocol, TS 36.413) over SCTP (Stream Control
+    Transmission Protocol). The MME is the SCTP server and the eNBs connect to it. At least one
+    server address is required; without it the MME does not start.
+
+- match: "mme.s1ap.server"
+  group: "S1AP Server (S1-MME)"
+  type: "list-of-mappings"
+  example: |-
+    - address: s1mme.mme.epc.mnc070.mcc999.3gppnetwork.org
+      port: 36412
+  desc: >-
+    One entry per listening endpoint. Each entry gives addresses (or a network interface with dev),
+    an optional port and optional SCTP socket options. Global settings that disable IPv4 or IPv6
+    drop the matching sockets.
+
+- match: "mme.s1ap.server[].address"
+  group: "S1AP Server (S1-MME)"
+  type: "list"
+  example: "s1mme.mme.epc.mnc070.mcc999.3gppnetwork.org"
+  wizard: true
+  desc: >-
+    IP address(es) or host name(s) to listen on for eNB connections: one value or a list (up to 16).
+    Names are resolved once at startup, so with EasyOpen5GS they come from the local BIND zone
+    (s1mme.mme.epc.mnc<MNC>.mcc<MCC>.3gppnetwork.org) and BIND must answer before the MME starts.
+    Use an address the eNBs can reach, not a loopback, on a real RAN.
+
+- match: "mme.s1ap.server[].port"
+  group: "S1AP Server (S1-MME)"
+  type: "int"
+  default: "36412"
+  range: "1-65535"
+  example: "36412"
+  desc: >-
+    SCTP port for S1AP. Absent means 36412, the IANA-registered S1AP port that eNBs use by default;
+    change it only if the eNBs are configured for another port.
+
+- match: "mme.s1ap.server[].dev"
+  group: "S1AP Server (S1-MME)"
+  type: "string"
+  example: "eth0"
+  desc: >-
+    Network interface name (for example eth0). The MME listens on every IPv4/IPv6 address currently
+    on that interface, at the configured or default port. Use it instead of, or in addition to,
+    address when the address may change. Addresses are read once at startup.
+
+- match: "mme.s1ap.server[].family"
+  group: "S1AP Server (S1-MME)"
+  type: "enum"
+  values: ["0", "2", "10"]
+  value_labels: {"0": "AF_UNSPEC (IPv4 and IPv6)", "2": "AF_INET (IPv4 only)", "10": "AF_INET6 (IPv6 only)"}
+  default: "0"
+  default_text: "0 (any family)"
+  example: "2"
+  desc: >-
+    Address family used when resolving host names in address: 0 = AF_UNSPEC (both IPv4 and IPv6, the
+    default), 2 = AF_INET (IPv4 only), 10 = AF_INET6 (IPv6 only; Linux value). Any other number is
+    ignored with a warning and treated as 0.
+
+- match: "mme.access_control"
+  group: "Access Control"
+  type: "list-of-mappings"
+  example: |-
+    - default_reject_cause: 13
+    - plmn_id:
+        mcc: 999
+        mnc: 70
+    - plmn_id:
+        reject_cause: 15
+        mcc: 001
+        mnc: 01
+  desc: >-
+    Home-network filter for attaching subscribers. Whenever a UE gives its IMSI (International
+    Mobile Subscriber Identity), in an Attach Request or in an Identity Response, the MME compares
+    the IMSI's MCC/MNC with the plmn_id entries: a listed PLMN is accepted (or rejected with its own
+    reject_cause), an unlisted PLMN is rejected with default_reject_cause or, if that is not set,
+    EMM cause #11 (PLMN not allowed). With no plmn_id entries the filter is off and every subscriber
+    is allowed. Useful to admit only your own SIMs and chosen roaming partners. Up to 32 entries.
+
+- match: "mme.access_control[].default_reject_cause"
+  group: "Access Control"
+  type: "int"
+  range: "0-255"
+  example: "13"
+  desc: >-
+    EMM (EPS Mobility Management) cause (TS 24.301 §9.9.3.9) sent to UEs whose home PLMN is not in
+    the list. Common values: 11 PLMN not allowed (the default when this key is absent), 12 Tracking
+    area not allowed, 13 Roaming not allowed in this tracking area, 14 EPS services not allowed in
+    this PLMN, 15 No suitable cells in tracking area, 7 EPS services not allowed. 0 means "use the
+    default". It only applies when at least one plmn_id entry exists; write it as its own list item.
+
+- match: "mme.access_control[].plmn_id"
+  group: "Access Control"
+  type: "section"
+  example: |-
+    mcc: 999
+    mnc: 70
+  desc: >-
+    A home PLMN whose subscribers are allowed (or, with reject_cause, explicitly rejected). Matched
+    against the first 5 or 6 digits of the UE's IMSI. Entries without both mcc and mnc are ignored.
+
+- match: "mme.access_control[].plmn_id.mcc"
+  group: "Access Control"
+  type: "string"
+  example: "999"
+  desc: >-
+    MCC (Mobile Country Code): exactly 3 digits (TS 23.003 §2.2), for example 999 or 001 for test
+    networks. Matched against the first three IMSI digits.
+
+- match: "mme.access_control[].plmn_id.mnc"
+  group: "Access Control"
+  type: "string"
+  example: "70"
+  desc: >-
+    MNC (Mobile Network Code): 2 or 3 digits. Open5GS keeps the number of digits you write, so "01"
+    and "001" are different networks; keep leading zeros. Matched against IMSI digits 4-5 (2-digit
+    MNC) or 4-6 (3-digit MNC).
+
+- match: "mme.access_control[].plmn_id.reject_cause"
+  group: "Access Control"
+  type: "int"
+  range: "0-255"
+  example: "15"
+  desc: >-
+    Optional EMM cause (TS 24.301 §9.9.3.9) used to reject subscribers of this PLMN, for example 13
+    (Roaming not allowed in this tracking area) or 15 (No suitable cells in tracking area). Absent
+    or 0 means subscribers of this PLMN are accepted.
+
+- match: "mme.hss_map"
+  group: "HSS Selection"
+  type: "list-of-mappings"
+  example: |-
+    - plmn_id:
+        mcc: 001
+        mnc: 01
+        realm: epc.mnc001.mcc001.3gppnetwork.org
+        host: hss.epc.mnc001.mcc001.3gppnetwork.org
+  desc: >-
+    Per-PLMN routing of S6a (MME-HSS Diameter, TS 29.272) requests, for roaming subscribers or
+    several HSSs. For each UE the MME takes the first entry whose MCC+MNC prefixes the IMSI and sets
+    Destination-Realm (and Destination-Host if given) from it; freeDiameter then routes by realm,
+    usually through a DRA (Diameter Routing Agent) or DEA (Diameter Edge Agent). UEs that match no
+    entry go to the MME's own Diameter realm. Not needed for a single-PLMN core. Note: realm and
+    host are read inside plmn_id; written next to plmn_id, as the upstream sample shows, they are
+    ignored with an "unknown key" warning.
+
+- match: "mme.hss_map[].plmn_id"
+  group: "HSS Selection"
+  type: "section"
+  example: |-
+    mcc: 001
+    mnc: 01
+    realm: epc.mnc001.mcc001.3gppnetwork.org
+  desc: >-
+    IMSI prefix (mcc + mnc) of the subscribers to route, plus optional realm and host of their HSS.
+    Entries without both mcc and mnc are ignored.
+
+- match: "mme.hss_map[].plmn_id.mcc"
+  group: "HSS Selection"
+  type: "string"
+  example: "001"
+  desc: >-
+    MCC (Mobile Country Code): exactly 3 digits (TS 23.003 §2.2), for example 999 or 001 for test
+    networks. Compared with the first IMSI digits.
+
+- match: "mme.hss_map[].plmn_id.mnc"
+  group: "HSS Selection"
+  type: "string"
+  example: "01"
+  desc: >-
+    MNC (Mobile Network Code): 2 or 3 digits. Open5GS keeps the number of digits you write, so "01"
+    and "001" are different networks; keep leading zeros. Compared with the IMSI digits after the
+    MCC.
+
+- match: "mme.hss_map[].plmn_id.realm"
+  group: "HSS Selection"
+  type: "string"
+  default_text: "epc.mnc<MNC>.mcc<MCC>.3gppnetwork.org built from this PLMN"
+  example: "epc.mnc001.mcc001.3gppnetwork.org"
+  desc: >-
+    Diameter Destination-Realm for S6a requests of these subscribers (TS 23.003 §19.4.2.1). Absent
+    means the 3GPP realm derived from the PLMN, epc.mnc<MNC>.mcc<MCC>.3gppnetwork.org with a 3-digit
+    MNC. A freeDiameter peer or route for this realm must exist. Up to 255 characters (FQDN length).
+
+- match: "mme.hss_map[].plmn_id.host"
+  group: "HSS Selection"
+  type: "string"
+  example: "hss.epc.mnc001.mcc001.3gppnetwork.org"
+  desc: >-
+    Diameter identity of one specific HSS to address (Destination-Host AVP). Absent means no
+    Destination-Host is sent and any HSS of the realm may answer. Up to 255 characters.
+
+- match: "mme.sgsap"
+  group: "SGs to MSC/VLR (SGsAP)"
+  type: "section"
+  example: |-
+    client:
+      - address: msc.example.org
+        map:
+          tai:
+            plmn_id:
+              mcc: 999
+              mnc: 70
+            tac: 1
+          lai:
+            plmn_id:
+              mcc: 999
+              mnc: 70
+            lac: 43690
+  desc: >-
+    SGs interface to a 2G/3G MSC/VLR (Mobile Switching Centre / Visitor Location Register) using
+    SGsAP over SCTP (TS 29.118). It provides CS fallback (CSFB) voice and SMS over SGs for UEs that
+    make a combined EPS/IMSI attach. Only needed when a circuit-switched core exists; a VoLTE-only
+    network with EasyIMS does not use it. Without this section combined attaches are answered as
+    EPS-only.
+
+- match: "mme.sgsap.client"
+  group: "SGs to MSC/VLR (SGsAP)"
+  type: "list-of-mappings"
+  example: |-
+    - address: msc.example.org
+      local_address: 10.0.0.2
+      map:
+        tai: {plmn_id: {mcc: 999, mnc: 70}, tac: 1}
+        lai: {plmn_id: {mcc: 999, mnc: 70}, lac: 43690}
+  desc: >-
+    One entry per MSC/VLR. The MME is the SCTP client and connects to the address given. The MME
+    selects the VLR for a UE by its current TAI through the map entries, and only for subscribers
+    whose network access mode allows packet and circuit service. The MME identifies itself to the
+    VLR with mmec<code>.mmegi<gid>.mme.epc.mnc<MNC>.mcc<MCC>.3gppnetwork.org, built from the first
+    GUMMEI.
+
+- match: "mme.sgsap.client[].address"
+  group: "SGs to MSC/VLR (SGsAP)"
+  type: "list"
+  example: "msc.example.org"
+  desc: >-
+    SCTP server address(es) of the MSC/VLR: one value or a list (up to 16) of IPs or host names, all
+    belonging to the same VLR. Names are resolved once at startup. After the global IPv4/IPv6
+    filters are applied, an entry left without any address is skipped silently.
+
+- match: "mme.sgsap.client[].local_address"
+  group: "SGs to MSC/VLR (SGsAP)"
+  type: "list"
+  example: "10.0.0.2"
+  desc: >-
+    Optional MME-side address(es) to bind the SCTP association to (up to 16). Absent lets the kernel
+    choose the source address. Set it when the MSC/VLR only accepts a known source address or the
+    host has several interfaces.
+
+- match: "mme.sgsap.client[].port"
+  group: "SGs to MSC/VLR (SGsAP)"
+  type: "int"
+  default: "29118"
+  range: "1-65535"
+  example: "29118"
+  desc: >-
+    SCTP port of the MSC/VLR. Absent means 29118, the SGsAP port of TS 29.118. Parser quirk: a port
+    set on one client also becomes the default for the client entries that follow it in the file.
+
+- match: "mme.sgsap.client[].family"
+  group: "SGs to MSC/VLR (SGsAP)"
+  type: "enum"
+  values: ["0", "2", "10"]
+  value_labels: {"0": "AF_UNSPEC (IPv4 and IPv6)", "2": "AF_INET (IPv4 only)", "10": "AF_INET6 (IPv6 only)"}
+  default: "0"
+  default_text: "0 (any family)"
+  example: "2"
+  desc: >-
+    Address family used when resolving the host names in address and local_address: 0 = AF_UNSPEC
+    (both, the default), 2 = AF_INET (IPv4 only), 10 = AF_INET6 (IPv6 only; Linux value). Other
+    numbers are ignored with a warning and treated as 0.
+
+- match: "mme.sgsap.client[].map"
+  group: "SGs to MSC/VLR (SGsAP)"
+  type: "section"
+  example: |-
+    tai:
+      plmn_id:
+        mcc: 999
+        mnc: 70
+      tac: 1
+    lai:
+      plmn_id:
+        mcc: 999
+        mnc: 70
+      lac: 43690
+  desc: >-
+    Maps one LTE tracking area (tai) to the 2G/3G location area (lai) that the MSC/VLR knows. UEs in
+    that TAI are registered with this VLR under that LAI, receive the LAI in Attach/TAU Accept and
+    fall back to it for CS calls. Each client needs at least one map, and all six values (tai
+    mcc/mnc/tac, lai mcc/mnc/lac) are mandatory: a missing one stops the MME at startup. To map
+    several TAIs to one VLR, repeat the `map:` key inside the same client (Open5GS reads duplicate
+    keys in order, up to 128; strict YAML tools may reject duplicate keys).
+
+- match: "mme.sgsap.client[].map.tai"
+  group: "SGs to MSC/VLR (SGsAP)"
+  type: "section"
+  example: |-
+    plmn_id:
+      mcc: 999
+      mnc: 70
+    tac: 1
+  desc: >-
+    The LTE tracking area (PLMN + TAC) this map applies to. It should be one of the TAIs in mme.tai.
+
+- match: "mme.sgsap.client[].map.tai.plmn_id"
+  group: "SGs to MSC/VLR (SGsAP)"
+  type: "section"
+  example: |-
+    mcc: 999
+    mnc: 70
+  desc: >-
+    PLMN of the mapped tracking area.
+
+- match: "mme.sgsap.client[].map.tai.plmn_id.mcc"
+  group: "SGs to MSC/VLR (SGsAP)"
+  type: "string"
+  example: "999"
+  desc: >-
+    MCC (Mobile Country Code): exactly 3 digits (TS 23.003 §2.2), for example 999 or 001 for test
+    networks. Required.
+
+- match: "mme.sgsap.client[].map.tai.plmn_id.mnc"
+  group: "SGs to MSC/VLR (SGsAP)"
+  type: "string"
+  example: "70"
+  desc: >-
+    MNC (Mobile Network Code): 2 or 3 digits. Open5GS keeps the number of digits you write, so "01"
+    and "001" are different networks; keep leading zeros. Required.
+
+- match: "mme.sgsap.client[].map.tai.tac"
+  group: "SGs to MSC/VLR (SGsAP)"
+  type: "int"
+  range: "0-65535"
+  example: "1"
+  desc: >-
+    TAC (Tracking Area Code) of the mapped LTE tracking area, a single 16-bit number (no lists or
+    ranges here). Required.
+
+- match: "mme.sgsap.client[].map.lai"
+  group: "SGs to MSC/VLR (SGsAP)"
+  type: "section"
+  example: |-
+    plmn_id:
+      mcc: 999
+      mnc: 70
+    lac: 43690
+  desc: >-
+    LAI (Location Area Identity = PLMN + LAC, TS 23.003 §4.1) of the 2G/3G location area the MSC/VLR
+    serves for UEs in the mapped TAI.
+
+- match: "mme.sgsap.client[].map.lai.plmn_id"
+  group: "SGs to MSC/VLR (SGsAP)"
+  type: "section"
+  example: |-
+    mcc: 999
+    mnc: 70
+  desc: >-
+    PLMN of the location area, as configured on the MSC/VLR.
+
+- match: "mme.sgsap.client[].map.lai.plmn_id.mcc"
+  group: "SGs to MSC/VLR (SGsAP)"
+  type: "string"
+  example: "999"
+  desc: >-
+    MCC (Mobile Country Code): exactly 3 digits (TS 23.003 §2.2), for example 999 or 001 for test
+    networks. Required.
+
+- match: "mme.sgsap.client[].map.lai.plmn_id.mnc"
+  group: "SGs to MSC/VLR (SGsAP)"
+  type: "string"
+  example: "70"
+  desc: >-
+    MNC (Mobile Network Code): 2 or 3 digits. Open5GS keeps the number of digits you write, so "01"
+    and "001" are different networks; keep leading zeros. Required.
+
+- match: "mme.sgsap.client[].map.lai.lac"
+  group: "SGs to MSC/VLR (SGsAP)"
+  type: "int"
+  range: "0-65535"
+  example: "43690"
+  desc: >-
+    LAC (Location Area Code): 16-bit decimal number identifying the location area on the MSC/VLR. TS
+    23.003 reserves 0 and 65534 (0xFFFE). Must match the MSC/VLR configuration. Required.
+
+- match: "mme.sgsap.client[].tai"
+  group: "SGs to MSC/VLR (SGsAP)"
+  type: "section"
+  desc: >-
+    Legacy layout, rejected. Older Open5GS versions took tai/lai directly under the client; v2.8
+    stops at startup with "tai/lai configuraton changed to map.tai/map.lai". Move the values into
+    map.tai.
+
+- match: "mme.sgsap.client[].lai"
+  group: "SGs to MSC/VLR (SGsAP)"
+  type: "section"
+  desc: >-
+    Legacy layout, rejected: v2.8 stops at startup when lai sits directly under the client. Move the
+    values into map.lai.
+
+- match: "mme.emergency"
+  group: "Emergency Services"
+  type: "section"
+  example: |-
+    dnn: sos
+    number:
+      - digits: "112"
+        categories: [police, ambulance, fire]
+      - digits: "911"
+        categories: [police, ambulance, fire]
+  desc: >-
+    Emergency call support in LTE: the APN used for emergency PDN connections and the local
+    emergency numbers announced to UEs. Without it, UE requests for an emergency PDN connection are
+    rejected and no emergency number list is sent.
+
+- match: "mme.emergency.dnn"
+  group: "Emergency Services"
+  type: "string"
+  example: "sos"
+  desc: >-
+    APN (Access Point Name) used when a UE asks for an emergency PDN connection (request type
+    "emergency", TS 24.301 §6.5.1). Setting it also turns on the "emergency bearer services in S1
+    mode" flag in the Attach Accept, which tells UEs that IMS emergency calls are possible. Absent:
+    emergency PDN requests are rejected with ESM (EPS Session Management) cause #31. The APN must
+    exist in the subscriber's profile (otherwise ESM cause #27, missing or unknown APN) and on the
+    SMF/PGW; for IMS emergency calls the IMS core (EasyIMS) must handle the sos URN.
+
+- match: "mme.emergency.number"
+  group: "Emergency Services"
+  type: "list-of-mappings"
+  example: |-
+    - digits: "112"
+      categories: [police, ambulance, fire]
+  desc: >-
+    Local emergency numbers sent to UEs in the Attach Accept (Emergency Number List, TS 24.301
+    §9.9.3.37 / TS 24.008 §10.5.3.13). Phones treat these numbers as emergency calls in this network
+    in addition to their built-in ones. The whole list must fit in 48 bytes (each entry takes 2
+    bytes plus half a byte per digit); entries beyond that are dropped. Entries without digits or
+    without a valid category are ignored.
+
+- match: "mme.emergency.number[].digits"
+  group: "Emergency Services"
+  type: "string"
+  example: "112"
+  desc: >-
+    The emergency number as decimal digits (0-9), for example 112, 911 or 000. Encoded as BCD
+    (binary-coded decimal) in the list. Quote it in YAML so leading zeros are kept.
+
+- match: "mme.emergency.number[].categories"
+  group: "Emergency Services"
+  type: "list"
+  values: [police, ambulance, fire, marine, mountain]
+  example: "[police, ambulance, fire]"
+  desc: >-
+    Emergency service category of the number (TS 24.008 §10.5.4.33 Service Category): police (bit
+    1), ambulance (bit 2), fire (fire brigade, bit 3), marine (marine guard, bit 4), mountain
+    (mountain rescue, bit 5). Write one name or a list; names are matched as substrings. Instead of
+    names you can give the bitmask as a number 1-31 (decimal or 0x hex), but a number replaces any
+    names before it. At least one category is required for the number to be sent.
+
+- match: "NF.session"
+  nfs: [smf, upf]
+  group: "UE IP Pools"
+  type: "list-of-mappings"
+  example: |-
+    - subnet: 10.45.0.0/16
+      gateway: 10.45.0.1
+      dnn: internet
+    - subnet: 2001:db8:cafe::/48
+      gateway: 2001:db8:cafe::1
+      dnn: internet
+  desc: >-
+    UE IP address pools, one entry per subnet. The SMF (Session Management Function) allocates each
+    UE's IPv4 address or IPv6 /64 prefix from the first entry that matches the session's IP family
+    and DNN (Data Network Name, the APN in 4G) and still has free addresses, then tells the UPF
+    (User Plane Function) over PFCP (Packet Forwarding Control Protocol, N4/Sxb). The UPF uses its
+    own copy of the list to find the subnet, and so the TUN interface, that carries each DNN's
+    traffic. Keep the SMF and UPF lists identical (same subnets, gateways and DNNs); a session whose
+    DNN matches no entry is rejected for lack of resources. Required on both: the SMF and UPF refuse
+    to start without a subnet. Subnets of the same IP family whose DNNs could both apply must not
+    overlap, or the NF stops at startup. These prefixes must be routed to the UPF host by the
+    surrounding network (static routes or a routing protocol such as BGP).
+
+- match: "NF.session[].subnet"
+  nfs: [smf, upf]
+  group: "UE IP Pools"
+  type: "string"
+  example: "10.45.0.0/16"
+  wizard: true
+  desc: >-
+    The pool's network in CIDR notation, address/prefix-length (IPv4, e.g. 10.45.0.0/16, or IPv6,
+    e.g. 2001:db8:cafe::/48). The prefix length is required. IPv4 pools hand out single addresses,
+    skipping the network address, the gateway and the broadcast address. IPv6 pools hand out one /64
+    prefix per session. A pool never holds more addresses than the session pool (global.max.ue x 4).
+    Old-style values with a host address (10.45.0.1/16) still work: the host part becomes the
+    gateway and a warning shows the new format.
+
+- match: "NF.session[].gateway"
+  nfs: [smf, upf]
+  group: "UE IP Pools"
+  type: "string"
+  default_text: "the address part of subnet (normally the network address)"
+  example: "10.45.0.1"
+  wizard: true
+  desc: >-
+    Gateway address of the pool: the address the UPF's TUN interface holds for this subnet, which is
+    never given to a UE. Absent means the address written in subnet. On Linux the UPF does not
+    assign it itself: the host must put it on the TUN interface (for example `ip addr add
+    10.45.0.1/16 dev ogstun`), which the EasyOpen5GS host setup does.
+
+- match: "NF.session[].dnn"
+  nfs: [smf, upf]
+  group: "UE IP Pools"
+  type: "string"
+  example: "internet"
+  wizard: true
+  aliases: [apn]
+  desc: >-
+    DNN/APN this pool serves, compared case-insensitively with the session's DNN (APN in 4G). Absent
+    means the pool serves any DNN. Entries are tried in file order and the first match with free
+    addresses wins, so list DNN-specific pools before a catch-all pool. Typical values: internet,
+    ims (IMS signalling and voice for EasyIMS), sos (emergency). Up to 100 characters. apn is
+    accepted as an older spelling.
+
+- match: "NF.session[].apn"
+  nfs: [smf, upf]
+  group: "UE IP Pools"
+  type: "string"
+  example: "internet"
+  desc: >-
+    Older spelling of dnn (the 4G name for the same thing, Access Point Name). The parser treats
+    both keys identically; prefer dnn. If both appear in one entry the later one wins.
+
+- match: "NF.session[].range"
+  nfs: [smf, upf]
+  group: "UE IP Pools"
+  type: "list"
+  example: "[10.45.0.100-10.45.0.200]"
+  desc: >-
+    Optional sub-ranges of the subnet to allocate from, written low-high (up to 16). Either end may
+    be left out: "10.45.1.100-" runs to the end of the subnet, "-10.45.0.200" starts at its
+    beginning. Absent means the whole subnet. Use it to keep part of a subnet for static addresses
+    or to split one subnet between several SMFs. For IPv6, give /64 prefix boundaries.
+
+- match: "smf.session[].dev"
+  group: "UE IP Pools"
+  type: "string"
+  default: "ogstun"
+  example: "ogstun"
+  desc: >-
+    TUN interface name. Accepted on the SMF for symmetry with upf.yaml but not used: the SMF never
+    touches the data path. Leave it out.
+
+- match: "upf.session[].dev"
+  group: "UE IP Pools"
+  type: "string"
+  default: "ogstun"
+  example: "ogstun"
+  wizard: true
+  desc: >-
+    TUN interface (a Linux virtual point-to-point network device) through which the UPF sends this
+    pool's uplink packets to the data network and reads downlink packets. Absent means ogstun.
+    Several pools may share one device, or each DNN may get its own (ogstun2, ogstun3, ...) to apply
+    different routing or NAT per DNN. A name containing "tap" opens a TAP (Ethernet) device instead.
+    The UPF opens the device at startup; it must exist or the UPF needs the rights to create it.
+
+- match: "sgwc.session"
+  group: "UE IP Pools"
+  type: "list-of-mappings"
+  desc: >-
+    Not used by the SGW-C (Serving Gateway control plane). The shared PFCP library accepts the key,
+    but the sgwc parser warns "unknown key `session`" and never allocates UE addresses: UE pools
+    belong on the SMF (PGW-C) and UPF (PGW-U). Leave it out of this file.
+
+- match: "sgwc.session[].subnet"
+  group: "UE IP Pools"
+  type: "string"
+  desc: >-
+    Ignored here: part of the unused session list on the SGW-C. See smf.session[].subnet and
+    upf.session[].subnet for its meaning.
+
+- match: "sgwc.session[].gateway"
+  group: "UE IP Pools"
+  type: "string"
+  desc: >-
+    Ignored here: part of the unused session list on the SGW-C. See smf.session[].gateway and
+    upf.session[].gateway for its meaning.
+
+- match: "sgwc.session[].dnn"
+  group: "UE IP Pools"
+  type: "string"
+  desc: >-
+    Ignored here: part of the unused session list on the SGW-C. See smf.session[].dnn and
+    upf.session[].dnn for its meaning.
+
+- match: "sgwc.session[].apn"
+  group: "UE IP Pools"
+  type: "string"
+  desc: >-
+    Ignored here: part of the unused session list on the SGW-C. See smf.session[].apn and
+    upf.session[].apn for its meaning.
+
+- match: "sgwc.session[].dev"
+  group: "UE IP Pools"
+  type: "string"
+  desc: >-
+    Ignored here: part of the unused session list on the SGW-C. See smf.session[].dev and
+    upf.session[].dev for its meaning.
+
+- match: "sgwc.session[].range"
+  group: "UE IP Pools"
+  type: "list"
+  desc: >-
+    Ignored here: part of the unused session list on the SGW-C. See smf.session[].range and
+    upf.session[].range for its meaning.
+
+- match: "sgwu.session"
+  group: "UE IP Pools"
+  type: "list-of-mappings"
+  desc: >-
+    Not used by the SGW-U (Serving Gateway user plane). The shared PFCP library accepts the key, but
+    the sgwu parser warns "unknown key `session`" and never allocates UE addresses: UE pools belong
+    on the SMF (PGW-C) and UPF (PGW-U). Leave it out of this file.
+
+- match: "sgwu.session[].subnet"
+  group: "UE IP Pools"
+  type: "string"
+  desc: >-
+    Ignored here: part of the unused session list on the SGW-U. See smf.session[].subnet and
+    upf.session[].subnet for its meaning.
+
+- match: "sgwu.session[].gateway"
+  group: "UE IP Pools"
+  type: "string"
+  desc: >-
+    Ignored here: part of the unused session list on the SGW-U. See smf.session[].gateway and
+    upf.session[].gateway for its meaning.
+
+- match: "sgwu.session[].dnn"
+  group: "UE IP Pools"
+  type: "string"
+  desc: >-
+    Ignored here: part of the unused session list on the SGW-U. See smf.session[].dnn and
+    upf.session[].dnn for its meaning.
+
+- match: "sgwu.session[].apn"
+  group: "UE IP Pools"
+  type: "string"
+  desc: >-
+    Ignored here: part of the unused session list on the SGW-U. See smf.session[].apn and
+    upf.session[].apn for its meaning.
+
+- match: "sgwu.session[].dev"
+  group: "UE IP Pools"
+  type: "string"
+  desc: >-
+    Ignored here: part of the unused session list on the SGW-U. See smf.session[].dev and
+    upf.session[].dev for its meaning.
+
+- match: "sgwu.session[].range"
+  group: "UE IP Pools"
+  type: "list"
+  desc: >-
+    Ignored here: part of the unused session list on the SGW-U. See smf.session[].range and
+    upf.session[].range for its meaning.
+
+- match: "smf.dns"
+  group: "UE Network Settings"
+  type: "list"
+  example: "[10.45.0.1, 2001:db8:cafe::1]"
+  wizard: true
+  desc: >-
+    DNS resolvers given to UEs: the SMF returns them when the UE asks in PCO/ePCO (Protocol
+    Configuration Options, TS 24.008 §10.5.6.3) or IPCP (IP Control Protocol). Give IP addresses
+    only (host names abort the SMF at startup). The first two IPv4 and the first two IPv6 addresses
+    are used as primary and secondary; more are ignored with a warning. Required: the SMF refuses to
+    start without one. The resolvers must be reachable from the UE subnets.
+
+- match: "smf.p-cscf"
+  group: "UE Network Settings"
+  type: "list"
+  example: "pcscf.ims.mnc070.mcc999.3gppnetwork.org"
+  wizard: true
+  desc: >-
+    P-CSCF (Proxy Call Session Control Function, the UE's first SIP hop in IMS) addresses given to
+    UEs that ask for them in PCO/ePCO, which is how VoLTE/VoNR phones find the IMS (TS 24.229
+    §9.2.1). Each value is an IP address or a host name; names are resolved once at SMF startup and
+    every returned address is kept (up to 16 IPv4 and 16 IPv6), so with EasyIMS point it at the
+    P-CSCF's 3GPP name served by BIND and make sure BIND answers before the SMF starts. Each session
+    gets one address per family, rotating round-robin through the list. The SMF answers for any DNN
+    that requests it, not only ims. Absent: no P-CSCF is offered and IMS registration fails.
+
+- match: "smf.mtu"
+  group: "UE Network Settings"
+  type: "int"
+  unit: "bytes"
+  example: "1400"
+  wizard: true
+  desc: >-
+    Link MTU (Maximum Transmission Unit) advertised to UEs: as IPv4 Link MTU in PCO/ePCO when the UE
+    asks, and as the MTU option in IPv6 Router Advertisements. Absent means no MTU is signalled and
+    UEs use their own default (often 1500), which can fragment packets because GTP-U (GPRS
+    Tunnelling Protocol, user plane) tunnelling adds at least 36 bytes (more over IPv6 transport or
+    with 5G extension headers). 1400 (the upstream sample) is a safe value; IPv6 needs at least
+    1280. Must be a non-zero integer: 0 stops the SMF at startup.
+
+- match: "smf.ctf"
+  group: "Online Charging (Gy)"
+  type: "section"
+  example: "enabled: auto"
+  desc: >-
+    CTF (Charging Trigger Function, TS 32.240): whether the SMF opens a Gy online charging session
+    (Diameter Credit-Control, TS 32.299) with an OCS (Online Charging System) for each 4G (EPC)
+    session. Gy runs over the SMF's freeDiameter configuration. 5G sessions do not use it.
+
+- match: "smf.ctf.enabled"
+  group: "Online Charging (Gy)"
+  type: "enum"
+  values: [auto, "yes", "no"]
+  default: "auto"
+  example: "auto"
+  desc: >-
+    auto: use Gy only if the SMF's Diameter stack has a peer (or relay) advertising the Gy
+    application; otherwise sessions go on without online charging. yes: Gy is required; if no Gy
+    peer is available, session creation is refused (GTP cause "UE not authorised by OCS or external
+    AAA server"). no: never use Gy. Absent means auto. Other values are ignored with a warning.
+
+- match: "smf.info"
+  group: "SMF Selection (smfInfo)"
+  type: "list-of-mappings"
+  example: |-
+    - s_nssai:
+        - sst: 1
+          dnn: [internet, ims]
+      tai:
+        - plmn_id:
+            mcc: 999
+            mnc: 70
+          tac: [1, 2]
+  desc: >-
+    SmfInfo the SMF registers in the NRF (Network Repository Function; TS 29.510 §6.1.6.2.6): which
+    S-NSSAIs, DNNs and TAIs it serves. AMFs (Access and Mobility Management Functions) discover SMFs
+    through the NRF with these filters (TS 23.501 §6.3.2), so with several SMFs this decides which
+    one handles a PDU session. Each list item is one SmfInfo (up to 8); an SMF matches if any item
+    matches. Absent: no SmfInfo is registered and the SMF can be selected for any slice, DNN and
+    area. 5G core only; 4G sessions ignore it. Each item needs an s_nssai list and every slice needs
+    a DNN, or the SMF refuses to start.
+
+- match: "smf.info[].s_nssai"
+  group: "SMF Selection (smfInfo)"
+  type: "list-of-mappings"
+  example: |-
+    - sst: 1
+      dnn: [internet, ims]
+  desc: >-
+    Network slices (S-NSSAI, Single Network Slice Selection Assistance Information) this SmfInfo
+    covers, each with the DNNs served in it. Up to 8 per item. Entries without sst are skipped.
+
+- match: "smf.info[].s_nssai[].sst"
+  group: "SMF Selection (smfInfo)"
+  type: "int"
+  range: "1-255"
+  example: "1"
+  desc: >-
+    SST (Slice/Service Type, TS 23.003 §28.4.2): 1 eMBB (enhanced mobile broadband), 2 URLLC
+    (ultra-reliable low latency), 3 MIoT (massive IoT), 4 V2X, 5 HMTC; 128-255 are
+    operator-specific. Must match the slices configured on the AMF and NSSF.
+
+- match: "smf.info[].s_nssai[].sd"
+  group: "SMF Selection (smfInfo)"
+  type: "string"
+  example: "000080"
+  desc: >-
+    SD (Slice Differentiator): optional 24-bit value written as 6 hexadecimal digits, distinguishing
+    slices of the same SST. Absent means "no SD" (0xFFFFFF), which only matches an S-NSSAI without
+    SD. Quote it in YAML if it could be read as a number.
+
+- match: "smf.info[].s_nssai[].dnn"
+  group: "SMF Selection (smfInfo)"
+  type: "list"
+  example: "[internet, ims]"
+  desc: >-
+    DNNs (Data Network Names) served in this slice, one name or a list (up to 15). Required: a slice
+    without DNN stops the SMF at startup. Use the same names as in smf.session and the subscriber
+    profiles.
+
+- match: "smf.info[].tai"
+  group: "SMF Selection (smfInfo)"
+  type: "list-of-mappings"
+  example: |-
+    - plmn_id:
+        mcc: 999
+        mnc: 70
+      tac: [1, 10-20]
+  desc: >-
+    Optional tracking areas this SmfInfo serves (5G TAIs: PLMN + 24-bit TAC). When given, an AMF
+    that asks for an SMF for a TAI outside these areas does not get this SmfInfo. Single TACs become
+    TAI entries and ranges become TAI ranges in the NRF profile.
+
+- match: "smf.info[].tai[].plmn_id"
+  group: "SMF Selection (smfInfo)"
+  type: "section"
+  example: |-
+    mcc: 999
+    mnc: 70
+  desc: >-
+    PLMN of the tracking areas. Items without both mcc and mnc are ignored with a warning.
+
+- match: "smf.info[].tai[].plmn_id.mcc"
+  group: "SMF Selection (smfInfo)"
+  type: "string"
+  example: "999"
+  desc: >-
+    MCC (Mobile Country Code): exactly 3 digits (TS 23.003 §2.2), for example 999 or 001 for test
+    networks.
+
+- match: "smf.info[].tai[].plmn_id.mnc"
+  group: "SMF Selection (smfInfo)"
+  type: "string"
+  example: "70"
+  desc: >-
+    MNC (Mobile Network Code): 2 or 3 digits. Open5GS keeps the number of digits you write, so "01"
+    and "001" are different networks; keep leading zeros.
+
+- match: "smf.info[].tai[].tac"
+  group: "SMF Selection (smfInfo)"
+  type: "list"
+  range: "0-16777215"
+  example: "[1, 10-20]"
+  desc: >-
+    5G TACs (Tracking Area Codes, 24-bit, 0-16777215): one number, a list, or low-high ranges (up to
+    16 entries). A range with its high end below its low end is skipped with an error.
+
+- match: "smf.security_indication"
+  group: "User-Plane Security (5G)"
+  type: "section"
+  example: |-
+    integrity_protection_indication: preferred
+    confidentiality_protection_indication: required
+  desc: >-
+    User-plane security policy the SMF sends to the gNB (5G base station) for every 5G PDU session
+    (Security Indication IE in the PDU Session Resource Setup Request Transfer, TS 38.413 §9.3.1.27;
+    TS 33.501 §6.6.1). It decides whether the radio bearers carrying user data are
+    integrity-protected and ciphered. Absent: no Security Indication is sent and the gNB applies its
+    own default. If set, integrity_protection_indication and confidentiality_protection_indication
+    must both be present. 5G only; LTE ignores it.
+
+- match: "smf.security_indication.integrity_protection_indication"
+  group: "User-Plane Security (5G)"
+  type: "enum"
+  values: [required, preferred, not-needed]
+  example: "preferred"
+  desc: >-
+    User-plane integrity protection: required (the gNB must activate it or reject the session),
+    preferred (activate if the gNB and UE can), not-needed (do not activate). Integrity protection
+    costs throughput, and UEs report the highest rate they can protect (often only 64 kbit/s). Must
+    be given together with confidentiality_protection_indication; any other value stops the SMF at
+    startup.
+
+- match: "smf.security_indication.confidentiality_protection_indication"
+  group: "User-Plane Security (5G)"
+  type: "enum"
+  values: [required, preferred, not-needed]
+  example: "required"
+  desc: >-
+    User-plane ciphering (confidentiality): required (gNB must cipher user data or reject),
+    preferred (cipher if possible), not-needed (no ciphering). Must be given together with
+    integrity_protection_indication; any other value stops the SMF at startup.
+
+- match: "smf.security_indication.maximum_integrity_protected_data_rate_uplink"
+  group: "User-Plane Security (5G)"
+  type: "enum"
+  values: [bitrate64kbs, maximum-UE-rate]
+  example: "maximum-UE-rate"
+  desc: >-
+    Highest uplink rate for which integrity protection applies (Maximum Integrity Protected Data
+    Rate, TS 38.413): bitrate64kbs (64 kbit/s) or maximum-UE-rate (the UE's full rate). Only allowed
+    when integrity_protection_indication is required or preferred; otherwise the SMF refuses to
+    start. Absent: the IE is omitted.
+
+- match: "smf.security_indication.maximum_integrity_protected_data_rate_downlink"
+  group: "User-Plane Security (5G)"
+  type: "enum"
+  values: [bitrate64kbs, maximum-UE-rate]
+  example: "maximum-UE-rate"
+  desc: >-
+    Highest downlink rate for integrity protection: bitrate64kbs or maximum-UE-rate. Requires
+    maximum_integrity_protected_data_rate_uplink to be set too (sent as an extension of the same
+    IE); otherwise the SMF refuses to start. Absent: omitted.
+
+- match: "hss.diameter_stats_interval"
+  group: "Diameter Statistics"
+  type: "int"
+  default: "60"
+  unit: "seconds"
+  example: "60"
+  desc: >-
+    How often the HSS collects its freeDiameter statistics. Each time it logs them (at trace level)
+    and adds the new S6a (MME), Cx (IMS CSCFs) and SWx (non-3GPP access) message counters to its
+    Prometheus metrics, so it sets how fresh those counters are. Absent or 0 means 60 seconds.
+
+- match: "hss.sms_over_ims"
+  group: "IMS Integration"
+  type: "string"
+  example: "sip:smsc.ims.mnc070.mcc999.3gppnetwork.org:7060;transport=tcp"
+  desc: >-
+    SIP URI of the SMS application server (IP-SM-GW, IP Short Message Gateway, or SMSC, Short
+    Message Service Centre) for SMS over IMS (TS 24.341). When set, the HSS adds an extra iFC
+    (Initial Filter Criteria, priority 2) to the IMS user profile it sends to the S-CSCF (Serving
+    Call Session Control Function) over Cx (TS 29.228): originating SIP MESSAGE requests with
+    Content-Type application/vnd.3gpp.sms are routed to this server, and the call continues if it
+    does not answer (default handling 0). Absent: no SMS iFC is added. Only meaningful with an IMS
+    core such as EasyIMS using this HSS over Cx; use the server's DNS name, not a loopback.
+
+- match: "hss.use_mongodb_change_stream"
+  group: "Subscriber Database"
+  type: "bool"
+  default: "false"
+  example: "true"
+  desc: >-
+    Watch the MongoDB subscribers collection for changes (MongoDB change streams, which need a
+    replica set and libmongoc 1.9 or newer). When true, edits made in the database are pushed to the
+    network at once: changes to AMBR (Aggregate Maximum Bit Rate), APN/slice data, subscriber
+    status, operator-determined barring, network access mode, RAU/TAU timer or access restrictions
+    make the HSS send an Insert-Subscriber-Data request to the serving MME (S6a, TS 29.272), and
+    setting request_cancel_location sends a Cancel-Location. Absent or false: changes take effect
+    the next time the MME fetches the subscription (usually the next attach). With a stand-alone
+    MongoDB (no replica set) leave it off.
+
+- match: "pcrf.diameter_stats_interval"
+  group: "Diameter Statistics"
+  type: "int"
+  default: "60"
+  unit: "seconds"
+  example: "60"
+  desc: >-
+    How often the PCRF collects its freeDiameter statistics: it logs them (at trace level) and adds
+    the new Gx (towards the SMF/PGW) and Rx (towards the P-CSCF) message counters to its Prometheus
+    metrics. Absent or 0 means 60 seconds.
+
+- match: "pcrf.policy"
+  group: "PCRF Policy"
+  type: "list-of-mappings"
+  example: |-
+    - supi_range:
+        - 999700000000001-999709999999999
+      session:
+        - name: internet
+          type: 3
+          ambr:
+            downlink: {value: 1, unit: 3}
+            uplink: {value: 1, unit: 3}
+          qos:
+            index: 9
+            arp:
+              priority_level: 8
+              pre_emption_capability: 1
+              pre_emption_vulnerability: 1
+  desc: >-
+    Local policies that replace the subscriber's MongoDB (WebUI) policy on Gx (TS 29.212, PCRF to
+    SMF/PGW). For a Gx Credit-Control-Request the PCRF takes the first entry whose supi_range
+    contains the subscriber's IMSI and answers from that entry's session list: APN-AMBR, default
+    bearer QoS and PCC rules. If the APN is not in that list the request fails; there is no fallback
+    to the database. Subscribers outside every range keep the policy stored in MongoDB. Each entry
+    needs supi_range and at least one session, or the PCRF refuses to start. At most 8 entries (one
+    internal slice each) and 32 sessions in total.
+
+- match: "pcrf.policy[].supi_range"
+  group: "PCRF Policy"
+  type: "list"
+  example: "[999700000000001-999709999999999]"
+  desc: >-
+    IMSI ranges this policy applies to, written start-end with both ends as full decimal IMSIs (15
+    digits), for example 999700000000001-999709999999999. One range or a list (up to 16). The IMSI
+    is compared as a number. A range with a missing end stops the PCRF at startup. Required: an
+    entry without supi_range is rejected ("No SUPI Range").
+
+- match: "pcrf.policy[].session"
+  group: "PCRF Policy"
+  type: "list-of-mappings"
+  example: |-
+    - name: ims
+      type: 3
+      ambr:
+        downlink: {value: 3850, unit: 1}
+        uplink: {value: 1530, unit: 1}
+      qos:
+        index: 5
+        arp: {priority_level: 1, pre_emption_capability: 1, pre_emption_vulnerability: 1}
+      pcc_rule:
+        - qos:
+            index: 1
+            arp: {priority_level: 2, pre_emption_capability: 2, pre_emption_vulnerability: 2}
+            mbr: {downlink: {value: 128, unit: 1}, uplink: {value: 128, unit: 1}}
+            gbr: {downlink: {value: 128, unit: 1}, uplink: {value: 128, unit: 1}}
+  desc: >-
+    Per-APN policy, one entry per APN. name, ambr (both directions) and qos (index and all three ARP
+    values) are required; a missing one stops the PCRF at startup. For VoLTE with EasyIMS the ims
+    entry needs QCI 5 with ARP priority level 1 (the PCRF rejects Rx requests for IMS signalling
+    otherwise) and a PCC rule with QCI 1 for voice (and QCI 2 for video).
+
+- match: "pcrf.policy[].session[].name"
+  group: "PCRF Policy"
+  type: "string"
+  example: "internet"
+  desc: >-
+    APN (Access Point Name) this entry applies to, compared exactly (case-sensitive) with the APN of
+    the Gx session. Required ("No APN/DNN" otherwise). Typical: internet, ims, sos. Also names the
+    generated PCC rules (<name>-g1, <name>-g2, ...).
+
+- match: "pcrf.policy[].session[].type"
+  group: "PCRF Policy"
+  type: "int"
+  range: "1-5"
+  example: "3"
+  desc: >-
+    PDN/PDU session type: 1 IPv4, 2 IPv6, 3 IPv4v6, 4 Unstructured, 5 Ethernet. Other numbers stop
+    the PCRF at startup. The PCRF validates it but does not send it on Gx (the PDN type comes from
+    the HSS subscription and the UE's request); it is kept for parity with the PCF policy format.
+
+- match: "pcrf.policy[].session[].ambr"
+  group: "PCRF Policy"
+  type: "section"
+  example: |-
+    downlink:
+      value: 1
+      unit: 3
+    uplink:
+      value: 1
+      unit: 3
+  desc: >-
+    APN-AMBR: aggregate maximum bit rate shared by all non-GBR bearers of this APN for one UE (TS
+    23.401 §4.7.3), sent on Gx as APN-Aggregate-Max-Bitrate-UL/DL (TS 29.212). Both downlink and
+    uplink must be non-zero or the PCRF refuses to start.
+
+- match: "pcrf.policy[].session[].ambr.downlink"
+  group: "PCRF Policy"
+  type: "section"
+  example: |-
+    value: 1
+    unit: 3
+  desc: >-
+    Downlink (network to UE) part of the APN-AMBR, as a number (value) and a unit (unit). Sent as
+    APN-Aggregate-Max-Bitrate-DL.
+
+- match: "pcrf.policy[].session[].ambr.downlink.value"
+  group: "PCRF Policy"
+  type: "int"
+  example: "1"
+  desc: >-
+    Downlink APN-AMBR as an integer in the chosen unit; the result is value x 1000^unit bits per
+    second (value 1 with unit 3 = 1 Gbit/s).
+
+- match: "pcrf.policy[].session[].ambr.downlink.unit"
+  group: "PCRF Policy"
+  type: "int"
+  default: "0"
+  range: "0-4"
+  example: "3"
+  desc: >-
+    Unit of value, as a power of 1000: 0 bps, 1 Kbps, 2 Mbps, 3 Gbps, 4 Tbps. Absent means 0 (bits
+    per second). Any other number stops the PCRF at startup.
+
+- match: "pcrf.policy[].session[].ambr.uplink"
+  group: "PCRF Policy"
+  type: "section"
+  example: |-
+    value: 1
+    unit: 3
+  desc: >-
+    Uplink (UE to network) part of the APN-AMBR, as a number (value) and a unit (unit). Sent as
+    APN-Aggregate-Max-Bitrate-UL.
+
+- match: "pcrf.policy[].session[].ambr.uplink.value"
+  group: "PCRF Policy"
+  type: "int"
+  example: "1"
+  desc: >-
+    Uplink APN-AMBR as an integer in the chosen unit; the result is value x 1000^unit bits per
+    second (value 1 with unit 3 = 1 Gbit/s).
+
+- match: "pcrf.policy[].session[].ambr.uplink.unit"
+  group: "PCRF Policy"
+  type: "int"
+  default: "0"
+  range: "0-4"
+  example: "3"
+  desc: >-
+    Unit of value, as a power of 1000: 0 bps, 1 Kbps, 2 Mbps, 3 Gbps, 4 Tbps. Absent means 0 (bits
+    per second). Any other number stops the PCRF at startup.
+
+- match: "pcrf.policy[].session[].qos"
+  group: "PCRF Policy"
+  type: "section"
+  example: |-
+    index: 9
+    arp:
+      priority_level: 8
+      pre_emption_capability: 1
+      pre_emption_vulnerability: 1
+  desc: >-
+    QoS of the APN's default bearer, sent on Gx as Default-EPS-Bearer-QoS (TS 29.212): QCI and ARP.
+    index and all three ARP values are required. For an ims APN used with EasyIMS, use QCI 5 and ARP
+    priority level 1.
+
+- match: "pcrf.policy[].session[].qos.index"
+  group: "PCRF Policy"
+  type: "int"
+  range: "1-86"
+  example: "9"
+  desc: >-
+    QCI (QoS Class Identifier, TS 23.203 §6.1.7.2) selecting the bearer's packet treatment. Accepted
+    values - GBR (guaranteed bit rate): 1 conversational voice, 2 conversational video, 3 real-time
+    gaming, 4 buffered video, 65 mission-critical push-to-talk voice, 66 non-mission-critical
+    push-to-talk voice, 67 mission-critical video, 71-74 and 76 live uplink streaming, 75 V2X
+    messages; non-GBR: 5 IMS signalling, 6-9 TCP-based services (9 is the usual internet default),
+    69 mission-critical signalling, 70 mission-critical data, 79 V2X messages, 80 low-latency
+    eMBB/AR; delay-critical GBR: 82-86. Any other number stops the PCRF at startup. The default
+    bearer must use a non-GBR QCI (5-9, 69, 70, 79, 80).
+
+- match: "pcrf.policy[].session[].qos.arp"
+  group: "PCRF Policy"
+  type: "section"
+  example: |-
+    priority_level: 8
+    pre_emption_capability: 1
+    pre_emption_vulnerability: 1
+  desc: >-
+    ARP (Allocation and Retention Priority, TS 23.203 §6.1.7.3) of the default bearer: priority
+    level plus pre-emption capability and vulnerability. All three are required.
+
+- match: "pcrf.policy[].session[].qos.arp.priority_level"
+  group: "PCRF Policy"
+  type: "int"
+  range: "1-15"
+  example: "8"
+  desc: >-
+    ARP priority level, 1 (highest) to 15 (lowest). Decides which bearers are admitted or dropped
+    first under congestion. Values 1-8 are meant for services the operator prioritises; 9-15 may
+    also apply to roaming UEs (TS 23.203 §6.1.7.3). Values outside 1-15 stop the PCRF at startup.
+
+- match: "pcrf.policy[].session[].qos.arp.pre_emption_capability"
+  group: "PCRF Policy"
+  type: "int"
+  range: "1-2"
+  example: "1"
+  desc: >-
+    Whether this bearer may pre-empt (take resources from) lower-priority bearers: 1 = disabled, 2 =
+    enabled. The PCRF converts it to the Gx Pre-emption-Capability AVP (TS 29.212, where ENABLED is
+    0 and DISABLED is 1); write the config values 1 or 2, not the Diameter codes. Other values stop
+    the PCRF at startup.
+
+- match: "pcrf.policy[].session[].qos.arp.pre_emption_vulnerability"
+  group: "PCRF Policy"
+  type: "int"
+  range: "1-2"
+  example: "1"
+  desc: >-
+    Whether this bearer may be pre-empted by higher-priority bearers: 1 = disabled (protected), 2 =
+    enabled. Converted to the Gx Pre-emption-Vulnerability AVP (TS 29.212). Other values stop the
+    PCRF at startup.
+
+- match: "pcrf.policy[].session[].qos.mbr"
+  group: "PCRF Policy"
+  type: "section"
+  example: |-
+    downlink:
+      value: 1
+      unit: 3
+    uplink:
+      value: 1
+      unit: 3
+  desc: >-
+    MBR: parsed but not used for the default bearer, which is non-GBR; limit its rate with ambr
+    instead.
+
+- match: "pcrf.policy[].session[].qos.mbr.downlink"
+  group: "PCRF Policy"
+  type: "section"
+  example: |-
+    value: 1
+    unit: 3
+  desc: >-
+    Downlink (network to UE) part of the MBR, as a number (value) and a unit (unit). Not sent on Gx
+    for the default bearer.
+
+- match: "pcrf.policy[].session[].qos.mbr.downlink.value"
+  group: "PCRF Policy"
+  type: "int"
+  example: "1"
+  desc: >-
+    Downlink MBR as an integer in the chosen unit; the result is value x 1000^unit bits per second
+    (value 1 with unit 3 = 1 Gbit/s).
+
+- match: "pcrf.policy[].session[].qos.mbr.downlink.unit"
+  group: "PCRF Policy"
+  type: "int"
+  default: "0"
+  range: "0-4"
+  example: "3"
+  desc: >-
+    Unit of value, as a power of 1000: 0 bps, 1 Kbps, 2 Mbps, 3 Gbps, 4 Tbps. Absent means 0 (bits
+    per second). Any other number stops the PCRF at startup.
+
+- match: "pcrf.policy[].session[].qos.mbr.uplink"
+  group: "PCRF Policy"
+  type: "section"
+  example: |-
+    value: 1
+    unit: 3
+  desc: >-
+    Uplink (UE to network) part of the MBR, as a number (value) and a unit (unit). Not sent on Gx
+    for the default bearer.
+
+- match: "pcrf.policy[].session[].qos.mbr.uplink.value"
+  group: "PCRF Policy"
+  type: "int"
+  example: "1"
+  desc: >-
+    Uplink MBR as an integer in the chosen unit; the result is value x 1000^unit bits per second
+    (value 1 with unit 3 = 1 Gbit/s).
+
+- match: "pcrf.policy[].session[].qos.mbr.uplink.unit"
+  group: "PCRF Policy"
+  type: "int"
+  default: "0"
+  range: "0-4"
+  example: "3"
+  desc: >-
+    Unit of value, as a power of 1000: 0 bps, 1 Kbps, 2 Mbps, 3 Gbps, 4 Tbps. Absent means 0 (bits
+    per second). Any other number stops the PCRF at startup.
+
+- match: "pcrf.policy[].session[].qos.gbr"
+  group: "PCRF Policy"
+  type: "section"
+  example: |-
+    downlink:
+      value: 1
+      unit: 3
+    uplink:
+      value: 1
+      unit: 3
+  desc: >-
+    GBR: parsed but not used for the default bearer, which is non-GBR; a guaranteed rate needs a PCC
+    rule.
+
+- match: "pcrf.policy[].session[].qos.gbr.downlink"
+  group: "PCRF Policy"
+  type: "section"
+  example: |-
+    value: 1
+    unit: 3
+  desc: >-
+    Downlink (network to UE) part of the GBR, as a number (value) and a unit (unit). Not sent on Gx
+    for the default bearer.
+
+- match: "pcrf.policy[].session[].qos.gbr.downlink.value"
+  group: "PCRF Policy"
+  type: "int"
+  example: "1"
+  desc: >-
+    Downlink GBR as an integer in the chosen unit; the result is value x 1000^unit bits per second
+    (value 1 with unit 3 = 1 Gbit/s).
+
+- match: "pcrf.policy[].session[].qos.gbr.downlink.unit"
+  group: "PCRF Policy"
+  type: "int"
+  default: "0"
+  range: "0-4"
+  example: "3"
+  desc: >-
+    Unit of value, as a power of 1000: 0 bps, 1 Kbps, 2 Mbps, 3 Gbps, 4 Tbps. Absent means 0 (bits
+    per second). Any other number stops the PCRF at startup.
+
+- match: "pcrf.policy[].session[].qos.gbr.uplink"
+  group: "PCRF Policy"
+  type: "section"
+  example: |-
+    value: 1
+    unit: 3
+  desc: >-
+    Uplink (UE to network) part of the GBR, as a number (value) and a unit (unit). Not sent on Gx
+    for the default bearer.
+
+- match: "pcrf.policy[].session[].qos.gbr.uplink.value"
+  group: "PCRF Policy"
+  type: "int"
+  example: "1"
+  desc: >-
+    Uplink GBR as an integer in the chosen unit; the result is value x 1000^unit bits per second
+    (value 1 with unit 3 = 1 Gbit/s).
+
+- match: "pcrf.policy[].session[].qos.gbr.uplink.unit"
+  group: "PCRF Policy"
+  type: "int"
+  default: "0"
+  range: "0-4"
+  example: "3"
+  desc: >-
+    Unit of value, as a power of 1000: 0 bps, 1 Kbps, 2 Mbps, 3 Gbps, 4 Tbps. Absent means 0 (bits
+    per second). Any other number stops the PCRF at startup.
+
+- match: "pcrf.policy[].session[].pcc_rule"
+  group: "PCRF Policy"
+  type: "list-of-mappings"
+  example: |-
+    - qos:
+        index: 1
+        arp: {priority_level: 2, pre_emption_capability: 2, pre_emption_vulnerability: 2}
+        mbr: {downlink: {value: 128, unit: 1}, uplink: {value: 128, unit: 1}}
+        gbr: {downlink: {value: 128, unit: 1}, uplink: {value: 128, unit: 1}}
+  desc: >-
+    Predefined PCC (Policy and Charging Control) rules of this APN (TS 29.212 §4.5.2), up to 8. A
+    rule with flows is installed at session start (Charging-Rule-Install) and normally creates a
+    dedicated bearer with its own QoS. A rule without flows is not installed; it serves as the QoS
+    template for Rx sessions from the P-CSCF (TS 29.214): voice media use the rule with QCI 1 and
+    video the rule with QCI 2, and the PCRF rejects the Rx request if that rule is missing. The PCRF
+    names the rules <name>-g1, <name>-g2, ... (Charging-Rule-Name) with precedence in file order. A
+    rule without qos.index or any ARP value is dropped with a warning.
+
+- match: "pcrf.policy[].session[].pcc_rule[].qos"
+  group: "PCRF Policy"
+  type: "section"
+  example: |-
+    index: 9
+    arp:
+      priority_level: 8
+      pre_emption_capability: 1
+      pre_emption_vulnerability: 1
+  desc: >-
+    QoS of the rule's bearer: QCI and ARP (required) plus optional MBR and GBR, sent in the rule's
+    QoS-Information (TS 29.212).
+
+- match: "pcrf.policy[].session[].pcc_rule[].qos.index"
+  group: "PCRF Policy"
+  type: "int"
+  range: "1-86"
+  example: "9"
+  desc: >-
+    QCI (QoS Class Identifier, TS 23.203 §6.1.7.2) selecting the bearer's packet treatment. Accepted
+    values - GBR (guaranteed bit rate): 1 conversational voice, 2 conversational video, 3 real-time
+    gaming, 4 buffered video, 65 mission-critical push-to-talk voice, 66 non-mission-critical
+    push-to-talk voice, 67 mission-critical video, 71-74 and 76 live uplink streaming, 75 V2X
+    messages; non-GBR: 5 IMS signalling, 6-9 TCP-based services (9 is the usual internet default),
+    69 mission-critical signalling, 70 mission-critical data, 79 V2X messages, 80 low-latency
+    eMBB/AR; delay-critical GBR: 82-86. Any other number stops the PCRF at startup. For voice use 1,
+    for video 2; a rule with a GBR QCI should also set mbr and gbr.
+
+- match: "pcrf.policy[].session[].pcc_rule[].qos.arp"
+  group: "PCRF Policy"
+  type: "section"
+  example: |-
+    priority_level: 8
+    pre_emption_capability: 1
+    pre_emption_vulnerability: 1
+  desc: >-
+    ARP (Allocation and Retention Priority, TS 23.203 §6.1.7.3) of this rule's bearer: priority
+    level plus pre-emption capability and vulnerability. All three are required.
+
+- match: "pcrf.policy[].session[].pcc_rule[].qos.arp.priority_level"
+  group: "PCRF Policy"
+  type: "int"
+  range: "1-15"
+  example: "8"
+  desc: >-
+    ARP priority level, 1 (highest) to 15 (lowest). Decides which bearers are admitted or dropped
+    first under congestion. Values 1-8 are meant for services the operator prioritises; 9-15 may
+    also apply to roaming UEs (TS 23.203 §6.1.7.3). Values outside 1-15 stop the PCRF at startup.
+
+- match: "pcrf.policy[].session[].pcc_rule[].qos.arp.pre_emption_capability"
+  group: "PCRF Policy"
+  type: "int"
+  range: "1-2"
+  example: "1"
+  desc: >-
+    Whether this bearer may pre-empt (take resources from) lower-priority bearers: 1 = disabled, 2 =
+    enabled. The PCRF converts it to the Gx Pre-emption-Capability AVP (TS 29.212, where ENABLED is
+    0 and DISABLED is 1); write the config values 1 or 2, not the Diameter codes. Other values stop
+    the PCRF at startup.
+
+- match: "pcrf.policy[].session[].pcc_rule[].qos.arp.pre_emption_vulnerability"
+  group: "PCRF Policy"
+  type: "int"
+  range: "1-2"
+  example: "1"
+  desc: >-
+    Whether this bearer may be pre-empted by higher-priority bearers: 1 = disabled (protected), 2 =
+    enabled. Converted to the Gx Pre-emption-Vulnerability AVP (TS 29.212). Other values stop the
+    PCRF at startup.
+
+- match: "pcrf.policy[].session[].pcc_rule[].qos.mbr"
+  group: "PCRF Policy"
+  type: "section"
+  example: |-
+    downlink:
+      value: 1
+      unit: 3
+    uplink:
+      value: 1
+      unit: 3
+  desc: >-
+    MBR: maximum bit rate of the rule's bearer, sent as Max-Requested-Bandwidth-UL/DL (TS 29.212).
+    For GBR QCIs it must be at least the GBR. For Rx-driven voice/video it is used only when the
+    P-CSCF's request carries no bandwidth.
+
+- match: "pcrf.policy[].session[].pcc_rule[].qos.mbr.downlink"
+  group: "PCRF Policy"
+  type: "section"
+  example: |-
+    value: 1
+    unit: 3
+  desc: >-
+    Downlink (network to UE) part of the MBR, as a number (value) and a unit (unit). Sent as
+    Max-Requested-Bandwidth-DL.
+
+- match: "pcrf.policy[].session[].pcc_rule[].qos.mbr.downlink.value"
+  group: "PCRF Policy"
+  type: "int"
+  example: "1"
+  desc: >-
+    Downlink MBR as an integer in the chosen unit; the result is value x 1000^unit bits per second
+    (value 1 with unit 3 = 1 Gbit/s).
+
+- match: "pcrf.policy[].session[].pcc_rule[].qos.mbr.downlink.unit"
+  group: "PCRF Policy"
+  type: "int"
+  default: "0"
+  range: "0-4"
+  example: "3"
+  desc: >-
+    Unit of value, as a power of 1000: 0 bps, 1 Kbps, 2 Mbps, 3 Gbps, 4 Tbps. Absent means 0 (bits
+    per second). Any other number stops the PCRF at startup.
+
+- match: "pcrf.policy[].session[].pcc_rule[].qos.mbr.uplink"
+  group: "PCRF Policy"
+  type: "section"
+  example: |-
+    value: 1
+    unit: 3
+  desc: >-
+    Uplink (UE to network) part of the MBR, as a number (value) and a unit (unit). Sent as
+    Max-Requested-Bandwidth-UL.
+
+- match: "pcrf.policy[].session[].pcc_rule[].qos.mbr.uplink.value"
+  group: "PCRF Policy"
+  type: "int"
+  example: "1"
+  desc: >-
+    Uplink MBR as an integer in the chosen unit; the result is value x 1000^unit bits per second
+    (value 1 with unit 3 = 1 Gbit/s).
+
+- match: "pcrf.policy[].session[].pcc_rule[].qos.mbr.uplink.unit"
+  group: "PCRF Policy"
+  type: "int"
+  default: "0"
+  range: "0-4"
+  example: "3"
+  desc: >-
+    Unit of value, as a power of 1000: 0 bps, 1 Kbps, 2 Mbps, 3 Gbps, 4 Tbps. Absent means 0 (bits
+    per second). Any other number stops the PCRF at startup.
+
+- match: "pcrf.policy[].session[].pcc_rule[].qos.gbr"
+  group: "PCRF Policy"
+  type: "section"
+  example: |-
+    downlink:
+      value: 1
+      unit: 3
+    uplink:
+      value: 1
+      unit: 3
+  desc: >-
+    GBR: bit rate the network guarantees to the rule's bearer (GBR QCIs only), sent as
+    Guaranteed-Bitrate-UL/DL (TS 29.212). For Rx-driven voice/video it is used only when the
+    P-CSCF's request carries no bandwidth.
+
+- match: "pcrf.policy[].session[].pcc_rule[].qos.gbr.downlink"
+  group: "PCRF Policy"
+  type: "section"
+  example: |-
+    value: 1
+    unit: 3
+  desc: >-
+    Downlink (network to UE) part of the GBR, as a number (value) and a unit (unit). Sent as
+    Guaranteed-Bitrate-DL.
+
+- match: "pcrf.policy[].session[].pcc_rule[].qos.gbr.downlink.value"
+  group: "PCRF Policy"
+  type: "int"
+  example: "1"
+  desc: >-
+    Downlink GBR as an integer in the chosen unit; the result is value x 1000^unit bits per second
+    (value 1 with unit 3 = 1 Gbit/s).
+
+- match: "pcrf.policy[].session[].pcc_rule[].qos.gbr.downlink.unit"
+  group: "PCRF Policy"
+  type: "int"
+  default: "0"
+  range: "0-4"
+  example: "3"
+  desc: >-
+    Unit of value, as a power of 1000: 0 bps, 1 Kbps, 2 Mbps, 3 Gbps, 4 Tbps. Absent means 0 (bits
+    per second). Any other number stops the PCRF at startup.
+
+- match: "pcrf.policy[].session[].pcc_rule[].qos.gbr.uplink"
+  group: "PCRF Policy"
+  type: "section"
+  example: |-
+    value: 1
+    unit: 3
+  desc: >-
+    Uplink (UE to network) part of the GBR, as a number (value) and a unit (unit). Sent as
+    Guaranteed-Bitrate-UL.
+
+- match: "pcrf.policy[].session[].pcc_rule[].qos.gbr.uplink.value"
+  group: "PCRF Policy"
+  type: "int"
+  example: "1"
+  desc: >-
+    Uplink GBR as an integer in the chosen unit; the result is value x 1000^unit bits per second
+    (value 1 with unit 3 = 1 Gbit/s).
+
+- match: "pcrf.policy[].session[].pcc_rule[].qos.gbr.uplink.unit"
+  group: "PCRF Policy"
+  type: "int"
+  default: "0"
+  range: "0-4"
+  example: "3"
+  desc: >-
+    Unit of value, as a power of 1000: 0 bps, 1 Kbps, 2 Mbps, 3 Gbps, 4 Tbps. Absent means 0 (bits
+    per second). Any other number stops the PCRF at startup.
+
+- match: "pcrf.policy[].session[].pcc_rule[].flow"
+  group: "PCRF Policy"
+  type: "list-of-mappings"
+  example: |-
+    - direction: 2
+      description: "permit out udp from 10.200.136.98/32 23455 to assigned 1-65535"
+    - direction: 1
+      description: "permit out udp from 10.200.136.98/32 1-65535 to assigned 50021"
+  desc: >-
+    Packet filters (service data flows) of the rule, up to 15. They become the Flow-Information of
+    the PCC rule and the TFT (Traffic Flow Template) of the dedicated bearer. Each flow needs both
+    direction and description; incomplete flows are dropped silently. A rule with no flows is only a
+    template for Rx (see pcc_rule).
+
+- match: "pcrf.policy[].session[].pcc_rule[].flow[].direction"
+  group: "PCRF Policy"
+  type: "int"
+  range: "1-2"
+  example: "2"
+  desc: >-
+    Flow-Direction (TS 29.212 §5.3.65): 1 = downlink (traffic to the UE), 2 = uplink (traffic from
+    the UE). The Diameter values 0 (unspecified) and 3 (bidirectional) are not accepted: write two
+    flows for both directions. Other values stop the PCRF at startup.
+
+- match: "pcrf.policy[].session[].pcc_rule[].flow[].description"
+  group: "PCRF Policy"
+  type: "string"
+  example: "permit out icmp from any to assigned"
+  desc: >-
+    Flow-Description as an IPFilterRule (RFC 6733 §4.3.1; TS 29.212 §5.3.53): "permit out <protocol>
+    from <remote address[/mask]> [ports] to assigned [ports]". Write every flow from the remote side
+    towards the UE, also uplink ones; direction says which way it applies. "assigned" means the UE's
+    own address, "any" any address; protocol is ip, udp, tcp, icmp or a protocol number; ports are
+    single ports or low-high ranges. Quote the string in YAML.
+
+- match: "time"
+  group: "NF Heartbeat (Legacy)"
+  type: "section"
+  example: |-
+    nf_instance:
+      heartbeat: 10
+  desc: >-
+    Root-level time section (outside the nrf: block), the pre-v2.7 layout. Only the NRF still reads
+    it, and only nf_instance.heartbeat; other NFs ignore it. Prefer nrf.time.nf_instance inside the
+    NRF section. If both are present, this root-level value wins because the NRF reads it last.
+
+- match: "time.nf_instance"
+  group: "NF Heartbeat (Legacy)"
+  type: "section"
+  example: "heartbeat: 10"
+  desc: >-
+    Legacy NRF settings for registered NF instances (NF profiles kept by the NRF, TS 29.510). Only
+    heartbeat is read from here.
+
+- match: "time.nf_instance.heartbeat"
+  group: "NF Heartbeat (Legacy)"
+  type: "int"
+  default: "10"
+  unit: "seconds"
+  example: "10"
+  desc: >-
+    Heartbeat interval the NRF gives every NF that registers (heartBeatTimer in the NFProfile, TS
+    29.510 §6.1.6.2.2). NFs then send an NFUpdate every heartbeat seconds, and the NRF deregisters
+    an NF it has not heard from for heartbeat + 1 seconds. Absent (here and in nrf.time) means 10
+    seconds. Read only by the NRF; legacy location, prefer nrf.time.nf_instance.heartbeat.

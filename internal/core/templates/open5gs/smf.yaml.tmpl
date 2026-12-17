@@ -1,0 +1,46 @@
+[[ template "managed" ]]
+[[ template "logger" "smf" ]]
+
+smf:
+[[- template "sbi" "smf" ]]
+[[- template "scp" ]]
+  pfcp:
+    server:
+      - address: [[ name "smf" "pfcp" ]]
+    client:
+      upf:
+        - address: [[ name "upf" "pfcp" ]]
+  gtpc:
+    server:
+      - address: [[ name "smf" "gtpc" ]]
+  gtpu:
+    server:
+      - address: [[ name "smf" "gtpu" ]]
+[[- template "metrics" "smf" ]]
+  session:
+[[- range .DNNs ]]
+    - subnet: [[ .Subnet ]]
+      gateway: [[ .Gateway ]]
+      dnn: [[ .Name ]]
+[[- end ]]
+  dns:
+[[- range .DNS ]]
+    - [[ . ]]
+[[- end ]]
+  mtu: [[ .MTU ]]
+[[- if .PCSCF ]]
+  p-cscf:
+[[- range .PCSCF ]]
+    - [[ . ]]
+[[- end ]]
+[[- end ]]
+#  ctf:
+#    enabled: auto   # auto(default)|yes|no
+[[- if .Has4G ]]
+  freeDiameter: /etc/freeDiameter/smf.conf
+[[- else ]]
+[[- /* 5G-only: no PCRF, so no Gx and no freeDiameter key. The SMF
+       skips Diameter when the key is absent: open5gs-smfd 2.8 starts
+       cleanly without it (lab-verified). */]]
+#  freeDiameter: not used, a 5G-only core has no PCRF (Gx).
+[[- end ]]

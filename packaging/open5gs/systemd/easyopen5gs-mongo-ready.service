@@ -1,0 +1,15 @@
+# EasyOpen5GS: the HSS, PCRF, PCF and UDR start after this check
+# (Requires/After). It stays active once MongoDB answered, and it never
+# fails (after 120 s it gives up with a warning), so it never blocks those
+# NFs; they exit while the database is away and systemd restarts them.
+# See /usr/lib/easyopen5gs/mongo-ready.
+[Unit]
+Description=EasyOpen5GS: wait until MongoDB answers
+Wants=mongod.service
+After=mongod.service easyopen5gs-dns-ready.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/lib/easyopen5gs/mongo-ready 120
+TimeoutStartSec=180

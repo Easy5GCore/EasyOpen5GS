@@ -1,0 +1,816 @@
+# Open5GS settings catalog: keys Globex5GS adds to the Open5GS 2.8 parsers (EIR checks on the AMF
+# and MME, the EIR daemon, MME DNS gateway selection, PCF reservation priorities, UPF native datapath
+# and trusted-LAN multicast, extra 5GMM timers and global parameters).
+# Documents Globex5GS main c3315f9 (src/amf/context.c, src/mme/mme-context.c, src/eir/context.c,
+# src/pcf/context.c, src/upf/context.c, src/upf/multicast.c, lib/app/ogs-config.c).
+
+# ---------------------------------------------------------------------------
+# Equipment identity check (AMF: N5g-eir over SBI, MME: S13 over Diameter)
+# ---------------------------------------------------------------------------
+- match: "NF.eir"
+  nfs: [amf]
+  group: "Equipment identity (EIR)"
+  type: "section"
+  example: |-
+    enabled: true
+    unknown_action: allow
+    failure_action: allow
+    missing_pei_action: allow
+  desc: >-
+    Equipment identity check of the AMF against a 5G-EIR (Equipment Identity Register) over the SBI
+    service N5g-eir_EquipmentIdentityCheck (n5g-eir-eic, TS 29.511). When enabled, the AMF asks the
+    EIR about the UE's PEI (Permanent Equipment Identifier, its IMEI or IMEISV) during registration,
+    right after NAS Security Mode Complete, and rejects blacklisted devices with 5GMM cause #6
+    (Illegal ME). The EIR is found through the NRF or SCP like any other NF, so the Globex5GS EIR
+    (globex5gs-eird) or another 5G-EIR must be registered there. Absent: no check. Globex5GS only
+    (not in stock Open5GS 2.8.0).
+- match: "NF.eir"
+  nfs: [mme]
+  group: "Equipment identity (EIR)"
+  type: "section"
+  example: |-
+    enabled: true
+    realm: epc.mnc001.mcc001.3gppnetwork.org
+    host: eir.epc.mnc001.mcc001.3gppnetwork.org
+    timeout: 3
+    unknown_action: allow
+    failure_action: allow
+    missing_pei_action: allow
+  desc: >-
+    ME (Mobile Equipment) Identity Check of the MME against an EIR (Equipment Identity Register)
+    over the Diameter S13 interface (ME-Identity-Check-Request/Answer, TS 29.272 §6). When enabled,
+    the MME sends the UE's IMEISV to the EIR during attach, after NAS Security Mode Complete and
+    before the HSS update location, and rejects blacklisted devices with EMM cause #6 (Illegal ME).
+    The EIR must be a Diameter peer of the MME: add a ConnectPeer for it to the MME's freeDiameter
+    file (the Globex5GS sample mme.conf has it commented out). Only attaches are checked, never TAU
+    (Tracking Area Update) or emergency attach. Absent: no check. Globex5GS only (not in stock
+    Open5GS 2.8.0).
+- match: "NF.eir.enabled"
+  nfs: [amf]
+  group: "Equipment identity (EIR)"
+  type: "bool"
+  default: "false"
+  example: "true"
+  desc: >-
+    Turns the 5G-EIR check on (true) or off (false). When true the AMF also subscribes at the NRF to
+    n5g-eir-eic service changes and, on every registration that runs NAS security mode (normally the
+    initial registration), waits for the EIR verdict before continuing. Emergency registrations are
+    never checked. Whitelisted and greylisted devices are accepted (greylisted ones are only
+    logged), blacklisted ones are rejected with 5GMM cause #6 (Illegal ME). Default false: no check.
+    Globex5GS only (not in stock Open5GS 2.8.0).
+- match: "NF.eir.enabled"
+  nfs: [mme]
+  group: "Equipment identity (EIR)"
+  type: "bool"
+  default: "false"
+  example: "true"
+  desc: >-
+    Turns the S13 ME Identity Check on (true) or off (false). When true, every attach (except
+    emergency attach) waits for the EIR's answer before continuing; whitelisted and greylisted
+    devices are accepted (greylisted ones only logged) and blacklisted ones get Attach Reject with
+    EMM cause #6 (Illegal ME). Requires mme.eir.realm, otherwise the MME refuses to start ("No
+    mme.eir.realm"). Default false: no check. Globex5GS only (not in stock Open5GS 2.8.0).
+- match: "NF.eir.unknown_action"
+  nfs: [amf]
+  group: "Equipment identity (EIR)"
+  type: "enum"
+  values: [allow, reject]
+  default: "allow"
+  example: "allow"
+  desc: >-
+    What the AMF does when the 5G-EIR answers "equipment unknown" (HTTP 404 with cause
+    ERROR_EQUIPMENT_UNKNOWN: the PEI is in none of its lists). allow: registration continues.
+    reject: Registration Reject with 5GMM cause #7 (5GS services not allowed). Exact lowercase
+    words; an empty value means allow, any other word stops the AMF at start-up ("expected `allow`
+    or `reject`"). Default allow. Use reject only once every legitimate device is provisioned in the
+    EIR. Globex5GS only (not in stock Open5GS 2.8.0).
+- match: "NF.eir.unknown_action"
+  nfs: [mme]
+  group: "Equipment identity (EIR)"
+  type: "enum"
+  values: [allow, reject]
+  default: "allow"
+  example: "allow"
+  desc: >-
+    What the MME does when the EIR answers DIAMETER_ERROR_EQUIPMENT_UNKNOWN (5422, TS 29.272 §7.4:
+    the IMEI is in none of its lists). allow: the attach continues. reject: Attach Reject with EMM
+    cause #7 (EPS services not allowed). Exact lowercase words; an empty value means allow, any
+    other word stops the MME at start-up. Default allow. Use reject only once every legitimate
+    device is provisioned in the EIR. Globex5GS only (not in stock Open5GS 2.8.0).
+- match: "NF.eir.failure_action"
+  nfs: [amf]
+  group: "Equipment identity (EIR)"
+  type: "enum"
+  values: [allow, reject]
+  default: "allow"
+  example: "allow"
+  desc: >-
+    What the AMF does when it gets no usable verdict: no 5G-EIR found at the NRF/SCP, no answer
+    within the SBI wait time (time.message.duration, 10 s by default), an HTTP error other than
+    "equipment unknown", or a malformed answer. allow: registration continues (fail open). reject:
+    Registration Reject with 5GMM cause #90 (Payload was not forwarded). Exact lowercase words;
+    empty means allow, anything else stops the AMF at start-up. Default allow, so an EIR outage does
+    not lock every UE out. Globex5GS only (not in stock Open5GS 2.8.0).
+- match: "NF.eir.failure_action"
+  nfs: [mme]
+  group: "Equipment identity (EIR)"
+  type: "enum"
+  values: [allow, reject]
+  default: "allow"
+  example: "allow"
+  desc: >-
+    What the MME does when it gets no usable verdict: no answer within mme.eir.timeout, no route to
+    the EIR (missing Diameter peer), a Diameter error other than equipment-unknown, or an unknown
+    Equipment-Status. allow: the attach continues (fail open). reject: Attach Reject with EMM cause
+    #17 (Network failure). Exact lowercase words; empty means allow, anything else stops the MME at
+    start-up. Default allow, so an EIR outage does not lock every UE out. Globex5GS only (not in
+    stock Open5GS 2.8.0).
+- match: "NF.eir.missing_pei_action"
+  nfs: [amf]
+  group: "Equipment identity (EIR)"
+  type: "enum"
+  values: [allow, reject]
+  default: "allow"
+  example: "allow"
+  desc: >-
+    What the AMF does when the UE gave no valid PEI (Permanent Equipment Identifier: IMEI or
+    IMEISV), so nothing can be checked; the AMF always requests the IMEISV in Security Mode Command.
+    allow: registration continues without a check. reject: Registration Reject with 5GMM cause #7
+    (5GS services not allowed). Exact lowercase words; empty means allow, anything else stops the
+    AMF at start-up. Default allow. Globex5GS only (not in stock Open5GS 2.8.0).
+- match: "NF.eir.missing_pei_action"
+  nfs: [mme]
+  group: "Equipment identity (EIR)"
+  type: "enum"
+  values: [allow, reject]
+  default: "allow"
+  example: "allow"
+  desc: >-
+    What the MME does when the UE did not return a complete 16-digit IMEISV (IMEI plus software
+    version, TS 23.003 §6.2.2) in Security Mode Complete, so no S13 request can be built. allow: the
+    attach continues without a check. reject: Attach Reject with EMM cause #7 (EPS services not
+    allowed). Exact lowercase words; empty means allow, anything else stops the MME at start-up.
+    Default allow. Globex5GS only (not in stock Open5GS 2.8.0).
+- match: "mme.eir.host"
+  group: "Equipment identity (EIR)"
+  type: "string"
+  example: "eir.epc.mnc001.mcc001.3gppnetwork.org"
+  desc: >-
+    Diameter Identity of the EIR, sent as Destination-Host in the S13 ME-Identity-Check-Request so
+    the request goes to that exact peer. It must equal the EIR's freeDiameter Identity (and the
+    ConnectPeer name in the MME's freeDiameter file). Absent: no Destination-Host, and freeDiameter
+    routes by realm alone to any EIR peer in mme.eir.realm. Optional; set it when several Diameter
+    peers share the realm. Globex5GS only (not in stock Open5GS 2.8.0).
+- match: "mme.eir.realm"
+  group: "Equipment identity (EIR)"
+  type: "string"
+  example: "epc.mnc001.mcc001.3gppnetwork.org"
+  desc: >-
+    Diameter realm of the EIR, sent as Destination-Realm (mandatory AVP) in every S13
+    ME-Identity-Check-Request. Usually the same EPC realm as the HSS, e.g.
+    epc.mnc<MNC>.mcc<MCC>.3gppnetwork.org (TS 23.003 §19.2). Required when mme.eir.enabled is true:
+    without it the MME refuses to start ("No mme.eir.realm"). Ignored when the check is off.
+    Globex5GS only (not in stock Open5GS 2.8.0).
+- match: "mme.eir.timeout"
+  group: "Equipment identity (EIR)"
+  type: "int"
+  unit: "seconds"
+  default: "3"
+  range: ">= 0"
+  example: "3"
+  desc: >-
+    How long the MME waits for the EIR's ME-Identity-Check-Answer before giving up and applying
+    failure_action; a late answer is then discarded. The attach is on hold meanwhile, so keep it
+    well under the UE's attach guard timer T3410 (15 s). Absent: 3 seconds. 0 means wait forever:
+    the MME logs a warning at start-up, and a silent but connected EIR then blocks attaches.
+    Globex5GS only (not in stock Open5GS 2.8.0).
+
+# ---------------------------------------------------------------------------
+# Extra 5GMM retransmission timers (AMF)
+# ---------------------------------------------------------------------------
+- match: "NF.time.t3513"
+  group: "NAS timers"
+  type: "section"
+  example: |-
+    value: 2
+  desc: >-
+    T3513 settings (5G paging timer). A mapping with one key, value. Only the AMF uses it; every NF
+    accepts the key through the shared app library and ignores it, and the MME's own parser logs a
+    harmless "unknown key `t3513`" warning. On the AMF, a bare number (t3513: 2) or a mapping
+    without value stops the AMF at start-up. Globex5GS only (not in stock Open5GS 2.8.0).
+- match: "NF.time.t3513.value"
+  nfs: [amf]
+  group: "NAS timers"
+  type: "int"
+  unit: "seconds"
+  default: "2"
+  range: "1-2147483"
+  example: "2"
+  desc: >-
+    T3513 (TS 24.501 §5.6.2, Table 10.2.2; network dependent): how long the AMF waits for a paged
+    idle UE to answer before paging it again over NGAP. The retry count is fixed: the AMF pages 3
+    times in all, then declares paging failed and tells the SMF (N1N2 transfer failure, UE not
+    responding), so paging gives up after 3 x value. Keep 3 x value below time.message.duration (10
+    s by default) or the SMF's request times out first. A whole number of seconds, 1-2147483; 0,
+    negatives or text stop the AMF at start-up. Absent: 2 s. Globex5GS only (not in stock Open5GS
+    2.8.0).
+- match: "NF.time.t3522"
+  group: "NAS timers"
+  type: "section"
+  example: |-
+    value: 6
+  desc: >-
+    T3522 settings (network-initiated deregistration timer). A mapping with one key, value. Only the
+    AMF uses it; every NF accepts the key through the shared app library and ignores it, and the
+    MME's own parser logs a harmless "unknown key" warning. On the AMF, a bare number or a mapping
+    without value stops the AMF at start-up. Globex5GS only (not in stock Open5GS 2.8.0).
+- match: "NF.time.t3522.value"
+  nfs: [amf]
+  group: "NAS timers"
+  type: "int"
+  unit: "seconds"
+  default: "6"
+  range: "1-2147483"
+  example: "6"
+  desc: >-
+    T3522 (TS 24.501 §5.5.2.3, Table 10.2.2): how long the AMF waits for Deregistration Accept after
+    sending a network-initiated Deregistration Request before resending it. The retry count is
+    fixed: 4 resends, then the AMF gives up and releases the UE locally, so it gives up after 5 x
+    value. A whole number of seconds, 1-2147483; 0, negatives or text stop the AMF at start-up.
+    Absent: 6 s, the TS 24.501 default (stock Open5GS hard-codes 3 s). Globex5GS only (not in stock
+    Open5GS 2.8.0).
+- match: "NF.time.t3550"
+  group: "NAS timers"
+  type: "section"
+  example: |-
+    value: 6
+  desc: >-
+    T3550 settings (Registration Accept retransmission timer). A mapping with one key, value. Only
+    the AMF uses it; every NF accepts the key through the shared app library and ignores it, and the
+    MME's own parser logs a harmless "unknown key" warning. On the AMF, a bare number or a mapping
+    without value stops the AMF at start-up. Globex5GS only (not in stock Open5GS 2.8.0).
+- match: "NF.time.t3550.value"
+  nfs: [amf]
+  group: "NAS timers"
+  type: "int"
+  unit: "seconds"
+  default: "6"
+  range: "1-2147483"
+  example: "6"
+  desc: >-
+    T3550 (TS 24.501 §5.5.1.2.8, Table 10.2.2): how long the AMF waits for Registration Complete
+    after sending a Registration Accept that needs one (new 5G-GUTI, etc.) before resending the
+    accept. Fixed retry count: 4 resends, then the AMF aborts the procedure but keeps the UE
+    registered, so it gives up after 5 x value. A whole number of seconds, 1-2147483; 0, negatives
+    or text stop the AMF at start-up. Absent: 6 s (TS 24.501 default). Globex5GS only (not in stock
+    Open5GS 2.8.0).
+- match: "NF.time.t3555"
+  group: "NAS timers"
+  type: "section"
+  example: |-
+    value: 6
+  desc: >-
+    T3555 settings (Configuration Update Command timer). A mapping with one key, value. Only the AMF
+    uses it; every NF accepts the key through the shared app library and ignores it, and the MME's
+    own parser logs a harmless "unknown key" warning. On the AMF, a bare number or a mapping without
+    value stops the AMF at start-up. Globex5GS only (not in stock Open5GS 2.8.0).
+- match: "NF.time.t3555.value"
+  nfs: [amf]
+  group: "NAS timers"
+  type: "int"
+  unit: "seconds"
+  default: "6"
+  range: "1-2147483"
+  example: "6"
+  desc: >-
+    T3555 (TS 24.501 §5.4.4, Table 10.2.2): how long the AMF waits for Configuration Update Complete
+    after a Configuration Update Command that asks for an acknowledgement (new 5G-GUTI, network name
+    and time zone, allowed slices) before resending it. Fixed retry count: 4 resends, then the
+    update is abandoned, so it gives up after 5 x value. A whole number of seconds, 1-2147483; 0,
+    negatives or text stop the AMF at start-up. Absent: 6 s (TS 24.501 default). Globex5GS only (not
+    in stock Open5GS 2.8.0).
+- match: "NF.time.t3560"
+  group: "NAS timers"
+  type: "section"
+  example: |-
+    value: 6
+  desc: >-
+    T3560 settings (authentication and security mode timer). A mapping with one key, value. Only the
+    AMF uses it; every NF accepts the key through the shared app library and ignores it, and the
+    MME's own parser logs a harmless "unknown key" warning. On the AMF, a bare number or a mapping
+    without value stops the AMF at start-up. Globex5GS only (not in stock Open5GS 2.8.0).
+- match: "NF.time.t3560.value"
+  nfs: [amf]
+  group: "NAS timers"
+  type: "int"
+  unit: "seconds"
+  default: "6"
+  range: "1-2147483"
+  example: "6"
+  desc: >-
+    T3560 (TS 24.501 §5.4.1.3 and §5.4.2, Table 10.2.2): how long the AMF waits for the UE's answer
+    to an Authentication Request or a Security Mode Command before resending it. Fixed retry count:
+    4 resends, then authentication or security setup fails and the registration is rejected, so the
+    AMF gives up after 5 x value. Raise it only for slow radio links (e.g. satellite). A whole
+    number of seconds, 1-2147483; 0, negatives or text stop the AMF at start-up. Absent: 6 s (TS
+    24.501 default). Globex5GS only (not in stock Open5GS 2.8.0).
+- match: "NF.time.t3570"
+  group: "NAS timers"
+  type: "section"
+  example: |-
+    value: 6
+  desc: >-
+    T3570 settings (Identity Request timer). A mapping with one key, value. Only the AMF uses it;
+    every NF accepts the key through the shared app library and ignores it, and the MME's own parser
+    logs a harmless "unknown key" warning. On the AMF, a bare number or a mapping without value
+    stops the AMF at start-up. Globex5GS only (not in stock Open5GS 2.8.0).
+- match: "NF.time.t3570.value"
+  nfs: [amf]
+  group: "NAS timers"
+  type: "int"
+  unit: "seconds"
+  default: "6"
+  range: "1-2147483"
+  example: "6"
+  desc: >-
+    T3570 (TS 24.501 §5.4.3, Table 10.2.2): how long the AMF waits for Identity Response (for
+    example the SUCI when it cannot resolve a 5G-GUTI) before resending the Identity Request. Fixed
+    retry count: 4 resends, then the AMF gives up on the UE, so it gives up after 5 x value. A whole
+    number of seconds, 1-2147483; 0, negatives or text stop the AMF at start-up. Absent: 6 s, the TS
+    24.501 default (stock Open5GS hard-codes 3 s). Globex5GS only (not in stock Open5GS 2.8.0).
+
+# ---------------------------------------------------------------------------
+# Global parameters
+# ---------------------------------------------------------------------------
+- match: "global.parameter.allow_unsecured_redirection"
+  group: "Global parameters"
+  type: "bool"
+  default: "false"
+  example: "false"
+  desc: >-
+    MME only; the other NFs parse it and ignore it. The Globex5GS MME always sends the Network
+    policy IE (Information Element, TS 24.301 §9.9.3.52) in Attach Accept and TAU Accept. false
+    (default) sets "unsecured redirection to GERAN not allowed": UEs ignore a redirection to 2G
+    (GERAN, the GSM radio network) that an eNB (LTE base station) sends before radio security is
+    active, the classic fake-base-station downgrade. true sets "allowed", for networks that really
+    redirect UEs to 2G (CS fallback to GSM) without security. Stock Open5GS never sends the IE.
+    Globex5GS only (not in stock Open5GS 2.8.0).
+- match: "global.parameter.no_eir"
+  group: "Global parameters"
+  type: "bool"
+  default: "false"
+  desc: >-
+    Only used by the built-in test programs (tests/app), which start all NFs in one process: true
+    skips starting the EIR (Equipment Identity Register) there. The globex5gs-eird daemon and the
+    other daemons parse it and ignore it; to run without an EIR, simply do not start the daemon and
+    leave amf.eir/mme.eir disabled. Globex5GS only (not in stock Open5GS 2.8.0).
+
+# ---------------------------------------------------------------------------
+# EIR daemon (globex5gs-eird)
+# ---------------------------------------------------------------------------
+- match: "eir"
+  group: "NF section"
+  type: "section"
+  example: |-
+    sbi:
+      server:
+        - address: 127.0.0.21
+          port: 7777
+      client:
+        scp:
+          - uri: http://127.0.0.200:7777
+  desc: >-
+    Top-level section of the EIR (Equipment Identity Register) configuration (eir.yaml, daemon
+    globex5gs-eird). The EIR answers "is this device allowed?" from the eir collection of the
+    MongoDB database in db_uri (records of PEI, optional SUPI, and status WHITELISTED, GREYLISTED or
+    BLACKLISTED). It serves the AMF over SBI (N5g-eir, TS 29.511) when sbi is set, the MME over
+    Diameter S13 (TS 29.272) when freeDiameter is set, or both; with neither it refuses to start.
+    The shared libraries read sbi, default and time from here; the EIR's own parser logs a harmless
+    "unknown key `time`" warning. With several eir sections the first is used, or the N-th (from 0)
+    with -k N. Globex5GS only (not in stock Open5GS 2.8.0).
+- match: "eir.diameter_stats_interval"
+  group: "Diameter Statistics"
+  type: "int"
+  default: "60"
+  unit: "seconds"
+  example: "60"
+  desc: >-
+    How often the EIR collects its freeDiameter statistics (S13 messages handled) and logs them at
+    trace level. The EIR exports no Prometheus metrics, so this only matters for trace logs. Only
+    meaningful when eir.freeDiameter is set. Absent or 0 means 60 seconds. Globex5GS only (not in
+    stock Open5GS 2.8.0).
+- match: "eir.freeDiameter"
+  group: "Diameter"
+  type: "section"
+  example: "/etc/globex5gs/freeDiameter/eir.conf"
+  desc: >-
+    Diameter stack settings of the EIR, used for S13 towards the MME (ME-Identity-Check, TS 29.272).
+    Two forms are accepted. A string is the path of a freeDiameter configuration file (Globex5GS
+    ships /etc/globex5gs/freeDiameter/eir.conf with Identity eir.localdomain, ListenOn 127.0.0.21
+    and a ConnectPeer to mme.localdomain). A mapping with identity, realm, listen_on and the other
+    keys below makes the EIR build the configuration itself; it is used only when no file path is
+    given. Optional: absent means no S13 (SBI only); a mapping missing identity, realm or listen_on
+    stops the EIR at start-up ("Incomplete eir.freeDiameter"). With S13 only, remove eir.sbi too and
+    no NRF or SCP is needed. Globex5GS only (not in stock Open5GS 2.8.0).
+- match: "eir.service_name"
+  group: "SBI services"
+  type: "list"
+  values: ["n5g-eir-eic"]
+  example: "[n5g-eir-eic]"
+  desc: >-
+    SBI services the EIR announces in its NF profile at the NRF (TS 29.510 ServiceName). The EIR
+    implements n5g-eir-eic (N5g-eir_EquipmentIdentityCheck, TS 29.511), which the AMF discovers for
+    its equipment check. Absent or empty: it is announced. A list without n5g-eir-eic leaves the EIR
+    registered with no service, so the AMF finds no EIR and applies amf.eir.failure_action. Unknown
+    names log "unknown service-name" and are ignored. Globex5GS only (not in stock Open5GS 2.8.0).
+- match: "eir.time.nf_instance.heartbeat"
+  group: "NF timers"
+  type: "int"
+  unit: "seconds"
+  default: "0"
+  default_text: "0 (not proposed: the NRF's value is used, 10 s with the Open5GS NRF)"
+  example: "10"
+  desc: >-
+    Heartbeat interval the EIR proposes to the NRF in its NF profile (heartBeatTimer, TS 29.510)
+    when it registers; it then sends an NFUpdate heartbeat at that interval. Absent or 0: the EIR
+    proposes none and uses the interval the NRF returns (10 seconds with the Open5GS/Globex5GS NRF).
+    Ignored when the EIR runs S13-only without eir.sbi (it does not register at the NRF then).
+    Globex5GS only (not in stock Open5GS 2.8.0).
+
+# ---------------------------------------------------------------------------
+# MME DNS-based SGW/PGW selection (TS 29.303 S-NAPTR)
+# ---------------------------------------------------------------------------
+- match: "mme.dns"
+  group: "DNS gateway selection"
+  type: "section"
+  example: |-
+    server:
+      - address: 10.11.12.13
+    timeout: 2
+    retries: 2
+    protocol: auto
+    cache_ttl: 60
+    guard_timeout: 3000
+  desc: >-
+    DNS-based selection of the SGW and PGW (TS 29.303 S-NAPTR, the method real operator networks
+    use). When this block is present, on initial attach the MME looks up the SGW by TAI-FQDN
+    (tac-lb<xx>.tac-hb<xx>.tac.epc.mnc<MNC>.mcc<MCC>.3gppnetwork.org) and, for every PDN connection
+    whose PGW the HSS did not supply, the PGW by APN-FQDN
+    (<apn>.apn.epc.mnc<MNC>.mcc<MCC>.3gppnetwork.org), following NAPTR (Naming Authority Pointer),
+    SRV (service) and A (IPv4 address) records with service x-3gpp-sgw or x-3gpp-pgw. If a
+    DNS-chosen gateway rejects or ignores the Create Session Request the MME tries the next
+    candidate (3 attempts at most); if DNS fails it falls back to the static gtpc.client sgwc/smf
+    entries, so keep those. Limits: IPv4 A records only (needs an IPv4 GTP-C address), SRV weights
+    ignored, roaming APN-OI not derived. At least one server is required, and the MME must be built
+    with c-ares (the Globex5GS packages are), otherwise it refuses to start. Absent: static
+    selection only. Globex5GS only (not in stock Open5GS 2.8.0).
+- match: "mme.dns.server"
+  group: "DNS gateway selection"
+  type: "list-of-mappings"
+  example: |-
+    - address: 10.11.12.13
+    - address: 10.11.12.14
+      port: 53
+  desc: >-
+    DNS resolvers the MME queries for the NAPTR/SRV/A records, in order (the operator's internal DNS
+    that holds the 3gppnetwork.org zone, not a public resolver). Up to 4 entries; more are silently
+    ignored. A single mapping instead of a list is accepted. Entries without address are skipped; an
+    empty list stops the MME at start-up. Globex5GS only (not in stock Open5GS 2.8.0).
+- match: "mme.dns.server[].address"
+  group: "DNS gateway selection"
+  type: "string"
+  example: "10.11.12.13"
+  desc: >-
+    IP address of a DNS resolver: a bare IPv4 or IPv6 literal. Host names, brackets ([2001:db8::53])
+    and %interface suffixes are refused, as are IPv6 link-local (fe80::/10) addresses: the MME then
+    stops at start-up. Required for the entry to count. Globex5GS only (not in stock Open5GS 2.8.0).
+- match: "mme.dns.server[].port"
+  group: "DNS gateway selection"
+  type: "int"
+  default: "53"
+  range: "1-65535"
+  example: "53"
+  desc: >-
+    UDP port of the DNS resolver. Absent: 53 (standard DNS). Change it only for a resolver on a
+    non-standard port. Globex5GS only (not in stock Open5GS 2.8.0).
+- match: "mme.dns.timeout"
+  group: "DNS gateway selection"
+  type: "int"
+  unit: "seconds"
+  default: "2"
+  example: "2"
+  desc: >-
+    How long the resolver library (c-ares) waits for one DNS answer before trying again or the next
+    server. Whole seconds. The whole lookup is also capped by guard_timeout, so keep timeout x
+    retries in proportion to it. Absent: 2 s. Globex5GS only (not in stock Open5GS 2.8.0).
+- match: "mme.dns.retries"
+  group: "DNS gateway selection"
+  type: "int"
+  unit: "count"
+  default: "2"
+  example: "2"
+  desc: >-
+    How many times each DNS query is tried per server (c-ares "tries"; despite the name this is the
+    total number of attempts, not extra ones). Absent: 2. Globex5GS only (not in stock Open5GS
+    2.8.0).
+- match: "mme.dns.protocol"
+  group: "DNS gateway selection"
+  type: "enum"
+  values: [auto, s5, s8]
+  default: "auto"
+  example: "auto"
+  desc: >-
+    Which gateway interface the NAPTR records must offer. s5: only records with x-s5-gtp (SGW and
+    PGW in the same network). s8: only x-s8-gtp (PGW in the subscriber's home network, roaming).
+    auto: s5 when the IMSI starts with the serving PLMN's MCC+MNC (home subscriber), s8 for inbound
+    roamers. Exact lowercase words; anything else stops the MME at start-up. Absent: auto. Globex5GS
+    only (not in stock Open5GS 2.8.0).
+- match: "mme.dns.cache_ttl"
+  group: "DNS gateway selection"
+  type: "int"
+  unit: "seconds"
+  default: "60"
+  example: "60"
+  desc: >-
+    How long the MME keeps NAPTR and SRV answers in its own cache (it cannot read their real DNS
+    TTL). A records use their DNS TTL, or this value when that is 0. Failed lookups are cached for 5
+    seconds, or for cache_ttl if that is shorter. Lower values pick up DNS changes sooner at the
+    cost of more queries per attach. Absent: 60 s. Globex5GS only (not in stock Open5GS 2.8.0).
+- match: "mme.dns.guard_timeout"
+  group: "DNS gateway selection"
+  type: "int"
+  unit: "ms"
+  default: "3000"
+  example: "3000"
+  desc: >-
+    Overall time limit for one gateway resolution (SGW, Serving Gateway, and PGW, PDN Gateway,
+    lookups together), in milliseconds. The attach's Create Session Request waits for DNS, so this
+    caps the delay DNS adds; when it expires, unfinished lookups count as failed and the MME uses
+    the static gateway. Keep it well under the UE's attach timer T3410 (15 s). Absent: 3000 ms.
+    Globex5GS only (not in stock Open5GS 2.8.0).
+
+# ---------------------------------------------------------------------------
+# PCF reservation priorities (N5)
+# ---------------------------------------------------------------------------
+- match: "pcf.reservation_priorities"
+  group: "Reservation priorities (N5)"
+  type: "list-of-mappings"
+  example: |-
+    - res_prio: PRIO_1
+      priority_level: 15
+    - res_prio: PRIO_16
+      priority_level: 1
+  desc: >-
+    Maps the reservation priority (resPrio, PRIO_1 lowest to PRIO_16 highest) that an AF
+    (Application Function, e.g. an IMS P-CSCF for priority or emergency calls) sends in
+    Npcf_PolicyAuthorization media components (TS 29.514) to the ARP (Allocation and Retention
+    Priority) priority level of the PCC rule the PCF builds (1 highest to 15 lowest, TS 23.501
+    §5.7.2.2). 3GPP defines no standard mapping, hence this table. A resPrio not listed leaves the
+    rule's priority level unchanged (with a warning). Pre-emption capability and vulnerability from
+    the AF are applied directly. Absent: resPrio is ignored. Invalid or duplicate entries are logged
+    and skipped. Globex5GS only (not in stock Open5GS 2.8.0).
+- match: "pcf.reservation_priorities[].res_prio"
+  group: "Reservation priorities (N5)"
+  type: "enum"
+  values: [PRIO_1, PRIO_2, PRIO_3, PRIO_4, PRIO_5, PRIO_6, PRIO_7, PRIO_8,
+           PRIO_9, PRIO_10, PRIO_11, PRIO_12, PRIO_13, PRIO_14, PRIO_15, PRIO_16]
+  example: "PRIO_16"
+  desc: >-
+    The AF's resPrio value this entry maps, exactly as in TS 29.514 (ReservPriority): PRIO_1
+    (lowest) to PRIO_16 (highest), upper case. Required; a missing, misspelled or repeated value
+    makes the entry ignored with a warning (the first entry for a value wins). Globex5GS only (not
+    in stock Open5GS 2.8.0).
+- match: "pcf.reservation_priorities[].priority_level"
+  group: "Reservation priorities (N5)"
+  type: "int"
+  range: "1-15"
+  example: "1"
+  desc: >-
+    ARP priority level given to the media's PCC rule for that resPrio: 1 is the highest priority
+    (last to be dropped, may pre-empt others), 15 the lowest (TS 23.501 §5.7.2.2). Map higher PRIO_n
+    to smaller numbers. A whole number 1-15; anything else, or a missing value, makes the entry
+    ignored with a warning. Required. Globex5GS only (not in stock Open5GS 2.8.0).
+
+# ---------------------------------------------------------------------------
+# UPF trusted-LAN multicast
+# ---------------------------------------------------------------------------
+- match: "upf.multicast"
+  group: "Trusted LAN multicast (Globex)"
+  type: "list-of-mappings"
+  example: |-
+    - dev: glbxtun
+      dnn: internet
+      ipv4: true
+      ipv6: true
+      mdns: true
+      discovery:
+        - group: "ff02::c"
+          udp_port: 1900
+  desc: >-
+    IP multicast domains, each tying one UE TUN device (the UPF's virtual N6 interface) to one DNN
+    (Data Network Name). Inside a domain the UPF copies multicast from one UE to the other UEs of
+    that DNN and TUN, and delivers multicast arriving from the LAN to them, each copy through the
+    recipient's own GTP-U tunnel and PFCP rules. Keys per entry: dev (a TUN named in upf.session,
+    not a TAP, unique per domain); dnn (letters, digits, - and . only); ipv4 and ipv6 (both
+    required, true or false exactly, at least one true, and the TUN needs a session subnet of that
+    family for the DNN); mdns (optional, relay mDNS, multicast DNS, 224.0.0.251/ff02::fb port 5353);
+    discovery (optional, up to 8 {group, udp_port} pairs, only LLMNR (Link-Local Multicast Name
+    Resolution) 224.0.0.252 or ff02::1:3 port 5355, SSDP (UPnP discovery) ff02::c port 1900,
+    WS-Discovery ff02::c port 3702, or transient link-local ff12:: groups). Up to 16 domains. Any
+    mistake stops the UPF at start-up ("Invalid upf.multicast domain N"). LAN-side routing and the
+    discovery proxy need the separate globex5gs-trusted-land service and
+    /etc/globex5gs/trusted-lan.yaml. Absent: multicast is dropped (global.parameter.multicast no
+    longer enables it). This is not 3GPP MBS (Multicast-Broadcast Services). Globex5GS only (not in
+    stock Open5GS 2.8.0).
+
+- match: "upf.multicast[].dev"
+  group: "Trusted LAN multicast (Globex)"
+  type: "string"
+  example: "glbxtun"
+  desc: >-
+    The UE TUN device of this multicast domain (required). It must be one of the TUN devices
+    listed under upf.session (a "tap" device is refused) and each device may have one domain only.
+    Multicast that UEs on this TUN send is flooded to the other UEs of the domain. Globex5GS only
+    (src/upf/multicast.c).
+- match: "upf.multicast[].dnn"
+  group: "Trusted LAN multicast (Globex)"
+  type: "string"
+  example: "internet"
+  desc: >-
+    The DNN (APN) whose sessions on that TUN take part (required): letters, digits, "-" and "."
+    only. upf.session must have a subnet on the same device for this DNN (or without a DNN) for
+    each address family switched on below. Globex5GS only.
+- match: "upf.multicast[].ipv4"
+  group: "Trusted LAN multicast (Globex)"
+  type: "bool"
+  example: "true"
+  desc: >-
+    Carry IPv4 multicast in this domain (required: true or false, not yes/no; at least one of ipv4
+    and ipv6 must be true). True needs an IPv4 subnet for the DNN on the device. IPv4 224.0.0.0/24 stays
+    link-local except for the discovery services listed below. Globex5GS only.
+- match: "upf.multicast[].ipv6"
+  group: "Trusted LAN multicast (Globex)"
+  type: "bool"
+  example: "true"
+  desc: >-
+    Carry IPv6 multicast in this domain (required, true or false). True needs an IPv6 subnet for
+    the DNN on the device. Globex5GS only.
+- match: "upf.multicast[].mdns"
+  group: "Trusted LAN multicast (Globex)"
+  type: "bool"
+  default: "false"
+  example: "true"
+  desc: >-
+    Proxy mDNS (UDP 5353) between the UEs and the trusted LAN through the globex5gs-trusted-land
+    relay, so services announced with Bonjour/Avahi are found across the core (true or false). When
+    true, no discovery entry may use port 5353. Absent: false. Globex5GS only.
+- match: "upf.multicast[].discovery"
+  group: "Trusted LAN multicast (Globex)"
+  type: "list-of-mappings"
+  example: |-
+    - group: "ff02::c"
+      udp_port: 1900
+    - group: "ff02::c"
+      udp_port: 3702
+  desc: >-
+    Link-local discovery protocols to proxy besides mDNS, as group/port pairs. Accepted pairs:
+    LLMNR 224.0.0.252 or ff02::1:3 port 5355; SSDP (UPnP) ff02::c port 1900; WS-Discovery ff02::c
+    port 3702; or an application's own transient IPv6 link-local group (ff12::...) on any port.
+    Routable IPv4 SSDP (239.255.255.250) crosses without an entry. A family and port may appear
+    once, and each pair's family must be switched on (ipv4/ipv6). Any other entry stops the UPF at
+    start-up. Absent: no discovery proxying besides mDNS. Globex5GS only.
+- match: "upf.multicast[].discovery[].group"
+  group: "Trusted LAN multicast (Globex)"
+  type: "string"
+  example: "ff02::c"
+  desc: >-
+    The multicast group address of the discovery protocol, IPv4 or IPv6 (required). Globex5GS only.
+- match: "upf.multicast[].discovery[].udp_port"
+  group: "Trusted LAN multicast (Globex)"
+  type: "int"
+  range: "1-65535"
+  example: "1900"
+  desc: >-
+    The UDP port of the discovery protocol (required), 1-65535. Globex5GS only.
+
+# ---------------------------------------------------------------------------
+# UPF native datapath and GTP-U I/O tuning
+# ---------------------------------------------------------------------------
+- match: "upf.performance"
+  group: "Native datapath (Globex)"
+  type: "section"
+  example: |-
+    backend: socket
+    receive_batch: 16
+    transmit_batch: 16
+  desc: >-
+    Forwarding engine of the UPF between GTP-U (GPRS Tunnelling Protocol, user plane) on N3 and its
+    TUN device on N6, and its I/O tuning. Unlike other blocks it is strict: an unknown key, a
+    repeated key, a value that is not plain digits, a value out of range, or
+    workers/cpu_affinity/n6_steering with the socket backend stop the UPF at start-up ("Invalid or
+    duplicate UPF performance setting"). Absent: the socket backend with single-packet I/O, the same
+    behaviour as stock Open5GS. The native backend and batches above 1 need Linux. Globex5GS only
+    (not in stock Open5GS 2.8.0).
+- match: "upf.performance.backend"
+  group: "Native datapath (Globex)"
+  type: "enum"
+  values: [socket, native]
+  default: "socket"
+  example: "socket"
+  desc: >-
+    Forwarding engine. socket: the inherited single-threaded UPF (the reference, supports
+    everything). native: experimental multi-threaded engine; worker threads forward ordinary 5G IP
+    sessions directly between N3 and the TUN, while PFCP (Packet Forwarding Control Protocol),
+    buffering, multicast, framed routes and unsupported rules stay on the main thread. native needs
+    exactly one upf.gtpu.server address and one TUN (every upf.session entry on the same device),
+    pre-created as a multiqueue TUN (ip tuntap ... multi_queue) owned by the UPF user; the stock
+    networkd file creates a single-queue TUN and native then fails to start. Handover with queued
+    packets and TEID (Tunnel Endpoint Identifier) reuse are not yet qualified; 4G (EPC) sessions and
+    several DNNs/TUNs are untested. Absent: socket. Globex5GS only (not in stock Open5GS 2.8.0).
+- match: "upf.performance.workers"
+  group: "Native datapath (Globex)"
+  type: "int"
+  unit: "count"
+  range: "1-32"
+  example: "4"
+  default_text: "number of cpu_affinity entries, else min(4, usable CPUs - 1), at least 1"
+  desc: >-
+    Number of native forwarding threads (native backend only). Each opens its own N3 socket and TUN
+    queue (workers + 1 GTP-U sockets in all). Absent: one per cpu_affinity entry, otherwise up to 4,
+    leaving one CPU free. More workers than CPUs is allowed but logged. With cpu_affinity both
+    counts must match. Set with backend socket, the UPF refuses to start. Globex5GS only (not in
+    stock Open5GS 2.8.0).
+- match: "upf.performance.cpu_affinity"
+  group: "Native datapath (Globex)"
+  type: "list"
+  example: "[2, 8, 9, 10]"
+  desc: >-
+    Linux CPU numbers (integers 0-1023, all different) to pin the native worker threads to, one per
+    worker in order (native backend only). Each CPU must be in the UPF process's allowed set, or the
+    UPF stops at start-up. Leave CPUs free for the PFCP thread, NIC interrupts and other services.
+    Absent: workers float on the CPUs the process may use. Up to 32 entries; an empty list is
+    invalid. Globex5GS only (not in stock Open5GS 2.8.0).
+- match: "upf.performance.n6_steering"
+  group: "Native datapath (Globex)"
+  type: "enum"
+  values: [fixed, kernel]
+  default: "fixed"
+  default_text: "fixed (native backend)"
+  example: "fixed"
+  desc: >-
+    How downlink packets from the TUN are spread over the native workers (native backend only).
+    fixed: a small eBPF program hashes each flow to a stable TUN queue, keeping packet order. With
+    more than one worker it needs the CAP_BPF capability (the shipped service does not grant it, add
+    a systemd drop-in), otherwise the UPF fails to start. kernel: Linux's learned queue choice, for
+    diagnostics; it can reorder packets of a flow. With one worker no steering is needed. Absent:
+    fixed. Globex5GS only (not in stock Open5GS 2.8.0).
+- match: "upf.performance.receive_batch"
+  group: "Native datapath (Globex)"
+  type: "int"
+  unit: "packets"
+  range: "1-32"
+  example: "16"
+  default_text: "1 with the socket backend, 16 with native"
+  desc: >-
+    Maximum GTP-U datagrams read from N3 per system call (Linux recvmmsg). Larger batches save CPU
+    under load; 1 reads one packet at a time like stock Open5GS. Absent: 1 (socket backend) or 16
+    (native). Falls back to 1 by itself if the kernel lacks recvmmsg. Globex5GS only (not in stock
+    Open5GS 2.8.0).
+- match: "upf.performance.transmit_batch"
+  group: "Native datapath (Globex)"
+  type: "int"
+  unit: "packets"
+  range: "1-32"
+  example: "16"
+  default_text: "1 with the socket backend, 16 with native"
+  desc: >-
+    Maximum GTP-U datagrams sent towards the gNB per system call (Linux sendmmsg). Larger batches
+    save CPU under load; 1 sends each packet at once like stock Open5GS. Absent: 1 (socket backend)
+    or 16 (native). Falls back to 1 by itself if the kernel lacks sendmmsg. Globex5GS only (not in
+    stock Open5GS 2.8.0).
+- match: "upf.performance.receive_buffer"
+  group: "Native datapath (Globex)"
+  type: "int"
+  unit: "bytes"
+  default: "0"
+  default_text: "0 (kernel default, net.core.rmem_default)"
+  range: "0-16777216"
+  example: "1048576"
+  desc: >-
+    Receive buffer (SO_RCVBUF) requested for each GTP-U socket, every native worker socket included.
+    A bigger buffer absorbs bursts that otherwise show up as UDP receive errors. The kernel caps it
+    at net.core.rmem_max; the UPF logs the requested and actual size and warns when capped. 0: keep
+    the kernel default. Maximum 16 MiB. Globex5GS only (not in stock Open5GS 2.8.0).
+- match: "upf.performance.transmit_buffer"
+  group: "Native datapath (Globex)"
+  type: "int"
+  unit: "bytes"
+  default: "0"
+  default_text: "0 (kernel default, net.core.wmem_default)"
+  range: "0-16777216"
+  example: "1048576"
+  desc: >-
+    Send buffer (SO_SNDBUF) requested for each GTP-U socket, every native worker socket included.
+    The kernel caps it at net.core.wmem_max; the UPF logs the requested and actual size and warns
+    when capped. 0: keep the kernel default. Maximum 16 MiB. Globex5GS only (not in stock Open5GS
+    2.8.0).

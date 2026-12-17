@@ -1,0 +1,319 @@
+package core
+
+import (
+	"slices"
+	"strings"
+)
+
+// Default values (the Open5GS package's test PLMN and identities).
+const (
+	DefaultMCC    = "999"
+	DefaultMNC    = "70"
+	DefaultMTU    = 1400
+	DefaultArea   = "0.0.0.0"
+	DefaultHello  = 10
+	DefaultDead   = 40
+	DefaultDNN    = "internet"
+	DefaultUEPool = "10.45.0.0/16"
+	AuthNone      = "none"
+	// DefaultSourceNF is the NF whose /32 sources the host's traffic to
+	// OSPF-learned destinations (it runs in every core type).
+	DefaultSourceNF = "scp"
+	AuthMD5         = "md5"
+	defaultNetFull  = "Open5GS"
+	defaultNetShrt  = "Next"
+)
+
+// DefaultDNS are the DNS servers a new DNN starts with.
+var DefaultDNS = []string{"8.8.8.8", "1.1.1.1"}
+
+// Defaults is the wizard's starting point on this host: both cores, PLMN
+// 999/70, TAC 1, slice SST 1, DNN internet 10.45.0.0/16 with NAT, L2 mode
+// with S1-MME, S1-U and N2 on the management address and N3 left empty on
+// the same interface (the S1-U and N3 GTP-U servers cannot share an IP),
+// and an L3 sub-plan prefilled with OSPF defaults and a suggested transit
+// interface.
+func Defaults(h HostFacts) Site {
+	mgmtIf, mgmt := mgmtBinding(h)
+	b := func(addr string) *Binding { return &Binding{Interface: mgmtIf, Address: addr} }
+	s := Site{
+		CoreType: CoreBoth,
+		Identity: Identity{
+			MCC: DefaultMCC, MNC: DefaultMNC, TACs: []int{1},
+			NetworkFull: defaultNetFull, NetworkShort: defaultNetShrt,
+			MMEGID: 2, MMECode: 1, AMFRegion: 2, AMFSet: 1, AMFPointer: 0,
+			Slices: []Slice{{SST: 1}},
+		},
+		Network: Networking{
+			Mode: ModeL2,
+			L2:   &L2{S1MME: b(mgmt), S1U: b(mgmt), N2: b(mgmt), N3: b("")},
+			L3: &L3{
+				TransitInterface: suggestTransit(h), Area: DefaultArea,
+				OSPFPriority: 0, Hello: DefaultHello, Dead: DefaultDead, Auth: AuthNone,
+			},
+			NATInterface: h.DefaultInterface,
+		},
+		DNNs: []DNN{{
+			Name: DefaultDNN, Subnet: DefaultUEPool, Gateway: "10.45.0.1",
+			DNS: slices.Clone(DefaultDNS), MTU: DefaultMTU, NAT: true,
+		}},
+		IMS: IMS{DNN: DefaultIMSDNN, PCSCF: []string{}, Networks: []string{}, PCSCFPort: DefaultPCSCFPort},
+	}
+	// N3 can't share S1-U's address: a second host address, when there is
+	// exactly one, is N3's.
+	FillN3(&s, h)
+	return s
+}
+
+// Defaults of the BGP speaker (the lab's: the core is AS 65030, EasyIMS
+// AS 65010).
+const (
+	DefaultCoreASN    = 65030
+	DefaultEasyIMSASN = 65010
+)
+
+// mgmtBinding finds the management interface and its address as CIDR.
+func mgmtBinding(h HostFacts) (string, string) {
+	ifName := h.DefaultInterface
+	ip := cidrIP(h.MgmtAddress)
+	for _, hi := range h.Interfaces {
+		for _, a := range hi.Addresses {
+			if ip != "" && cidrIP(a) == ip && strings.Contains(a, "/") {
+				return hi.Name, a
+			}
+		}
+	}
+	if strings.Contains(h.MgmtAddress, "/") {
+		return ifName, strings.TrimSpace(h.MgmtAddress)
+	}
+	for _, hi := range h.Interfaces {
+		if hi.Name != ifName {
+			continue
+		}
+		for _, a := range hi.Addresses {
+			if _, ok := parseV4Prefix(a); ok {
+				return ifName, a
+			}
+		}
+	}
+	return ifName, ""
+}
+
+// suggestTransit is the first ethernet interface other than the default
+// one that has no address.
+func suggestTransit(h HostFacts) string {
+	for _, hi := range h.Interfaces {
+		if isEthernet(hi.Kind) && hi.Name != h.DefaultInterface && len(hi.Addresses) == 0 {
+			return hi.Name
+		}
+	}
+	return ""
+}
+
+func isEthernet(kind string) bool {
+	k := strings.ToLower(kind)
+	return k == "ethernet" || k == "ether"
+}
+
+// Normalize tidies a site in place: trims and lower-cases enumerations,
+// fills blank defaults (core type, mode, OSPF timers, MTU, gateway),
+// canonicalises DNN subnets, clears the L2 bindings the core type does not
+// use and, in L3, allocates a /32 to every enabled NF that has none
+// (keeping the existing ones). It never needs host facts.
+func Normalize(s *Site) {
+	s.CoreType = strings.ToLower(strings.TrimSpace(s.CoreType))
+	if s.CoreType == "" {
+		s.CoreType = CoreBoth
+	}
+	id := &s.Identity
+	id.MCC, id.MNC = strings.TrimSpace(id.MCC), strings.TrimSpace(id.MNC)
+	id.NetworkFull, id.NetworkShort = strings.TrimSpace(id.NetworkFull), strings.TrimSpace(id.NetworkShort)
+	for i := range id.Slices {
+		sd := strings.ToLower(strings.TrimSpace(id.Slices[i].SD))
+		id.Slices[i].SD = strings.TrimPrefix(sd, "0x")
+	}
+
+	u := &s.UPF
+	u.Backend = strings.ToLower(strings.TrimSpace(u.Backend))
+	if u.Backend == "" {
+		u.Backend = UPFSocket
+	}
+	u.N6Steering = strings.ToLower(strings.TrimSpace(u.N6Steering))
+	if u.N6Steering == "" {
+		u.N6Steering = N6Fixed
+	}
+
+	n := &s.Network
+	n.Mode = strings.ToLower(strings.TrimSpace(n.Mode))
+	if n.Mode == "" {
+		n.Mode = ModeL2
+	}
+	n.NATInterface = strings.TrimSpace(n.NATInterface)
+	if l2 := n.L2; l2 != nil {
+		for _, b := range []**Binding{&l2.S1MME, &l2.S1U, &l2.N2, &l2.N3, &l2.IMSFacing} {
+			if *b != nil {
+				(*b).Interface = strings.TrimSpace((*b).Interface)
+				(*b).Address = strings.TrimSpace((*b).Address)
+			}
+		}
+		// The IMS-facing address is kept for every core type (and while
+		// the EasyIMS settings are off); an empty one is none.
+		if f := l2.IMSFacing; f != nil && f.Interface == "" && f.Address == "" {
+			l2.IMSFacing = nil
+		}
+		if !has4G(s.CoreType) {
+			l2.S1MME, l2.S1U = nil, nil
+		}
+		if !has5G(s.CoreType) {
+			l2.N2, l2.N3 = nil, nil
+		}
+	}
+	if l3 := n.L3; l3 != nil {
+		l3.TransitInterface = strings.TrimSpace(l3.TransitInterface)
+		l3.TransitAddress = strings.TrimSpace(l3.TransitAddress)
+		l3.Block = strings.TrimSpace(l3.Block)
+		l3.Area = strings.TrimSpace(l3.Area)
+		if l3.Area == "" {
+			l3.Area = DefaultArea
+		}
+		if l3.Hello == 0 {
+			l3.Hello = DefaultHello
+		}
+		if l3.Dead == 0 {
+			l3.Dead = 4 * l3.Hello
+		}
+		l3.Auth = strings.ToLower(strings.TrimSpace(l3.Auth))
+		if l3.Auth == "" {
+			l3.Auth = AuthNone
+		}
+		l3.SourceNF = strings.ToLower(strings.TrimSpace(l3.SourceNF))
+		if l3.SourceNF == "" {
+			l3.SourceNF = DefaultSourceNF
+		}
+		for k, v := range l3.NFAddresses {
+			l3.NFAddresses[k] = strings.TrimSpace(v)
+		}
+		if p, ok := parseV4Prefix(l3.Block); ok {
+			l3.Block = p.Masked().String()
+			if m, err := Allocate(l3.Block, EnabledNFs(s.CoreType), l3.NFAddresses); err == nil {
+				// Keep what the user typed but is not an address, so
+				// validation reports it instead of it being replaced.
+				for nf, v := range l3.NFAddresses {
+					if _, ok := m[nf]; ok && v != "" && v != m[nf] {
+						m[nf] = v
+					}
+				}
+				l3.NFAddresses = m
+			}
+			l3.DNSAddress = DNSAllocate(l3.Block, l3.NFAddresses, l3.DNSAddress)
+		}
+	}
+
+	if b := s.BGP; b != nil {
+		for i := range b.Neighbors {
+			nb := &b.Neighbors[i]
+			nb.Address = strings.TrimSpace(nb.Address)
+			nb.UpdateSource = strings.TrimSpace(nb.UpdateSource)
+			nb.Description = strings.TrimSpace(nb.Description)
+			if nb.ClearPassword {
+				nb.Password, nb.PasswordSet = "", false
+			}
+		}
+	}
+	ims := &s.IMS
+	ims.DNN = strings.TrimSpace(ims.DNN)
+	if ims.DNN == "" {
+		ims.DNN = DefaultIMSDNN
+	}
+	ims.PCSCF = trimAll(ims.PCSCF)
+	ims.Networks = trimAll(ims.Networks)
+	if ims.Networks == nil {
+		ims.Networks = []string{}
+	}
+	ims.SMSOverIMS = strings.TrimSpace(ims.SMSOverIMS)
+	for i := range ims.AAAPeers {
+		a := &ims.AAAPeers[i]
+		a.Identity = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(a.Identity), "."))
+		a.Address = strings.TrimSpace(a.Address)
+	}
+	if ims.AAAPeers == nil {
+		ims.AAAPeers = []AAAPeer{}
+	}
+	ims.EPDG = strings.TrimSpace(ims.EPDG)
+	s.DNS.Clients = trimAll(s.DNS.Clients)
+	if s.DNS.Clients == nil {
+		s.DNS.Clients = []string{}
+	}
+	for i := range s.DNS.Records {
+		r := &s.DNS.Records[i]
+		r.Name = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(r.Name), "."))
+		r.Address = strings.TrimSpace(r.Address)
+	}
+	if s.DNS.Records == nil {
+		s.DNS.Records = []DNSRecord{}
+	}
+	ims.Sources = trimAll(ims.Sources)
+	if ims.Sources == nil {
+		ims.Sources = []string{}
+	}
+	ims.PCSCFIdentity = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(ims.PCSCFIdentity), "."))
+	ims.PCSCFAddress = strings.TrimSpace(ims.PCSCFAddress)
+	ims.DNS = strings.TrimSpace(ims.DNS)
+	if ims.PCSCFPort == 0 {
+		ims.PCSCFPort = DefaultPCSCFPort
+	}
+	if nb := ims.BGP; nb != nil {
+		nb.Address = strings.TrimSpace(nb.Address)
+		nb.UpdateSource = strings.TrimSpace(nb.UpdateSource)
+		nb.Description = strings.TrimSpace(nb.Description)
+		if nb.ClearPassword {
+			nb.Password, nb.PasswordSet = "", false
+		}
+	}
+
+	for i := range s.DNNs {
+		d := &s.DNNs[i]
+		d.Name = strings.TrimSpace(d.Name)
+		// The EasyIMS settings name the IMS and xcap DNNs' purposes.
+		if d.Purpose == "" && ims.Enabled {
+			switch {
+			case strings.EqualFold(d.Name, ims.DNN):
+				d.Purpose = DNNPurposeIMS
+			case ims.XCAP && strings.EqualFold(d.Name, XCAPDNN):
+				d.Purpose = DNNPurposeUt
+			}
+		}
+		d.Subnet = strings.TrimSpace(d.Subnet)
+		d.Gateway = strings.TrimSpace(d.Gateway)
+		if p, ok := parseV4Prefix(d.Subnet); ok {
+			d.Subnet = p.Masked().String()
+			if d.Gateway == "" {
+				d.Gateway = firstHost(p).String()
+			}
+		}
+		if d.MTU == 0 {
+			d.MTU = DefaultMTU
+		}
+		d.DNS = trimAll(d.DNS)
+		d.PCSCF = trimAll(d.PCSCF)
+	}
+}
+
+// Resolve normalizes s and fills what depends on the host: an empty NAT
+// egress becomes the default-route interface.
+func Resolve(s *Site, h HostFacts) {
+	Normalize(s)
+	if s.Network.NATInterface == "" {
+		s.Network.NATInterface = h.DefaultInterface
+	}
+}
+
+func trimAll(in []string) []string {
+	var out []string
+	for _, v := range in {
+		if v = strings.TrimSpace(v); v != "" {
+			out = append(out, v)
+		}
+	}
+	return out
+}

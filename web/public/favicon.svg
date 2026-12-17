@@ -1,0 +1,17 @@
+<!-- EasyOpen5GS favicon: the logo simplified for small sizes (solid tower, one brace, heavier waves). -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="62 62 388 388">
+  <defs>
+    <linearGradient id="aqua" gradientUnits="userSpaceOnUse" x1="196" y1="196" x2="316" y2="366">
+      <stop offset="0" stop-color="#35f2ed"/>
+      <stop offset="1" stop-color="#00a9d6"/>
+    </linearGradient>
+    <linearGradient id="green" gradientUnits="userSpaceOnUse" x1="256" y1="250" x2="256" y2="128">
+      <stop offset="0" stop-color="#00c985"/>
+      <stop offset="1" stop-color="#b4ff43"/>
+    </linearGradient>
+  </defs>
+  <circle cx="256" cy="256" r="185" fill="#102b39" stroke="#1c5667" stroke-width="22"/>
+  <path d="M256 200 L200 356 L312 356 Z" fill="url(#aqua)" stroke="url(#aqua)" stroke-width="26" stroke-linejoin="round"/>
+  <path d="M303.51 160.73 A58 58 0 0 1 303.51 227.27 M208.49 227.27 A58 58 0 0 1 208.49 160.73 M337.92 136.64 A100 100 0 0 1 337.92 251.36 M174.08 251.36 A100 100 0 0 1 174.08 136.64" fill="none" stroke="url(#green)" stroke-width="24" stroke-linecap="round"/>
+  <circle cx="256" cy="194" r="22" fill="url(#green)"/>
+</svg>

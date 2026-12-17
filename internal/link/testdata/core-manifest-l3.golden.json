@@ -1,0 +1,246 @@
+{
+  "schema": 1,
+  "kind": "easyopen5gs.core",
+  "instance_id": "8d0c5a8e-3c1e-4a8e-9a43-1f0d6f5b2c11",
+  "revision": 42,
+  "generated_at": "2026-12-17T08:00:00Z",
+  "product": {
+    "name": "EasyOpen5GS",
+    "version": "1.0.0",
+    "link_api": [
+      1
+    ],
+    "core_build": {
+      "name": "Open5GS",
+      "upstream": "open5gs",
+      "upstream_version": "2.7.6",
+      "version": "2.7.6",
+      "commit": "",
+      "source": "package"
+    }
+  },
+  "ui_url": "https://core.example.net:8443/",
+  "deployed": true,
+  "core_type": "both",
+  "mode": "l3",
+  "plmn": {
+    "mcc": "001",
+    "mnc": "01"
+  },
+  "domains": {
+    "epc": "epc.mnc001.mcc001.3gppnetwork.org",
+    "5gc": "5gc.mnc001.mcc001.3gppnetwork.org",
+    "ims": "ims.mnc001.mcc001.3gppnetwork.org"
+  },
+  "dns": {
+    "servers": [
+      "203.0.113.17"
+    ],
+    "zones": [
+      "5gc.mnc001.mcc001.3gppnetwork.org",
+      "epc.mnc001.mcc001.3gppnetwork.org",
+      "mnc001.mcc001.3gppnetwork.org",
+      "mnc001.mcc001.pub.3gppnetwork.org"
+    ],
+    "delegations": [
+      {
+        "zone": "ims.mnc001.mcc001.3gppnetwork.org",
+        "parent": "mnc001.mcc001.3gppnetwork.org",
+        "ns": [
+          {
+            "name": "ns.ims.mnc001.mcc001.3gppnetwork.org",
+            "address": "192.0.2.72"
+          }
+        ],
+        "method": "ns"
+      },
+      {
+        "zone": "ims.mnc001.mcc001.pub.3gppnetwork.org",
+        "parent": "mnc001.mcc001.pub.3gppnetwork.org",
+        "ns": [
+          {
+            "name": "ns.ims.mnc001.mcc001.pub.3gppnetwork.org",
+            "address": "192.0.2.72"
+          }
+        ],
+        "method": "ns"
+      }
+    ]
+  },
+  "rx": {
+    "available": true,
+    "pcrf_identity": "pcrf.epc.mnc001.mcc001.3gppnetwork.org",
+    "realm": "epc.mnc001.mcc001.3gppnetwork.org",
+    "address": "203.0.113.7",
+    "port": 3868,
+    "transport": "tcp",
+    "reachable": true,
+    "peer_configured": "pcscf.ims.mnc001.mcc001.3gppnetwork.org"
+  },
+  "n5": {
+    "available": true,
+    "scp": {
+      "name": "scp.5gc.mnc001.mcc001.3gppnetwork.org",
+      "address": "203.0.113.10",
+      "port": 7777,
+      "scheme": "http"
+    },
+    "pcf": {
+      "name": "pcf.5gc.mnc001.mcc001.3gppnetwork.org",
+      "address": "203.0.113.14",
+      "port": 7777,
+      "scheme": "http"
+    },
+    "nrf": {
+      "name": "nrf.5gc.mnc001.mcc001.3gppnetwork.org"
+    },
+    "qos_references": [
+      "qosVoNR"
+    ]
+  },
+  "hss": {
+    "sms_over_ims": "sip:smsc.ims.mnc001.mcc001.3gppnetwork.org:7090",
+    "aaa_peers": []
+  },
+  "dnns": [
+    {
+      "name": "internet",
+      "ipv4_pool": "10.45.0.0/24",
+      "ipv6_pool": "",
+      "nat": true,
+      "nat_exempt": [
+        "192.0.2.70/32",
+        "192.0.2.10/32",
+        "192.0.2.72/32",
+        "192.0.2.64/27"
+      ],
+      "announced": false,
+      "purpose": "",
+      "pcscf": [],
+      "ue_dns": [
+        "9.9.9.9"
+      ],
+      "mtu": 1380
+    },
+    {
+      "name": "ims",
+      "ipv4_pool": "10.46.0.0/16",
+      "ipv6_pool": "",
+      "nat": false,
+      "nat_exempt": [],
+      "announced": true,
+      "purpose": "ims",
+      "pcscf": [
+        "192.0.2.70"
+      ],
+      "ue_dns": [
+        "192.0.2.72"
+      ],
+      "mtu": 1380,
+      "default_qos": {
+        "qci": 5,
+        "arp_priority": 1
+      }
+    },
+    {
+      "name": "xcap",
+      "ipv4_pool": "10.47.0.0/16",
+      "ipv6_pool": "",
+      "nat": false,
+      "nat_exempt": [],
+      "announced": true,
+      "purpose": "ut",
+      "pcscf": [],
+      "ue_dns": [
+        "192.0.2.72"
+      ],
+      "mtu": 1380
+    }
+  ],
+  "bgp": {
+    "local_asn": 65030,
+    "router_id": "192.0.2.20",
+    "peering_addresses": [
+      "192.0.2.20"
+    ],
+    "announced": [
+      "10.46.0.0/16",
+      "10.47.0.0/16"
+    ],
+    "bfd": false,
+    "neighbors": [
+      {
+        "address": "192.0.2.10",
+        "remote_asn": 64512,
+        "state": "Established",
+        "link": true
+      }
+    ]
+  },
+  "egress_sources": [
+    "192.0.2.20",
+    "203.0.113.7",
+    "203.0.113.10",
+    "203.0.113.14",
+    "203.0.113.17"
+  ],
+  "capabilities": {
+    "rx": true,
+    "n5": true,
+    "ims_vops_4g": true,
+    "ims_vops_5g": true,
+    "s2b": true,
+    "swx_peers": [],
+    "s6b_peers": [],
+    "epdg_name_published": false,
+    "qos_profiles": true,
+    "sms_over_ims": true,
+    "restart_mobility": true,
+    "ue_lookup": true,
+    "gy": false,
+    "emergency": false,
+    "n26": false,
+    "ims_facing": true
+  },
+  "s2b": {
+    "smf_gtpc_address": "203.0.113.4",
+    "upf_gtpu_address": "203.0.113.5"
+  },
+  "metrics": [
+    {
+      "nf": "mme",
+      "url": "http://203.0.113.1:9090/metrics"
+    },
+    {
+      "nf": "amf",
+      "url": "http://203.0.113.8:9090/metrics"
+    },
+    {
+      "nf": "smf",
+      "url": "http://203.0.113.4:9090/metrics"
+    },
+    {
+      "nf": "upf",
+      "url": "http://203.0.113.5:9090/metrics"
+    },
+    {
+      "nf": "pcf",
+      "url": "http://203.0.113.14:9090/metrics"
+    }
+  ],
+  "pending": {
+    "restart_mobility": false
+  },
+  "time": {
+    "synchronised": false,
+    "offset_ms": 0,
+    "sources": []
+  },
+  "dashboards": [
+    {
+      "title": "Monitoring (Grafana)",
+      "url": "https://core.example.net:8443/grafana/"
+    }
+  ],
+  "warnings": []
+}

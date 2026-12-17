@@ -1,0 +1,25 @@
+# EasyOpen5GS: the Open5GS AMF, from the core build in
+# /usr/lib/easyopen5gs/open5gs (packaging/open5gs/install-open5gs.sh).
+# The configuration is EasyOpen5GS's: /etc/open5gs/amf.yaml.
+[Unit]
+Description=Open5GS AMF Daemon
+Wants=easyopen5gs-dns-ready.service
+After=network-online.target easyopen5gs-dns-ready.service
+# Never give up: an NF that cannot reach its peers, MongoDB or DNS yet
+# exits (some with status 0) and is started again.
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+
+User=open5gs
+Group=open5gs
+
+Restart=always
+ExecStart=/usr/lib/easyopen5gs/open5gs/bin/open5gs-amfd -c /etc/open5gs/amf.yaml
+RestartSec=3
+RestartPreventExitStatus=1
+ExecReload=/bin/kill -HUP $MAINPID
+
+[Install]
+WantedBy=multi-user.target

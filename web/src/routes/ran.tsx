@@ -1,0 +1,525 @@
+// Radio access: the eNodeBs (4G, on the MME) and gNodeBs (5G, on the AMF)
+// connected now, the phones on each, and what to set in a radio. Live data
+// from the Open5GS info API (GET /core/ran), every 5 seconds.
+import { Fragment, useState } from "react";
+import { Link } from "@tanstack/react-router";
+import { useQuery } from "@tanstack/react-query";
+import { AlertTriangle, Antenna, ChevronDown, ChevronRight, Radio, RadioTower, RefreshCw, Smartphone, Waypoints } from "lucide-react";
+import { api, unwrap } from "@/lib/api";
+import { useCan } from "@/lib/auth";
+import {
+  RAT,
+  plmnLabel,
+  radioLabel,
+  radioUEs,
+  ratOf,
+  sinceTip,
+  sliceLabel,
+  sourcesDown,
+  tacLabel,
+  ueIPs,
+  ueState,
+  type RANRadio,
+  type RANState,
+  type RANUE,
+} from "@/lib/ran";
+import { has4G, has5G } from "@/lib/core";
+import { pei } from "@/lib/labels";
+import { cn, fmtRelative } from "@/lib/utils";
+import { Page } from "@/components/layout/AppShell";
+import { Badge, Button, Callout, Card, CardHeader, Dot, Empty, ErrorBox, PageHeader, Segmented, Spinner, Table, Td, Th, Tip } from "@/components/ui";
+import { KpiCard, N } from "@/components/overview/parts";
+import { LiveState, RatBadge, useRAN } from "@/components/ran/parts";
+import { RanCard } from "@/routes/health";
+
+type Tab = "radios" | "phones" | "connect";
+
+export function RadioAccessPage() {
+  const can = useCan();
+  const ran = useRAN();
+  const site = useQuery({ queryKey: ["core-site"], queryFn: () => unwrap(api.GET("/core/site")), enabled: can("config.read") });
+  const status = useQuery({ queryKey: ["core-status"], queryFn: () => unwrap(api.GET("/core/status")), refetchInterval: 10_000 });
+  const [tab, setTab] = useState<Tab>("radios");
+  const d = ran.data;
+  const applied = site.data?.applied ?? undefined;
+  const ct = applied?.core_type ?? "both";
+  const down = sourcesDown(d);
+
+  return (
+    <Page>
+      <PageHeader
+        icon={<Antenna className="size-4.5" />}
+        title="Radio access"
+        description="The radios connected to this core (eNodeBs on the MME for 4G, gNodeBs on the AMF for 5G), the phones on each, and what to set in a radio. Read from the MME's, AMF's and SMF's info API every 5 seconds."
+        actions={
+          <Button onClick={() => void ran.refetch()} loading={ran.isFetching}>
+            <RefreshCw className="size-3.5" /> Refresh
+          </Button>
+        }
+      />
+      <ErrorBox error={ran.error} className="mb-4" />
+      {d && !d.deployed && (
+        <Callout tone="info" title="The core is not deployed" className="mb-4">
+          Radios connect once the MME or AMF runs: deploy the core in{" "}
+          <Link to="/core" className="text-accent hover:underline">
+            Core setup
+          </Link>
+          .
+        </Callout>
+      )}
+      {down.length > 0 && (
+        <Callout tone="warn" title="Some of the core didn't answer" className="mb-4">
+          {down.join("; ")}. The figures below leave those out. The functions serve the info API on their metrics listener: check them on Health.
+        </Callout>
+      )}
+      {d ? <Kpis d={d} ct={ct} /> : <Spinner />}
+
+      <div className="my-4 flex justify-center">
+        <Segmented<Tab>
+          value={tab}
+          onChange={setTab}
+          options={[
+            { value: "radios", label: <TabLabel icon={<RadioTower />} text="Connected radios" /> },
+            { value: "phones", label: <TabLabel icon={<Smartphone />} text="Phones" />, disabled: !!d?.ues_hidden, title: d?.ues_hidden ? "Needs the subscribers.read permission" : undefined },
+            { value: "connect", label: <TabLabel icon={<Waypoints />} text="How radios connect" /> },
+          ]}
+        />
+      </div>
+
+      {tab === "radios" && d && <RadiosTab d={d} ct={ct} />}
+      {tab === "phones" && d && <PhonesTab d={d} />}
+      {tab === "connect" && (
+        <div className="space-y-4">
+          {status.data ? <RanCard s={status.data} /> : <ErrorBox error={status.error} />}
+          {applied && <RadioValues site={applied} status={status.data} />}
+        </div>
+      )}
+    </Page>
+  );
+}
+
+function TabLabel({ icon, text }: { icon: React.ReactNode; text: string }) {
+  return (
+    <span className="inline-flex items-center gap-1.5 [&>svg]:size-3.5">
+      {icon}
+      {text}
+    </span>
+  );
+}
+
+function Kpis({ d, ct }: { d: RANState; ct: string }) {
+  const radios = (rat: "4g" | "5g") => d.radios.filter((r) => r.rat === rat);
+  const ues = (rat: "4g" | "5g") => d.ues.filter((u) => u.rat === rat);
+  const e = radios("4g");
+  const g = radios("5g");
+  const u4 = ues("4g");
+  const u5 = ues("5g");
+  const sessions = d.dnns.reduce((a, x) => a + x.sessions, 0);
+  return (
+    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <KpiCard
+        label="4G radios"
+        value={has4G(ct) ? e.length : "—"}
+        sub={
+          has4G(ct) ? (
+            <>
+              <N>{e.filter((r) => r.setup_ok).length}</N> set up · <N>{e.reduce((a, r) => a + r.ues, 0)}</N> {e.reduce((a, r) => a + r.ues, 0) === 1 ? "phone" : "phones"} connected
+            </>
+          ) : (
+            "not part of this core"
+          )
+        }
+        tip="eNodeBs with an S1 association to the MME (/enb-info). Set up = their S1 Setup succeeded; phones = UEs with a signalling connection through them now."
+        icon={<Radio />}
+        tone={has4G(ct) && e.length > 0 ? "ok" : "neutral"}
+      />
+      <KpiCard
+        label="5G radios"
+        value={has5G(ct) ? g.length : "—"}
+        sub={
+          has5G(ct) ? (
+            <>
+              <N>{g.filter((r) => r.setup_ok).length}</N> set up · <N>{g.reduce((a, r) => a + r.ues, 0)}</N> {g.reduce((a, r) => a + r.ues, 0) === 1 ? "phone" : "phones"} connected
+            </>
+          ) : (
+            "not part of this core"
+          )
+        }
+        tip="gNodeBs with an NG association to the AMF (/gnb-info). Set up = their NG Setup succeeded; phones = UEs with a signalling connection through them now."
+        icon={<RadioTower />}
+        tone={has5G(ct) && g.length > 0 ? "ok" : "neutral"}
+      />
+      <KpiCard
+        label="Phones"
+        value={d.ues_hidden ? "—" : u4.length + u5.length}
+        sub={
+          d.ues_hidden ? (
+            "needs subscribers.read"
+          ) : (
+            <>
+              <N>{u4.length}</N> attached (4G) · <N>{u5.length}</N> registered (5G) · <N>{[...u4, ...u5].filter((u) => u.connected).length}</N> connected
+            </>
+          )
+        }
+        tip="UEs the MME (4G) and AMF (5G) hold a context for (/ue-info). Connected = a signalling connection now; the others are idle and reached by paging."
+        icon={<Smartphone />}
+        tone={u4.length + u5.length > 0 ? "ok" : "neutral"}
+      />
+      <KpiCard
+        label="Data sessions"
+        value={sessions}
+        sub={
+          <>
+            {d.dnns.length ? d.dnns.map((x, i) => (
+              <span key={x.dnn}>
+                {i > 0 && " · "}
+                {x.dnn} <N>{x.sessions}</N>
+              </span>
+            )) : "none"}
+          </>
+        }
+        tip="PDN connections (4G) and PDU sessions (5G) the SMF holds now, per data network (/pdu-info)."
+        icon={<Waypoints />}
+        tone={sessions > 0 ? "ok" : "neutral"}
+        to="/dnn"
+      />
+    </div>
+  );
+}
+
+function RadiosTab({ d, ct }: { d: RANState; ct: string }) {
+  const [open, setOpen] = useState<Set<string>>(new Set());
+  const key = (r: RANRadio) => `${r.rat}/${r.id}/${r.address}`;
+  if (d.radios.length === 0) {
+    return (
+      <Card>
+        <Empty icon={<Antenna className="size-6" />} title="No radio connected">
+          {has4G(ct) && has5G(ct)
+            ? "No eNodeB has an S1 association with the MME and no gNodeB an NG association with the AMF."
+            : has5G(ct)
+              ? "No gNodeB has an NG association with the AMF."
+              : "No eNodeB has an S1 association with the MME."}{" "}
+          The How radios connect tab lists the addresses and values to set in a radio.
+        </Empty>
+      </Card>
+    );
+  }
+  return (
+    <Card>
+      <CardHeader
+        title="Connected radios"
+        description="Each radio's identity from its S1/NG Setup, where it connects from, the tracking areas and slices it serves, and the phones on it now. Open a row to list its phones."
+      />
+      <Table>
+        <thead>
+          <tr>
+            <Th className="w-8 pr-0" />
+            <Th>Access</Th>
+            <Th>Radio</Th>
+            <Th>Address</Th>
+            <Th>Tracking areas</Th>
+            <Th>Setup</Th>
+            <Th className="text-right">Phones</Th>
+            <Th className="hidden md:table-cell">Connected</Th>
+          </tr>
+        </thead>
+        <tbody>
+          {d.radios.map((r) => {
+            const k = key(r);
+            const isOpen = open.has(k);
+            const rr = RAT[ratOf(r.rat)];
+            const mine = radioUEs(r, d.ues);
+            return (
+              <Fragment key={k}>
+                <tr
+                  className="cursor-pointer hover:bg-surface-2/60"
+                  onClick={() =>
+                    setOpen((cur) => {
+                      const n = new Set(cur);
+                      if (n.has(k)) n.delete(k);
+                      else n.add(k);
+                      return n;
+                    })
+                  }
+                >
+                  <Td className="pr-0 text-fg-subtle">{isOpen ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}</Td>
+                  <Td>
+                    <RatBadge rat={r.rat} />
+                  </Td>
+                  <Td>
+                    <p className="text-[13px] font-medium">{radioLabel(r)}</p>
+                    <Tip content={`The ${rr.radio} ID from its Global ${rr.radio === "eNodeB" ? "eNB" : "gNB"} ID, decimal and hex, with that ID's PLMN (MCC-MNC).`}>
+                      <p className="mono cursor-default text-[11.5px] text-fg-subtle">
+                        ID {r.id} (0x{r.id.toString(16)}) · PLMN {plmnLabel(r.plmn)}
+                      </p>
+                    </Tip>
+                  </Td>
+                  <Td className="mono text-[12.5px]">
+                    {r.address}
+                    <span className="text-fg-subtle">:{r.port || "—"}</span>
+                    <p className="text-[11.5px] text-fg-subtle">
+                      SCTP · {r.streams} streams{r.core ? ` · to ${r.core}` : ""}
+                    </p>
+                  </Td>
+                  <Td className="text-[12.5px]">
+                    {r.tas.length === 0 && <span className="text-fg-subtle">none sent</span>}
+                    {r.tas.map((t) => (
+                      <div key={t.tac} className="mono">
+                        TAC {tacLabel(t.tac, ratOf(r.rat))}
+                        <span className="text-fg-subtle">
+                          {" "}
+                          · {t.plmns.map((p) => plmnLabel(p.plmn) + (p.slices.length ? ` [${p.slices.map((x) => sliceLabel(x.sst, x.sd)).join(", ")}]` : "")).join(", ")}
+                        </span>
+                      </div>
+                    ))}
+                  </Td>
+                  <Td>
+                    <Tip
+                      content={
+                        r.setup_ok
+                          ? `The ${rr.radio}'s ${r.rat === "5g" ? "NG" : "S1"} Setup succeeded: the ${rr.core} accepted its PLMN and tracking areas.`
+                          : `The SCTP association is up but the ${r.rat === "5g" ? "NG" : "S1"} Setup didn't succeed: usually a PLMN or TAC the ${rr.core} doesn't serve (compare with How radios connect), or the setup is still running.`
+                      }
+                    >
+                      <span className="cursor-default">
+                        <Badge tone={r.setup_ok ? "ok" : "warn"}>{r.setup_ok ? "set up" : "not set up"}</Badge>
+                      </span>
+                    </Tip>
+                  </Td>
+                  <Td className="text-right tabular-nums">{r.ues}</Td>
+                  <Td className="hidden text-[12.5px] text-fg-muted md:table-cell">
+                    <Tip content={r.since ? `${new Date(r.since).toLocaleString()}. ${sinceTip(r.since_source, "radio", rr.core)}` : sinceTip("", "radio", rr.core)}>
+                      <span className="cursor-default">
+                        {r.since ? fmtRelative(r.since) : "—"}
+                        {r.since_source === "nf_start" && " (at most)"}
+                      </span>
+                    </Tip>
+                  </Td>
+                </tr>
+                {isOpen && (
+                  <tr>
+                    <Td colSpan={8} className="bg-surface-2/40 px-6 py-2">
+                      {d.ues_hidden ? (
+                        <p className="text-[12.5px] text-fg-subtle">Listing phones needs the subscribers.read permission.</p>
+                      ) : mine.length === 0 ? (
+                        <p className="text-[12.5px] text-fg-subtle">
+                          No phone has this {rr.radio} as its last radio. Idle phones keep the radio they last used.
+                        </p>
+                      ) : (
+                        <UETable ues={mine} compact />
+                      )}
+                    </Td>
+                  </tr>
+                )}
+              </Fragment>
+            );
+          })}
+        </tbody>
+      </Table>
+    </Card>
+  );
+}
+
+function PhonesTab({ d }: { d: RANState }) {
+  if (d.ues.length === 0) {
+    return (
+      <Card>
+        <Empty icon={<Smartphone className="size-6" />} title="No phone attached">
+          Neither the MME nor the AMF holds a UE context now.
+        </Empty>
+      </Card>
+    );
+  }
+  return (
+    <Card>
+      <CardHeader
+        title="Phones"
+        description="Every UE the MME (4G) or AMF (5G) holds a context for, with its serving radio and the address of each session (from the SMF). A phone on 4G and 5G at once has two rows."
+      />
+      <UETable ues={d.ues} radios={d.radios} />
+    </Card>
+  );
+}
+
+function UETable({ ues, radios, compact }: { ues: RANUE[]; radios?: RANRadio[]; compact?: boolean }) {
+  return (
+    <Table>
+      <thead>
+        <tr>
+          <Th>IMSI</Th>
+          <Th>State</Th>
+          {!compact && <Th>Radio</Th>}
+          <Th className="hidden md:table-cell">Cell · TAC</Th>
+          <Th>Sessions</Th>
+        </tr>
+      </thead>
+      <tbody>
+        {ues.map((u) => {
+          const radio = radios?.find((r) => r.rat === u.rat && r.id === u.radio_id);
+          const st = ueState(u);
+          return (
+            <tr key={`${u.rat}/${u.imsi}`}>
+              <Td className="mono whitespace-nowrap text-[12.5px]">
+                <Link to="/subscribers/$imsi" params={{ imsi: u.imsi }} className="hover:text-accent">
+                  {u.imsi}
+                </Link>
+                {u.pei && <Pei raw={u.pei} />}
+              </Td>
+              <Td className="whitespace-nowrap">
+                <LiveState ues={[u]} />
+                {st.tone === "warn" && <AlertTriangle className="ml-1 inline size-3.5 text-warn" />}
+              </Td>
+              {!compact && (
+                <Td className="text-[12.5px]">
+                  {radio ? radioLabel(radio) : u.radio_id ? `ID ${u.radio_id}` : <span className="text-fg-subtle">—</span>}
+                  {radio && <p className="mono text-[11px] text-fg-subtle">{radio.address}</p>}
+                </Td>
+              )}
+              <Td className="mono hidden text-[12.5px] text-fg-muted md:table-cell">
+                {u.cell_id ? `0x${u.cell_id.toString(16)}` : "—"} · {u.tac || "—"}
+              </Td>
+              <Td className="text-[12.5px]">
+                {u.sessions.length === 0 && <span className="text-fg-subtle">none</span>}
+                <div className="flex flex-col gap-0.5">
+                  {ueIPs(u).map((x) => (
+                    <span key={`${x.dnn}/${x.ip}`} className="inline-flex items-center gap-1.5">
+                      <Badge tone={x.dnn.toLowerCase() === "ims" ? "info" : "neutral"}>{x.dnn}</Badge>
+                      <span className="mono">{x.ip}</span>
+                    </span>
+                  ))}
+                  {u.sessions
+                    .filter((x) => !x.ipv4 && !x.ipv6)
+                    .map((x) => (
+                      <span key={`${x.dnn}/${x.id}`} className="inline-flex items-center gap-1.5">
+                        <Badge>{x.dnn}</Badge>
+                        <span className="text-fg-subtle">address not reported</span>
+                      </span>
+                    ))}
+                </div>
+              </Td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </Table>
+  );
+}
+
+type Site = NonNullable<import("@/lib/api").CoreState["applied"]>;
+type Status = import("@/lib/api").Schemas["CoreStatus"];
+
+/** RadioValues lists what to type into a radio's configuration. */
+function RadioValues({ site, status }: { site: Site; status?: Status }) {
+  const id = site.identity;
+  const listen = (nf: string, role: string) =>
+    status?.nfs.find((n) => n.nf === nf)?.listeners?.find((l) => l.role === role);
+  const s1 = listen("mme", "s1ap");
+  const n2 = listen("amf", "ngap");
+  const rows: { label: string; tip: string; value: string; show: boolean }[] = [
+    {
+      label: "PLMN (MCC / MNC)",
+      tip: "Mobile country code and mobile network code the radio broadcasts and puts in its Global eNB/gNB ID. Must match exactly, MNC length included (01 and 001 differ).",
+      value: `${id.mcc} / ${id.mnc}`,
+      show: true,
+    },
+    {
+      label: "Tracking area codes",
+      tip: "TACs the MME/AMF serve. A radio broadcasting another TAC fails its S1/NG Setup (Unknown PLMN or TAC).",
+      value: (id.tacs ?? []).join(", ") || "—",
+      show: true,
+    },
+    {
+      label: "MME address (S1-MME)",
+      tip: "Where eNodeBs open their SCTP association for S1AP, port 36412.",
+      value: s1 ? `${s1.address} SCTP ${s1.port}` : "—",
+      show: has4G(site.core_type),
+    },
+    {
+      label: "AMF address (N2)",
+      tip: "Where gNodeBs open their SCTP association for NGAP, port 38412.",
+      value: n2 ? `${n2.address} SCTP ${n2.port}` : "—",
+      show: has5G(site.core_type),
+    },
+    {
+      label: "Slices (S-NSSAI)",
+      tip: "Slices the AMF serves; a gNodeB lists the ones it supports per tracking area. SST 1 = eMBB; SD optional.",
+      value: (id.slices ?? []).map((x) => sliceLabel(x.sst, x.sd)).join(", ") || "—",
+      show: has5G(site.core_type),
+    },
+    {
+      label: "MME group ID / code",
+      tip: "The MME's GUMMEI parts (MMEGI, MMEC); some eNodeBs ask for them.",
+      value: `${id.mme_gid} / ${id.mme_code}`,
+      show: has4G(site.core_type),
+    },
+    {
+      label: "AMF region / set / pointer",
+      tip: "The AMF's GUAMI parts; gNodeBs learn them in the NG Setup Response.",
+      value: `${id.amf_region} / ${id.amf_set} / ${id.amf_pointer}`,
+      show: has5G(site.core_type),
+    },
+    {
+      label: "Network name",
+      tip: "Full and short network names the core sends phones (shown on the phone's status bar).",
+      value: [id.network_full, id.network_short].filter(Boolean).join(" / ") || "—",
+      show: true,
+    },
+  ];
+  return (
+    <Card>
+      <CardHeader
+        title="Values for the radio"
+        description={
+          <>
+            What to type into an eNodeB's or gNodeB's core settings, from the core in force. Change them in{" "}
+            <Link to="/core" className="text-accent hover:underline">
+              Core setup
+            </Link>
+            ; radios need the same values or their S1/NG Setup fails.
+          </>
+        }
+      />
+      <dl className="grid gap-x-6 gap-y-2 px-4 py-3 text-[13px] sm:grid-cols-[13rem_minmax(0,1fr)]">
+        {rows
+          .filter((r) => r.show)
+          .map((r) => (
+            <div key={r.label} className="contents">
+              <Tip content={r.tip}>
+                <dt className={cn("cursor-default text-fg-muted")}>{r.label}</dt>
+              </Tip>
+              <dd className="mono min-w-0 break-all">{r.value}</dd>
+            </div>
+          ))}
+      </dl>
+      <p className="flex items-center gap-1.5 border-t border-line px-4 py-2 text-[12px] text-fg-muted">
+        <Dot tone="info" /> Time: radios need accurate time; the{" "}
+        <Link to="/config/$component" params={{ component: "chrony" }} className="text-accent hover:underline">
+          Chrony
+        </Link>{" "}
+        page sets whether this host serves NTP to them.
+      </p>
+    </Card>
+  );
+}
+
+/** Pei is the phone's equipment identity under its IMSI: the bare number,
+ * with its kind (IMEISV, IMEI) in words instead of the "imeisv-" prefix. */
+function Pei({ raw }: { raw: string }) {
+  const p = pei(raw);
+  if (!p) return null;
+  return (
+    <p
+      className="text-[11px] text-fg-subtle"
+      title={
+        p.kind === "IMEISV"
+          ? "IMEISV: the phone's IMEI (its equipment serial number) and software version, as it sent them"
+          : p.kind === "IMEI"
+            ? "IMEI: the phone's equipment serial number, as it sent it"
+            : "The equipment identity the phone sent"
+      }
+    >
+      {p.kind && <span className="font-sans">{p.kind} </span>}
+      {p.value}
+    </p>
+  );
+}

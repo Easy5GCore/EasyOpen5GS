@@ -1,0 +1,29 @@
+# Managed by EasyOpen5GS: rendered from the core plan. Your edits are kept:
+# the next core deployment merges them into its new rendering. Peers and
+# listeners are named in the core's 3GPP zones (TS 23.003), served by the
+# local BIND.
+logger:
+  file:
+    path: /var/log/open5gs/scp.log
+#  level: info   # fatal|error|warn|info(default)|debug|trace
+
+global:
+  max:
+    ue: 1024  # The number of UE can be increased depending on memory size.
+#    peer: 64
+
+scp:
+  sbi:
+    server:
+      - address: scp.5gc.mnc001.mcc001.3gppnetwork.org
+        port: 7777
+      # L2: EasyIMS's P-CSCF reaches the PCF through this SCP (N5,
+      # delegated discovery), and the address above is host-local. A second
+      # server: the core's IMS-facing address (network.l2.ims_facing), which
+      # the firewall opens to EasyIMS's addresses only. An IP literal: it is
+      # not one of the core's names.
+      - address: 198.51.100.21
+        port: 7777
+    client:
+      nrf:
+        - uri: http://nrf.5gc.mnc001.mcc001.3gppnetwork.org:7777

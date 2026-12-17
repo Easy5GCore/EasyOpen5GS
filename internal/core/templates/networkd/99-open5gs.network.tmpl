@@ -1,0 +1,16 @@
+# Managed by EasyOpen5GS: one gateway address and route per DNN UE pool.
+[Match]
+Name=ogstun
+
+[Network]
+[[- range .DNNs ]]
+Address=[[ .Gateway ]]/[[ prefixLen .Subnet ]]
+[[- end ]]
+[[ range .DNNs ]]
+[Route]
+Gateway=0.0.0.0
+Destination=[[ .Subnet ]]
+[[ end ]]
+[Link]
+MTUBytes=[[ .MTU ]]
+RequiredForOnline=false

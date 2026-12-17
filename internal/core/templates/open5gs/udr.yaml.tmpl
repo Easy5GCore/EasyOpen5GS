@@ -1,0 +1,7 @@
+[[ template "managed" ]]
+db_uri: mongodb://localhost/open5gs
+[[ template "logger" "udr" ]]
+
+udr:
+[[- template "sbi" "udr" ]]
+[[- template "scp" ]]

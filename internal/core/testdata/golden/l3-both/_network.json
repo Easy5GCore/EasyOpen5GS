@@ -1,0 +1,154 @@
+{
+  "dummies": [
+    {
+      "name": "dummy-mme",
+      "nf": "mme",
+      "addresses": [
+        "10.0.50.97/32"
+      ]
+    },
+    {
+      "name": "dummy-sgwc",
+      "nf": "sgwc",
+      "addresses": [
+        "10.0.50.98/32"
+      ]
+    },
+    {
+      "name": "dummy-sgwu",
+      "nf": "sgwu",
+      "addresses": [
+        "10.0.50.99/32"
+      ]
+    },
+    {
+      "name": "dummy-smf",
+      "nf": "smf",
+      "addresses": [
+        "10.0.50.100/32"
+      ]
+    },
+    {
+      "name": "dummy-upf",
+      "nf": "upf",
+      "addresses": [
+        "10.0.50.101/32"
+      ]
+    },
+    {
+      "name": "dummy-hss",
+      "nf": "hss",
+      "addresses": [
+        "10.0.50.102/32"
+      ]
+    },
+    {
+      "name": "dummy-pcrf",
+      "nf": "pcrf",
+      "addresses": [
+        "10.0.50.103/32"
+      ]
+    },
+    {
+      "name": "dummy-amf",
+      "nf": "amf",
+      "addresses": [
+        "10.0.50.104/32"
+      ]
+    },
+    {
+      "name": "dummy-nrf",
+      "nf": "nrf",
+      "addresses": [
+        "10.0.50.105/32"
+      ]
+    },
+    {
+      "name": "dummy-scp",
+      "nf": "scp",
+      "addresses": [
+        "10.0.50.106/32"
+      ]
+    },
+    {
+      "name": "dummy-ausf",
+      "nf": "ausf",
+      "addresses": [
+        "10.0.50.107/32"
+      ]
+    },
+    {
+      "name": "dummy-udm",
+      "nf": "udm",
+      "addresses": [
+        "10.0.50.108/32"
+      ]
+    },
+    {
+      "name": "dummy-udr",
+      "nf": "udr",
+      "addresses": [
+        "10.0.50.109/32"
+      ]
+    },
+    {
+      "name": "dummy-pcf",
+      "nf": "pcf",
+      "addresses": [
+        "10.0.50.110/32"
+      ]
+    },
+    {
+      "name": "dummy-nssf",
+      "nf": "nssf",
+      "addresses": [
+        "10.0.50.111/32"
+      ]
+    },
+    {
+      "name": "dummy-bsf",
+      "nf": "bsf",
+      "addresses": [
+        "10.0.50.112/32"
+      ]
+    },
+    {
+      "name": "dummy-dns",
+      "nf": "dns",
+      "addresses": [
+        "10.0.50.113/32"
+      ]
+    }
+  ],
+  "transit": {
+    "interface": "ens19",
+    "address": "192.168.253.225/24",
+    "router_id": "192.168.253.225",
+    "area": "0.0.0.0",
+    "priority": 0,
+    "hello": 10,
+    "dead": 40,
+    "mtu_ignore": false,
+    "auth": "none",
+    "source_address": "10.0.50.106"
+  },
+  "advertise": [
+    "10.0.50.97/32",
+    "10.0.50.98/32",
+    "10.0.50.99/32",
+    "10.0.50.100/32",
+    "10.0.50.101/32",
+    "10.0.50.102/32",
+    "10.0.50.103/32",
+    "10.0.50.104/32",
+    "10.0.50.105/32",
+    "10.0.50.106/32",
+    "10.0.50.107/32",
+    "10.0.50.108/32",
+    "10.0.50.109/32",
+    "10.0.50.110/32",
+    "10.0.50.111/32",
+    "10.0.50.112/32",
+    "10.0.50.113/32"
+  ]
+}

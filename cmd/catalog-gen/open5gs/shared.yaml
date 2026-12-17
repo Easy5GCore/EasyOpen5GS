@@ -1,0 +1,1971 @@
+# Open5GS settings catalog: shared library keys (logger, global, db_uri, NF time/serving/default/sbi/metrics, legacy skip keys).
+# Documents Open5GS v2.8.0 (lib/app/ogs-init.c, lib/app/ogs-config.c, lib/sbi/context.c, lib/metrics/context.c, src/<nf>).
+
+# ---------------------------------------------------------------------------
+# NF top-level sections
+# ---------------------------------------------------------------------------
+- match: "NF"
+  nfs: [amf]
+  group: "NF section"
+  type: "section"
+  desc: >-
+    Top-level section of the AMF (Access and Mobility Management Function) configuration (amf.yaml).
+    The AMF is the 5G core's control-plane anchor for UEs: it terminates NAS (Non-Access Stratum) on
+    N1 and NGAP on N2 towards gNBs, and handles registration, mobility and connection management
+    (TS 23.501). Besides its own keys, the shared libraries read sbi, default, time, serving and
+    metrics from here. If the file holds several amf sections the daemon uses the first one, or the
+    N-th (counting from 0) when started with -k N.
+- match: "NF"
+  nfs: [ausf]
+  group: "NF section"
+  type: "section"
+  desc: >-
+    Top-level section of the AUSF (Authentication Server Function) configuration (ausf.yaml). The
+    AUSF runs 5G AKA and EAP-AKA' authentication for UEs on behalf of the AMF, using vectors from
+    the UDM (TS 33.501). The shared libraries read sbi, default, time and serving from here. With
+    several ausf sections the first is used, or the N-th (from 0) with -k N.
+- match: "NF"
+  nfs: [bsf]
+  group: "NF section"
+  type: "section"
+  desc: >-
+    Top-level section of the BSF (Binding Support Function) configuration (bsf.yaml). The BSF
+    stores which PCF serves each PDU session (UE address, DNN) so that an AF (Application Function)
+    such as the IMS P-CSCF can find it (TS 29.521). The shared libraries read sbi, default, time and
+    serving from here. With several bsf sections the first is used, or the N-th (from 0) with -k N.
+- match: "NF"
+  nfs: [hss]
+  group: "NF section"
+  type: "section"
+  desc: >-
+    Top-level section of the HSS (Home Subscriber Server) configuration (hss.yaml). The HSS is the
+    4G/IMS subscriber database front end: it answers the MME over Diameter S6a and the IMS over
+    Cx/Sh, reading subscribers from MongoDB (db_uri). The shared libraries read time, serving and
+    metrics from here. With several hss sections the first is used, or the N-th (from 0) with -k N.
+- match: "NF"
+  nfs: [mme]
+  group: "NF section"
+  type: "section"
+  desc: >-
+    Top-level section of the MME (Mobility Management Entity) configuration (mme.yaml). The MME is
+    the 4G (EPC, Evolved Packet Core) control plane for UEs: S1AP towards eNBs, NAS, S11 GTP-C
+    towards the SGW-C, S6a Diameter towards the HSS and optionally SGs towards an MSC/VLR (TS
+    23.401). The shared libraries read time, serving and metrics from here. With several mme
+    sections the first is used, or the N-th (from 0) with -k N.
+- match: "NF"
+  nfs: [nrf]
+  group: "NF section"
+  type: "section"
+  desc: >-
+    Top-level section of the NRF (Network Repository Function) configuration (nrf.yaml). The NRF is
+    the 5G core's service registry: every SBI NF registers its profile here and discovers its peers
+    through it (Nnrf_NFManagement and Nnrf_NFDiscovery, TS 29.510). The shared libraries read sbi,
+    default, time and serving from here. With several nrf sections the first is used, or the N-th
+    (from 0) with -k N.
+- match: "NF"
+  nfs: [nssf]
+  group: "NF section"
+  type: "section"
+  desc: >-
+    Top-level section of the NSSF (Network Slice Selection Function) configuration (nssf.yaml). The
+    NSSF tells the AMF which network slices (S-NSSAIs) a UE may use and which NRF serves each slice
+    (Nnssf_NSSelection, TS 29.531). The shared libraries read sbi, default, time and serving from
+    here. With several nssf sections the first is used, or the N-th (from 0) with -k N.
+- match: "NF"
+  nfs: [pcf]
+  group: "NF section"
+  type: "section"
+  desc: >-
+    Top-level section of the PCF (Policy Control Function) configuration (pcf.yaml). The PCF gives
+    access/mobility policy to the AMF, session QoS and charging rules to the SMF, and serves AF
+    requests such as IMS voice bearers (N5/Rx equivalent, TS 29.507/29.512/29.514). The shared
+    libraries read sbi, default, time, serving and metrics from here. With several pcf sections the
+    first is used, or the N-th (from 0) with -k N.
+- match: "NF"
+  nfs: [pcrf]
+  group: "NF section"
+  type: "section"
+  desc: >-
+    Top-level section of the PCRF (Policy and Charging Rules Function) configuration (pcrf.yaml).
+    The PCRF is the 4G policy server: Gx towards the SMF/PGW-C and Rx towards the IMS P-CSCF over
+    Diameter (TS 29.212/29.214). The shared libraries read time, serving and metrics from here. With
+    several pcrf sections the first is used, or the N-th (from 0) with -k N.
+- match: "NF"
+  nfs: [scp]
+  group: "NF section"
+  type: "section"
+  desc: >-
+    Top-level section of the SCP (Service Communication Proxy) configuration (scp.yaml). The SCP
+    relays SBI requests between NFs and can perform discovery on their behalf (indirect
+    communication, TS 23.501 Annex E). The shared libraries read sbi, default, time and serving from
+    here. With several scp sections the first is used, or the N-th (from 0) with -k N.
+- match: "NF"
+  nfs: [sgwc]
+  group: "NF section"
+  type: "section"
+  desc: >-
+    Top-level section of the SGW-C (Serving Gateway, control plane) configuration (sgwc.yaml). The
+    SGW-C handles S11 GTP-C from the MME and S5/S8 GTP-C towards the PGW-C (SMF), and controls the
+    SGW-U over PFCP Sxa (TS 23.214). The app library reads time and serving from here. With several
+    sgwc sections the first is used, or the N-th (from 0) with -k N.
+- match: "NF"
+  nfs: [sgwu]
+  group: "NF section"
+  type: "section"
+  desc: >-
+    Top-level section of the SGW-U (Serving Gateway, user plane) configuration (sgwu.yaml). The
+    SGW-U forwards 4G user traffic in GTP-U between eNBs (S1-U) and the PGW-U/UPF (S5-U), under PFCP
+    control from the SGW-C. The app library reads time and serving from here. With several sgwu
+    sections the first is used, or the N-th (from 0) with -k N.
+- match: "NF"
+  nfs: [smf]
+  group: "NF section"
+  type: "section"
+  desc: >-
+    Top-level section of the SMF (Session Management Function) configuration (smf.yaml). The SMF
+    manages 5G PDU sessions and also acts as the 4G PGW-C (S5/S8 GTP-C, Gx, Gy): it allocates UE
+    addresses and controls UPFs over PFCP N4 (TS 23.501/29.244). The shared libraries read sbi,
+    default, time, serving and metrics from here. With several smf sections the first is used, or
+    the N-th (from 0) with -k N.
+- match: "NF"
+  nfs: [udm]
+  group: "NF section"
+  type: "section"
+  desc: >-
+    Top-level section of the UDM (Unified Data Management) configuration (udm.yaml). The UDM
+    generates authentication vectors, de-conceals SUCIs with the home network keys and serves
+    subscription data, reading it from the UDR (TS 29.503). The shared libraries read sbi, default,
+    time and serving from here. With several udm sections the first is used, or the N-th (from 0)
+    with -k N.
+- match: "NF"
+  nfs: [udr]
+  group: "NF section"
+  type: "section"
+  desc: >-
+    Top-level section of the UDR (Unified Data Repository) configuration (udr.yaml). The UDR is the
+    5G front end to the subscriber database in MongoDB (db_uri), serving the UDM and PCF over
+    Nudr (TS 29.504). The shared libraries read sbi, default, time and serving from here. With
+    several udr sections the first is used, or the N-th (from 0) with -k N.
+- match: "NF"
+  nfs: [upf]
+  group: "NF section"
+  type: "section"
+  desc: >-
+    Top-level section of the UPF (User Plane Function) configuration (upf.yaml). The UPF forwards
+    user traffic between the RAN (GTP-U on N3, or S1-U/S5-U as 4G PGW-U) and data networks through
+    its TUN devices, under PFCP control from the SMF (TS 29.244). The shared libraries read time,
+    serving and metrics from here. With several upf sections the first is used, or the N-th (from 0)
+    with -k N.
+
+# ---------------------------------------------------------------------------
+# logger
+# ---------------------------------------------------------------------------
+- match: "logger"
+  group: "Logging"
+  type: "section"
+  example: |-
+    file:
+      path: /var/log/open5gs/amf.log
+    level: info
+  desc: >-
+    Logging of this daemon. Open5GS always writes its log to standard error (the systemd journal
+    when it runs as a service); file adds a log file. level sets the verbosity and domain limits it
+    to some modules. Command-line options win over this section: -l FILE replaces the file path,
+    -e LEVEL replaces level and -m DOMAINS replaces domain.
+- match: "logger.level"
+  group: "Logging"
+  type: "enum"
+  values: ["none", "fatal", "error", "warn", "info", "debug", "trace"]
+  default: "info"
+  example: "info"
+  desc: >-
+    Most detailed message level that is logged (case-insensitive). none = log nothing; fatal = only
+    errors that stop the daemon; error = errors and fatal; warn = also warnings (configuration
+    problems, rejected peers); info = also normal operation (registrations, sessions, peer
+    associations); debug = also per-message processing details, very verbose; trace = everything
+    including message hex dumps, for development only. Applies to every log domain, or only to the
+    domains listed in logger.domain. Absent: info (OGS_LOG_DEFAULT in lib/core). Any other word
+    stops the daemon at start-up with "Invalid LOG-LEVEL". The -e option overrides it.
+- match: "logger.domain"
+  group: "Logging"
+  type: "string"
+  example: "sbi,amf,gmm"
+  desc: >-
+    Restricts logger.level to some log domains (modules). Give domain names separated by commas,
+    colons, spaces or tabs, e.g. "sbi,amf,gmm"; names are matched case-insensitively and unknown
+    names are silently ignored. The listed domains get logger.level (or info if level is absent);
+    all other domains stay at info. Absent: level applies to every domain. Domains in v2.8.0: core,
+    app, mem, sock, event, thread, tlv (core libraries); sbi (HTTP/2 SBI), gtp (GTP-C/GTP-U), pfcp,
+    sctp, ngap, s1ap, nas, diam (Diameter), dbi (MongoDB), metrics; NF modules amf, ausf, bsf, hss,
+    mme, nrf, nssf, pcf, pcrf, scp, sepp, sgwc, sgwu, smf, udm, udr, upf; NAS state machines gmm
+    and gsm (5G mobility and session) and emm and esm (4G mobility and session). Each daemon only
+    knows the domains it installs. The -m option overrides it.
+- match: "logger.file"
+  group: "Logging"
+  type: "section"
+  example: |-
+    path: /var/log/open5gs/amf.log
+    timestamp: true
+  desc: >-
+    Log file settings: path (where to write) and timestamp (prefix each line with the time). The log
+    file is written in addition to standard error. Absent: no log file. The legacy form "file:
+    /path/to.log" (a plain string) is still accepted as the path, with a warning asking to change it
+    to file: path: /path/to.log.
+- match: "logger.default"
+  group: "Logging"
+  type: "section"
+  example: |-
+    timestamp: false
+  desc: >-
+    Settings of the default log output, standard error (the systemd journal under systemd). Only
+    timestamp is used here; a path under default is ignored.
+- match: "logger.*"
+  group: "Logging"
+  type: "section"
+  desc: >-
+    Any sub-section of logger. The parser walks every key under logger, but only default (standard
+    error output) and file (log file) have a meaning; other keys besides level and domain are
+    ignored without a warning.
+- match: "logger.*.path"
+  group: "Logging"
+  type: "string"
+  example: "/var/log/open5gs/amf.log"
+  desc: >-
+    Path of the log file; only used as logger.file.path (ignored under logger.default). The
+    directory must exist and be writable by the daemon's user, otherwise it stops at start-up with
+    "cannot open log file". The file is opened in append mode; rotation is left to logrotate. The -l
+    option overrides it. Absent: no log file, logs go to standard error only. EasyOpen5GS writes
+    /var/log/open5gs/<nf>.log.
+- match: "logger.*.timestamp"
+  group: "Logging"
+  type: "bool"
+  default: "true"
+  example: "false"
+  desc: >-
+    Whether each log line starts with a date/time stamp. Under logger.default it controls standard
+    error, under logger.file the log file. true/yes (any case) or a non-zero number mean true;
+    anything else false. Absent: standard error has timestamps, and the file follows the
+    logger.default setting. Turning it off for standard error avoids double timestamps in the
+    systemd journal, which stamps lines itself.
+- match: "logger.file.path"
+  group: "Logging"
+  type: "string"
+  example: "/var/log/open5gs/amf.log"
+  desc: >-
+    Path of the log file. The directory must exist and be writable by the daemon's user, otherwise
+    it stops at start-up with "cannot open log file". The file is opened in append mode; rotation is
+    left to logrotate. The -l option overrides it. Absent: no log file, logs go to standard error
+    only. EasyOpen5GS writes /var/log/open5gs/<nf>.log.
+- match: "logger.file.timestamp"
+  group: "Logging"
+  type: "bool"
+  example: "true"
+  default_text: "same as logger.default.timestamp (true when that is absent)"
+  desc: >-
+    Whether lines in the log file start with a date/time stamp. true/yes (any case) or a non-zero
+    number mean true; anything else false. Absent: follows logger.default.timestamp, which itself
+    defaults to true.
+- match: "logger.default.timestamp"
+  group: "Logging"
+  type: "bool"
+  default: "true"
+  example: "false"
+  desc: >-
+    Whether lines written to standard error start with a date/time stamp. true/yes (any case) or a
+    non-zero number mean true; anything else false. Absent: true. Set false when the daemon runs
+    under systemd, whose journal already stamps every line. Also the default for
+    logger.file.timestamp.
+
+# ---------------------------------------------------------------------------
+# db_uri
+# ---------------------------------------------------------------------------
+- match: "db_uri"
+  group: "Database"
+  type: "string"
+  example: "mongodb://localhost/open5gs"
+  wizard: true
+  desc: >-
+    MongoDB connection URI of the subscriber database, in MongoDB's standard form
+    mongodb://[user:password@]host[:port][,host2...]/database[?options]. The database name in the
+    path (open5gs) is where the subscribers collection lives; the WebUI and the EasyOpen5GS
+    subscriber pages use the same database. Used by the HSS and the UDR, which require it (they
+    abort at start-up without it), and by the PCF and PCRF, which read each subscriber's session QoS
+    and PCC (policy and charging control) data from it unless a matching policy entry exists in
+    their own YAML; without db_uri they only use those YAML policies. Other NFs ignore it. The
+    DB_URI environment variable, when set, overrides this key. No default.
+
+# ---------------------------------------------------------------------------
+# global
+# ---------------------------------------------------------------------------
+- match: "global"
+  group: "Global settings"
+  type: "section"
+  example: |-
+    max:
+      ue: 1024
+  desc: >-
+    Process-wide settings of this daemon, read before its NF section: capacity limits (max), packet
+    buffer pools (pool), legacy socket defaults (sockopt) and feature flags (parameter). Each NF's
+    file has its own global section; keep flags that concern several NFs (no_ipv4, no_ipv6,
+    prefer_ipv4) the same in every file.
+- match: "global.parameter"
+  group: "Global parameters"
+  type: "section"
+  example: |-
+    no_ipv6: true
+  desc: >-
+    Feature and compatibility flags. All are booleans: true/yes (any case) or a non-zero number mean
+    true, anything else false; all default to false. Unknown names log "unknown key" and are
+    ignored. Many no_<nf> flags only matter to Open5GS's own test programs.
+- match: "global.parameter.no_hss"
+  group: "Global parameters"
+  type: "bool"
+  default: "false"
+  desc: >-
+    Only used by Open5GS's built-in test programs (tests/app), which start all NFs in one process:
+    true skips starting the HSS (Home Subscriber Server) there. The open5gs-hssd daemon and the
+    other daemons parse it and ignore it.
+- match: "global.parameter.no_mme"
+  group: "Global parameters"
+  type: "bool"
+  default: "false"
+  desc: >-
+    Only used by Open5GS's built-in test programs (tests/app): true skips starting the MME (Mobility
+    Management Entity) there. The daemons parse it and ignore it.
+- match: "global.parameter.no_sgwc"
+  group: "Global parameters"
+  type: "bool"
+  default: "false"
+  desc: >-
+    Only used by Open5GS's built-in test programs (tests/app): true skips starting the SGW-C
+    (Serving Gateway control plane) there. The daemons parse it and ignore it.
+- match: "global.parameter.no_sgwu"
+  group: "Global parameters"
+  type: "bool"
+  default: "false"
+  desc: >-
+    Only used by Open5GS's built-in test programs (tests/app): true skips starting the SGW-U
+    (Serving Gateway user plane) there. The daemons parse it and ignore it.
+- match: "global.parameter.no_sgw"
+  group: "Global parameters"
+  type: "bool"
+  default: "false"
+  desc: >-
+    Legacy: left over from releases with a single SGW (Serving Gateway) daemon. v2.8.0 parses and
+    stores it but nothing reads it; it has no effect. Use no_sgwc/no_sgwu for the test programs.
+- match: "global.parameter.no_pgw"
+  group: "Global parameters"
+  type: "bool"
+  default: "false"
+  desc: >-
+    Legacy: left over from releases with a separate PGW (PDN Gateway) daemon (the SMF and UPF now
+    play that role). v2.8.0 parses and stores it but nothing reads it; it has no effect.
+- match: "global.parameter.no_pcrf"
+  group: "Global parameters"
+  type: "bool"
+  default: "false"
+  desc: >-
+    Only used by Open5GS's built-in test programs (tests/app): true skips starting the PCRF (Policy
+    and Charging Rules Function) there. The daemons parse it and ignore it.
+- match: "global.parameter.no_nrf"
+  group: "Global parameters"
+  type: "bool"
+  default: "false"
+  desc: >-
+    When true, this NF ignores its sbi.client.nrf section, so it runs without an NRF (Network
+    Repository Function) client: no registration, heartbeat or direct discovery, and all SBI
+    traffic must go through the SCP (sbi.client.scp). The test programs also use it to skip starting
+    the NRF. Default false.
+- match: "global.parameter.no_scp"
+  group: "Global parameters"
+  type: "bool"
+  default: "false"
+  desc: >-
+    When true, this NF ignores its sbi.client.scp section (on the SCP itself: sbi.client.next_scp),
+    so it talks to the NRF and its peers directly (direct communication). The test programs also use
+    it to skip starting the SCP. Default false.
+- match: "global.parameter.no_sepp"
+  group: "Global parameters"
+  type: "bool"
+  default: "false"
+  desc: >-
+    Only used by Open5GS's built-in test programs (tests/app): true skips starting the SEPP
+    (Security Edge Protection Proxy, used for 5G roaming) there. The daemons parse it and ignore it.
+- match: "global.parameter.no_amf"
+  group: "Global parameters"
+  type: "bool"
+  default: "false"
+  desc: >-
+    Only used by Open5GS's built-in test programs (tests/app): true skips starting the AMF (Access
+    and Mobility Management Function) there. The daemons parse it and ignore it.
+- match: "global.parameter.no_smf"
+  group: "Global parameters"
+  type: "bool"
+  default: "false"
+  desc: >-
+    Only used by Open5GS's built-in test programs (tests/app): true skips starting the SMF (Session
+    Management Function) there. The daemons parse it and ignore it.
+- match: "global.parameter.no_upf"
+  group: "Global parameters"
+  type: "bool"
+  default: "false"
+  desc: >-
+    Only used by Open5GS's built-in test programs (tests/app): true skips starting the UPF (User
+    Plane Function) there. The daemons parse it and ignore it.
+- match: "global.parameter.no_ausf"
+  group: "Global parameters"
+  type: "bool"
+  default: "false"
+  desc: >-
+    Only used by Open5GS's built-in test programs (tests/app): true skips starting the AUSF
+    (Authentication Server Function) there. The daemons parse it and ignore it.
+- match: "global.parameter.no_udm"
+  group: "Global parameters"
+  type: "bool"
+  default: "false"
+  desc: >-
+    Only used by Open5GS's built-in test programs (tests/app): true skips starting the UDM (Unified
+    Data Management) there. The daemons parse it and ignore it.
+- match: "global.parameter.no_pcf"
+  group: "Global parameters"
+  type: "bool"
+  default: "false"
+  desc: >-
+    Only used by Open5GS's built-in test programs (tests/app): true skips starting the PCF (Policy
+    Control Function) there. The daemons parse it and ignore it.
+- match: "global.parameter.no_nssf"
+  group: "Global parameters"
+  type: "bool"
+  default: "false"
+  desc: >-
+    Only used by Open5GS's built-in test programs (tests/app): true skips starting the NSSF (Network
+    Slice Selection Function) there. The daemons parse it and ignore it.
+- match: "global.parameter.no_bsf"
+  group: "Global parameters"
+  type: "bool"
+  default: "false"
+  desc: >-
+    Only used by Open5GS's built-in test programs (tests/app): true skips starting the BSF (Binding
+    Support Function) there. The daemons parse it and ignore it.
+- match: "global.parameter.no_udr"
+  group: "Global parameters"
+  type: "bool"
+  default: "false"
+  desc: >-
+    Only used by Open5GS's built-in test programs (tests/app): true skips starting the UDR (Unified
+    Data Repository) there. The daemons parse it and ignore it.
+- match: "global.parameter.no_ipv4"
+  group: "Global parameters"
+  type: "bool"
+  default: "false"
+  desc: >-
+    When true, IPv4 is not used: IPv4 addresses are dropped when the daemon creates its listeners
+    (SBI, metrics, GTP-C/GTP-U, PFCP, NGAP/S1AP) and when it picks addresses of GTP and PFCP peers.
+    Use on IPv6-only hosts. Setting both no_ipv4 and no_ipv6 stops the daemon at start-up. Default
+    false.
+- match: "global.parameter.no_ipv6"
+  group: "Global parameters"
+  type: "bool"
+  default: "false"
+  desc: >-
+    When true, IPv6 is not used: IPv6 addresses are dropped when the daemon creates its listeners
+    (SBI, metrics, GTP-C/GTP-U, PFCP, NGAP/S1AP) and when it picks addresses of GTP and PFCP peers.
+    Useful when host names resolve to both families but only IPv4 is routed. Setting both no_ipv4
+    and no_ipv6 stops the daemon at start-up. Default false.
+- match: "global.parameter.prefer_ipv4"
+  group: "Global parameters"
+  type: "bool"
+  default: "false"
+  desc: >-
+    When a peer has both an IPv4 and an IPv6 address (GTP-C/GTP-U peers taken from F-TEIDs, GTP and
+    PFCP peers configured by name, MME SGW/SGSN entries), try IPv4 first; the PFCP Node ID also
+    carries the IPv4 address when both families are advertised. Default false: IPv6 is preferred.
+    Set it the same in every NF.
+- match: "global.parameter.multicast"
+  group: "Global parameters"
+  type: "bool"
+  default: "false"
+  desc: >-
+    UPF only. In stock Open5GS, true copies a downlink IPv6 multicast packet that matches no PDR
+    (Packet Detection Rule) to the first PDU session with an IPv6 address instead of dropping it. In
+    Globex5GS (the build EasyOpen5GS installs) it no longer forwards anything: the UPF only logs a
+    warning pointing to upf.multicast, which configures multicast per TUN and DNN. Ignored by
+    other NFs. Default false.
+- match: "global.parameter.use_openair"
+  group: "Global parameters"
+  type: "bool"
+  default: "false"
+  desc: >-
+    MME only: compatibility with OpenAirInterface (OAI) UEs. When true the MME leaves the HashMME
+    IE out of the NAS Security Mode Command (TS 33.401 requires it, OAI UEs do not support it) and
+    sends a 1-octet EPS network feature support IE in Attach/TAU Accept instead of 2 octets.
+    Default false: standard behaviour.
+- match: "global.parameter.use_upg_vpp"
+  group: "Global parameters"
+  type: "bool"
+  default: "false"
+  desc: >-
+    SMF only: compatibility with UPG-VPP (the VPP-based user plane from Travelping) as the UPF. When
+    true the SMF adds the Network Instance (the DNN/APN name) to the PDRs/FARs it creates towards
+    the CP function and the UE IP address to uplink PDRs in PFCP. Leave false with the Open5GS UPF.
+- match: "global.parameter.fake_csfb"
+  group: "Global parameters"
+  type: "bool"
+  default: "false"
+  desc: >-
+    MME only. When a subscriber's Network-Access-Mode in the HSS is packet-only, the MME normally
+    answers a combined EPS/IMSI attach with "EPS only". When true it answers "combined EPS/IMSI"
+    anyway, so UEs that insist on CS fallback (CSFB) believe it is available even without an
+    SGs/MSC link. A test aid; voice calls via CSFB still cannot work. Default false.
+- match: "global.parameter.no_ims"
+  group: "Global parameters"
+  type: "bool"
+  default: "false"
+  desc: >-
+    MME only. When true the MME clears the "IMS voice over PS session in S1 mode" bit of the EPS
+    network feature support IE in Attach and TAU Accept, telling UEs the network has no IMS voice
+    (VoLTE), so they use CS fallback or data only. Default false: the bit is set. Keep false when
+    the core is paired with an IMS such as EasyIMS. The AMF always advertises IMS voice over PS in
+    5G and ignores this flag.
+- match: "global.parameter.no_ipv4v6_local_addr_in_packet_filter"
+  group: "Global parameters"
+  type: "bool"
+  default: "false"
+  desc: >-
+    SMF only. When building UE packet filters (EPS bearer TFTs and 5G QoS rules) from PCC flow
+    descriptions, leave out the IPv4/IPv6 "local address" components (the UE side address). Needed
+    for LTE UEs before Release 11, which reject those component types (TS 24.008 §10.5.6.12).
+    Default false: local addresses are included.
+- match: "global.parameter.no_pfcp_rr_select"
+  group: "Global parameters"
+  type: "bool"
+  default: "false"
+  desc: >-
+    SMF and SGW-C. They first pick a UPF/SGW-U whose pfcp.client entry matches the session (DNN,
+    TAC, cell ID). When none matches they normally fall back to round-robin over all associated
+    peers. When true the round-robin fallback is turned off and the first configured peer is used
+    (with an error log). Default false: round-robin on.
+- match: "global.parameter.no_time_zone_information"
+  group: "Global parameters"
+  type: "bool"
+  default: "false"
+  desc: >-
+    AMF and MME. When true the network's local time zone, universal time and daylight saving time
+    are not sent to UEs (5G NAS Configuration Update Command, 4G EMM Information). Default false:
+    they are sent, taken from the host's clock and time zone, so keep the host synchronised (chrony)
+    and its time zone correct.
+
+- match: "global.max"
+  group: "Capacity limits"
+  type: "section"
+  example: |-
+    ue: 1024
+    peer: 64
+  desc: >-
+    Capacity limits that size the daemon's preallocated memory pools at start-up. Larger values use
+    more memory; exceeding a limit at run time makes the NF reject the extra UE, session or peer.
+- match: "global.max.ue"
+  group: "Capacity limits"
+  type: "int"
+  unit: "count"
+  default: "1024"
+  example: "1024"
+  desc: >-
+    Maximum number of UEs this NF handles at once. It sizes the UE contexts and everything derived
+    from them: sessions, bearers and tunnels, GTP-U buffers, and 16 timers, events, messages,
+    sockets, transactions and HTTP/2 streams per UE; IMS identities on the HSS. Absent: 1024. Raise
+    it on every NF that handles UEs when serving more subscribers; memory grows linearly.
+- match: "global.max.peer"
+  group: "Capacity limits"
+  type: "int"
+  unit: "count"
+  default: "64"
+  example: "64"
+  aliases: [enb]
+  desc: >-
+    Maximum number of peers. It sizes the NF-instance pool for SBI peers (16 services and 16
+    subscriptions per instance), SBI clients, GTP nodes (unless gtp_peer is set), CS maps and the
+    MME's SGW/PGW/SGSN/VLR tables. The AMF and MME keep 2 x peer gNB/eNB contexts and refuse a new
+    NG Setup / S1 Setup once peer gNBs/eNBs are connected. Absent: 64. The older name enb is
+    accepted for the same value.
+- match: "global.max.enb"
+  group: "Capacity limits"
+  type: "int"
+  unit: "count"
+  default: "64"
+  desc: >-
+    Legacy name of global.max.peer, accepted for old configurations: it sets the same value (the
+    peer limit, including the number of eNBs/gNBs the MME/AMF accepts). Use peer instead.
+- match: "global.max.gtp_peer"
+  group: "Capacity limits"
+  type: "int"
+  unit: "count"
+  default_text: "global.max.peer (64 when that is absent)"
+  example: "256"
+  desc: >-
+    Size of the GTP node pool: the number of GTP-C and GTP-U peers (for example eNBs/gNBs sending
+    GTP-U to the UPF or SGW-U) the daemon can track. Absent or 0: same as global.max.peer. Raise it
+    on a UPF/SGW-U facing many base stations.
+
+- match: "global.pool"
+  group: "Packet buffer pools"
+  type: "section"
+  example: |-
+    "128": 65536
+  desc: >-
+    Sizes of the preallocated packet-buffer pools, one per buffer size class. No effect in v2.8.0
+    as built: lib/core/ogs-core.h defines OGS_USE_TALLOC 1, so packet buffers are allocated on
+    demand with talloc and these counts are parsed but unused. They only matter for builds with
+    OGS_USE_TALLOC 0.
+- match: "global.pool.128"
+  group: "Packet buffer pools"
+  type: "int"
+  unit: "count"
+  default_text: "none in v2.8.0 (65536 in builds without talloc)"
+  desc: >-
+    Number of preallocated 128-byte packet buffers. No effect in v2.8.0 (buffers are allocated on
+    demand with talloc); used only by builds with OGS_USE_TALLOC 0, where the default is 65536.
+- match: "global.pool.256"
+  group: "Packet buffer pools"
+  type: "int"
+  unit: "count"
+  default_text: "none in v2.8.0 (16384 in builds without talloc)"
+  desc: >-
+    Number of preallocated 256-byte packet buffers. No effect in v2.8.0 (buffers are allocated on
+    demand with talloc); used only by builds with OGS_USE_TALLOC 0, where the default is 16384.
+- match: "global.pool.512"
+  group: "Packet buffer pools"
+  type: "int"
+  unit: "count"
+  default_text: "none in v2.8.0 (4096 in builds without talloc)"
+  desc: >-
+    Number of preallocated 512-byte packet buffers. No effect in v2.8.0 (buffers are allocated on
+    demand with talloc); used only by builds with OGS_USE_TALLOC 0, where the default is 4096.
+- match: "global.pool.1024"
+  group: "Packet buffer pools"
+  type: "int"
+  unit: "count"
+  default_text: "none in v2.8.0 (2048 in builds without talloc)"
+  desc: >-
+    Number of preallocated 1024-byte packet buffers. No effect in v2.8.0 (buffers are allocated on
+    demand with talloc); used only by builds with OGS_USE_TALLOC 0, where the default is 2048.
+- match: "global.pool.2048"
+  group: "Packet buffer pools"
+  type: "int"
+  unit: "count"
+  default_text: "none in v2.8.0 (1024 in builds without talloc)"
+  desc: >-
+    Number of preallocated 2048-byte packet buffers. No effect in v2.8.0 (buffers are allocated on
+    demand with talloc); used only by builds with OGS_USE_TALLOC 0, where the default is 1024.
+- match: "global.pool.8192"
+  group: "Packet buffer pools"
+  type: "int"
+  unit: "count"
+  default_text: "none in v2.8.0 (256 in builds without talloc)"
+  desc: >-
+    Number of preallocated 8192-byte packet buffers. No effect in v2.8.0 (buffers are allocated on
+    demand with talloc); used only by builds with OGS_USE_TALLOC 0, where the default is 256.
+- match: "global.pool.32768"
+  group: "Packet buffer pools"
+  type: "int"
+  unit: "count"
+  default_text: "none in v2.8.0 (64 in builds without talloc)"
+  desc: >-
+    Number of preallocated 32768-byte packet buffers. No effect in v2.8.0 (buffers are allocated on
+    demand with talloc); used only by builds with OGS_USE_TALLOC 0, where the default is 64.
+- match: "global.pool.big"
+  group: "Packet buffer pools"
+  type: "int"
+  unit: "count"
+  default_text: "none in v2.8.0 (8 in builds without talloc)"
+  desc: >-
+    Number of preallocated big (1 MiB) packet buffers. No effect in v2.8.0 (buffers are allocated on
+    demand with talloc); used only by builds with OGS_USE_TALLOC 0, where the default is 8.
+
+- match: "global.sockopt"
+  group: "Global socket options"
+  type: "section"
+  desc: >-
+    Legacy process-wide socket options. v2.8.0 parses no_delay and linger into its global settings
+    but no code reads them, so they have no effect. Socket options now go per listener or peer in
+    an option block (option.tcp_nodelay, option.sctp_nodelay, option.so_linger, option.sctp.*).
+- match: "global.sockopt.no_delay"
+  group: "Global socket options"
+  type: "bool"
+  default: "true"
+  desc: >-
+    Legacy: meant to turn on TCP_NODELAY/SCTP_NODELAY (send small packets without waiting to
+    coalesce them). Parsed (default true) but unused in v2.8.0, so it has no effect; use
+    option.tcp_nodelay / option.sctp_nodelay on a server or peer instead (both default to true).
+- match: "global.sockopt.linger"
+  group: "Global socket options"
+  type: "int"
+  unit: "seconds"
+  desc: >-
+    Legacy: meant to turn on SO_LINGER with this timeout (how long close() waits to send queued
+    data). Parsed but unused in v2.8.0, so it has no effect; use option.so_linger (l_onoff,
+    l_linger) on a server or peer instead.
+
+# ---------------------------------------------------------------------------
+# serving PLMN
+# ---------------------------------------------------------------------------
+- match: "NF.serving"
+  group: "Serving PLMN"
+  type: "list-of-mappings"
+  example: |-
+    - plmn_id:
+        mcc: 999
+        mnc: 70
+  desc: >-
+    PLMNs (Public Land Mobile Networks) this NF serves, i.e. the home network identities of this
+    core; up to 12 entries. The NF puts them in its NF profile (plmnList, TS 29.510). The NRF checks
+    the PLMNs of registering NFs against them and fills them into profiles that have none. The SBI
+    library uses them to tell home from visiting subscribers (a SUPI or PLMN outside the list is
+    roaming and goes via the SEPP). Absent: no PLMN checks and no roaming decisions. The upstream
+    samples set it on the NRF ("5G roaming requires PLMN in NRF"); EasyOpen5GS writes the core's
+    PLMN there. On other NFs the app library still applies it, but the NF's own parser also logs a
+    harmless "unknown key `serving`" warning.
+- match: "NF.serving[].plmn_id"
+  group: "Serving PLMN"
+  type: "section"
+  example: |-
+    mcc: 999
+    mnc: 70
+  desc: >-
+    One PLMN identity, given as mcc and mnc (TS 23.003 §2.2). Both are required: an entry with only
+    one of them is logged as "Invalid [MCC, MNC]" and skipped.
+- match: "NF.serving[].plmn_id.mcc"
+  group: "Serving PLMN"
+  type: "string"
+  range: "3 digits"
+  example: "999"
+  wizard: true
+  desc: >-
+    MCC (Mobile Country Code) of the served PLMN: 3 decimal digits (e.g. 001 test, 999 private
+    networks, 310 USA). Must equal the MCC used in the AMF/MME identities and in the subscribers'
+    IMSIs.
+- match: "NF.serving[].plmn_id.mnc"
+  group: "Serving PLMN"
+  type: "string"
+  range: "2 or 3 digits"
+  example: "70"
+  wizard: true
+  desc: >-
+    MNC (Mobile Network Code) of the served PLMN: 2 or 3 decimal digits. The number of digits
+    written is kept (01 and 001 are different MNCs), so write it exactly as in the IMSIs and in the
+    other NFs.
+
+# ---------------------------------------------------------------------------
+# time
+# ---------------------------------------------------------------------------
+- match: "NF.time"
+  group: "NF timers"
+  type: "section"
+  example: |-
+    message:
+      duration: 10000
+  desc: >-
+    Timers. Read by the app library for every NF: nf_instance and subscription (NRF registration and
+    subscriptions), message (signalling response wait and retransmission) and handover. NAS timers
+    sent to UEs: t3502 and t3512 (AMF), t3402, t3412, t3423 and t3396 (MME). Units differ: NRF
+    timers in seconds, message and handover in milliseconds, NAS timers in seconds. Only the AMF
+    and MME parsers know this key; on the other NFs (except the NRF) their own parser logs a
+    harmless "unknown key `time`" warning while the app library still applies the shared timers.
+- match: "NF.time.nf_instance"
+  group: "NF timers"
+  type: "section"
+  example: |-
+    heartbeat: 10
+    validity: 30
+  desc: >-
+    Timers of NF registration with the NRF (Network Repository Function): heartbeat interval and
+    discovery-result validity (TS 29.510).
+- match: "NF.time.nf_instance.heartbeat"
+  nfs: [nrf]
+  group: "NF timers"
+  type: "int"
+  unit: "seconds"
+  default: "10"
+  example: "10"
+  desc: >-
+    Heartbeat interval the NRF assigns to NFs that register without proposing their own
+    heartBeatTimer (NFProfile, TS 29.510); it is returned in the registration response.
+    Each NF must send an NFUpdate heartbeat within this interval; the NRF declares an NF lost and
+    removes it when nothing arrives within the interval plus 1 second. Absent or 0: 10 seconds
+    (src/nrf/context.c). Shorter values detect failed NFs sooner at the cost of more SBI traffic.
+- match: "NF.time.nf_instance.heartbeat"
+  nfs: [amf, ausf, bsf, hss, mme, nssf, pcf, pcrf, scp, sgwc, sgwu, smf, udm, udr, upf]
+  group: "NF timers"
+  type: "int"
+  unit: "seconds"
+  default: "0"
+  default_text: "0 (not proposed: the NRF's value is used, 10 s with the Open5GS NRF)"
+  example: "10"
+  desc: >-
+    Heartbeat interval this NF proposes to the NRF in its NF profile (heartBeatTimer, TS 29.510)
+    when it registers; the NF then sends an NFUpdate heartbeat at that interval. Absent or 0: the NF
+    proposes none and uses the interval the NRF returns (10 seconds with the Open5GS NRF). NFs
+    without SBI (HSS, MME, PCRF, SGW-C, SGW-U, UPF) accept the key and ignore it.
+- match: "NF.time.nf_instance.validity"
+  group: "NF timers"
+  type: "int"
+  unit: "seconds"
+  default: "30"
+  range: ">= 1"
+  example: "30"
+  desc: >-
+    Used by the NRF: the validityPeriod it returns with NF discovery results (SearchResult, TS 29.510),
+    i.e. how long a consumer may cache the discovered NF profiles before discovering
+    again; consumers apply it when they receive it. Other NFs parse it but do not use it. Absent: 30
+    seconds. 0 is rejected: every NF refuses to start with "NF Instance validity-time should not 0".
+- match: "NF.time.subscription"
+  group: "NF timers"
+  type: "section"
+  example: |-
+    validity: 86400
+  desc: >-
+    Timer of NF status subscriptions at the NRF (Nnrf_NFManagement NFStatusSubscribe, TS 29.510).
+- match: "NF.time.subscription.validity"
+  group: "NF timers"
+  type: "int"
+  unit: "seconds"
+  default: "86400"
+  example: "86400"
+  desc: >-
+    Used by the NRF: lifetime it grants to a new NF status subscription (validityTime in the
+    subscription response, TS 29.510). The subscribing NF must renew it (PATCH) before it
+    expires or stops receiving NF change notifications; the renewed lifetime is whatever the NF
+    requests. 0: no validityTime, subscriptions never expire. Absent: 86400 (1 day). Other NFs
+    ignore it.
+- match: "NF.time.message"
+  group: "NF timers"
+  type: "section"
+  example: |-
+    duration: 10000
+  desc: >-
+    Base wait time for responses to signalling requests; the SBI, PFCP and GTP retransmission timers
+    are derived from it.
+- match: "NF.time.message.duration"
+  group: "NF timers"
+  type: "int"
+  unit: "ms"
+  default: "10000"
+  range: ">= 1"
+  example: "10000"
+  desc: >-
+    How long the NF waits for a response to a request it sent. From it Open5GS derives: the SBI
+    (HTTP/2) client wait time (equal to it, also sent as the 3gpp-Sbi-Max-Rsp-Time header) and
+    connection deadline (+1 s); the PFCP T1 and GTP-C T3 retransmission timers (duration / 4,
+    retried 3 times; 2.5 s by default) and their holding times; the SBI reconnect and PFCP
+    association retry intervals (at least 3 s) and the PFCP no-heartbeat timeout (at least 10 s).
+    Absent: 10000 ms. Upstream recommends at least 9000 ms, since a paging attempt (3 tries of 2 s)
+    must finish before a GTP-C or SBI request times out. 0 aborts the daemon.
+- match: "NF.time.handover"
+  group: "NF timers"
+  type: "section"
+  example: |-
+    duration: 300
+  desc: >-
+    Handover completion delay used by the AMF, MME and SMF.
+- match: "NF.time.handover.duration"
+  group: "NF timers"
+  type: "int"
+  unit: "ms"
+  default: "300"
+  example: "300"
+  desc: >-
+    After a handover completes (Handover Notify), the AMF/MME waits this long before sending UE
+    Context Release Command to the source gNB/eNB, and the SMF waits this long before removing the
+    indirect data forwarding tunnels, so packets still in flight through the source can drain.
+    Absent: 300 ms. Other NFs ignore it.
+- match: "NF.time.t3502"
+  group: "NAS timers"
+  type: "section"
+  example: |-
+    value: 720
+  desc: >-
+    T3502 settings (5G registration retry timer). Only the AMF uses it; the app library of the other
+    NFs accepts the key and ignores it. Write it as a mapping with a value (t3502: {value: 720}): in
+    Globex5GS a bare number, a missing value or a repeated key stops the AMF at start-up.
+- match: "NF.time.t3502.value"
+  group: "NAS timers"
+  type: "int"
+  unit: "seconds"
+  range: "0-11160"
+  example: "720"
+  default_text: "not sent (the UE uses its default of 12 minutes)"
+  desc: >-
+    T3502 (TS 24.501 §5.5.1.2.7, 10.2): how long a UE waits before retrying registration after 5
+    failed attempts. When set, the AMF sends it in every Registration Accept as a GPRS timer 2
+    (TS 24.501 §9.11.2.4), which can only encode 0-62 s in 2 s steps, up to 31 min in 1 min steps
+    and up to 186 min in 6 min steps: values like 720 (12 min) or 1800 are fine, others stop the AMF
+    at start-up ("Not support GPRS Timer 2"). Absent or 0: not sent.
+- match: "NF.time.t3512"
+  group: "NAS timers"
+  type: "section"
+  example: |-
+    value: 540
+  desc: >-
+    T3512 settings (5G periodic registration timer). Only the AMF uses it, and it is required there;
+    the app library of the other NFs accepts the key and ignores it. Write it as a mapping with a
+    value (t3512: {value: 540}); in Globex5GS anything else stops the AMF at start-up.
+- match: "NF.time.t3512.value"
+  group: "NAS timers"
+  type: "int"
+  unit: "seconds"
+  range: "2-35712000"
+  example: "540"
+  desc: >-
+    T3512 (TS 24.501 §5.3.7): how often an idle UE must perform a periodic registration update.
+    Sent in every Registration Accept as a GPRS timer 3 (TS 24.501 §9.11.2.5), which encodes 2-62 s
+    in 2 s steps, up to 15.5 min in 30 s steps, 31 min in 1 min steps, 310 min in 10 min steps, 31 h
+    in 1 h steps, 310 h in 10 h steps and 9920 h in 320 h steps; other values stop the AMF ("Not
+    support GPRS Timer 3"). The AMF also runs T3512 + 240 s as the mobile reachable timer before
+    implicitly deregistering a silent UE. Required: no default, the AMF stops with "No
+    amf.time.t3512.value" when it is missing or 0. Upstream sample: 540 (9 min).
+- match: "NF.time.t3402"
+  group: "NAS timers"
+  type: "section"
+  example: |-
+    value: 720
+  desc: >-
+    T3402 settings (4G attach/TAU retry timer). Only the MME uses it; the app library of the other
+    NFs accepts the key and ignores it. Write it as a mapping with a value; in Globex5GS a bare
+    number or a missing value stops the MME at start-up.
+- match: "NF.time.t3402.value"
+  group: "NAS timers"
+  type: "int"
+  unit: "seconds"
+  range: "0-11160"
+  example: "720"
+  default_text: "not sent (the UE uses its default of 12 minutes)"
+  desc: >-
+    T3402 (TS 24.301 §5.5.1.2.6, 10.2): how long a UE waits before retrying attach or tracking area
+    update after 5 failed attempts. When set, the MME sends it in Attach Accept and TAU Accept as a
+    GPRS timer (TS 24.008 §10.5.7.3): 0-62 s in 2 s steps, up to 31 min in 1 min steps, up to 186
+    min in 6 min steps; other values stop the MME ("Not support GPRS Timer"). Absent or 0: not
+    sent.
+- match: "NF.time.t3412"
+  group: "NAS timers"
+  type: "section"
+  example: |-
+    value: 3240
+  desc: >-
+    T3412 settings (4G periodic TAU timer). Only the MME uses it; the AMF and the app library of the
+    other NFs accept the key and ignore it. Write it as a mapping with a value; in Globex5GS a bare
+    number or a missing value stops the MME at start-up.
+- match: "NF.time.t3412.value"
+  group: "NAS timers"
+  type: "int"
+  unit: "seconds"
+  default: "540"
+  range: "2-11160"
+  example: "3240"
+  desc: >-
+    T3412 (TS 24.301 §5.3.5): how often an idle UE must perform a periodic tracking area update.
+    Sent in every Attach Accept and TAU Accept as a GPRS timer (TS 24.008 §10.5.7.3): 2-62 s in 2 s
+    steps, up to 31 min in 1 min steps, up to 186 min in 6 min steps; other values stop the MME
+    ("Not support GPRS Timer"). The MME also runs T3412 + 240 s as the mobile reachable timer.
+    Absent: 540 (9 min, kept for backward compatibility); the upstream sample suggests 3240 (54
+    min). 0 stops the MME ("No mme.time.t3412.value").
+- match: "NF.time.t3423"
+  group: "NAS timers"
+  type: "section"
+  example: |-
+    value: 720
+  desc: >-
+    T3423 settings (4G ISR deactivation timer). Only the MME uses it; the app library of the other
+    NFs accepts the key and ignores it. Write it as a mapping with a value; in Globex5GS a bare
+    number or a missing value stops the MME at start-up.
+- match: "NF.time.t3423.value"
+  group: "NAS timers"
+  type: "int"
+  unit: "seconds"
+  range: "0-11160"
+  example: "720"
+  default_text: "not sent (the UE uses the T3412 value)"
+  desc: >-
+    T3423 (TS 24.301 §5.3.5): E-UTRAN ISR (Idle mode Signalling Reduction) deactivation timer, which
+    the UE starts when T3412 expires while it is out of LTE coverage; only relevant with 2G/3G
+    interworking. When set, the MME sends it in Attach Accept and TAU Accept as a GPRS timer (0-62 s
+    in 2 s steps, up to 31 min in 1 min steps, up to 186 min in 6 min steps); other values stop the
+    MME. Absent or 0: not sent, and the UE uses the T3412 value.
+- match: "NF.time.t3396"
+  group: "NAS timers"
+  type: "section"
+  example: |-
+    value: 720
+  desc: >-
+    T3396 settings (4G session management back-off timer), used by the MME; the other NFs accept the
+    key and ignore it (stock Open5GS 2.8.0 logs a harmless "unknown key `t3396`" warning; Globex5GS
+    knows the key). Write it as a mapping with a value; in Globex5GS a bare number or a missing value
+    stops the MME at start-up.
+- match: "NF.time.t3396.value"
+  group: "NAS timers"
+  type: "int"
+  unit: "seconds"
+  default: "720"
+  range: "0-35712000"
+  example: "720"
+  desc: >-
+    T3396 back-off timer (TS 24.301 §6.5.1.4) that the MME puts in a PDN Connectivity Reject for
+    ESM causes #27 (missing or unknown APN), #32 (service option not supported) and #33 (requested
+    service option not subscribed): the UE must not retry that APN until it expires. Encoded as a
+    GPRS timer 3 (2 s to 9920 h in coarser steps as the value grows; see t3512). Absent: 720 (12
+    min). 0: the timer is not sent, so the UE may retry at once.
+
+# ---------------------------------------------------------------------------
+# default (SBI interface + TLS defaults)
+# ---------------------------------------------------------------------------
+- match: "NF.default"
+  group: "SBI defaults"
+  type: "section"
+  example: |-
+    tls:
+      server:
+        scheme: https
+        private_key: /etc/open5gs/tls/amf.key
+        cert: /etc/open5gs/tls/amf.crt
+      client:
+        scheme: https
+        cacert: /etc/open5gs/tls/ca.crt
+  desc: >-
+    Defaults for every SBI (Service Based Interface, HTTP/2) server and client of this NF that does
+    not set its own value: the outgoing interface and the TLS (HTTPS) settings. Read by the SBI
+    library (lib/sbi/context.c); SBI NFs only (AMF, AUSF, BSF, NRF, NSSF, PCF, SCP, SMF, UDM, UDR).
+- match: "NF.default.interface"
+  group: "SBI defaults"
+  type: "string"
+  example: "eth0"
+  desc: >-
+    Outgoing network interface or source address for all SBI client connections of this NF (libcurl
+    CURLOPT_INTERFACE): an interface name such as eth0, an IP address or a host name; prefix with
+    if! or host! to force one meaning. A client's own interface key overrides it. Absent: the kernel
+    picks the source address from the routing table.
+- match: "NF.default.tls"
+  group: "SBI defaults"
+  type: "section"
+  example: |-
+    server:
+      scheme: https
+    client:
+      scheme: https
+  desc: >-
+    TLS defaults for the SBI: server (this NF's HTTP/2 listeners) and client (connections it opens).
+    TS 33.501 §13.1 requires TLS on the SBI unless the network is physically protected; with
+    neither block everything runs as cleartext HTTP/2 (http).
+- match: "NF.default.tls.server"
+  group: "SBI TLS server defaults"
+  type: "section"
+  example: |-
+    scheme: https
+    private_key: /etc/open5gs/tls/amf.key
+    cert: /etc/open5gs/tls/amf.crt
+  desc: >-
+    Defaults for this NF's SBI servers (sbi.server entries): scheme, key and certificate, key log
+    and client-certificate verification. A server entry's own key overrides each of them.
+- match: "NF.default.tls.server.scheme"
+  group: "SBI TLS server defaults"
+  type: "enum"
+  values: ["http", "https"]
+  default: "http"
+  example: "https"
+  desc: >-
+    Scheme of SBI servers that set none. http = cleartext HTTP/2 (h2c with prior knowledge, no TLS);
+    https = HTTP/2 over TLS. It also picks their default port (80 or 443) and the scheme announced
+    in the NF profile at the NRF. Case-insensitive; any other word logs "unknown scheme" and keeps
+    http. With https, default.tls.server.private_key and cert are mandatory (start-up error "HTTPS
+    scheme enabled but no server key/certificate").
+- match: "NF.default.tls.server.private_key"
+  group: "SBI TLS server defaults"
+  type: "string"
+  example: "/etc/open5gs/tls/amf.key"
+  desc: >-
+    Path to the PEM private key of this NF's HTTPS SBI servers, matching cert. Used by every https
+    server without its own private_key. Required when default.tls.server.scheme is https. Must be
+    readable by the daemon's user.
+- match: "NF.default.tls.server.cert"
+  group: "SBI TLS server defaults"
+  type: "string"
+  example: "/etc/open5gs/tls/amf.crt"
+  desc: >-
+    Path to the PEM certificate (optionally followed by its chain) of this NF's HTTPS SBI servers.
+    Its subject/SAN should carry the name clients use in their https URIs (e.g. the NF's 3GPP FQDN).
+    Used by every https server without its own cert. Required when default.tls.server.scheme is
+    https.
+- match: "NF.default.tls.server.sslkeylogfile"
+  group: "SBI TLS server defaults"
+  type: "string"
+  example: "/var/log/open5gs/tls/amf-server-sslkeylog.log"
+  desc: >-
+    Path of a file where the TLS session secrets of incoming HTTPS connections are appended in NSS
+    key log format, so Wireshark can decrypt captured SBI traffic. Debugging only: anyone with the
+    file can decrypt that traffic. Absent: no key log.
+- match: "NF.default.tls.server.verify_client"
+  group: "SBI TLS server defaults"
+  type: "bool"
+  default: "false"
+  example: "true"
+  desc: >-
+    When true, HTTPS SBI servers require a client certificate and verify it (mutual TLS) against
+    verify_client_cacert; connections without a valid certificate are refused. Requires
+    verify_client_cacert (start-up error "CLIENT verification enabled but no CA certificate"). Only
+    applies to https servers. true/yes or a non-zero number mean true. Default false.
+- match: "NF.default.tls.server.verify_client_cacert"
+  group: "SBI TLS server defaults"
+  type: "string"
+  example: "/etc/open5gs/tls/ca.crt"
+  desc: >-
+    Path to the PEM CA certificate(s) that client certificates must chain to when verify_client is
+    true; the CA names are also sent to clients as acceptable issuers. Required with verify_client.
+- match: "NF.default.tls.client"
+  group: "SBI TLS client defaults"
+  type: "section"
+  example: |-
+    scheme: https
+    cacert: /etc/open5gs/tls/ca.crt
+  desc: >-
+    Defaults for every SBI client this NF creates: the configured NRF/SCP clients and the clients
+    built for peers discovered through the NRF. A client entry's own key overrides each of them.
+- match: "NF.default.tls.client.scheme"
+  group: "SBI TLS client defaults"
+  type: "enum"
+  values: ["http", "https"]
+  default: "http"
+  example: "https"
+  desc: >-
+    Scheme used to reach peers learned from the NRF whose NF profile gives addresses but no scheme
+    and port: http = cleartext HTTP/2 on port 80 by default; https = HTTP/2 over TLS on port 443 by
+    default. The sbi.client nrf/scp URIs carry their own scheme and are not affected.
+    Case-insensitive; any other word logs "unknown scheme" and keeps http.
+- match: "NF.default.tls.client.insecure_skip_verify"
+  group: "SBI TLS client defaults"
+  type: "bool"
+  default: "false"
+  example: "true"
+  desc: >-
+    When true, HTTPS clients do not verify the server's certificate or host name (libcurl
+    SSL_VERIFYPEER/VERIFYHOST off). Lab use only: it makes the TLS connection open to
+    impersonation. true/yes or a non-zero number mean true. Default false.
+- match: "NF.default.tls.client.cacert"
+  group: "SBI TLS client defaults"
+  type: "string"
+  example: "/etc/open5gs/tls/ca.crt"
+  desc: >-
+    Path to the PEM CA certificate (or bundle) used to verify SBI servers over https (libcurl
+    CAINFO). Absent: libcurl's system CA store. Ignored when insecure_skip_verify is true.
+- match: "NF.default.tls.client.client_private_key"
+  group: "SBI TLS client defaults"
+  type: "string"
+  example: "/etc/open5gs/tls/amf.key"
+  desc: >-
+    Path to the PEM private key this NF presents with its client certificate (mutual TLS) on https
+    connections, matching client_cert. Both must be set for a certificate to be sent. Needed when the
+    servers have verify_client on.
+- match: "NF.default.tls.client.client_cert"
+  group: "SBI TLS client defaults"
+  type: "string"
+  example: "/etc/open5gs/tls/amf.crt"
+  desc: >-
+    Path to the PEM client certificate this NF presents on https connections (mutual TLS), matching
+    client_private_key. Both must be set for a certificate to be sent.
+- match: "NF.default.tls.client.client_sslkeylogfile"
+  group: "SBI TLS client defaults"
+  type: "string"
+  example: "/var/log/open5gs/tls/amf-client-sslkeylog.log"
+  desc: >-
+    Path of a file where the TLS session secrets of outgoing HTTPS connections are appended in NSS
+    key log format, so Wireshark can decrypt captured SBI traffic. Debugging only. Absent: no key
+    log.
+
+# ---------------------------------------------------------------------------
+# sbi
+# ---------------------------------------------------------------------------
+- match: "NF.sbi"
+  group: "SBI server"
+  type: "section"
+  example: |-
+    server:
+      - address: amf.5gc.mnc070.mcc999.3gppnetwork.org
+        port: 7777
+    client:
+      scp:
+        - uri: http://scp.5gc.mnc070.mcc999.3gppnetwork.org:7777
+  desc: >-
+    SBI (Service Based Interface) of this NF: the HTTP/2 servers it listens on (server) and the NRF
+    and SCP it uses as a client (client). The SBI carries all 5G core control signalling between NFs
+    (TS 29.500, TS 29.501).
+- match: "NF.sbi.server"
+  group: "SBI server"
+  type: "list-of-mappings"
+  example: |-
+    - address: amf.5gc.mnc070.mcc999.3gppnetwork.org
+      port: 7777
+  wizard: true
+  desc: >-
+    HTTP/2 listeners of this NF's SBI. Each entry opens at most one IPv4 and one IPv6 listener: the
+    first address of each family obtained from address and dev. Use one entry per address. The
+    listener addresses, or the advertise names, are what the NF registers in its NF profile at the
+    NRF. Required on every SBI NF except the SMF (which may run 4G only): without it the NF stops
+    with "No <nf>.sbi.address".
+- match: "NF.sbi.server[].address"
+  group: "SBI server"
+  type: "list"
+  example: "amf.5gc.mnc070.mcc999.3gppnetwork.org"
+  wizard: true
+  desc: >-
+    Host name or IP address to listen on (a string, or a list of up to 16 strings of which only the
+    first resolved IPv4 and the first IPv6 address are used). Host names are resolved with
+    getaddrinfo when the NF starts: the name must resolve then (DNS or /etc/hosts) or the NF aborts.
+    A host name is also announced to the NRF as the NF's FQDN. Results are filtered by family and by
+    global.parameter.no_ipv4/no_ipv6. EasyOpen5GS writes the NF's 3GPP name
+    <nf>.5gc.mnc<MNC>.mcc<MCC>.3gppnetwork.org (TS 23.003 §28), served by the local BIND. No
+    default: give address or dev.
+- match: "NF.sbi.server[].advertise"
+  group: "SBI server"
+  type: "list"
+  example: "amf.5gc.mnc070.mcc999.3gppnetwork.org:7777"
+  desc: >-
+    Name or address, optionally with :port, that this NF announces to the NRF (and so to its peers)
+    instead of the bound address: for NAT, containers or a stable FQDN. A string or list of strings
+    in host or host:port form; the port defaults to the server's port. A host name becomes the NF
+    profile's FQDN and is also resolved at start-up (it must resolve, or the NF aborts). IPv6
+    literals are not supported here (the first colon is read as the port separator). Absent: the
+    bound address (and its host name, if address was a name) is announced.
+- match: "NF.sbi.server[].port"
+  group: "SBI server"
+  type: "int"
+  range: "1-65535"
+  default_text: "80 for http, 443 for https"
+  example: "7777"
+  wizard: true
+  desc: >-
+    TCP port of this listener. Absent or 0: 80 when the server's scheme is http, 443 when it is
+    https. Open5GS samples and EasyOpen5GS use 7777 for every NF; the port must match the one in the
+    URIs other NFs use for this NF.
+- match: "NF.sbi.server[].dev"
+  group: "SBI server"
+  type: "string"
+  example: "eth0"
+  desc: >-
+    Network interface whose addresses the listener uses: its non-loopback IPv4 addresses and
+    global IPv6 addresses (loopback interfaces and link-local IPv6 are skipped), read once at
+    start-up. Combined with address, the address results come first; only the first address of each
+    family is used. Optional.
+- match: "NF.sbi.server[].family"
+  group: "SBI server"
+  type: "enum"
+  values: ["0", "2", "10"]
+  value_labels: {"0": "AF_UNSPEC (IPv4 and IPv6)", "2": "AF_INET (IPv4 only)", "10": "AF_INET6 (IPv6 only)"}
+  default: "0"
+  default_text: "0 (any family)"
+  example: "2"
+  desc: >-
+    Address family used when resolving address: 0 = AF_UNSPEC (IPv4 and IPv6, the default), 2 =
+    AF_INET (IPv4 only), 10 = AF_INET6 (IPv6 only); Linux socket constants. Any other number logs a
+    warning and is treated as 0. It also applies to advertise names.
+- match: "NF.sbi.server[].scheme"
+  group: "SBI server"
+  type: "enum"
+  values: ["http", "https"]
+  default_text: "default.tls.server.scheme (http when that is absent)"
+  example: "https"
+  desc: >-
+    Scheme of this listener: http = cleartext HTTP/2; https = HTTP/2 over TLS, which needs a key and
+    certificate (this entry's or default.tls.server's; start-up error otherwise). Also sets the
+    default port (80/443). Case-insensitive; any other word logs "unknown scheme" and the default is
+    used.
+- match: "NF.sbi.server[].private_key"
+  group: "SBI server"
+  type: "string"
+  example: "/etc/open5gs/tls/amf.key"
+  default_text: "default.tls.server.private_key"
+  desc: >-
+    Path to the PEM private key of this https listener; overrides default.tls.server.private_key.
+    Ignored for http.
+- match: "NF.sbi.server[].cert"
+  group: "SBI server"
+  type: "string"
+  example: "/etc/open5gs/tls/amf.crt"
+  default_text: "default.tls.server.cert"
+  desc: >-
+    Path to the PEM certificate (chain) of this https listener; overrides default.tls.server.cert.
+    Ignored for http.
+- match: "NF.sbi.server[].sslkeylogfile"
+  group: "SBI server"
+  type: "string"
+  example: "/var/log/open5gs/tls/amf-server-sslkeylog.log"
+  default_text: "default.tls.server.sslkeylogfile"
+  desc: >-
+    Path of the NSS key log file for this https listener (TLS secrets for Wireshark decryption,
+    debugging only); overrides default.tls.server.sslkeylogfile.
+- match: "NF.sbi.server[].verify_client"
+  group: "SBI server"
+  type: "bool"
+  default_text: "default.tls.server.verify_client (false when that is absent)"
+  example: "true"
+  desc: >-
+    When true, this https listener requires and verifies client certificates (mutual TLS) against
+    verify_client_cacert, which must then be set here or in default.tls.server. Only true is applied:
+    false here does not turn off a true default.
+- match: "NF.sbi.server[].verify_client_cacert"
+  group: "SBI server"
+  type: "string"
+  example: "/etc/open5gs/tls/ca.crt"
+  default_text: "default.tls.server.verify_client_cacert"
+  desc: >-
+    Path to the PEM CA certificate(s) client certificates must chain to on this listener; overrides
+    default.tls.server.verify_client_cacert.
+
+- match: "NF.sbi.client"
+  group: "SBI client"
+  type: "section"
+  example: |-
+    nrf:
+      - uri: http://nrf.5gc.mnc070.mcc999.3gppnetwork.org:7777
+    scp:
+      - uri: http://scp.5gc.mnc070.mcc999.3gppnetwork.org:7777
+  desc: >-
+    Peers this NF calls over the SBI: nrf (the NRF), scp (the SCP; next_scp on the SCP itself) and
+    nsi (NSSF only), plus the delegated policy. Every NF except the NRF, SCP and SMF needs at least
+    an NRF or an SCP here; otherwise it stops with "Both NRF and SCP are unavailable". On the NRF
+    only delegated is read.
+- match: "NF.sbi.client.delegated"
+  group: "SBI delegation"
+  type: "section"
+  example: |-
+    nrf:
+      nfm: "no"
+      disc: "yes"
+    scp:
+      next: "yes"
+  desc: >-
+    Indirect-communication policy (TS 23.501 §6.3.1.0 and Annex E communication models): for each
+    kind of request, whether it goes through the SCP. Each mode takes no, yes or auto; absent means
+    auto everywhere, which sends everything through the SCP when one is configured and directly to
+    the NRF otherwise. At start-up each mode is checked: yes needs an SCP client, no needs an NRF
+    client.
+- match: "NF.sbi.client.delegated.nrf"
+  group: "SBI delegation"
+  type: "section"
+  example: |-
+    nfm: "no"
+    disc: "yes"
+  desc: >-
+    Delegation of the NRF services: nfm (NF management) and disc (NF discovery).
+- match: "NF.sbi.client.delegated.nrf.nfm"
+  group: "SBI delegation"
+  type: "enum"
+  values: ["no", "yes", "auto"]
+  default: "auto"
+  example: "no"
+  desc: >-
+    Route of NF management requests (Nnrf_NFManagement, TS 29.510: register, heartbeat, deregister,
+    status subscribe). no = send them directly to the NRF (sbi.client.nrf required); yes = send them
+    through the SCP (sbi.client.scp required); auto = through the SCP if one is configured,
+    otherwise directly to the NRF. Exact lowercase words; any other value logs a warning and keeps
+    auto. Quote them in YAML editors that would turn no/yes into booleans (Open5GS reads the raw
+    text either way).
+- match: "NF.sbi.client.delegated.nrf.disc"
+  group: "SBI delegation"
+  type: "enum"
+  values: ["no", "yes", "auto"]
+  default: "auto"
+  example: "yes"
+  desc: >-
+    Route of NF discovery and of the service requests that depend on it. no = the NF queries the NRF
+    itself (Nnrf_NFDiscovery) and sends requests directly to the discovered peer (NRF required);
+    yes = delegated discovery: requests go to the SCP with 3gpp-Sbi-Discovery-* headers and the SCP
+    discovers and forwards (TS 29.500 §6.10; SCP required); auto = delegated when an SCP is
+    configured, otherwise direct. Exact lowercase words; any other value logs a warning and keeps
+    auto.
+- match: "NF.sbi.client.delegated.scp"
+  group: "SBI delegation"
+  type: "section"
+  example: |-
+    next: "yes"
+  desc: >-
+    Delegation to a next-hop SCP. Only the SCP acts on it; on other NFs its value is only checked at
+    start-up.
+- match: "NF.sbi.client.delegated.scp.next"
+  group: "SBI delegation"
+  type: "enum"
+  values: ["no", "yes", "auto"]
+  default: "auto"
+  example: "no"
+  desc: >-
+    On the SCP: whether it forwards requests to the next-hop SCP (sbi.client.next_scp) instead of
+    discovering targets itself through the NRF. no = never use a next hop (NRF client required);
+    yes = always forward to the next-hop SCP (next_scp required); auto = use the next hop when one
+    is configured. On other NFs it has no run-time effect, but yes still requires an SCP client and
+    no an NRF client at start-up. Exact lowercase words; any other value logs a warning and keeps
+    auto.
+
+# ---------------------------------------------------------------------------
+# service_name (per NF)
+# ---------------------------------------------------------------------------
+- match: "NF.service_name"
+  nfs: [amf]
+  group: "SBI services"
+  type: "list"
+  values: ["namf-comm"]
+  example: "[namf-comm]"
+  desc: >-
+    SBI services this NF announces in its NF profile at the NRF, as a list of 3GPP service names
+    (TS 29.510 ServiceName). The AMF implements namf-comm (Namf_Communication, TS 29.518: N1/N2
+    message transfer, UE context transfer). Absent or empty: every service the NF implements is
+    announced. Unknown names log "unknown service-name" and are ignored.
+- match: "NF.service_name"
+  nfs: [ausf]
+  group: "SBI services"
+  type: "list"
+  values: ["nausf-auth"]
+  example: "[nausf-auth]"
+  desc: >-
+    SBI services this NF announces in its NF profile at the NRF (TS 29.510 ServiceName). The AUSF
+    implements nausf-auth (Nausf_UEAuthentication, TS 29.509). Absent or empty: every implemented
+    service is announced. Unknown names log "unknown service-name" and are ignored.
+- match: "NF.service_name"
+  nfs: [bsf]
+  group: "SBI services"
+  type: "list"
+  values: ["nbsf-management"]
+  example: "[nbsf-management]"
+  desc: >-
+    SBI services this NF announces in its NF profile at the NRF (TS 29.510 ServiceName). The BSF
+    implements nbsf-management (Nbsf_Management, TS 29.521: PCF binding registration and lookup).
+    Absent or empty: every implemented service is announced. Unknown names log "unknown
+    service-name" and are ignored.
+- match: "NF.service_name"
+  nfs: [nrf]
+  group: "SBI services"
+  type: "list"
+  values: ["nnrf-nfm", "nnrf-disc"]
+  example: "[nnrf-nfm, nnrf-disc]"
+  desc: >-
+    SBI services the NRF lists in its own NF profile (TS 29.510 ServiceName): nnrf-nfm
+    (Nnrf_NFManagement: registration, heartbeat, subscriptions) and nnrf-disc (Nnrf_NFDiscovery).
+    Absent or empty: both. Unknown names log "unknown service-name" and are ignored.
+- match: "NF.service_name"
+  nfs: [nssf]
+  group: "SBI services"
+  type: "list"
+  values: ["nnssf-nsselection"]
+  example: "[nnssf-nsselection]"
+  desc: >-
+    SBI services this NF announces in its NF profile at the NRF (TS 29.510 ServiceName). The NSSF
+    implements nnssf-nsselection (Nnssf_NSSelection, TS 29.531). Absent or empty: every implemented
+    service is announced. Unknown names log "unknown service-name" and are ignored.
+- match: "NF.service_name"
+  nfs: [pcf]
+  group: "SBI services"
+  type: "list"
+  values: ["npcf-am-policy-control", "npcf-smpolicycontrol", "npcf-policyauthorization"]
+  example: "[npcf-am-policy-control, npcf-smpolicycontrol, npcf-policyauthorization]"
+  desc: >-
+    SBI services this NF announces in its NF profile at the NRF (TS 29.510 ServiceName). The PCF
+    implements npcf-am-policy-control (access and mobility policy for the AMF, TS 29.507),
+    npcf-smpolicycontrol (session QoS/charging policy for the SMF, TS 29.512) and
+    npcf-policyauthorization (requests from AFs such as an IMS P-CSCF, TS 29.514). Absent or empty:
+    all three. npcf-smpolicycontrol and npcf-policyauthorization must be listed together or both
+    left out: listing only one stops the PCF at start-up ("CHECK CONFIGURATION"). Unknown names log
+    "unknown service-name" and are ignored.
+- match: "NF.service_name"
+  nfs: [scp]
+  group: "SBI services"
+  type: "list"
+  example: "[]"
+  desc: >-
+    Accepted on the SCP but without effect: the SCP checks no service names, since it offers no
+    SBI service of its own and only relays other NFs' requests. Unknown names log "unknown
+    service-name".
+- match: "NF.service_name"
+  nfs: [smf]
+  group: "SBI services"
+  type: "list"
+  values: ["nsmf-pdusession"]
+  example: "[nsmf-pdusession]"
+  desc: >-
+    SBI services this NF announces in its NF profile at the NRF (TS 29.510 ServiceName). The SMF
+    implements nsmf-pdusession (Nsmf_PDUSession, TS 29.502). Absent or empty: every implemented
+    service is announced. Unknown names log "unknown service-name" and are ignored.
+- match: "NF.service_name"
+  nfs: [udm]
+  group: "SBI services"
+  type: "list"
+  values: ["nudm-ueau", "nudm-uecm", "nudm-sdm"]
+  example: "[nudm-ueau, nudm-uecm, nudm-sdm]"
+  desc: >-
+    SBI services this NF announces in its NF profile at the NRF (TS 29.510 ServiceName). The UDM
+    implements nudm-ueau (UE authentication vectors), nudm-uecm (UE context management, serving
+    AMF/SMF registration) and nudm-sdm (subscriber data management), TS 29.503. Absent or empty:
+    all three. Unknown names log "unknown service-name" and are ignored.
+- match: "NF.service_name"
+  nfs: [udr]
+  group: "SBI services"
+  type: "list"
+  values: ["nudr-dr"]
+  example: "[nudr-dr]"
+  desc: >-
+    SBI services this NF announces in its NF profile at the NRF (TS 29.510 ServiceName). The UDR
+    implements nudr-dr (Nudr_DataRepository, TS 29.504). Absent or empty: every implemented service
+    is announced. Unknown names log "unknown service-name" and are ignored.
+
+# ---------------------------------------------------------------------------
+# NSSF network slice instances
+# ---------------------------------------------------------------------------
+- match: "NF.sbi.client.nsi"
+  group: "Network slice instances"
+  type: "list-of-mappings"
+  example: |-
+    - uri: http://nrf.5gc.mnc070.mcc999.3gppnetwork.org:7777
+      s_nssai:
+        sst: 1
+  wizard: true
+  desc: >-
+    NSSF only: Network Slice Instances, one per S-NSSAI the NSSF can select. For each it records
+    which NRF serves the slice; when the AMF asks for slice selection (Nnssf_NSSelection, TS 29.531)
+    the NSSF returns that NRF (nsiInformation nrfId) and an NSI ID, and the AMF uses that NRF to
+    discover slice-specific NFs. The AMF only gets an answer for slices listed here. EasyOpen5GS
+    writes one entry per configured slice, all pointing at the core's NRF.
+- match: "NF.sbi.client.nsi[].uri"
+  group: "Network slice instances"
+  type: "string"
+  example: "http://nrf.5gc.mnc070.mcc999.3gppnetwork.org:7777"
+  wizard: true
+  desc: >-
+    Base URI (http or https://host[:port]) of the NRF that serves this slice. The NSSF turns it into
+    the nrfId <uri>/nnrf-disc/v1/nf-instances given to the AMF. Entries without uri are skipped; an
+    invalid URI stops the NSSF.
+- match: "NF.sbi.client.nsi[].s_nssai"
+  group: "Network slice instances"
+  type: "section"
+  example: |-
+    sst: 1
+    sd: "000001"
+  desc: >-
+    The S-NSSAI (Single Network Slice Selection Assistance Information, TS 23.003 §28.4.2) of this
+    slice instance: sst and optional sd.
+- match: "NF.sbi.client.nsi[].s_nssai.sst"
+  group: "Network slice instances"
+  type: "int"
+  range: "0-255"
+  example: "1"
+  wizard: true
+  desc: >-
+    SST (Slice/Service Type) of the slice, 8 bits. Standardised values (TS 23.501 §5.15.2.2): 1 =
+    eMBB (enhanced Mobile Broadband), 2 = URLLC (Ultra-Reliable Low Latency Communications), 3 =
+    MIoT (massive IoT), 4 = V2X (vehicle-to-everything), 5 = HMTC (High-Performance Machine-Type
+    Communications); 128-255 are operator-specific. Required in every entry that has a uri: the NSSF
+    aborts at start-up without it.
+- match: "NF.sbi.client.nsi[].s_nssai.sd"
+  group: "Network slice instances"
+  type: "string"
+  range: "6 hexadecimal digits"
+  example: "000001"
+  wizard: true
+  desc: >-
+    SD (Slice Differentiator): 24 bits written as 6 hexadecimal digits (e.g. 000001), which tells
+    apart slices with the same SST. Absent: no SD (the value FFFFFF, "no SD"), matching only
+    requests for the SST without an SD. Must match the sd used in the AMF/SMF/UPF slice lists.
+
+# ---------------------------------------------------------------------------
+# legacy skip keys
+# ---------------------------------------------------------------------------
+- match: "NF.discovery"
+  group: "Legacy keys"
+  type: "section"
+  desc: >-
+    Legacy, ignored. Older Open5GS releases configured the delegation of discovery to the SCP and
+    discovery options here. v2.8.0 accepts the key (no "unknown key" warning) but nothing reads it;
+    use sbi.client.delegated and service_name instead.
+- match: "NF.nrf"
+  group: "Legacy keys"
+  type: "section"
+  desc: >-
+    Legacy, ignored. Configurations for older Open5GS releases put the NRF address in an nrf
+    section; v2.8.0 accepts the key silently but nothing reads it. Configure the NRF under
+    sbi.client.nrf (uri).
+- match: "NF.scp"
+  group: "Legacy keys"
+  type: "section"
+  desc: >-
+    Legacy, ignored. Configurations for older Open5GS releases put the SCP address in an scp
+    section; v2.8.0 accepts the key silently but nothing reads it. Configure the SCP under
+    sbi.client.scp (on the SCP itself: sbi.client.next_scp).
+- match: "NF.upf"
+  group: "Legacy keys"
+  type: "section"
+  desc: >-
+    SMF: legacy, ignored. The UPFs the SMF controls were once listed here; v2.8.0 accepts the key
+    silently but reads the UPF peers only from smf.pfcp.client.upf.
+- match: "NF.smf"
+  group: "Legacy keys"
+  type: "section"
+  desc: >-
+    UPF: legacy, ignored. The controlling SMF was once listed here; v2.8.0 accepts the key silently
+    but reads SMF peers only from upf.pfcp.client.smf.
+- match: "NF.sgwu"
+  group: "Legacy keys"
+  type: "section"
+  desc: >-
+    SGW-C: legacy, ignored. The SGW-Us were once listed here; v2.8.0 accepts the key silently but
+    reads the SGW-U peers only from sgwc.pfcp.client.sgwu.
+- match: "NF.sgwc"
+  group: "Legacy keys"
+  type: "section"
+  desc: >-
+    SGW-U: legacy, ignored. The controlling SGW-C was once listed here; v2.8.0 accepts the key
+    silently but reads SGW-C peers only from sgwu.pfcp.client.sgwc.
+
+# ---------------------------------------------------------------------------
+# metrics
+# ---------------------------------------------------------------------------
+- match: "NF.metrics"
+  group: "Metrics server"
+  type: "section"
+  example: |-
+    server:
+      - address: metrics.amf.5gc.mnc070.mcc999.3gppnetwork.org
+        port: 9090
+  wizard: true
+  desc: >-
+    Prometheus metrics HTTP server of this NF (AMF, SMF, UPF, PCF, MME, HSS, PCRF). It answers GET /
+    with "OK" (health check) and GET /metrics with Prometheus text-format counters and gauges (UEs,
+    sessions, gNBs/eNBs, procedures). Some NFs add JSON pages, paged with ?page=N&page_size=M
+    (default size 100): AMF /gnb-info and /ue-info, MME /enb-info and /ue-info, SMF /pdu-info.
+    Absent: no metrics server. Point the Prometheus scrape jobs (and Grafana) at these listeners.
+- match: "NF.metrics.server"
+  group: "Metrics server"
+  type: "list-of-mappings"
+  example: |-
+    - address: metrics.amf.5gc.mnc070.mcc999.3gppnetwork.org
+      port: 9090
+  wizard: true
+  desc: >-
+    Listeners of the metrics server. Each entry opens at most one IPv4 and one IPv6 listener: the
+    first address of each family obtained from address and dev; use one entry per address. Per-entry
+    socket tuning goes in an option block.
+- match: "NF.metrics.server[].address"
+  group: "Metrics server"
+  type: "list"
+  example: "metrics.amf.5gc.mnc070.mcc999.3gppnetwork.org"
+  wizard: true
+  desc: >-
+    Host name or IP address the metrics server listens on (a string, or a list of up to 16 of which
+    only the first resolved IPv4 and IPv6 address are used). Host names are resolved when the NF
+    starts and must resolve then, or the NF aborts. Filtered by family and by
+    global.parameter.no_ipv4/no_ipv6. EasyOpen5GS writes metrics.<nf>.<zone>, e.g.
+    metrics.amf.5gc.mnc<MNC>.mcc<MCC>.3gppnetwork.org. No default: give address or dev.
+- match: "NF.metrics.server[].port"
+  group: "Metrics server"
+  type: "int"
+  range: "1-65535"
+  default: "9090"
+  example: "9090"
+  wizard: true
+  desc: >-
+    TCP port of the metrics listener. Absent or 0: 9090 (lib/metrics). Each NF on the same address
+    needs its own port; with one address per NF, as EasyOpen5GS names them, all can use 9090.
+- match: "NF.metrics.server[].dev"
+  group: "Metrics server"
+  type: "string"
+  example: "eth0"
+  desc: >-
+    Network interface whose addresses the metrics server listens on: its non-loopback IPv4 and
+    global IPv6 addresses (loopback interfaces and link-local IPv6 are skipped), read once at
+    start-up. Combined with address, the address results come first; only the first address of each
+    family is used. Optional.
+- match: "NF.metrics.server[].family"
+  group: "Metrics server"
+  type: "enum"
+  values: ["0", "2", "10"]
+  value_labels: {"0": "AF_UNSPEC (IPv4 and IPv6)", "2": "AF_INET (IPv4 only)", "10": "AF_INET6 (IPv6 only)"}
+  default: "0"
+  default_text: "0 (any family)"
+  example: "2"
+  desc: >-
+    Address family used when resolving address: 0 = AF_UNSPEC (IPv4 and IPv6, the default), 2 =
+    AF_INET (IPv4 only), 10 = AF_INET6 (IPv6 only); Linux socket constants. Any other number logs a
+    warning and is treated as 0.
+
+# ---------------------------------------------------------------------------
+# SBI clients: NRF, SCP, next-hop SCP
+# ---------------------------------------------------------------------------
+- match: "NF.sbi.client.nrf"
+  group: "SBI client (NRF)"
+  type: "list-of-mappings"
+  example: "- uri: http://nrf.5gc.mnc070.mcc999.3gppnetwork.org:7777"
+  wizard: true
+  desc: >-
+    The NRF (Network Repository Function) this NF uses, as a one-entry list. The NF registers
+    its profile there and keeps it alive with heartbeats (Nnrf_NFManagement, TS 29.510),
+    subscribes to peer changes and, unless discovery is delegated to an SCP, discovers its peers
+    there (Nnrf_NFDiscovery). On the SCP this is the NRF the SCP itself uses to discover
+    targets. A second entry stops the NF with "Only one NRF client can be set". Ignored when
+    global.parameter.no_nrf is true. Without it the NF needs an SCP (sbi.client.scp).
+    EasyOpen5GS writes it on the SCP and leaves it commented out on the other NFs, which reach
+    the NRF through the SCP.
+- match: "NF.sbi.client.nrf[].uri"
+  group: "SBI client (NRF)"
+  type: "string"
+  example: "http://nrf.5gc.mnc070.mcc999.3gppnetwork.org:7777"
+  wizard: true
+  desc: >-
+    Base URI of the NRF (Network Repository Function) as scheme://host[:port]. scheme is http
+    (cleartext HTTP/2) or https (HTTP/2 over TLS), lowercase. host is an FQDN or an IP literal
+    (IPv6 in brackets); https needs an FQDN (start-up error otherwise), because the certificate
+    is checked against it. Without a port, 80 (http) or 443 (https) is used. An FQDN is resolved
+    by libcurl when connecting (or pinned with resolve), so it may be a name served by the local
+    DNS. Required in the entry: without it the NF stops with "URI[NULL] is required".
+    EasyOpen5GS writes http://nrf.5gc.mnc<MNC>.mcc<MCC>.3gppnetwork.org:7777 (TS 23.003 §28
+    name, resolved by the local BIND).
+- match: "NF.sbi.client.nrf[].resolve"
+  group: "SBI client (NRF)"
+  type: "list"
+  example: "10.10.0.10"
+  desc: >-
+    IP addresses to use for the uri's FQDN when connecting to the NRF, bypassing DNS for this
+    client (libcurl CURLOPT_RESOLVE fqdn:port:addr[,addr...]): a string or a list of up to 16
+    IPv4/IPv6 address strings. Only valid when the uri host is an FQDN; with an IP literal in
+    the uri the NF aborts on an assertion. Absent: the FQDN is resolved through the system
+    resolver.
+- match: "NF.sbi.client.nrf[].interface"
+  group: "SBI client (NRF)"
+  type: "string"
+  example: "eth0"
+  desc: >-
+    Outgoing network interface or source address for connections to the NRF (libcurl
+    CURLOPT_INTERFACE): an interface name such as eth0, an IP address or a host name; prefix
+    with if! or host! to force one meaning. Overrides default.interface. Absent:
+    default.interface, else the kernel picks the source address.
+- match: "NF.sbi.client.nrf[].insecure_skip_verify"
+  group: "SBI client (NRF)"
+  type: "bool"
+  default_text: "default.tls.client.insecure_skip_verify (false when that is absent)"
+  example: "true"
+  desc: >-
+    When true and the uri is https, the certificate and host name of the NRF are not verified
+    (libcurl SSL_VERIFYPEER/VERIFYHOST off). Lab use only. Only true is applied: false here does
+    not turn off a true default.tls.client.insecure_skip_verify. true/yes or a non-zero number
+    mean true.
+- match: "NF.sbi.client.nrf[].cacert"
+  group: "SBI client (NRF)"
+  type: "string"
+  default_text: "default.tls.client.cacert"
+  example: "/etc/open5gs/tls/ca.crt"
+  desc: >-
+    Path to the PEM CA certificate (or bundle) used to verify the NRF's server certificate over
+    https (libcurl CAINFO). Overrides default.tls.client.cacert. Absent: that default, else
+    libcurl's system CA store. Ignored for http and when insecure_skip_verify is true.
+- match: "NF.sbi.client.nrf[].client_private_key"
+  group: "SBI client (NRF)"
+  type: "string"
+  default_text: "default.tls.client.client_private_key"
+  example: "/etc/open5gs/tls/amf.key"
+  desc: >-
+    Path to the PEM private key this NF presents, with client_cert, as its TLS client
+    certificate to the NRF (mutual TLS). Overrides default.tls.client.client_private_key. If one
+    of client_private_key and client_cert is set in this entry the other must be too, otherwise
+    the NF stops ("Either the private key or certificate is missing"). Only used for https.
+- match: "NF.sbi.client.nrf[].client_cert"
+  group: "SBI client (NRF)"
+  type: "string"
+  default_text: "default.tls.client.client_cert"
+  example: "/etc/open5gs/tls/amf.crt"
+  desc: >-
+    Path to the PEM client certificate this NF presents to the NRF (mutual TLS), matching
+    client_private_key, which must be set in the same entry. Overrides
+    default.tls.client.client_cert. Only used for https.
+- match: "NF.sbi.client.nrf[].client_sslkeylogfile"
+  group: "SBI client (NRF)"
+  type: "string"
+  default_text: "default.tls.client.client_sslkeylogfile"
+  example: "/var/log/open5gs/tls/amf-client-sslkeylog.log"
+  desc: >-
+    Path of a file where the TLS session secrets of connections to the NRF are appended in NSS
+    key log format, so Wireshark can decrypt captured traffic. Debugging only: anyone with the
+    file can decrypt it. Overrides default.tls.client.client_sslkeylogfile. Only used for https.
+- match: "NF.sbi.client.scp"
+  group: "SBI client (SCP)"
+  type: "list-of-mappings"
+  example: "- uri: http://scp.5gc.mnc070.mcc999.3gppnetwork.org:7777"
+  wizard: true
+  desc: >-
+    The SCP (Service Communication Proxy) this NF sends its SBI traffic through, as a one-entry
+    list: indirect communication (TS 23.501 §6.3.1.0, Annex E). With the default delegated mode
+    (auto) NF management, discovery and service requests all go through it. A second entry stops
+    the NF with "Only one SCP client can be set". Ignored when global.parameter.no_scp is true.
+    Without it the NF needs an NRF (sbi.client.nrf). EasyOpen5GS points every 5GC NF at the
+    core's SCP.
+- match: "NF.sbi.client.scp[].uri"
+  group: "SBI client (SCP)"
+  type: "string"
+  example: "http://scp.5gc.mnc070.mcc999.3gppnetwork.org:7777"
+  wizard: true
+  desc: >-
+    Base URI of the SCP (Service Communication Proxy) as scheme://host[:port]. scheme is http
+    (cleartext HTTP/2) or https (HTTP/2 over TLS), lowercase. host is an FQDN or an IP literal
+    (IPv6 in brackets); https needs an FQDN (start-up error otherwise), because the certificate
+    is checked against it. Without a port, 80 (http) or 443 (https) is used. An FQDN is resolved
+    by libcurl when connecting (or pinned with resolve), so it may be a name served by the local
+    DNS. Required in the entry: without it the NF stops with "URI[NULL] is required".
+    EasyOpen5GS writes http://scp.5gc.mnc<MNC>.mcc<MCC>.3gppnetwork.org:7777 (TS 23.003 §28
+    name, resolved by the local BIND).
+- match: "NF.sbi.client.scp[].resolve"
+  group: "SBI client (SCP)"
+  type: "list"
+  example: "10.10.0.10"
+  desc: >-
+    IP addresses to use for the uri's FQDN when connecting to the SCP, bypassing DNS for this
+    client (libcurl CURLOPT_RESOLVE fqdn:port:addr[,addr...]): a string or a list of up to 16
+    IPv4/IPv6 address strings. Only valid when the uri host is an FQDN; with an IP literal in
+    the uri the NF aborts on an assertion. Absent: the FQDN is resolved through the system
+    resolver.
+- match: "NF.sbi.client.scp[].interface"
+  group: "SBI client (SCP)"
+  type: "string"
+  example: "eth0"
+  desc: >-
+    Outgoing network interface or source address for connections to the SCP (libcurl
+    CURLOPT_INTERFACE): an interface name such as eth0, an IP address or a host name; prefix
+    with if! or host! to force one meaning. Overrides default.interface. Absent:
+    default.interface, else the kernel picks the source address.
+- match: "NF.sbi.client.scp[].insecure_skip_verify"
+  group: "SBI client (SCP)"
+  type: "bool"
+  default_text: "default.tls.client.insecure_skip_verify (false when that is absent)"
+  example: "true"
+  desc: >-
+    When true and the uri is https, the certificate and host name of the SCP are not verified
+    (libcurl SSL_VERIFYPEER/VERIFYHOST off). Lab use only. Only true is applied: false here does
+    not turn off a true default.tls.client.insecure_skip_verify. true/yes or a non-zero number
+    mean true.
+- match: "NF.sbi.client.scp[].cacert"
+  group: "SBI client (SCP)"
+  type: "string"
+  default_text: "default.tls.client.cacert"
+  example: "/etc/open5gs/tls/ca.crt"
+  desc: >-
+    Path to the PEM CA certificate (or bundle) used to verify the SCP's server certificate over
+    https (libcurl CAINFO). Overrides default.tls.client.cacert. Absent: that default, else
+    libcurl's system CA store. Ignored for http and when insecure_skip_verify is true.
+- match: "NF.sbi.client.scp[].client_private_key"
+  group: "SBI client (SCP)"
+  type: "string"
+  default_text: "default.tls.client.client_private_key"
+  example: "/etc/open5gs/tls/amf.key"
+  desc: >-
+    Path to the PEM private key this NF presents, with client_cert, as its TLS client
+    certificate to the SCP (mutual TLS). Overrides default.tls.client.client_private_key. If one
+    of client_private_key and client_cert is set in this entry the other must be too, otherwise
+    the NF stops ("Either the private key or certificate is missing"). Only used for https.
+- match: "NF.sbi.client.scp[].client_cert"
+  group: "SBI client (SCP)"
+  type: "string"
+  default_text: "default.tls.client.client_cert"
+  example: "/etc/open5gs/tls/amf.crt"
+  desc: >-
+    Path to the PEM client certificate this NF presents to the SCP (mutual TLS), matching
+    client_private_key, which must be set in the same entry. Overrides
+    default.tls.client.client_cert. Only used for https.
+- match: "NF.sbi.client.scp[].client_sslkeylogfile"
+  group: "SBI client (SCP)"
+  type: "string"
+  default_text: "default.tls.client.client_sslkeylogfile"
+  example: "/var/log/open5gs/tls/amf-client-sslkeylog.log"
+  desc: >-
+    Path of a file where the TLS session secrets of connections to the SCP are appended in NSS
+    key log format, so Wireshark can decrypt captured traffic. Debugging only: anyone with the
+    file can decrypt it. Overrides default.tls.client.client_sslkeylogfile. Only used for https.
+- match: "NF.sbi.client.next_scp"
+  group: "SBI client (next-hop SCP)"
+  type: "list-of-mappings"
+  example: "- uri: http://scp2.5gc.mnc070.mcc999.3gppnetwork.org:7777"
+  desc: >-
+    SCP only: the next-hop SCP this SCP forwards requests to (SCP chaining), as a one-entry
+    list. Whether it is used is set by sbi.client.delegated.scp.next (auto: used when present).
+    Note: the upstream scp.yaml comments write this list as scp:, but v2.8.0's SCP reads only
+    next_scp (src/scp/init.c), so an scp: list there is ignored. A second entry stops the SCP
+    with "Only one SCP client can be set". Ignored when global.parameter.no_scp is true.
+- match: "NF.sbi.client.next_scp[].uri"
+  group: "SBI client (next-hop SCP)"
+  type: "string"
+  example: "http://scp2.5gc.mnc070.mcc999.3gppnetwork.org:7777"
+  desc: >-
+    Base URI of the next-hop SCP (Service Communication Proxy) as scheme://host[:port]. scheme
+    is http (cleartext HTTP/2) or https (HTTP/2 over TLS), lowercase. host is an FQDN or an IP
+    literal (IPv6 in brackets); https needs an FQDN (start-up error otherwise), because the
+    certificate is checked against it. Without a port, 80 (http) or 443 (https) is used. An FQDN
+    is resolved by libcurl when connecting (or pinned with resolve), so it may be a name served
+    by the local DNS. Required in the entry: without it the NF stops with "URI[NULL] is
+    required".
+- match: "NF.sbi.client.next_scp[].resolve"
+  group: "SBI client (next-hop SCP)"
+  type: "list"
+  example: "10.10.0.10"
+  desc: >-
+    IP addresses to use for the uri's FQDN when connecting to the next-hop SCP, bypassing DNS
+    for this client (libcurl CURLOPT_RESOLVE fqdn:port:addr[,addr...]): a string or a list of up
+    to 16 IPv4/IPv6 address strings. Only valid when the uri host is an FQDN; with an IP literal
+    in the uri the NF aborts on an assertion. Absent: the FQDN is resolved through the system
+    resolver.
+- match: "NF.sbi.client.next_scp[].interface"
+  group: "SBI client (next-hop SCP)"
+  type: "string"
+  example: "eth0"
+  desc: >-
+    Outgoing network interface or source address for connections to the next-hop SCP (libcurl
+    CURLOPT_INTERFACE): an interface name such as eth0, an IP address or a host name; prefix
+    with if! or host! to force one meaning. Overrides default.interface. Absent:
+    default.interface, else the kernel picks the source address.
+- match: "NF.sbi.client.next_scp[].insecure_skip_verify"
+  group: "SBI client (next-hop SCP)"
+  type: "bool"
+  default_text: "default.tls.client.insecure_skip_verify (false when that is absent)"
+  example: "true"
+  desc: >-
+    When true and the uri is https, the certificate and host name of the next-hop SCP are not
+    verified (libcurl SSL_VERIFYPEER/VERIFYHOST off). Lab use only. Only true is applied: false
+    here does not turn off a true default.tls.client.insecure_skip_verify. true/yes or a non-
+    zero number mean true.
+- match: "NF.sbi.client.next_scp[].cacert"
+  group: "SBI client (next-hop SCP)"
+  type: "string"
+  default_text: "default.tls.client.cacert"
+  example: "/etc/open5gs/tls/ca.crt"
+  desc: >-
+    Path to the PEM CA certificate (or bundle) used to verify the next-hop SCP's server
+    certificate over https (libcurl CAINFO). Overrides default.tls.client.cacert. Absent: that
+    default, else libcurl's system CA store. Ignored for http and when insecure_skip_verify is
+    true.
+- match: "NF.sbi.client.next_scp[].client_private_key"
+  group: "SBI client (next-hop SCP)"
+  type: "string"
+  default_text: "default.tls.client.client_private_key"
+  example: "/etc/open5gs/tls/amf.key"
+  desc: >-
+    Path to the PEM private key this NF presents, with client_cert, as its TLS client
+    certificate to the next-hop SCP (mutual TLS). Overrides
+    default.tls.client.client_private_key. If one of client_private_key and client_cert is set
+    in this entry the other must be too, otherwise the NF stops ("Either the private key or
+    certificate is missing"). Only used for https.
+- match: "NF.sbi.client.next_scp[].client_cert"
+  group: "SBI client (next-hop SCP)"
+  type: "string"
+  default_text: "default.tls.client.client_cert"
+  example: "/etc/open5gs/tls/amf.crt"
+  desc: >-
+    Path to the PEM client certificate this NF presents to the next-hop SCP (mutual TLS),
+    matching client_private_key, which must be set in the same entry. Overrides
+    default.tls.client.client_cert. Only used for https.
+- match: "NF.sbi.client.next_scp[].client_sslkeylogfile"
+  group: "SBI client (next-hop SCP)"
+  type: "string"
+  default_text: "default.tls.client.client_sslkeylogfile"
+  example: "/var/log/open5gs/tls/amf-client-sslkeylog.log"
+  desc: >-
+    Path of a file where the TLS session secrets of connections to the next-hop SCP are appended
+    in NSS key log format, so Wireshark can decrypt captured traffic. Debugging only: anyone
+    with the file can decrypt it. Overrides default.tls.client.client_sslkeylogfile. Only used
+    for https.
