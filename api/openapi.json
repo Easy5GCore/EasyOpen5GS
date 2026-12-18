@@ -7337,6 +7337,9 @@
           "time": {
             "$ref": "#/components/schemas/LinkTimeStatus"
           },
+          "ue_routing": {
+            "$ref": "#/components/schemas/LinkCoreUERouting"
+          },
           "ui_url": {
             "examples": [
               "https://core.example.net:8443/"
@@ -7370,6 +7373,7 @@
           "hss",
           "dnns",
           "bgp",
+          "ue_routing",
           "egress_sources",
           "capabilities",
           "s2b",
@@ -7580,6 +7584,35 @@
           "sessions",
           "nfs_down",
           "updated_at"
+        ],
+        "type": "object"
+      },
+      "LinkCoreUERouting": {
+        "additionalProperties": false,
+        "properties": {
+          "announces_bgp": {
+            "description": "The core announces its UE pools to EasyIMS over BGP (EasyIMS learns them; no static route is needed)",
+            "type": "boolean"
+          },
+          "next_hop": {
+            "description": "The UPF's address: the next hop for every UE pool. Empty when the core has no address of its own for it",
+            "examples": [
+              "203.0.113.101"
+            ],
+            "type": "string"
+          },
+          "pools": {
+            "description": "Every DNN's IPv4 UE pool, in the DNN order",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "announces_bgp",
+          "next_hop",
+          "pools"
         ],
         "type": "object"
       },

@@ -184,6 +184,21 @@ func BuildCoreManifest(in ManifestInput) CoreManifest {
 		}
 	}
 
+	// UE routing: the pools and their next hop, the UPF's address (in the
+	// older L2 plan the NFs are host-local: the IMS-facing address).
+	m.UERouting = CoreUERouting{NextHop: publicAddr(core.NFAddress(s, "upf", "gtpu")), Pools: []string{}}
+	if m.UERouting.NextHop == "" {
+		m.UERouting.NextHop = core.IMSFacingAddress(s)
+	}
+	for _, d := range m.DNNs {
+		if p, err := netip.ParsePrefix(d.IPv4Pool); err == nil {
+			m.UERouting.Pools = append(m.UERouting.Pools, p.Masked().String())
+		}
+		if d.Announced && len(m.BGP.Neighbors) > 0 {
+			m.UERouting.AnnouncesBGP = true
+		}
+	}
+
 	// Egress: where the core's traffic to EasyIMS comes from.
 	egress := func(a string) {
 		if ip, err := netip.ParseAddr(a); err == nil && !ip.IsLoopback() && !slices.Contains(m.Egress, a) {

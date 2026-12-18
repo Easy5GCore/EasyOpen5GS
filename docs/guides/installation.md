@@ -10,9 +10,10 @@ installer finishes, everything else is done in the web GUI. To see a complete wo
 the [reference lab guide](reference-lab.md).
 
 > [!NOTE]
-> **Status (December 2026):** EasyOpen5GS is under active development and not yet released. There is
-> no package repository yet: you build a release tarball from this repository and install it with
-> `install.sh`.
+> **Status (December 2026):** EasyOpen5GS is under active development. There is no package
+> repository: you download a release tarball from
+> [GitHub Releases](https://github.com/Easy5GCore/EasyOpen5GS/releases) (or build it from this
+> repository) and install it with `install.sh`.
 
 ## Contents
 
@@ -21,7 +22,7 @@ the [reference lab guide](reference-lab.md).
 - [Requirements](#requirements)
 - [What your router provides](#what-your-router-provides)
 - [Site inputs](#site-inputs)
-- [Build the release tarball](#build-the-release-tarball)
+- [Get the release tarball](#get-the-release-tarball)
 - [Run the installer](#run-the-installer)
 - [What the installer installs](#what-the-installer-installs)
 - [First sign-in and the setup token](#first-sign-in-and-the-setup-token)
@@ -38,7 +39,7 @@ the [reference lab guide](reference-lab.md).
 
 ```mermaid
 flowchart LR
-  A["Build machine<br/>make dist"] -->|"easyopen5gs-VERSION-linux-amd64.tar.gz"| B["Target host<br/>sudo ./install.sh"]
+  A["GitHub Release<br/>(or make dist)"] -->|"easyopen5gs-VERSION-linux-amd64.tar.gz"| B["Target host<br/>sudo ./install.sh"]
   B --> C["Installer prints<br/>web UI address + setup token"]
   C --> D["Browser: create the<br/>first administrator"]
   D --> E["Core setup wizard<br/>review and deploy"]
@@ -121,7 +122,26 @@ that the [reference lab guide](reference-lab.md) uses.
 | Wi-Fi phone subnet and its DNS | The Wi-Fi network's DHCP, Core DNS | 172.16.4.0/24, DNS 10.0.51.39 |
 | Passwords, subscriber keys, SUCI keys | Sign-in, Subscribers, SUCI keys | yours; never reuse an example |
 
-## Build the release tarball
+## Get the release tarball
+
+### Download a release (recommended)
+
+Each release on [GitHub Releases](https://github.com/Easy5GCore/EasyOpen5GS/releases) has the tarball
+`easyopen5gs-<version>-linux-amd64.tar.gz` and a `SHA256SUMS` file. Download both onto the target
+host, check the tarball, then extract it:
+
+```sh
+sha256sum --check --ignore-missing SHA256SUMS
+tar -xzf easyopen5gs-<version>-linux-amd64.tar.gz
+cd easyopen5gs-<version>-linux-amd64
+sudo ./install.sh
+```
+
+`sha256sum` must print `OK` for the tarball. If it does not, download it again and do not install it.
+The tarball is the application only: the installer builds Open5GS on the host from the commit pinned
+in `packaging/open5gs/source.env`. Then go on with [Run the installer](#run-the-installer).
+
+### Build it from source (alternative)
 
 On a build machine with **Go 1.27 or later** and **Node.js 22 or later**, from a checkout of this
 repository:
@@ -131,11 +151,11 @@ make dist
 ```
 
 `make dist` builds the web GUI and the three binaries, then assembles
-`dist/easyopen5gs-<version>-linux-amd64.tar.gz` (the version comes from `git describe`). It contains
+`dist/easyopen5gs-<version>-linux-amd64.tar.gz` (the version comes from `git describe --tags --match "v*"`). It contains
 the binaries, the installer, the systemd units, the default configuration and the packaging scripts
 for FRR, BIND, coredump handling, observability and the core build.
 
-When a release is published, download its tarball instead. Copy the tarball to the target host:
+Copy the tarball to the target host:
 
 ```sh
 scp dist/easyopen5gs-*-linux-amd64.tar.gz admin@core-server:
@@ -311,7 +331,9 @@ deploy.
 
 ## Upgrading
 
-Run the installer again from the new release:
+Download the new release, check it against `SHA256SUMS` (see
+[Get the release tarball](#get-the-release-tarball)) and run the installer again from it. The short
+version, with rollback, is in [Upgrade and roll back](upgrading.md).
 
 ```sh
 tar -xzf easyopen5gs-NEW-linux-amd64.tar.gz && cd easyopen5gs-NEW-linux-amd64

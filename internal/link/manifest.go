@@ -185,6 +185,7 @@ type CoreManifest struct {
 	HSS         CoreHSS        `json:"hss"`
 	DNNs        []CoreDNN      `json:"dnns"`
 	BGP         CoreBGP        `json:"bgp"`
+	UERouting   CoreUERouting  `json:"ue_routing"`
 	Egress      []string       `json:"egress_sources" doc:"Source addresses the core's traffic to EasyIMS can have (PCRF, PCF, BIND, BGP)"`
 	Caps        Capabilities   `json:"capabilities"`
 	S2b         CoreS2b        `json:"s2b"`
@@ -279,6 +280,15 @@ type CoreDNN struct {
 	UEDNS      []string    `json:"ue_dns"`
 	MTU        int         `json:"mtu" example:"1380"`
 	DefaultQoS *DefaultQoS `json:"default_qos,omitempty" required:"false"`
+}
+
+// CoreUERouting says how the UE pools are reached from EasyIMS: the pools and
+// the core address that is their next hop. EasyIMS proposes static routes
+// from it when the core does not announce the pools itself.
+type CoreUERouting struct {
+	AnnouncesBGP bool     `json:"announces_bgp" doc:"The core announces its UE pools to EasyIMS over BGP (EasyIMS learns them; no static route is needed)"`
+	NextHop      string   `json:"next_hop" example:"203.0.113.101" doc:"The UPF's address: the next hop for every UE pool. Empty when the core has no address of its own for it"`
+	Pools        []string `json:"pools" doc:"Every DNN's IPv4 UE pool, in the DNN order"`
 }
 
 // CoreBGP is the core's BGP speaker.
