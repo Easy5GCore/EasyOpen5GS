@@ -45,7 +45,7 @@ func Defaults(h HostFacts) Site {
 			Slices: []Slice{{SST: 1}},
 		},
 		Network: Networking{
-			Mode: ModeL2,
+			Mode: ModeL3,
 			L2:   &L2{S1MME: b(mgmt), S1U: b(mgmt), N2: b(mgmt), N3: b("")},
 			L3: &L3{
 				TransitInterface: suggestTransit(h), Area: DefaultArea,
@@ -61,7 +61,11 @@ func Defaults(h HostFacts) Site {
 	}
 	// N3 can't share S1-U's address: a second host address, when there is
 	// exactly one, is N3's.
+	// (FillN3 only works on an L2 plan, so the L2 half is filled first: the
+	// wizard starts in L3, and switching to L2 finds N3 ready.)
+	s.Network.Mode = ModeL2
 	FillN3(&s, h)
+	s.Network.Mode = ModeL3
 	return s
 }
 
@@ -146,7 +150,7 @@ func Normalize(s *Site) {
 	n := &s.Network
 	n.Mode = strings.ToLower(strings.TrimSpace(n.Mode))
 	if n.Mode == "" {
-		n.Mode = ModeL2
+		n.Mode = ModeL3
 	}
 	n.NATInterface = strings.TrimSpace(n.NATInterface)
 	if l2 := n.L2; l2 != nil {

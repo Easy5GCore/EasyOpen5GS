@@ -143,6 +143,8 @@ Off, the tab offers **Work next to EasyIMS**, which turns the settings on with t
 | **EasyIMS address** | EasyIMS's BGP address, such as `198.51.100.2` |
 | **EasyIMS AS** | EasyIMS's AS number, such as `64513`. The form pre-fills a default: use your own numbering |
 | **BFD** | Bidirectional forwarding detection: notices a dead neighbour in under a second. On by default |
+| **Multihop (hops)** | `0`: EasyIMS is on a subnet this host is connected to. `2` to `255`: EasyIMS is that many routed hops away (eBGP multihop, the session's TTL); it needs an update source. The lab uses `2` |
+| **Update source** | The local IPv4 address the session comes from, and the address EasyIMS peers with. A pick list of this host's addresses (including a loopback such as `dummy-bgp` you added on the [Network page](/network)) with free entry. Required with multihop. To create the loopback, add a dummy interface with a /32 address on the Network page and advertise it in OSPF |
 | **Local AS** | This core's AS, read-only: set under [Dynamic routing](/docs/network/dynamic-routing) |
 
 **Advanced: SMS, VoWiFi and EasyIMS networks**:
@@ -150,7 +152,7 @@ Off, the tab offers **Work next to EasyIMS**, which turns the settings on with t
 | Field | What it does |
 |---|---|
 | **SMSC SIP URI** | The HSS's `sms_over_ims`, such as `sip:smsc.ims.mnc001.mcc001.3gppnetwork.org:7090;transport=tcp`. Empty: SMS over IMS not offered. 4G cores (the HSS) |
-| **AAA server identity (VoWiFi)**, **AAA server address** | The ePDG's AAA server the HSS and SMF peer with (up to 4 through the API) |
+| **AAA servers (VoWiFi)** | Every AAA server of the ePDG, one row each (up to 4): **Add AAA server**, edit a row, or **Remove** it. The HSS (SWx) and the SMF (S6b) peer with each. Per row: **identity** (its Diameter host name, such as `aaa.epc.mnc001.mcc001.3gppnetwork.org`), **Address** (its IPv4 address) and **Port** (Diameter port, `0` means 3868) |
 | **ePDG address (VoWiFi)** | The ePDG's SWu address (IPv4, empty: none). BIND answers `epdg.epc.mnc<MNC>.mcc<MCC>.pub.3gppnetwork.org` (TS 23.003) with it, so phones find the ePDG; it applies while the EasyIMS settings are on. To let phones ask this core's BIND, add their networks under **DNS clients** on [Data networks](/dnn) |
 | **EasyIMS networks** | Extra prefixes phones reach without NAT; EasyIMS's addresses above always are |
 

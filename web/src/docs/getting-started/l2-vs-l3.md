@@ -17,7 +17,7 @@ The core's RAN-facing interfaces (S1-MME, S1-U, N2, N3) must be reachable by you
 | Needs | An address (or two) on a LAN the base stations can reach. | A router running OSPF, a transit link and a free block of addresses. |
 | Good for | A first core, a lab on one LAN, a small site. | Networks that route everything, several cores, separating signalling and user data by address. |
 
-Start with L2 unless you already run OSPF. Switching later is one deploy: the listeners move and the review shows exactly what changes.
+**L3 is the default** for a new core: it is the layout the reference lab uses, and it needs an OSPF router on a transit link. Choose **L2** instead when you have no OSPF router (a first core, a lab on one LAN). Switching either way later is one deploy: the listeners move and the review shows exactly what changes.
 
 ## L2 (simple)
 

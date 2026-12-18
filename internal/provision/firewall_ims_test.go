@@ -18,6 +18,7 @@ func TestBindingsIMSFacing(t *testing.T) {
 		DefaultInterface: "ens18", MgmtAddress: "198.51.100.20",
 	}
 	s := core.Defaults(h)
+	s.Network.Mode = core.ModeL2
 	s.Network.L2.N3.Address = "198.51.100.22/24"
 	s.Network.L2.IMSFacing = &core.Binding{Interface: "ens18", Address: "198.51.100.21/24"}
 	ims := core.IMSDefaults(s)

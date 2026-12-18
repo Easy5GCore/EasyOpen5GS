@@ -44,7 +44,7 @@ The page is called **Core setup** until the first deployment and **Core settings
 
 ## Step 2: Networking
 
-Pick how base stations reach the core: **L2 — simple** or **L3 — routed**. [L2 or L3 networking](/docs/getting-started/l2-vs-l3) explains the difference in detail.
+Pick how base stations reach the core: **L3 — routed** (the default) or **L2 — simple**. [L2 or L3 networking](/docs/getting-started/l2-vs-l3) explains the difference in detail.
 
 In **L2**, one row per RAN interface the core type needs:
 

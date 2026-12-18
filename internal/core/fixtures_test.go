@@ -28,7 +28,7 @@ func l2Host() HostFacts {
 // siteL3Both is the lab plan: PLMN 001/01, routed, internet + ims.
 func siteL3Both() (Site, HostFacts) {
 	h := labHost()
-	s := Defaults(h)
+	s := defaultsL2(h)
 	s.Identity.MCC, s.Identity.MNC = "001", "01"
 	s.Identity.NetworkFull, s.Identity.NetworkShort = "EasyOpen5GS Lab", "EO5GS"
 	s.Network.Mode = ModeL3
@@ -45,7 +45,7 @@ func siteL3Both() (Site, HostFacts) {
 // siteL2Both: one NIC, N3 on a second address of eth0.
 func siteL2Both() (Site, HostFacts) {
 	h := l2Host()
-	s := Defaults(h)
+	s := defaultsL2(h)
 	s.Network.L2.N3.Address = "172.16.0.226/24"
 	Resolve(&s, h)
 	return s, h
@@ -54,7 +54,7 @@ func siteL2Both() (Site, HostFacts) {
 // site4GL2: EPC only, S1-MME and S1-U on the management address.
 func site4GL2() (Site, HostFacts) {
 	h := l2Host()
-	s := Defaults(h)
+	s := defaultsL2(h)
 	s.CoreType = Core4G
 	Resolve(&s, h)
 	return s, h
@@ -63,7 +63,7 @@ func site4GL2() (Site, HostFacts) {
 // site5GL3: 5G SA routed, two slices, two TACs, AMF pointer set.
 func site5GL3() (Site, HostFacts) {
 	h := labHost()
-	s := Defaults(h)
+	s := defaultsL2(h)
 	s.CoreType = Core5G
 	s.Identity.TACs = []int{1, 2}
 	s.Identity.Slices = []Slice{{SST: 1}, {SST: 1, SD: "000001"}}
@@ -130,7 +130,7 @@ func docIMS(s Site, bgp string) IMS {
 // BIND also listen on the IMS-facing address 198.51.100.21 for EasyIMS.
 func siteL2EasyIMS() (Site, HostFacts) {
 	h := docHost()
-	s := Defaults(h)
+	s := defaultsL2(h)
 	s.Identity.MCC, s.Identity.MNC = "001", "01"
 	s.Network.L2.N3.Address = "198.51.100.22/24"
 	s.Network.L2.IMSFacing = &Binding{Interface: "ens18", Address: "198.51.100.21/24"}
@@ -145,7 +145,7 @@ func siteL2EasyIMS() (Site, HostFacts) {
 // EasyIMS's sources and networks, Ut (xcap).
 func siteL3EasyIMSFull() (Site, HostFacts) {
 	h := docHost()
-	s := Defaults(h)
+	s := defaultsL2(h)
 	s.Identity.MCC, s.Identity.MNC = "001", "01"
 	s.Network.Mode = ModeL3
 	s.Network.L3.TransitAddress = "203.0.113.20/24"
@@ -204,4 +204,12 @@ var goldenCases = []fixture{
 	{"l3-easyims-full", siteL3EasyIMSFull},
 	{"l3-native-upf", siteL3NativeUPF},
 	{"l3-dns-clients", siteL3DNSClients},
+}
+
+// defaultsL2 is Defaults switched to L2: most fixtures are L2 plans, and
+// the default mode for a new plan is L3.
+func defaultsL2(h HostFacts) Site {
+	s := Defaults(h)
+	s.Network.Mode = ModeL2
+	return s
 }
