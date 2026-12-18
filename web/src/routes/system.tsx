@@ -6,6 +6,7 @@ import { api, unwrap, type Schemas } from "@/lib/api";
 import { useCan } from "@/lib/auth";
 import { fmtBytes, fmtDuration, fmtTime } from "@/lib/utils";
 import { Page } from "@/components/layout/AppShell";
+import { OSUpdatesCard } from "@/components/system/OSUpdates";
 import { BackupTab } from "@/components/backup/FullBackups";
 import { PageDrafts, useDraftSection } from "@/components/layout/PageDrafts";
 import { AuditHistoryButton } from "@/components/history/AuditHistory";
@@ -120,6 +121,7 @@ function HostTab({ write }: { write: boolean }) {
           ))}
         </dl>
       </Card>
+      <OSUpdatesCard />
     </div>
   );
 }

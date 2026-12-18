@@ -25,6 +25,7 @@ import {
   PageHeader,
 } from "@/components/ui";
 import { jobStatusLabel, jobTone } from "@/components/config/JobProgress";
+import { OSUpdatesBanner } from "@/components/system/OSUpdates";
 import { AccessCard } from "@/components/overview/AccessCard";
 import { Domains } from "@/components/overview/Domains";
 import { Functions } from "@/components/overview/Functions";
@@ -43,6 +44,7 @@ export function OverviewPage() {
         description="The 4G/5G core at a glance: base stations, phones and sessions, the user plane, routing, and the last 24 hours."
       />
       <ErrorBox error={q.error} className="mb-4" />
+      <OSUpdatesBanner />
       {o && !o.status.deployed ? (
         <SetupHero />
       ) : (

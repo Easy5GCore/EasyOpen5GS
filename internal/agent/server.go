@@ -99,6 +99,7 @@ func (s *Server) Serve(ctx context.Context, socketPath string, socketGID int) er
 	mux.HandleFunc("POST /v1/host/time/set", s.handleTimeSet)
 	mux.HandleFunc("GET /v1/host/timezones", s.handleTimezones)
 	mux.HandleFunc("POST /v1/host/settings", s.handleHostSettings)
+	mux.HandleFunc("GET /v1/host/os-updates", s.handleOSUpdates)
 	mux.HandleFunc("GET /v1/host/prerequisites", s.handlePrereqs)
 	mux.HandleFunc("POST /v1/core/diameter-cert", s.handleDiameterCert)
 	mux.HandleFunc("POST /v1/core/tun-sync", s.handleTunSync)

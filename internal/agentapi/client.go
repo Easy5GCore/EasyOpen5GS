@@ -13,6 +13,8 @@ import (
 	"net/url"
 	"strconv"
 	"time"
+
+	"github.com/Easy5GCore/EasyOpen5GS/internal/osupdate"
 )
 
 // Client talks to easyopen5gs-agent over its Unix socket.
@@ -219,6 +221,13 @@ func (c *Client) NetRollback(ctx context.Context, id string) (*NetTx, error) {
 func (c *Client) NetTransactions(ctx context.Context) ([]NetTx, error) {
 	var out []NetTx
 	return out, c.do(ctx, "GET", "/v1/net/tx", nil, &out)
+}
+
+// OSUpdates returns the pending-restart report: services on outdated
+// libraries (needrestart), the reboot flag and the update policy's state.
+func (c *Client) OSUpdates(ctx context.Context) (*osupdate.Report, error) {
+	var out osupdate.Report
+	return &out, c.do(ctx, "GET", "/v1/host/os-updates", nil, &out)
 }
 
 // TimeState returns the host's clock state.
