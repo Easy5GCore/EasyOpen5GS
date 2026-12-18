@@ -199,13 +199,15 @@ It then prints the web GUI's address and a one-time setup token. Open the addres
 administrator and run **Core setup**. Running the installer again upgrades EasyOpen5GS in place and
 keeps the configuration, the database, the encryption key and a deployed core.
 
-Full walkthrough: **[Installation guide](docs/guides/installation.md)**.
+Download a tarball from [Releases](https://github.com/Easy5GCore/EasyOpen5GS/releases), check it against
+`SHA256SUMS`, and run `install.sh`. Full walkthrough: **[Installation guide](docs/guides/installation.md)**.
 
 ## Guides
 
 | Guide | What it covers |
 |---|---|
 | [Installation](docs/guides/installation.md) | Requirements, building, installing, first sign-in, the appliance CA, upgrades, ports, backups, troubleshooting |
+| [Upgrade and roll back](docs/guides/upgrading.md) | Updating to a new release, what restarts, rolling back |
 | [Build the reference lab](docs/guides/reference-lab.md) | The whole lab by hand: three VMs, OSPF to a router pair, a /32 per network function, BGP to EasyIMS, DNS, the ePDG's addresses, radios, subscribers and SUCI keys |
 | [Reference architecture](docs/guides/reference-architecture.md) | The routed lab network as diagrams: who routes what, every service address, the three VMs |
 | [Built-in documentation](web/src/docs/README.md) | The full manual shipped in the GUI: first setup, L2 and L3, network, subscribers, SUCI, backups |

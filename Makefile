@@ -1,4 +1,5 @@
-VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
+# Release builds are tagged vX.Y.Z; match only those so other tags never name a build.
+VERSION ?= $(shell git describe --tags --match 'v*' --always --dirty 2>/dev/null || echo dev)
 COMMIT  ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo unknown)
 LDFLAGS := -s -w -X github.com/Easy5GCore/EasyOpen5GS/internal/version.Version=$(VERSION) -X github.com/Easy5GCore/EasyOpen5GS/internal/version.Commit=$(COMMIT)
 GOFLAGS := -trimpath

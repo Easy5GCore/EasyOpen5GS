@@ -7,6 +7,7 @@ inside the GUI.
 | Guide | What it covers |
 |---|---|
 | [Installation](installation.md) | The full stack, requirements, what your router provides, site inputs, building the release, `install.sh` and its options, what gets installed and built, first sign-in, the appliance CA, first setup (L3, with L2 as the alternative), upgrades, file locations, backups and troubleshooting. |
+| [Upgrade and roll back](upgrading.md) | Updating to a new release: backup first, verify the download, what restarts (and when every network function does, so phones need an airplane-mode toggle), and how to roll back. |
 | [Build the reference lab](reference-lab.md) | The whole lab by hand: the Proxmox VMs, the router pair, the core setup wizard step by step (PLMN, L3 addressing with a /32 per network function, data networks, UPF, EasyIMS), BGP loopback to loopback, DNS, the EasyIMS and ePDG hosts, radios, SUCI keys and subscribers. |
 | [Reference architecture](reference-architecture.md) | The routed lab network as diagrams: who routes what, every service /32, the three VMs, and an interactive HTML version. |
 
