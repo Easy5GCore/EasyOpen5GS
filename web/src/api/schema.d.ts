@@ -2054,6 +2054,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/link/devices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * EasyIMS's device names, per IMSI
+         * @description Link token. The phone behind each subscriber as EasyIMS reads it from the SIP User-Agent of the REGISTER (name, vendor, model, OS, and the IMEI's TAC when the REGISTER carried one). The core keeps the last report per IMSI and learns TAC to model, so another SIM in the same model is named too. Optional: an EasyIMS that never calls it changes nothing. 422 link.devices_too_many above 5000 devices; entries with a bad IMSI or no name are skipped.
+         */
+        post: operations["linkDevices"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/link/heartbeat": {
         parameters: {
             query?: never;
@@ -3208,6 +3228,26 @@ export interface paths {
         put?: never;
         /** Delete several subscribers (unknown IMSIs are reported, not errors) */
         post: operations["deleteSubscribers"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/subscribers/devices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The device name of each subscriber, as EasyIMS reports it
+         * @description The last device EasyIMS saw behind each IMSI (from its SIP registration), and the model each TAC was seen as. source.stale is true when the link is unreachable or was removed: the names are then the last known ones.
+         */
+        get: operations["listSubscriberDevices"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -6626,6 +6666,134 @@ export interface components {
             /** @example ims.mnc001.mcc001.3gppnetwork.org */
             zone: string;
         };
+        LinkDevice: {
+            imsi: string;
+            /**
+             * Format: date-time
+             * @description When EasyIMS last saw the phone register
+             */
+            last_seen: string;
+            model?: string;
+            name: string;
+            os?: string;
+            /**
+             * Format: date-time
+             * @description When the core last received this report
+             */
+            received_at: string;
+            /** @description Registered to the IMS when EasyIMS last reported */
+            registered: boolean;
+            /** @description The EasyIMS that reported it (its link name) */
+            source: string;
+            /** @description From EasyIMS's +sip.instance; empty when the phone sent none */
+            tac?: string;
+            vendor?: string;
+        };
+        LinkDeviceReport: {
+            /**
+             * @description The subscriber's IMSI
+             * @example 001010000000001
+             */
+            imsi: string;
+            /**
+             * Format: date-time
+             * @description When EasyIMS last saw the phone register
+             */
+            last_seen: string;
+            /**
+             * @description The model, when recognised
+             * @example iPhone
+             */
+            model?: string;
+            /**
+             * @description The same without the OS; the name every phone with this TAC gets. Empty: the User-Agent named no model
+             * @example iPhone
+             */
+            model_name?: string;
+            /**
+             * @description The device as EasyIMS shows it: vendor, model and OS in one line (the clipped User-Agent when nothing was recognised)
+             * @example iPhone · iOS 27.3
+             */
+            name: string;
+            /**
+             * @description The operating system and version, when the User-Agent gave them
+             * @example iOS 27.3
+             */
+            os?: string;
+            /** @description True when a vendor or model was read from the User-Agent */
+            recognised: boolean;
+            /** @description True while the phone is registered to the IMS now */
+            registered: boolean;
+            /**
+             * @description The first 8 digits of the IMEI, when the REGISTER's +sip.instance carried one
+             * @example 35027005
+             */
+            tac?: string;
+            /**
+             * @description The maker, when recognised
+             * @example Apple
+             */
+            vendor?: string;
+        };
+        LinkDevicesRequest: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/LinkDevicesRequest.json
+             */
+            readonly $schema?: string;
+            /** @description The device of every subscriber EasyIMS has seen; a subscriber it lacks is left as it was */
+            devices: components["schemas"]["LinkDeviceReport"][];
+            /**
+             * Format: date-time
+             * @description EasyIMS's clock when it sent this
+             */
+            sent_at?: string;
+        };
+        LinkDevicesResult: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/LinkDevicesResult.json
+             */
+            readonly $schema?: string;
+            /**
+             * Format: int64
+             * @description Devices stored
+             */
+            stored: number;
+            /**
+             * Format: int64
+             * @description TAC names learned or refreshed
+             */
+            tacs: number;
+        };
+        LinkDevicesSource: {
+            /**
+             * @description linked: reporting now; unreachable: linked but silent for over 3 minutes; unlinked: the link was removed, the last names are kept; none: never linked
+             * @enum {string}
+             */
+            link: "linked" | "unreachable" | "unlinked" | "none";
+            /** @description The EasyIMS that reports them (its name); empty before the first link */
+            name: string;
+            /** @description RFC 3339: the last heartbeat or the unlink */
+            since?: string;
+            /** @description True unless the link is live: the names are the last known ones */
+            stale: boolean;
+        };
+        LinkDevicesView: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/LinkDevicesView.json
+             */
+            readonly $schema?: string;
+            /** @description The device per IMSI, newest first */
+            devices: components["schemas"]["LinkDevice"][];
+            source: components["schemas"]["LinkDevicesSource"];
+            /** @description The model each TAC was seen as */
+            tacs: components["schemas"]["LinkTACName"][];
+        };
         LinkDrift: {
             /** @example the deployed ims settings differ from the applied link intent */
             detail: string;
@@ -7526,6 +7694,17 @@ export interface components {
              * @description Subscribers matching dnn (has_msisdn is applied per page)
              */
             total: number;
+        };
+        LinkTACName: {
+            /** Format: date-time */
+            last_seen: string;
+            model?: string;
+            name: string;
+            /** Format: date-time */
+            received_at: string;
+            source: string;
+            tac: string;
+            vendor?: string;
         };
         LinkTimeStatus: {
             /** Format: double */
@@ -15004,6 +15183,39 @@ export interface operations {
             };
         };
     };
+    linkDevices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkDevicesRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkDevicesResult"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     linkHeartbeat: {
         parameters: {
             query?: never;
@@ -17394,6 +17606,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SubscriberBulkResult"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    listSubscriberDevices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkDevicesView"];
                 };
             };
             /** @description Error */

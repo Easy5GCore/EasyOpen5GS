@@ -8007,6 +8007,262 @@
         ],
         "type": "object"
       },
+      "LinkDevice": {
+        "additionalProperties": false,
+        "properties": {
+          "imsi": {
+            "type": "string"
+          },
+          "last_seen": {
+            "description": "When EasyIMS last saw the phone register",
+            "format": "date-time",
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "os": {
+            "type": "string"
+          },
+          "received_at": {
+            "description": "When the core last received this report",
+            "format": "date-time",
+            "type": "string"
+          },
+          "registered": {
+            "description": "Registered to the IMS when EasyIMS last reported",
+            "type": "boolean"
+          },
+          "source": {
+            "description": "The EasyIMS that reported it (its link name)",
+            "type": "string"
+          },
+          "tac": {
+            "description": "From EasyIMS's +sip.instance; empty when the phone sent none",
+            "type": "string"
+          },
+          "vendor": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "imsi",
+          "name",
+          "registered",
+          "last_seen",
+          "received_at",
+          "source"
+        ],
+        "type": "object"
+      },
+      "LinkDeviceReport": {
+        "additionalProperties": false,
+        "properties": {
+          "imsi": {
+            "description": "The subscriber's IMSI",
+            "examples": [
+              "001010000000001"
+            ],
+            "type": "string"
+          },
+          "last_seen": {
+            "description": "When EasyIMS last saw the phone register",
+            "format": "date-time",
+            "type": "string"
+          },
+          "model": {
+            "description": "The model, when recognised",
+            "examples": [
+              "iPhone"
+            ],
+            "type": "string"
+          },
+          "model_name": {
+            "description": "The same without the OS; the name every phone with this TAC gets. Empty: the User-Agent named no model",
+            "examples": [
+              "iPhone"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "description": "The device as EasyIMS shows it: vendor, model and OS in one line (the clipped User-Agent when nothing was recognised)",
+            "examples": [
+              "iPhone · iOS 27.3"
+            ],
+            "type": "string"
+          },
+          "os": {
+            "description": "The operating system and version, when the User-Agent gave them",
+            "examples": [
+              "iOS 27.3"
+            ],
+            "type": "string"
+          },
+          "recognised": {
+            "description": "True when a vendor or model was read from the User-Agent",
+            "type": "boolean"
+          },
+          "registered": {
+            "description": "True while the phone is registered to the IMS now",
+            "type": "boolean"
+          },
+          "tac": {
+            "description": "The first 8 digits of the IMEI, when the REGISTER's +sip.instance carried one",
+            "examples": [
+              "35027005"
+            ],
+            "type": "string"
+          },
+          "vendor": {
+            "description": "The maker, when recognised",
+            "examples": [
+              "Apple"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "imsi",
+          "name",
+          "recognised",
+          "registered",
+          "last_seen"
+        ],
+        "type": "object"
+      },
+      "LinkDevicesRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/LinkDevicesRequest.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "devices": {
+            "description": "The device of every subscriber EasyIMS has seen; a subscriber it lacks is left as it was",
+            "items": {
+              "$ref": "#/components/schemas/LinkDeviceReport"
+            },
+            "maxItems": 5000,
+            "type": "array"
+          },
+          "sent_at": {
+            "description": "EasyIMS's clock when it sent this",
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "devices"
+        ],
+        "type": "object"
+      },
+      "LinkDevicesResult": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/LinkDevicesResult.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "stored": {
+            "description": "Devices stored",
+            "format": "int64",
+            "type": "integer"
+          },
+          "tacs": {
+            "description": "TAC names learned or refreshed",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "stored",
+          "tacs"
+        ],
+        "type": "object"
+      },
+      "LinkDevicesSource": {
+        "additionalProperties": false,
+        "properties": {
+          "link": {
+            "description": "linked: reporting now; unreachable: linked but silent for over 3 minutes; unlinked: the link was removed, the last names are kept; none: never linked",
+            "enum": [
+              "linked",
+              "unreachable",
+              "unlinked",
+              "none"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "description": "The EasyIMS that reports them (its name); empty before the first link",
+            "type": "string"
+          },
+          "since": {
+            "description": "RFC 3339: the last heartbeat or the unlink",
+            "type": "string"
+          },
+          "stale": {
+            "description": "True unless the link is live: the names are the last known ones",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "link",
+          "stale"
+        ],
+        "type": "object"
+      },
+      "LinkDevicesView": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/LinkDevicesView.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "devices": {
+            "description": "The device per IMSI, newest first",
+            "items": {
+              "$ref": "#/components/schemas/LinkDevice"
+            },
+            "type": "array"
+          },
+          "source": {
+            "$ref": "#/components/schemas/LinkDevicesSource"
+          },
+          "tacs": {
+            "description": "The model each TAC was seen as",
+            "items": {
+              "$ref": "#/components/schemas/LinkTACName"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "devices",
+          "tacs",
+          "source"
+        ],
+        "type": "object"
+      },
       "LinkDrift": {
         "additionalProperties": false,
         "properties": {
@@ -10215,6 +10471,42 @@
           "items",
           "next_cursor",
           "total"
+        ],
+        "type": "object"
+      },
+      "LinkTACName": {
+        "additionalProperties": false,
+        "properties": {
+          "last_seen": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "received_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "tac": {
+            "type": "string"
+          },
+          "vendor": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "tac",
+          "name",
+          "last_seen",
+          "received_at",
+          "source"
         ],
         "type": "object"
       },
@@ -25097,6 +25389,49 @@
         "x-permission": "core.restart_mobility link.peer"
       }
     },
+    "/link/devices": {
+      "post": {
+        "description": "Link token. The phone behind each subscriber as EasyIMS reads it from the SIP User-Agent of the REGISTER (name, vendor, model, OS, and the IMEI's TAC when the REGISTER carried one). The core keeps the last report per IMSI and learns TAC to model, so another SIM in the same model is named too. Optional: an EasyIMS that never calls it changes nothing. 422 link.devices_too_many above 5000 devices; entries with a bad IMSI or no name are skipped.",
+        "operationId": "linkDevices",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkDevicesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkDevicesResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "EasyIMS's device names, per IMSI",
+        "tags": [
+          "link"
+        ],
+        "x-permission": "link.peer"
+      }
+    },
     "/link/heartbeat": {
       "post": {
         "description": "Link token. Records EasyIMS's revision and status (shown on the core's IMS card; time.skew from sent_at) and answers with the core's status: when core_revision changed, GET /link/manifest.",
@@ -28669,6 +29004,39 @@
           "subscribers"
         ],
         "x-permission": "subscribers.write"
+      }
+    },
+    "/subscribers/devices": {
+      "get": {
+        "description": "The last device EasyIMS saw behind each IMSI (from its SIP registration), and the model each TAC was seen as. source.stale is true when the link is unreachable or was removed: the names are then the last known ones.",
+        "operationId": "listSubscriberDevices",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkDevicesView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The device name of each subscriber, as EasyIMS reports it",
+        "tags": [
+          "subscribers"
+        ],
+        "x-permission": "subscribers.read"
       }
     },
     "/subscribers/export": {

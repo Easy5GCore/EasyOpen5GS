@@ -289,6 +289,8 @@ type fakeSubs struct {
 	mu   sync.Mutex
 	dnns map[string][]string
 	keys map[string]subscribers.SubscriberKeys
+	// imeisv is the IMEISV the core stored per IMSI.
+	imeisv map[string]string
 }
 
 func (f *fakeSubs) EnsureIMSAccess(_ context.Context, imsi string, o subscribers.IMSAccessOptions) subscribers.IMSAccessResult {
@@ -321,7 +323,7 @@ func (f *fakeSubs) List(_ context.Context, _ subscribers.ListFilter, offset, lim
 	defer f.mu.Unlock()
 	var all []subscribers.SubscriberSummary
 	for _, imsi := range sortedKeys(f.dnns) {
-		all = append(all, subscribers.SubscriberSummary{IMSI: imsi, MSISDN: []string{"1555" + imsi[len(imsi)-7:]}, DNNs: f.dnns[imsi]})
+		all = append(all, subscribers.SubscriberSummary{IMSI: imsi, MSISDN: []string{"1555" + imsi[len(imsi)-7:]}, DNNs: f.dnns[imsi], IMEISV: f.imeisv[imsi]})
 	}
 	end := min(offset+limit, len(all))
 	if offset > len(all) {

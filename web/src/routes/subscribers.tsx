@@ -50,7 +50,8 @@ import {
   Tip,
 } from "@/components/ui";
 import { SimGenerator } from "@/components/subscribers/SimGenerator";
-import { deviceOf } from "@/lib/device";
+import { deviceOf, type DeviceNames } from "@/lib/device";
+import { useDeviceNames } from "@/components/subscribers/useDeviceNames";
 import { RatBadge, useRAN } from "@/components/ran/parts";
 import { RAT, liveSessions, liveStatus, ratOf, sinceTip, ueState, uesByIMSI, wifiSourceTip, type RANUE } from "@/lib/ran";
 
@@ -76,6 +77,7 @@ export function SubscribersPage() {
   const open = (imsi: string) => navigate({ to: "/subscribers/$imsi", params: { imsi } });
   // Live state from the MME/AMF/SMF info API, joined by IMSI.
   const ran = useRAN();
+  const deviceNames = useDeviceNames();
   const live = useMemo(() => uesByIMSI(ran.data?.ues), [ran.data]);
   const liveKnown = !!ran.data && !ran.data.ues_hidden;
   const attached = new Set((ran.data?.ues ?? []).map((u) => u.imsi)).size;
@@ -309,7 +311,7 @@ export function SubscribersPage() {
                 </Th>
                 <Th>IMSI</Th>
                 <Th>MSISDN</Th>
-                <Th title="The phone behind the SIM: its TAC (the model code in the IMEISV), from the MME/AMF now or the last attach">Device</Th>
+                <Th title="The phone behind the SIM: its name from EasyIMS (the SIP User-Agent of its registration), else its TAC (the model code in the IMEISV) from the MME/AMF now or the last attach">Device</Th>
                 <Th title="Whether the SIM may use the network (granted, or barred by the operator)">Access</Th>
                 {liveKnown && (
                   <>
@@ -334,6 +336,7 @@ export function SubscribersPage() {
                   onOpen={() => void open(s.imsi)}
                   writable={writable}
                   live={liveKnown ? (live.get(s.imsi) ?? []) : undefined}
+                  deviceNames={deviceNames}
                   onCopy={() => void go(`/subscribers/new?from=${encodeURIComponent(s.imsi)}`)}
                   onExport={() => exportCsv.mutate({ imsis: [s.imsi], keys: false })}
                   onDelete={() => setDeleting([s.imsi])}
@@ -494,6 +497,7 @@ function Row({
   onOpen,
   writable,
   live,
+  deviceNames,
   onCopy,
   onExport,
   onDelete,
@@ -505,6 +509,8 @@ function Row({
   writable: boolean;
   /** The live contexts (undefined: live state not available). */
   live?: RANUE[];
+  /** What EasyIMS reported (undefined: not loaded). */
+  deviceNames?: DeviceNames;
   onCopy: () => void;
   onExport: () => void;
   onDelete: () => void;
@@ -512,7 +518,7 @@ function Row({
   const a = ambrOf(s);
   const barred = s.subscriber_status === 1;
   const msisdn = s.msisdn ?? [];
-  const device = deviceOf(s.imeisv, live?.find((u) => u.pei)?.pei);
+  const device = deviceOf(s.imeisv, live?.find((u) => u.pei)?.pei, deviceNames, s.imsi);
   return (
     <tr className={cn("cursor-pointer hover:bg-surface-2", checked && "bg-accent-soft/30")} onClick={onOpen}>
       <Td className="pr-0" onClick={(e) => e.stopPropagation()}>
@@ -529,7 +535,10 @@ function Row({
       </Td>
       <Td className="whitespace-nowrap">
         {device ? (
-          <span className="mono cursor-default text-[12px] text-fg-muted" title={device.tip}>
+          <span
+            className={cn("cursor-default text-[12px]", device.named ? "text-fg" : "mono text-fg-muted", device.stale && "italic text-fg-muted")}
+            title={device.tip}
+          >
             {device.label}
           </span>
         ) : (

@@ -26,6 +26,9 @@ import { Page } from "@/components/layout/AppShell";
 import { Badge, Button, Callout, Card, CardHeader, Confirm, Dot, ErrorBox, PageActionBar, PageHeader, Segmented, Spinner } from "@/components/ui";
 import { SubscriberEditor } from "@/components/subscribers/SubscriberEditor";
 import { useCoreOffer } from "@/components/subscribers/parts";
+import { useDeviceNames } from "@/components/subscribers/useDeviceNames";
+import { useRAN } from "@/components/ran/parts";
+import { deviceOf } from "@/lib/device";
 import { LiveCard } from "@/components/subscribers/LiveCard";
 import { RestartMobility } from "@/components/subscribers/RestartMobility";
 
@@ -400,6 +403,10 @@ function KeysCard({ s, writable }: { s: Subscriber; writable: boolean }) {
 
 /** SeenCard shows what the HSS last recorded about the SIM (read-only). */
 function SeenCard({ s }: { s: Subscriber }) {
+  const names = useDeviceNames();
+  const ran = useRAN();
+  const livePei = ran.data?.ues?.find((u) => u.imsi === s.imsi && u.pei)?.pei;
+  const device = deviceOf(s.imeisv, livePei, names, s.imsi);
   const rows: { label: string; help: string; value: ReactNode }[] = [
     {
       label: "Last MME",
@@ -422,6 +429,18 @@ function SeenCard({ s }: { s: Subscriber }) {
       label: "Purged",
       help: "Purge-UE: the MME dropped the SIM's context (it detached long ago); the next attach registers it again.",
       value: s.purge_flag ? <Badge tone="neutral">purged by the MME</Badge> : <span className="text-fg-subtle">no</span>,
+    },
+    {
+      label: "Device",
+      help: "The phone: its name from EasyIMS (the SIP User-Agent of its registration, kept per IMSI and per TAC), else its TAC.",
+      value: device ? (
+        <span title={device.tip} className={device.stale ? "italic text-fg-muted" : undefined}>
+          {device.label}
+          {device.stale && <span className="ml-2 text-fg-subtle">· stale</span>}
+        </span>
+      ) : (
+        <span className="text-fg-subtle">unknown</span>
+      ),
     },
     { label: "IMEISV", help: "The phone the SIM was last seen in.", value: s.imeisv || <span className="text-fg-subtle">not seen</span> },
   ];

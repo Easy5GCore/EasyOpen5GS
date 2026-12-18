@@ -273,6 +273,7 @@ func (s *Server) handler() http.Handler {
 		s.registerBackup()
 		s.registerBackupSchedule()
 		s.registerLink()
+		s.registerDevices()
 		s.registerServiceAccounts()
 	})
 

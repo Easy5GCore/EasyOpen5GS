@@ -33,7 +33,7 @@ func NewLink(d Deps) *link.Service {
 	if d.Core == nil || d.DB == nil || d.Auth == nil {
 		return nil
 	}
-	ld := link.Deps{Store: link.SQLStore{DB: d.DB}, Core: d.Core, Principals: d.Auth, Log: d.Log, Version: version.Version}
+	ld := link.Deps{Store: link.SQLStore{DB: d.DB}, Devices: link.SQLDeviceStore{DB: d.DB}, Core: d.Core, Principals: d.Auth, Log: d.Log, Version: version.Version}
 	if d.Jobs != nil {
 		ld.Jobs = d.Jobs
 	}

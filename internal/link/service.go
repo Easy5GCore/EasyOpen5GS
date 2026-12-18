@@ -90,7 +90,9 @@ type Deps struct {
 	Principals Principals
 	Sealer     Sealer
 	Subs       Subscribers
-	Log        *slog.Logger
+	// Devices keeps the device names EasyIMS reports (optional).
+	Devices DeviceStore
+	Log     *slog.Logger
 	// Audit records a link action (optional).
 	Audit func(ctx context.Context, action, actor string, details map[string]any, err error)
 	// Version is this appliance's version.
