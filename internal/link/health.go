@@ -155,7 +155,7 @@ func (s *Service) Heartbeat(ctx context.Context, l *Link, in HeartbeatRequest) (
 	cur, err := s.d.Store.GetLink(ctx, l.ID)
 	if err == nil {
 		now := s.now()
-		hb := Heartbeat{IMSRevision: in.IMSRevision, SentAt: in.SentAt, Status: in.Status}
+		hb := Heartbeat(in)
 		cur.LastHeartbeat, cur.LastHeartbeatAt = &hb, &now
 		err = s.d.Store.SaveLink(ctx, cur)
 	}

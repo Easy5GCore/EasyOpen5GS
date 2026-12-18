@@ -586,13 +586,6 @@ func (s *Server) startScheduledBackup(ctx context.Context, kind, trigger string,
 	return id, nil
 }
 
-func recipientsFor(pass, recipient string) (backupfmt.Recipients, error) {
-	if recipient != "" {
-		return backupfmt.ParseRecipients(recipient)
-	}
-	return backupfmt.PassphraseRecipients(pass)
-}
-
 // uploadBackup copies a stored backup to each target, verifies the copy
 // and applies the target's retention. One target failing doesn't stop the
 // others.

@@ -276,24 +276,3 @@ var spaceRun = strings.NewReplacer("\t", " ", "\r", "")
 func collapse(s string) string {
 	return strings.Join(strings.Fields(spaceRun.Replace(s)), " ")
 }
-
-// paragraphs joins wrapped lines into paragraphs separated by blank lines.
-func paragraphs(lines []string) string {
-	var out []string
-	var cur []string
-	flush := func() {
-		if len(cur) > 0 {
-			out = append(out, collapse(strings.Join(cur, " ")))
-			cur = nil
-		}
-	}
-	for _, l := range lines {
-		if strings.TrimSpace(l) == "" {
-			flush()
-			continue
-		}
-		cur = append(cur, l)
-	}
-	flush()
-	return strings.Join(out, "\n\n")
-}

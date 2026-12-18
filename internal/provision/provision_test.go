@@ -311,7 +311,8 @@ func TestMgmtTouched(t *testing.T) {
 	if !mgmtTouched(files, "eth0") {
 		t.Fatal("changed eth0 missed")
 	}
-	if riskID("x") != riskID("x") || riskID("x") == riskID("y") {
+	a, b := riskID("x"), riskID("x")
+	if a != b || a == riskID("y") {
 		t.Fatal("risk IDs")
 	}
 }

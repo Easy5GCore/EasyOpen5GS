@@ -37,11 +37,6 @@ type NetOwned struct {
 	Notes []string `json:"-"`
 }
 
-func (o NetOwned) empty() bool {
-	return len(o.Interfaces) == 0 && len(o.Addresses) == 0 && len(o.Transits) == 0 && len(o.Advertise) == 0 && !o.Routing && !o.OSPF &&
-		!o.BGP && len(o.Neighbors) == 0 && !o.Source
-}
-
 // coreDesc marks the model entries a core deployment adds.
 const coreDesc = "EasyOpen5GS core"
 

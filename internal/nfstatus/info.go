@@ -943,9 +943,9 @@ func (t *sinceTracker) update(ctx context.Context, s *Service, r *ranRaw) {
 		return
 	}
 	type nfKeys struct {
-		nf, prefix string
-		keys       map[string]string // key → journal match token (IP or IMSI)
-		ok         bool
+		nf   string
+		keys map[string]string // key → journal match token (IP or IMSI)
+		ok   bool
 	}
 	mme := nfKeys{nf: "mme", keys: map[string]string{}, ok: r.ok["mme/enb-info"] && r.ok["mme/ue-info"]}
 	amf := nfKeys{nf: "amf", keys: map[string]string{}, ok: r.ok["amf/gnb-info"] && r.ok["amf/ue-info"]}

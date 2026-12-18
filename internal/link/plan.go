@@ -162,9 +162,7 @@ func planFromPreview(pv *provision.Preview, expect string, diffs bool) *Plan {
 		// FRR is reloaded with frr-reload (a delta), nftables likewise.
 		pl.Impact = worse(pl.Impact, ImpactHitless)
 	}
-	for _, p := range pv.Problems {
-		pl.Problems = append(pl.Problems, p)
-	}
+	pl.Problems = append(pl.Problems, pv.Problems...)
 	return pl
 }
 

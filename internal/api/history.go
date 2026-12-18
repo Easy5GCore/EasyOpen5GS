@@ -531,13 +531,6 @@ func (s *Server) historyPreview(ctx context.Context, kind string, id uint64) (*H
 	return pv, nil
 }
 
-func errList(err error) []string {
-	if err == nil {
-		return nil
-	}
-	return []string{err.Error()}
-}
-
 // historyRollback rolls back to a version, after checking it again exactly
 // as previewed.
 func (s *Server) historyRollback(ctx context.Context, kind string, id uint64, in HistoryRollbackRequest, p *auth.Principal) (*HistoryRollbackResult, error) {

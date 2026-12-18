@@ -365,11 +365,10 @@ func tarSources(tgz []byte, keep func(string) bool) (map[string]string, error) {
 
 // o5Node is a collapsed key of one NF.
 type o5Node struct {
-	path    string
-	kind    string // leaf, list (of scalars), section
-	src     *o5Path
-	wild    bool
-	skipped string
+	path string
+	kind string // leaf, list (of scalars), section
+	src  *o5Path
+	wild bool
 }
 
 // o5Collapse turns the parser paths of one NF into catalog nodes: a list

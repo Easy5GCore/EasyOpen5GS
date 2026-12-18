@@ -271,11 +271,10 @@ var rstAdmonitions = map[string]string{
 }
 
 func (c *rstConv) directive(name, arg string, b []string) []string {
-	// Options (":header-rows: 1") come first in the body.
-	var opts []string
+	// Options (":header-rows: 1") come first in the body; none changes the
+	// plain-text rendering, so they are skipped.
 	k := 0
 	for k < len(b) && rstFieldRe.MatchString(strings.TrimSpace(b[k])) {
-		opts = append(opts, strings.TrimSpace(b[k]))
 		k++
 	}
 	b = b[k:]

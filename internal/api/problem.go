@@ -2,7 +2,6 @@ package api
 
 import (
 	"encoding/json"
-	"errors"
 	"net/http"
 	"strconv"
 	"strings"
@@ -135,15 +134,6 @@ func problem(status int, code, detail string, errs ...error) *ProblemDetails {
 func withRetryAfter(p *ProblemDetails, seconds int) *ProblemDetails {
 	p.RetryAfter = seconds
 	return p
-}
-
-// problemCode is the code of err when it is a Problem ("" otherwise).
-func problemCode(err error) string {
-	var p *ProblemDetails
-	if errors.As(err, &p) {
-		return p.Code
-	}
-	return ""
 }
 
 func init() {

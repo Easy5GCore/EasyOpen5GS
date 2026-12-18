@@ -136,9 +136,7 @@ func (p *Provisioner) Deploy(ctx context.Context, req DeployRequest) (uint64, er
 	release := func() {}
 	if p.engine != nil {
 		comps := []string{"freediameter", core.DNSComponent}
-		for _, nf := range core.AllNFs() {
-			comps = append(comps, nf)
-		}
+		comps = append(comps, core.AllNFs()...)
 		r, err := p.engine.Reserve(comps...)
 		if err != nil {
 			return 0, err

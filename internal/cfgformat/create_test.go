@@ -5,17 +5,6 @@ import (
 	"testing"
 )
 
-func lineOf(t *testing.T, content, needle string) int {
-	t.Helper()
-	for i, l := range strings.Split(content, "\n") {
-		if strings.Contains(l, needle) {
-			return i + 1
-		}
-	}
-	t.Fatalf("%q not found in:\n%s", needle, content)
-	return 0
-}
-
 func settingByKey(t *testing.T, st []Setting, key string) Setting {
 	t.Helper()
 	for _, s := range st {

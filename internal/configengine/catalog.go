@@ -67,17 +67,6 @@ func formatFor(component, path string) cfgformat.Format {
 	return f
 }
 
-// effective returns a file's draft content, or its masked live content.
-func (e *Engine) effective(ctx context.Context, c Component, d *Draft, path string) (string, error) {
-	if d != nil {
-		if df, ok := d.Files[path]; ok {
-			return df.Content, nil
-		}
-	}
-	live, _, err := e.readMasked(ctx, c, path)
-	return live, err
-}
-
 // completeCreate fills a create change from the settings catalog: the
 // client may send only the catalog key and value.
 func completeCreate(component, path string, ch cfgformat.Change) (cfgformat.Change, error) {
