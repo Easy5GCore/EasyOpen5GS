@@ -129,7 +129,7 @@ func TestTakeOverDummies(t *testing.T) {
 		if !slices.Contains(owned.Advertise, mme) || strings.Count(strings.Join(owned.Advertise, " "), mme) != 1 {
 			t.Fatalf("advert not owned once: %v", owned.Advertise)
 		}
-		if s := netSummary(siteL3(h), in, owned, NetOwned{}); !slices.Contains(s, want) {
+		if s := netSummary(siteL3(h), in, owned, NetOwned{}, m); !slices.Contains(s, want) {
 			t.Fatalf("summary lacks the note: %q", s)
 		}
 	})
@@ -150,4 +150,18 @@ func TestTakeOverDummies(t *testing.T) {
 			t.Fatalf("err %v", err)
 		}
 	})
+}
+
+// The summary says FRR goes off only when no routing is left: routing the
+// admin added (a BGP loopback's OSPF advertisement) keeps FRR running.
+func TestNetSummaryFRROff(t *testing.T) {
+	const off = "Turn dynamic routing (FRR) off"
+	prev, owned := NetOwned{Routing: true}, NetOwned{}
+	kept := network.Model{Routing: &network.Routing{Advertise: []network.Advertised{{Prefix: "192.0.2.127/32", Kind: network.AdvServiceAddress, Interface: "dummy-bgp", Via: []string{network.ProtoOSPF}}}}}
+	if s := netSummary(core.Site{}, core.NetIntent{}, owned, prev, kept); slices.Contains(s, off) {
+		t.Errorf("FRR reported off while the admin's routing stays: %q", s)
+	}
+	if s := netSummary(core.Site{}, core.NetIntent{}, owned, prev, network.Model{}); !slices.Contains(s, off) {
+		t.Errorf("FRR not reported off when no routing is left: %q", s)
+	}
 }

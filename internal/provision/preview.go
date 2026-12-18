@@ -394,7 +394,7 @@ func (p *Provisioner) planNetwork(ctx context.Context, pl *plan, st stored, admi
 		return nil
 	}
 	pl.owned = owned
-	pv.Network.Summary = netSummary(pl.site, in, owned, st.Owned)
+	pv.Network.Summary = netSummary(pl.site, in, owned, st.Owned, m)
 	np, err := p.net.Preview(WithSite(ctx, &pl.site), m, admin)
 	if err != nil {
 		return err

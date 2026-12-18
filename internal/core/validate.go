@@ -747,7 +747,10 @@ func validateBGP(p *problems, s Site, h HostFacts) {
 			us, ok := parseV4(n.UpdateSource)
 			if !ok {
 				p.err(ff+".update_source", "Update source %q is not an IPv4 address.", n.UpdateSource)
-			} else if !slices.ContainsFunc(own, func(q netip.Prefix) bool { return q.Addr() == us }) {
+			} else if len(h.Interfaces) > 0 && !slices.ContainsFunc(own, func(q netip.Prefix) bool { return q.Addr() == us }) {
+				// Only with host facts: an update source on an interface the
+				// admin added (a BGP loopback) is not in the plan, and Render
+				// validates without them.
 				p.err(ff+".update_source", "%s is not an address of this host (nor one the core plan adds).", us)
 			}
 		}

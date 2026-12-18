@@ -280,3 +280,29 @@ func TestSiteJSONShape(t *testing.T) {
 		t.Errorf("Validate returned nil instead of an empty list")
 	}
 }
+
+// A multihop BGP session sourced from a loopback the admin added (not in the
+// plan): Validate with the host facts checks the address is on the host;
+// Render, which validates without host facts, accepts it.
+func TestBGPUpdateSourceOnAdminLoopback(t *testing.T) {
+	s, h := siteL3EasyIMSFull()
+	s.IMS.BGP.Address, s.IMS.BGP.Multihop, s.IMS.BGP.UpdateSource = "192.0.2.86", 2, "192.0.2.127"
+	hasErr := func(ps []Problem) bool {
+		for _, p := range ps {
+			if p.Severity == SeverityError && strings.HasSuffix(p.Field, ".update_source") {
+				return true
+			}
+		}
+		return false
+	}
+	if !hasErr(Validate(s, h)) {
+		t.Error("an update source on no host interface was accepted")
+	}
+	h.Interfaces = append(h.Interfaces, HostIf{Name: "dummy-bgp", Kind: "dummy", Addresses: []string{"192.0.2.127/32"}, Up: true})
+	if ps := Validate(s, h); hasErr(ps) {
+		t.Errorf("an update source on the host's loopback was refused: %v", ps)
+	}
+	if _, err := Render(s); err != nil {
+		t.Errorf("Render refused an update source on an admin loopback: %v", err)
+	}
+}

@@ -424,8 +424,9 @@ func cloneModel(m network.Model) network.Model {
 	return out
 }
 
-// netSummary describes a site's host network in a few lines.
-func netSummary(s core.Site, in core.NetIntent, owned NetOwned, prev NetOwned) []string {
+// netSummary describes a site's host network in a few lines. after is the
+// host model the deployment leaves in force.
+func netSummary(s core.Site, in core.NetIntent, owned NetOwned, prev NetOwned, after network.Model) []string {
 	var out []string
 	if len(in.Dummies) > 0 {
 		what := "NF service addresses (/32)"
@@ -468,7 +469,9 @@ func netSummary(s core.Site, in core.NetIntent, owned NetOwned, prev NetOwned) [
 			out = append(out, fmt.Sprintf("Stop OSPF on %s", t))
 		}
 	}
-	if prev.Routing && !owned.Routing {
+	// Routing the admin added (a BGP loopback's advertisement) keeps the
+	// section, and with it FRR, after the core's part is taken out.
+	if prev.Routing && !owned.Routing && after.Routing == nil {
 		out = append(out, "Turn dynamic routing (FRR) off")
 	}
 	if b := in.BGP; b != nil {
