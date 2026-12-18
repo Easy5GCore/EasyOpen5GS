@@ -9178,7 +9178,7 @@ export interface components {
              */
             tac: number;
             /**
-             * @description rat wifi: how the session was recognised. smf: the SMF reported RAT type WLAN. inferred: the SMF holds a 4G-style PDN connection that the MME has no bearer for, which is how an S2b session from the ePDG looks (the pinned SMF doesn't report the RAT type)
+             * @description rat wifi: how the session was recognised. smf: the SMF reported RAT type WLAN. inferred: the SMF holds a 4G-style PDN connection that the MME has no bearer for, which is how an S2b session from the ePDG looks (a core too old to report the RAT type)
              * @enum {string}
              */
             wifi_source?: "smf" | "inferred" | "";

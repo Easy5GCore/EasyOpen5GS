@@ -116,7 +116,7 @@ type RANUE struct {
 	SinceSource string       `json:"since_source" enum:"log,observed,nf_start," doc:"As for radios"`
 	// EPDG and WifiSource describe a Wi-Fi (VoWiFi) UE (rat wifi).
 	EPDG       string `json:"epdg,omitempty" doc:"rat wifi: the ePDG's address from the core plan (ims.epdg); empty when the plan has none"`
-	WifiSource string `json:"wifi_source,omitempty" enum:"smf,inferred," doc:"rat wifi: how the session was recognised. smf: the SMF reported RAT type WLAN. inferred: the SMF holds a 4G-style PDN connection that the MME has no bearer for, which is how an S2b session from the ePDG looks (the pinned SMF doesn't report the RAT type)"`
+	WifiSource string `json:"wifi_source,omitempty" enum:"smf,inferred," doc:"rat wifi: how the session was recognised. smf: the SMF reported RAT type WLAN. inferred: the SMF holds a 4G-style PDN connection that the MME has no bearer for, which is how an S2b session from the ePDG looks (a core too old to report the RAT type)"`
 }
 
 // RANSession is a PDN connection (4G) or PDU session (5G) at the SMF.
@@ -309,9 +309,11 @@ type infoPDUUE struct {
 			} `json:"gnb"`
 		} `json:"n3"`
 		State string `json:"pdu_state"`
-		// RATType is the session's RAT type from the GTP-C Create Session
-		// Request ("WLAN" for the ePDG's S2b). The pinned SMF doesn't report
-		// it yet; when it does it is the positive signal.
+		// RATType is the access the session came in on: for a 4G-style
+		// session the RAT Type of the GTP-C Create Session Request ("WLAN"
+		// from the ePDG on S2b, "EUTRAN" from the SGW on S5/S8), for a 5G
+		// one the SM context's ("NR"). The positive signal; cores before
+		// the EasyCore-gOpen5GS change that added it leave it out.
 		RATType string `json:"rat_type"`
 	} `json:"pdu"`
 }
@@ -721,7 +723,7 @@ func assemble(r *ranRaw, since map[string]sinceEntry) *RANState {
 		u.activity = p.Activity
 		for _, x := range p.PDU {
 			s := RANSession{IPv4: x.IPv4, IPv6: x.IPv6, State: x.State, Flows: len(x.Flows), RadioGTP: ""}
-			lte := x.APN != "" || (x.DNN == "" && x.EBI != 0)
+			lte := epcSession(x.RATType, x.APN, x.DNN, x.EBI)
 			src := ""
 			if lte {
 				src = s2bSource(x.RATType, x.APN, mmePDNs[imsi], mmeKnown)
@@ -880,11 +882,24 @@ func mmePDNIndex(r *ranRaw) (map[string]map[string]bool, bool) {
 	return idx, r.ok["mme/ue-info"]
 }
 
-// s2bSource says why a 4G-style SMF session is a Wi-Fi Calling session: the
-// SMF reported RAT type WLAN ("smf", a positive signal), or the MME answered
-// and holds no bearer for this APN of this IMSI ("inferred": an S2b session
-// is a PDN connection at the SMF/PGW-C that the MME never saw). "" is an
-// ordinary LTE session, also whenever the MME's list is missing.
+// epcSession says whether an SMF session is a 4G-style PDN connection (LTE
+// or S2b) rather than a 5G PDU session. An SMF rat_type of NR settles it as
+// 5G; otherwise the fields decide, as they must for a core that reports no
+// RAT type: an APN, or an EBI without a DNN.
+func epcSession(ratType, apn, dnn string, ebi int) bool {
+	if strings.EqualFold(ratType, "NR") {
+		return false
+	}
+	return apn != "" || (dnn == "" && ebi != 0)
+}
+
+// s2bSource says why a 4G-style SMF session is a Wi-Fi Calling session. The
+// SMF's RAT type is preferred: WLAN ("smf", a positive signal) is S2b from
+// the ePDG, any other (EUTRAN on S5/S8) is not. Only a core that reports no
+// RAT type falls back to elimination: the MME answered and holds no bearer
+// for this APN of this IMSI ("inferred": an S2b session is a PDN connection
+// at the SMF/PGW-C that the MME never saw). "" is an ordinary LTE session,
+// also whenever the fallback has no MME list to go by.
 func s2bSource(ratType, apn string, mme map[string]bool, mmeAnswered bool) string {
 	if strings.EqualFold(ratType, "WLAN") {
 		return "smf"
