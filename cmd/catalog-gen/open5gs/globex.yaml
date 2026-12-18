@@ -725,8 +725,10 @@
     exactly one upf.gtpu.server address and one TUN (every upf.session entry on the same device),
     pre-created as a multiqueue TUN (ip tuntap ... multi_queue) owned by the UPF user; the stock
     networkd file creates a single-queue TUN and native then fails to start. Handover with queued
-    packets and TEID (Tunnel Endpoint Identifier) reuse are not yet qualified; 4G (EPC) sessions and
-    several DNNs/TUNs are untested. Absent: socket. Globex5GS only (not in stock Open5GS 2.8.0).
+    packets and TEID (Tunnel Endpoint Identifier) reuse are not yet qualified; several DNNs/TUNs are
+    untested. 4G (EPC) default bearers are forwarded natively too (QFI 0, with or without an APN-AMBR
+    QER); a PDN connection with a dedicated bearer, such as a VoLTE call, stays on the main thread
+    while that bearer exists. Absent: socket. Globex5GS only (not in stock Open5GS 2.8.0).
 - match: "upf.performance.workers"
   group: "Native datapath (Globex)"
   type: "int"
@@ -814,3 +816,104 @@
     The kernel caps it at net.core.wmem_max; the UPF logs the requested and actual size and warns
     when capped. 0: keep the kernel default. Maximum 16 MiB. Globex5GS only (not in stock Open5GS
     2.8.0).
+- match: "sgwu.performance"
+  group: "Native datapath (Globex)"
+  type: "section"
+  example: |-
+    backend: native
+    workers: 2
+    cpu_affinity: [2, 3]
+  desc: >-
+    Relay engine of the SGW-U between S1-U (from the eNBs) and S5/S8-U (to the PGW-U/UPF), and its
+    I/O tuning. Strict like upf.performance: an unknown key, a repeated key, a value that is not
+    plain digits, a value out of range, or workers/cpu_affinity/receive_batch/transmit_batch with
+    the socket backend stop the SGW-U at start-up ("Invalid or duplicate SGW-U performance
+    setting"). Absent: the socket backend, the same behaviour as stock Open5GS. The native backend
+    needs Linux. Globex5GS only (not in stock Open5GS 2.8.0).
+- match: "sgwu.performance.backend"
+  group: "Native datapath (Globex)"
+  type: "enum"
+  values: [socket, native]
+  default: "socket"
+  example: "native"
+  desc: >-
+    Relay engine. socket: the inherited single-threaded SGW-U (the reference, supports everything).
+    native: relay worker threads on a reuseport GTP-U socket group (glbx-relay-N). An established
+    bearer (a forwarding FAR with plain GTP-U outer header creation, no QoS, usage or packet
+    filter) is relayed by a worker, which swaps the GTP-U header and never reads the inner packet;
+    idle buffering, End Markers, indirect data forwarding, extension headers, path management and
+    unknown TEIDs stay on the main thread. Every Sxa change pauses the workers and publishes a new
+    bearer table before the response. native needs exactly one sgwu.gtpu.server address, which
+    S1-U and S5/S8-U share. Each worker logs its relayed packets, bytes and drops at shutdown; the
+    SGW-U exports no metrics. Absent: socket. Globex5GS only (not in stock Open5GS 2.8.0).
+- match: "sgwu.performance.workers"
+  group: "Native datapath (Globex)"
+  type: "int"
+  unit: "count"
+  range: "1-32"
+  example: "2"
+  default_text: "number of cpu_affinity entries, else min(4, usable CPUs - 1), at least 1"
+  desc: >-
+    Number of relay worker threads (native backend only). Each opens its own GTP-U socket on the
+    SGW-U's address (workers + 1 sockets in all). Absent: one per cpu_affinity entry, otherwise up
+    to 4, leaving one CPU free. More workers than CPUs is allowed but logged. With cpu_affinity both
+    counts must match. Set with backend socket, the SGW-U refuses to start. Globex5GS only (not in
+    stock Open5GS 2.8.0).
+- match: "sgwu.performance.cpu_affinity"
+  group: "Native datapath (Globex)"
+  type: "list"
+  example: "[2, 3]"
+  desc: >-
+    Linux CPU numbers (integers 0-1023, all different) to pin the relay worker threads to, one per
+    worker in order (native backend only). Each CPU must be in the SGW-U process's allowed set, or
+    the SGW-U stops at start-up. Keep them off the UPF's worker CPUs: LTE traffic crosses both.
+    Absent: workers float on the CPUs the process may use. Up to 32 entries; an empty list is
+    invalid. Globex5GS only (not in stock Open5GS 2.8.0).
+- match: "sgwu.performance.receive_batch"
+  group: "Native datapath (Globex)"
+  type: "int"
+  unit: "packets"
+  range: "1-32"
+  example: "16"
+  default_text: "16 (native backend)"
+  desc: >-
+    Maximum GTP-U datagrams a relay worker reads per system call (Linux recvmmsg). Native backend
+    only: set with backend socket, the SGW-U refuses to start. Absent: 16. Globex5GS only (not in
+    stock Open5GS 2.8.0).
+- match: "sgwu.performance.transmit_batch"
+  group: "Native datapath (Globex)"
+  type: "int"
+  unit: "packets"
+  range: "1-32"
+  example: "16"
+  default_text: "16 (native backend)"
+  desc: >-
+    Maximum GTP-U datagrams a relay worker sends per system call (Linux sendmmsg). Native backend
+    only: set with backend socket, the SGW-U refuses to start. Absent: 16. Globex5GS only (not in
+    stock Open5GS 2.8.0).
+- match: "sgwu.performance.receive_buffer"
+  group: "Native datapath (Globex)"
+  type: "int"
+  unit: "bytes"
+  default: "0"
+  default_text: "0 (kernel default, net.core.rmem_default)"
+  range: "0-16777216"
+  example: "1048576"
+  desc: >-
+    Receive buffer (SO_RCVBUF) requested for each SGW-U GTP-U socket, every relay worker socket
+    included; applies to the socket backend too. The kernel caps it at net.core.rmem_max; the SGW-U
+    logs the requested and actual size and warns when capped. 0: keep the kernel default. Maximum
+    16 MiB. Globex5GS only (not in stock Open5GS 2.8.0).
+- match: "sgwu.performance.transmit_buffer"
+  group: "Native datapath (Globex)"
+  type: "int"
+  unit: "bytes"
+  default: "0"
+  default_text: "0 (kernel default, net.core.wmem_default)"
+  range: "0-16777216"
+  example: "1048576"
+  desc: >-
+    Send buffer (SO_SNDBUF) requested for each SGW-U GTP-U socket, every relay worker socket
+    included; applies to the socket backend too. The kernel caps it at net.core.wmem_max; the SGW-U
+    logs the requested and actual size and warns when capped. 0: keep the kernel default. Maximum
+    16 MiB. Globex5GS only (not in stock Open5GS 2.8.0).

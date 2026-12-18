@@ -149,6 +149,12 @@ func Normalize(s *Site) {
 		u.N6Steering = N6Fixed
 	}
 
+	g := &s.SGWU
+	g.Backend = strings.ToLower(strings.TrimSpace(g.Backend))
+	if g.Backend == "" {
+		g.Backend = UPFSocket
+	}
+
 	st := &s.SpeedTest
 	st.DNNs = trimAll(st.DNNs)
 	if st.Port == 0 {

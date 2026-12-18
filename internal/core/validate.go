@@ -125,6 +125,7 @@ func Validate(s Site, h HostFacts) []Problem {
 	validateBGP(&p, s, h)
 	validateIMS(&p, s)
 	validateUPF(&p, s, h)
+	validateSGWU(&p, s, h)
 	validateDNS(&p, s)
 	validateSpeedTest(&p, s)
 	return p
@@ -180,6 +181,69 @@ func validateUPF(p *problems, s Site, h HostFacts) {
 	}
 	if h.CPUs > 0 && len(u.CPUAffinity) >= h.CPUs {
 		p.warn("upf.cpu_affinity", "Every CPU of this host is pinned to a UPF worker: the other functions share them with the busy workers. Leave some CPUs out.")
+	}
+}
+
+// validateSGWU checks the SGW-U data plane (Globex5GS sgwu.performance
+// limits). The SGW-U only runs with 4G, so a 5G-only core ignores it.
+func validateSGWU(p *problems, s Site, h HostFacts) {
+	g := s.SGWU
+	switch g.Backend {
+	case UPFSocket, UPFNative:
+	default:
+		p.err("sgwu.backend", "The SGW-U backend must be socket or native.")
+		return
+	}
+	if !g.Native() || !has4G(s.CoreType) {
+		return
+	}
+	if g.Workers < 0 || g.Workers > 32 {
+		p.err("sgwu.workers", "Workers must be 1 to 32 (0: chosen from the CPU list, else by the SGW-U).")
+	}
+	seen := map[int]bool{}
+	for _, c := range g.CPUAffinity {
+		if c < 0 || c > 1023 {
+			p.err("sgwu.cpu_affinity", "CPU %d is not a CPU number (0-1023).", c)
+		} else if h.CPUs > 0 && c >= h.CPUs {
+			p.err("sgwu.cpu_affinity", "CPU %d does not exist: this host has %d CPUs (0-%d).", c, h.CPUs, h.CPUs-1)
+		} else if seen[c] {
+			p.err("sgwu.cpu_affinity", "CPU %d is listed twice: each worker needs its own CPU.", c)
+		}
+		seen[c] = true
+	}
+	if len(g.CPUAffinity) > 32 {
+		p.err("sgwu.cpu_affinity", "At most 32 CPUs (one per worker).")
+	}
+	if g.Workers > 0 && len(g.CPUAffinity) > 0 && len(g.CPUAffinity) != g.Workers {
+		p.err("sgwu.cpu_affinity", "List one CPU per worker: %d workers, %d CPUs.", g.Workers, len(g.CPUAffinity))
+	}
+	for _, b := range []struct {
+		field string
+		v     int
+	}{{"sgwu.receive_batch", g.ReceiveBatch}, {"sgwu.transmit_batch", g.TransmitBatch}} {
+		if b.v < 0 || b.v > 32 {
+			p.err(b.field, "A batch is 1 to 32 packets (0: 16).")
+		}
+	}
+	// A pinned relay worker and a pinned UPF worker on one CPU compete for
+	// it at full load: LTE traffic crosses both.
+	pinned := map[int]bool{}
+	if s.UPF.Native() && slices.Contains(EnabledNFs(s.CoreType), "upf") {
+		for _, c := range s.UPF.CPUAffinity {
+			pinned[c] = true
+		}
+	}
+	for _, c := range g.CPUAffinity {
+		if pinned[c] {
+			p.warn("sgwu.cpu_affinity", "CPU %d also runs a UPF worker: 4G traffic crosses both, so give them different CPUs.", c)
+			break
+		}
+	}
+	for _, c := range g.CPUAffinity {
+		pinned[c] = true
+	}
+	if h.CPUs > 0 && len(g.CPUAffinity) > 0 && len(pinned) >= h.CPUs {
+		p.warn("sgwu.cpu_affinity", "Every CPU of this host is pinned to an SGW-U or UPF worker: the other functions share them with the busy workers. Leave some CPUs out.")
 	}
 }
 
