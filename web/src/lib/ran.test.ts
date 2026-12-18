@@ -3,6 +3,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   dnnLive,
+  liveSessions,
+  liveStatus,
   fmtBps,
   mmWord,
   nullCiphering,
@@ -118,4 +120,26 @@ test("wifi is its own RAT: label, tone, tooltip with the ePDG, state", () => {
   assert.equal(isWifi(u), true);
   assert.deepEqual(wifiUEs([u, { rat: "4g" } as never]).length, 1);
   assert.equal(wifiEPDG([{ rat: "4g" } as never, u]), "192.0.2.50");
+});
+
+test("liveStatus names the state as one pill", () => {
+  assert.deepEqual(liveStatus(undefined), { label: "Detached", tone: "neutral" });
+  assert.deepEqual(liveStatus(ue({ rat: "4g" })), { label: "Attached", tone: "ok" });
+  assert.deepEqual(liveStatus(ue({ rat: "5g" })), { label: "Registered", tone: "ok" });
+  assert.deepEqual(liveStatus(ue({ rat: "5g", connected: false })), { label: "Idle", tone: "info" });
+  assert.deepEqual(liveStatus(ue({ rat: "wifi" })), { label: "Wi-Fi", tone: "ok" });
+  assert.equal(liveStatus(ue({ rat: "4g", mm_state: "authentication" })).tone, "warn");
+});
+
+test("liveSessions lists one line per session without repeats", () => {
+  const s = (dnn: string, ipv4: string) => ({ dnn, ipv4, ipv6: "" }) as RANUE["sessions"][number];
+  const a = ue({ rat: "4g", sessions: [s("internet", "192.0.2.10"), s("ims", "192.0.2.11")] });
+  const b = ue({ rat: "5g", sessions: [s("internet", "192.0.2.10")] });
+  assert.deepEqual(
+    liveSessions([a, b]).map((x) => `${x.dnn} ${x.ipv4}`),
+    ["internet 192.0.2.10", "ims 192.0.2.11"],
+  );
+  assert.deepEqual(liveSessions([]), []);
+  const c = ue({ rat: "wifi", sessions: [s("IMS", "192.0.2.11"), s("ims", "")] });
+  assert.equal(liveSessions([a, c]).length, 2);
 });

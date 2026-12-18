@@ -181,6 +181,41 @@ export function ueIPs(u: Pick<RANUE, 'sessions'>): { dnn: string; ip: string }[]
   return out
 }
 
+/** liveStatus is the short pill for a UE context in the Subscribers list:
+ * "Attached" (4G) or "Registered" (5G) while connected, "Idle" without a
+ * signalling connection, "Wi-Fi" for an ePDG session, else the core's own
+ * word. No context at all reads "Detached". */
+export function liveStatus(u: Pick<RANUE, 'rat' | 'mm_state' | 'connected'> | undefined): { label: string; tone: 'ok' | 'info' | 'warn' | 'neutral' } {
+  if (!u) return { label: 'Detached', tone: 'neutral' }
+  const rat = ratOf(u.rat)
+  if (rat === 'wifi') return { label: 'Wi-Fi', tone: 'ok' }
+  if (u.mm_state === 'registered') {
+    const w = rat === '5g' ? 'Registered' : 'Attached'
+    return u.connected ? { label: w, tone: 'ok' } : { label: 'Idle', tone: 'info' }
+  }
+  const st = ueState(u)
+  const w = mmWord(rat, u.mm_state)
+  return { label: w.charAt(0).toUpperCase() + w.slice(1), tone: st.tone === 'ok' ? 'ok' : st.tone }
+}
+
+/** liveSessions flattens the contexts' sessions into one line each (APN,
+ * IPv4 first then IPv6), without repeats across contexts or sessions that
+ * hold no address yet. */
+export function liveSessions(ues: Pick<RANUE, 'sessions'>[]): { dnn: string; ipv4: string; ipv6: string }[] {
+  const seen = new Set<string>()
+  const out: { dnn: string; ipv4: string; ipv6: string }[] = []
+  for (const u of ues) {
+    for (const s of u.sessions ?? []) {
+      if (!s.ipv4 && !s.ipv6) continue
+      const k = `${s.dnn.toLowerCase()}|${s.ipv4}|${s.ipv6}`
+      if (seen.has(k)) continue
+      seen.add(k)
+      out.push({ dnn: s.dnn, ipv4: s.ipv4, ipv6: s.ipv6 })
+    }
+  }
+  return out
+}
+
 /** sinceTip explains where a "since" time comes from. */
 export function sinceTip(src: string | undefined | null, what: 'radio' | 'ue', core: string): string {
   if (core === 'SMF') {

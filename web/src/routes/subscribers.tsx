@@ -1,7 +1,7 @@
 // The subscribers list: search and filters (data network, slice, status),
 // a summary of the whole set, bulk select to export or delete, per-row
 // copy-profile, new from a template, CSV import and the SIM generator.
-import { Fragment, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -47,10 +47,12 @@ import {
   Td,
   Textarea,
   Th,
+  Tip,
 } from "@/components/ui";
 import { SimGenerator } from "@/components/subscribers/SimGenerator";
-import { LiveState, useRAN } from "@/components/ran/parts";
-import { ueIPs, uesByIMSI, type RANUE } from "@/lib/ran";
+import { deviceOf } from "@/lib/device";
+import { RatBadge, useRAN } from "@/components/ran/parts";
+import { RAT, liveSessions, liveStatus, ratOf, sinceTip, ueState, uesByIMSI, wifiSourceTip, type RANUE } from "@/lib/ran";
 
 const pageSize = 50;
 type Status = "" | "granted" | "barred";
@@ -307,8 +309,15 @@ export function SubscribersPage() {
                 </Th>
                 <Th>IMSI</Th>
                 <Th>MSISDN</Th>
-                <Th>Status</Th>
-                {liveKnown && <Th title="Live, from the MME (4G) and AMF (5G): attached or registered now, and the address of each session">Attached</Th>}
+                <Th title="The phone behind the SIM: its TAC (the model code in the IMEISV), from the MME/AMF now or the last attach">Device</Th>
+                <Th title="Whether the SIM may use the network (granted, or barred by the operator)">Access</Th>
+                {liveKnown && (
+                  <>
+                    <Th title="Live, from the MME (4G) and AMF (5G): attached, registered, idle or detached now">Status</Th>
+                    <Th title="The data network (APN) of each live session">APN</Th>
+                    <Th title="The address the SMF gave the phone for each live session">UE IP</Th>
+                  </>
+                )}
                 <Th>Data networks</Th>
                 <Th className="hidden lg:table-cell">Slices</Th>
                 <Th className="hidden text-right md:table-cell">UE-AMBR ↑ / ↓</Th>
@@ -416,24 +425,63 @@ function Stat({
   );
 }
 
-/** SessionIPs lists a UE's live addresses, one "DNN  address" line each
- * (a UE on 4G and 5G can report the same session twice: shown once). */
-function SessionIPs({ ues }: { ues: RANUE[] }) {
-  const seen = new Set<string>();
-  const ips = ues.flatMap(ueIPs).filter((x) => {
-    const k = `${x.dnn} ${x.ip}`;
-    if (seen.has(k)) return false;
-    seen.add(k);
-    return true;
-  });
-  if (ips.length === 0) return null;
+/** LiveStatus is the Status pill of a SIM's live contexts, one line each:
+ * the state (Attached / Registered / Idle / Wi-Fi), a small RAT pill, and the
+ * detail (since when, the Wi-Fi source) in the tooltip. */
+function LiveStatus({ ues }: { ues: RANUE[] }) {
+  if (ues.length === 0) {
+    return (
+      <Tip content="Neither the MME nor the AMF holds a context for this IMSI now: the phone is off, out of coverage, or detached.">
+        <Badge className="cursor-default">Detached</Badge>
+      </Tip>
+    );
+  }
   return (
-    <div className="ml-4 grid grid-cols-[auto_auto] gap-x-3 gap-y-0.5 text-[12px] leading-5">
-      {ips.map((x) => (
-        <Fragment key={`${x.dnn} ${x.ip}`}>
-          <span className="text-fg-subtle">{x.dnn}</span>
-          <span className="mono text-fg-muted">{x.ip}</span>
-        </Fragment>
+    <div className="flex flex-col items-start gap-1">
+      {ues.map((u) => {
+        const st = liveStatus(u);
+        const core = RAT[ratOf(u.rat)].core;
+        return (
+          <span key={u.rat} className="inline-flex items-center gap-1.5 leading-5">
+            <Tip
+              content={
+                <span>
+                  {ueState(u).tip}
+                  {u.rat === "wifi" ? ` ${wifiSourceTip(u.wifi_source)}` : ""}
+                  {u.since ? ` Since ${new Date(u.since).toLocaleString()}: ${sinceTip(u.since_source, "ue", core)}` : ""}
+                </span>
+              }
+            >
+              <Badge tone={st.tone} className="cursor-default">
+                {st.label}
+              </Badge>
+            </Tip>
+            {u.rat !== "wifi" && <RatBadge rat={u.rat} epdg={u.epdg} />}
+          </span>
+        );
+      })}
+    </div>
+  );
+}
+
+/** SessionLines is the APN or UE IP column: one quiet mono line per session,
+ * kept in step so the APN and its address sit on the same row. */
+function SessionLines({ ues, col }: { ues: RANUE[]; col: "apn" | "ip" }) {
+  const rows = liveSessions(ues);
+  if (rows.length === 0) return <span className="text-fg-subtle">—</span>;
+  return (
+    <div className="flex flex-col gap-1">
+      {rows.map((x) => (
+        <div key={`${x.dnn.toLowerCase()}|${x.ipv4}|${x.ipv6}`} className="mono text-[12.5px] leading-5">
+          {col === "apn" ? (
+            <span className="text-fg-muted">{x.dnn}</span>
+          ) : (
+            <span className="text-accent" title={x.ipv6 ? `IPv6 ${x.ipv6}` : undefined}>
+              {x.ipv4 || x.ipv6 || "—"}
+              {x.ipv4 && x.ipv6 && <span className="ml-1 text-fg-subtle">+v6</span>}
+            </span>
+          )}
+        </div>
       ))}
     </div>
   );
@@ -464,6 +512,7 @@ function Row({
   const a = ambrOf(s);
   const barred = s.subscriber_status === 1;
   const msisdn = s.msisdn ?? [];
+  const device = deviceOf(s.imeisv, live?.find((u) => u.pei)?.pei);
   return (
     <tr className={cn("cursor-pointer hover:bg-surface-2", checked && "bg-accent-soft/30")} onClick={onOpen}>
       <Td className="pr-0" onClick={(e) => e.stopPropagation()}>
@@ -479,6 +528,15 @@ function Row({
         {msisdn.length > 1 && <span className="ml-1.5 text-fg-subtle">+{msisdn.length - 1}</span>}
       </Td>
       <Td className="whitespace-nowrap">
+        {device ? (
+          <span className="mono cursor-default text-[12px] text-fg-muted" title={device.tip}>
+            {device.label}
+          </span>
+        ) : (
+          <span className="text-fg-subtle">—</span>
+        )}
+      </Td>
+      <Td className="whitespace-nowrap">
         <div className="flex flex-wrap gap-1">
           {barred ? (
             <Badge tone="warn" title={`Operator determined barring, bits ${s.operator_determined_barring ?? 0}`}>
@@ -491,12 +549,17 @@ function Row({
         </div>
       </Td>
       {live && (
-        <Td className="whitespace-nowrap py-2.5">
-          <div className="flex flex-col items-start gap-1.5">
-            <LiveState ues={live} compact />
-            <SessionIPs ues={live} />
-          </div>
-        </Td>
+        <>
+          <Td className="whitespace-nowrap py-3 align-top">
+            <LiveStatus ues={live} />
+          </Td>
+          <Td className="whitespace-nowrap py-3 align-top">
+            <SessionLines ues={live} col="apn" />
+          </Td>
+          <Td className="whitespace-nowrap py-3 align-top">
+            <SessionLines ues={live} col="ip" />
+          </Td>
+        </>
       )}
       <Td>
         <div className="flex max-w-72 flex-wrap gap-1">
