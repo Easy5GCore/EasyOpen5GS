@@ -186,7 +186,7 @@ export function Switch({
 
 /* ---------- Display ---------- */
 
-type Tone = "neutral" | "ok" | "warn" | "err" | "info" | "accent";
+type Tone = "neutral" | "ok" | "warn" | "err" | "info" | "accent" | "violet";
 const tones: Record<Tone, string> = {
   neutral: "bg-neutral-soft text-fg-muted",
   ok: "bg-ok-soft text-ok",
@@ -194,6 +194,7 @@ const tones: Record<Tone, string> = {
   err: "bg-err-soft text-err",
   info: "bg-info-soft text-info",
   accent: "bg-accent-soft text-accent",
+  violet: "bg-violet-soft text-violet",
 };
 
 export function Badge({
@@ -230,6 +231,7 @@ export function Dot({
     err: "bg-err",
     info: "bg-info",
     accent: "bg-accent",
+    violet: "bg-violet",
   }[tone];
   return (
     <span className="relative inline-flex size-2 shrink-0">
@@ -455,6 +457,7 @@ const calloutTones: Record<Tone, { box: string; icon: string }> = {
   err: { box: "border-err/40 bg-err-soft", icon: "text-err" },
   info: { box: "border-info/40 bg-info-soft", icon: "text-info" },
   accent: { box: "border-accent/40 bg-accent-soft", icon: "text-accent" },
+  violet: { box: "border-violet/40 bg-violet-soft", icon: "text-violet" },
 };
 
 export function Callout({

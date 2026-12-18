@@ -9,10 +9,10 @@ export type RANUE = Schemas['RANUE']
 export type RANSession = Schemas['RANSession']
 export type RANDNN = Schemas['RANDNN']
 
-export type Rat = '4g' | '5g'
+export type Rat = '4g' | '5g' | 'wifi'
 
 /** RAT words, one set everywhere (badge, tips, headers). */
-export const RAT: Record<Rat, { label: string; tone: 'info' | 'accent'; tip: string; radio: string; radios: string; core: string }> = {
+export const RAT: Record<Rat, { label: string; tone: 'info' | 'accent' | 'violet'; tip: string; radio: string; radios: string; core: string }> = {
   '4g': {
     label: '4G',
     tone: 'info',
@@ -29,9 +29,40 @@ export const RAT: Record<Rat, { label: string; tone: 'info' | 'accent'; tip: str
     radios: 'gNodeBs',
     core: 'AMF',
   },
+  wifi: {
+    label: 'VoWiFi',
+    tone: 'violet',
+    tip: 'Wi-Fi Calling through the ePDG over S2b: the phone reaches the core over any Wi-Fi or internet link, so there is no radio and no MME/AMF context',
+    radio: 'ePDG',
+    radios: 'ePDGs',
+    core: 'SMF',
+  },
 }
 
-export const ratOf = (r: string): Rat => (r === '5g' ? '5g' : '4g')
+export const ratOf = (r: string): Rat => (r === '5g' ? '5g' : r === 'wifi' ? 'wifi' : '4g')
+
+/** ratTip is a RAT's badge tooltip; for Wi-Fi it names the ePDG. */
+export function ratTip(rat: string, epdg?: string | null): string {
+  const r = RAT[ratOf(rat)]
+  if (ratOf(rat) === 'wifi') {
+    return `Wi-Fi Calling through the ePDG${epdg ? ' ' + epdg : ''}; no radio. ${r.tip}.`
+  }
+  return r.tip
+}
+
+/** isWifi tells a Wi-Fi Calling (S2b) UE from an LTE/NR one. */
+export const isWifi = (u: Pick<RANUE, 'rat'>) => u.rat === 'wifi'
+
+/** wifiUEs are the UEs on Wi-Fi Calling, and wifiEPDG the ePDG they came through. */
+export const wifiUEs = (ues: RANUE[] | null | undefined): RANUE[] => (ues ?? []).filter(isWifi)
+export const wifiEPDG = (ues: RANUE[] | null | undefined): string => wifiUEs(ues).find((u) => u.epdg)?.epdg ?? ''
+
+/** wifiSourceTip says how a session was recognised as Wi-Fi. */
+export function wifiSourceTip(src: string | undefined | null): string {
+  return src === 'smf'
+    ? 'The SMF reported RAT type WLAN for the session (GTP-C Create Session Request on S2b).'
+    : "Recognised by elimination: the SMF holds a 4G-style PDN connection that the MME has no bearer for, which is how a session from the ePDG looks (the SMF's info API doesn't report the RAT type yet)."
+}
 
 /** plmnLabel turns the info API's "00101" (MCC then MNC) into "001-01";
  * mncDigits says how long the MNC is when the string is 6 digits long. */
@@ -95,6 +126,13 @@ export type UETone = 'ok' | 'warn' | 'neutral' | 'info'
 export function ueState(u: Pick<RANUE, 'rat' | 'mm_state' | 'connected'>): { word: string; tone: UETone; tip: string } {
   const rat = ratOf(u.rat)
   const core = RAT[rat].core
+  if (rat === 'wifi') {
+    return {
+      word: 'connected',
+      tone: 'ok',
+      tip: 'The phone has a session at the SMF that came in through the ePDG (S2b): it is on Wi-Fi Calling. There is no radio or MME/AMF state for it.',
+    }
+  }
   if (u.mm_state === 'registered') {
     return u.connected
       ? {
@@ -145,6 +183,11 @@ export function ueIPs(u: Pick<RANUE, 'sessions'>): { dnn: string; ip: string }[]
 
 /** sinceTip explains where a "since" time comes from. */
 export function sinceTip(src: string | undefined | null, what: 'radio' | 'ue', core: string): string {
+  if (core === 'SMF') {
+    return src === 'observed'
+      ? 'When EasyOpen5GS first saw the session in the SMF (it looks every 10 seconds); the SMF does not date S2b sessions.'
+      : 'Not known yet: EasyOpen5GS records it when the SMF reports the session.'
+  }
   const ev = what === 'radio' ? 'connected' : 'attached or registered'
   switch (src) {
     case 'log':

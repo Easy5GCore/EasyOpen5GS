@@ -1,0 +1,16 @@
+[Unit]
+Description=EasyOpen5GS radio block (loads table inet easyopen5gs_ranblock)
+Documentation=https://github.com/Easy5GCore/EasyOpen5GS
+# After nftables.service: its "flush ruleset" would drop this table.
+After=local-fs.target nftables.service easyopen5gs-firewall.service
+Before=network-pre.target open5gs-mmed.service open5gs-amfd.service
+ConditionPathExists=/etc/easyopen5gs/ranblock.nft
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /etc/easyopen5gs/ranblock.nft
+ExecReload=/usr/sbin/nft -f /etc/easyopen5gs/ranblock.nft
+
+[Install]
+WantedBy=multi-user.target

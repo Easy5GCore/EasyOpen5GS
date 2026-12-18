@@ -1,7 +1,7 @@
 // The subscribers list: search and filters (data network, slice, status),
 // a summary of the whole set, bulk select to export or delete, per-row
 // copy-profile, new from a template, CSV import and the SIM generator.
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -416,6 +416,29 @@ function Stat({
   );
 }
 
+/** SessionIPs lists a UE's live addresses, one "DNN  address" line each
+ * (a UE on 4G and 5G can report the same session twice: shown once). */
+function SessionIPs({ ues }: { ues: RANUE[] }) {
+  const seen = new Set<string>();
+  const ips = ues.flatMap(ueIPs).filter((x) => {
+    const k = `${x.dnn} ${x.ip}`;
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+  if (ips.length === 0) return null;
+  return (
+    <div className="ml-4 grid grid-cols-[auto_auto] gap-x-3 gap-y-0.5 text-[12px] leading-5">
+      {ips.map((x) => (
+        <Fragment key={`${x.dnn} ${x.ip}`}>
+          <span className="text-fg-subtle">{x.dnn}</span>
+          <span className="mono text-fg-muted">{x.ip}</span>
+        </Fragment>
+      ))}
+    </div>
+  );
+}
+
 function Row({
   s,
   checked,
@@ -468,16 +491,11 @@ function Row({
         </div>
       </Td>
       {live && (
-        <Td className="whitespace-nowrap">
-          <LiveState ues={live} compact />
-          {live.length > 0 && ueIPs(live[0]).length > 0 && (
-            <div className="mono mt-0.5 max-w-56 truncate text-[11.5px] text-fg-subtle" title={live.flatMap(ueIPs).map((x) => `${x.dnn} ${x.ip}`).join(", ")}>
-              {live
-                .flatMap(ueIPs)
-                .map((x) => x.ip)
-                .join(" · ")}
-            </div>
-          )}
+        <Td className="whitespace-nowrap py-2.5">
+          <div className="flex flex-col items-start gap-1.5">
+            <LiveState ues={live} compact />
+            <SessionIPs ues={live} />
+          </div>
         </Td>
       )}
       <Td>

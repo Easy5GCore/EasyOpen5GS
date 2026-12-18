@@ -151,6 +151,22 @@ Set in [Core settings](/core), step **Core**:
 | Slice | SST 1 to 255, SD empty or 6 hexadecimal characters; a 5G core needs at least one |
 | Network names | 1 to 64 printable ASCII characters |
 
+## Phones on Wi-Fi Calling (VoWiFi)
+
+A phone on Wi-Fi Calling reaches the core through the ePDG (IPsec from the phone on SWu, GTP-C to the SMF on S2b), so it has no radio and no MME or AMF context. It shows with a **VoWiFi** badge, **connected**, its IMS address and the time EasyOpen5GS first saw it; **Connected radios** lists the ePDG (the address from the core plan's EasyIMS settings) as a row without an S1/NG association. A phone on LTE and Wi-Fi Calling at once shows both lines.
+
+The core recognises such a session in one of two ways. When the SMF reports RAT type WLAN for it, that is used. Otherwise, a 4G-style PDN connection that the SMF holds but the MME has no bearer for is taken to be an S2b session: the tooltip on the badge says which one applied.
+
+## Blocking the radios
+
+The header has **Block 4G**, **Block 5G** and **Block all**. The core cannot switch a radio's transmitter off, so a block cuts the radios' link to the core and holds it down: inbound S1AP (SCTP 36412) to the MME for 4G, NGAP (SCTP 38412) to the AMF for 5G, dropped by its own nftables table (`inet easyopen5gs_ranblock`). The MME or AMF restarts once so the links close at once. Commercial radios take their cell out of service when the link is lost and stay out until it can be set up again; check how yours behaves before relying on it.
+
+- The confirm dialog lists the radios that lose their link and the phones attached on that access technology: they lose service.
+- A blocked access technology shows a red **4G blocked** or **5G blocked** badge in the header and a banner here, with who blocked it and since when. The button becomes **Unblock 4G**, **Unblock 5G** or **Unblock all**.
+- **Unblock** only removes the rule; nothing restarts. The radios set the link up again on their own retry timers, usually within a minute or two.
+- The block is kept by the agent: it survives restarts of the API, agent and functions, core deployments, network applies, upgrades and reboots. The agent checks every 30 seconds that the rule is loaded.
+- It needs the `services.control` permission (administrators and operators); everyone who can read the core sees the state. Every block and unblock is in the [audit log](/docs/operations/audit).
+
 ## Troubleshooting
 
 | Symptom | Likely cause | What to do |
@@ -162,6 +178,7 @@ Set in [Core settings](/core), step **Core**:
 | Phones attach then drop, or calls fail after ringing | Radio time is off, or (voice) the radio has no QCI 1 / 5QI 1 bearer profile | Fix the radio's time source; check its QoS profiles |
 | A radio keeps reconnecting | SCTP heartbeats lost on the path, or two radios using the same ID | Check the path; give each radio its own ID |
 | Figures missing, **Some of the core didn't answer** | A function's metrics listener is down | [Health](/health) |
+| Radios stay silent after a deployment | The access technology is blocked (header badge) | Unblock it in the header |
 | **Phones** tab disabled | No `subscribers.read` | Ask an administrator |
 
 The MME and AMF log every setup and its rejection cause: filter [Logs](/logs) on **MME** or **AMF (N2)**.

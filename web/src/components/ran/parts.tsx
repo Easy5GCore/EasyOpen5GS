@@ -3,7 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { api, unwrap } from "@/lib/api";
 import { useCan } from "@/lib/auth";
-import { RAT, ratOf, sinceTip, ueState, type RANUE } from "@/lib/ran";
+import { RAT, ratOf, ratTip, sinceTip, ueIPs, ueState, wifiSourceTip, type RANUE } from "@/lib/ran";
 import { fmtRelative } from "@/lib/utils";
 import { Badge, Dot, Tip } from "@/components/ui";
 
@@ -19,10 +19,10 @@ export function useRAN(enabled = true) {
 }
 
 /** RatBadge is the one 4G/5G badge (same words and tones everywhere). */
-export function RatBadge({ rat }: { rat: string }) {
+export function RatBadge({ rat, epdg }: { rat: string; epdg?: string | null }) {
   const r = RAT[ratOf(rat)];
   return (
-    <Tip content={r.tip}>
+    <Tip content={ratTip(rat, epdg)}>
       <Badge tone={r.tone} className="cursor-default">
         {r.label}
       </Badge>
@@ -30,7 +30,8 @@ export function RatBadge({ rat }: { rat: string }) {
   );
 }
 
-/** LiveState is a UE's state in one line: dot, RAT badge, state, since. */
+/** LiveState is a UE's state: dot, RAT badge, state, since. One line per
+ * context; compact (the Subscribers table) stacks a 4G and a 5G context. */
 export function LiveState({ ues, compact }: { ues: RANUE[] | undefined; compact?: boolean }) {
   if (!ues || ues.length === 0) {
     return (
@@ -42,7 +43,7 @@ export function LiveState({ ues, compact }: { ues: RANUE[] | undefined; compact?
     );
   }
   return (
-    <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
+    <span className={compact ? "inline-flex flex-col items-start gap-1.5" : "inline-flex flex-wrap items-center gap-x-2 gap-y-1"}>
       {ues.map((u) => {
         const st = ueState(u);
         const core = RAT[ratOf(u.rat)].core;
@@ -52,19 +53,33 @@ export function LiveState({ ues, compact }: { ues: RANUE[] | undefined; compact?
             content={
               <span>
                 {st.tip}
+                {u.rat === "wifi" ? ` ${wifiSourceTip(u.wifi_source)}` : ""}
                 {u.since ? ` Since ${new Date(u.since).toLocaleString()}: ${sinceTip(u.since_source, "ue", core)}` : ""}
               </span>
             }
           >
-            <span className="inline-flex cursor-default items-center gap-1.5 text-[12.5px]">
+            <span className={`inline-flex cursor-default items-center text-[12.5px] ${compact ? "gap-2" : "gap-1.5"}`}>
               <Dot tone={st.tone === "info" ? "ok" : st.tone} pulse={st.tone === "ok"} />
-              <RatBadge rat={u.rat} />
+              <RatBadge rat={u.rat} epdg={u.epdg} />
               <span className={st.tone === "warn" ? "text-warn" : "text-fg"}>{compact ? st.word.split(" · ")[0] : st.word}</span>
-              {u.since && <span className="text-fg-subtle">{fmtRelative(u.since)}</span>}
+              {u.since && <span className={compact ? "ml-0.5 text-[12px] text-fg-subtle" : "text-fg-subtle"}>{fmtRelative(u.since)}</span>}
+              {u.rat === "wifi" && <WifiAddress u={u} />}
             </span>
           </Tip>
         );
       })}
     </span>
+  );
+}
+
+/** WifiAddress is a Wi-Fi Calling UE's IMS address (the address its
+ * REGISTER is sent from), shown after its state. */
+function WifiAddress({ u }: { u: RANUE }) {
+  const ims = ueIPs(u).find((x) => x.dnn.toLowerCase() === "ims") ?? ueIPs(u)[0];
+  if (!ims) return null;
+  return (
+    <Tip content={`The phone's address on the ${ims.dnn} data network, held by the SMF; its SIP signalling reaches EasyIMS from it.`}>
+      <span className="mono text-[12px] text-fg-muted">{ims.ip}</span>
+    </Tip>
   );
 }

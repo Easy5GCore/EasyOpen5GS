@@ -77,6 +77,8 @@ type Server struct {
 	api huma.API
 	// bk is the scheduled backups' runtime state (ADR-0034).
 	bk backupRuntime
+	// onAudit sees every audit entry before it is written (tests).
+	onAudit func(audit.Entry)
 }
 
 func init() {
@@ -426,6 +428,9 @@ func (s *Server) sessionCookie(token string, expires time.Time) http.Cookie {
 }
 
 func (s *Server) auditWrite(ctx context.Context, e audit.Entry) {
+	if s.onAudit != nil {
+		s.onAudit(e)
+	}
 	if s.d.Audit == nil {
 		return
 	}

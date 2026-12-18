@@ -28,6 +28,7 @@ import (
 
 	"github.com/paulmataruso/easyopen5gs/internal/agentapi"
 	"github.com/paulmataruso/easyopen5gs/internal/core"
+	"github.com/paulmataruso/easyopen5gs/internal/ranblock"
 )
 
 // RANState is the live RAN: radios, UEs with their sessions, and the
@@ -42,6 +43,8 @@ type RANState struct {
 	UEsHidden bool     `json:"ues_hidden" doc:"The caller lacks subscribers.read: ues is empty"`
 	UEs       []RANUE  `json:"ues"`
 	DNNs      []RANDNN `json:"dnns" doc:"Sessions per data network, from the SMF"`
+	// Block is the radio block (PUT /core/ran/block); filled by the API.
+	Block *ranblock.BlockState `json:"block,omitempty" doc:"The radio block: per RAT whether the radios' link to the MME (4G) / AMF (5G) is being dropped, since when and by whom. Absent when the agent could not be asked"`
 }
 
 // InfoSource is one info API list.
@@ -91,7 +94,7 @@ type RANSlice struct {
 // RANUE is a UE the MME or AMF holds a context for.
 type RANUE struct {
 	IMSI        string       `json:"imsi"`
-	RAT         string       `json:"rat" enum:"4g,5g"`
+	RAT         string       `json:"rat" enum:"4g,5g,wifi" doc:"4g: attached through an eNodeB (MME); 5g: registered through a gNodeB (AMF); wifi: Wi-Fi Calling through the ePDG over S2b, no radio and no MME/AMF context"`
 	MMState     string       `json:"mm_state" doc:"EMM/5GMM state: registered, deregistered, authentication, security_mode, initial_context_setup, ue_context_will_remove, exception or initial; unknown when only the SMF knows the UE"`
 	Connected   bool         `json:"connected" doc:"ECM/CM-CONNECTED: a signalling connection through a radio now (false: idle, reachable by paging)"`
 	PEI         string       `json:"pei" doc:"Permanent equipment identifier (IMEI/IMEISV) the AMF learned; empty in 4G"`
@@ -111,6 +114,9 @@ type RANUE struct {
 	Activity    string       `json:"activity" doc:"The SMF's view of the UE's user plane: active, idle or unknown; empty without sessions"`
 	Since       string       `json:"since" doc:"RFC 3339 time the UE attached (4G) or registered (5G); empty when unknown"`
 	SinceSource string       `json:"since_source" enum:"log,observed,nf_start," doc:"As for radios"`
+	// EPDG and WifiSource describe a Wi-Fi (VoWiFi) UE (rat wifi).
+	EPDG       string `json:"epdg,omitempty" doc:"rat wifi: the ePDG's address from the core plan (ims.epdg); empty when the plan has none"`
+	WifiSource string `json:"wifi_source,omitempty" enum:"smf,inferred," doc:"rat wifi: how the session was recognised. smf: the SMF reported RAT type WLAN. inferred: the SMF holds a 4G-style PDN connection that the MME has no bearer for, which is how an S2b session from the ePDG looks (the pinned SMF doesn't report the RAT type)"`
 }
 
 // RANSession is a PDN connection (4G) or PDU session (5G) at the SMF.
@@ -133,8 +139,10 @@ type RANDNN struct {
 	Sessions   int    `json:"sessions"`
 	Sessions4G int    `json:"sessions_4g"`
 	Sessions5G int    `json:"sessions_5g"`
-	IPv4       int    `json:"ipv4" doc:"Sessions holding an IPv4 address from the pool"`
-	IPv6       int    `json:"ipv6" doc:"Sessions holding an IPv6 prefix"`
+	// SessionsWifi are the sessions that came in over S2b (the ePDG); they are counted in Sessions, not in Sessions4G.
+	SessionsWifi int `json:"sessions_wifi" doc:"Of Sessions, those from the ePDG over S2b (VoWiFi); not counted in sessions_4g"`
+	IPv4         int `json:"ipv4" doc:"Sessions holding an IPv4 address from the pool"`
+	IPv6         int `json:"ipv6" doc:"Sessions holding an IPv6 prefix"`
 }
 
 // UELookup is the UE holding an IP address (EasyIMS maps a SIP REGISTER's
@@ -143,7 +151,7 @@ type UELookup struct {
 	IP        string   `json:"ip"`
 	IMSI      string   `json:"imsi"`
 	MSISDN    []string `json:"msisdn" doc:"From the subscriber's MongoDB document (else the AMF)"`
-	RAT       string   `json:"rat" enum:"4g,5g"`
+	RAT       string   `json:"rat" enum:"4g,5g,wifi" doc:"wifi: the session came in through the ePDG (S2b): no radio, no MME/AMF context"`
 	DNN       string   `json:"dnn"`
 	SessionID int      `json:"session_id" doc:"PDU session ID (5G) or default bearer EBI (4G)"`
 	SST       int      `json:"sst"`
@@ -301,6 +309,10 @@ type infoPDUUE struct {
 			} `json:"gnb"`
 		} `json:"n3"`
 		State string `json:"pdu_state"`
+		// RATType is the session's RAT type from the GTP-C Create Session
+		// Request ("WLAN" for the ePDG's S2b). The pinned SMF doesn't report
+		// it yet; when it does it is the positive signal.
+		RATType string `json:"rat_type"`
 	} `json:"pdu"`
 }
 
@@ -350,6 +362,7 @@ type ranRaw struct {
 	pdus     []infoPDUUE
 	ok       map[string]bool // "mme/ue-info" → answered
 	units    map[string]string
+	epdg     string // the plan's ePDG address (ims.epdg), "" when none
 }
 
 type infoCache struct {
@@ -382,6 +395,7 @@ func (s *Service) readRANNow(ctx context.Context) *ranRaw {
 		return r
 	}
 	r.deployed = true
+	r.epdg = site.IMS.EPDG
 	enabled := map[string]bool{}
 	for _, nf := range core.EnabledNFs(site.CoreType) {
 		enabled[nf] = true
@@ -687,7 +701,11 @@ func assemble(r *ranRaw, since map[string]sinceEntry) *RANState {
 	type smfUE struct {
 		activity string
 		s4, s5   []RANSession
+		// wifi: 4G-style sessions that came in over S2b (the ePDG).
+		wifi    []RANSession
+		wifiSrc string
 	}
+	mmePDNs, mmeKnown := mmePDNIndex(r)
 	smf := map[string]*smfUE{}
 	dnns := map[string]*RANDNN{}
 	for _, p := range r.pdus {
@@ -704,6 +722,10 @@ func assemble(r *ranRaw, since map[string]sinceEntry) *RANState {
 		for _, x := range p.PDU {
 			s := RANSession{IPv4: x.IPv4, IPv6: x.IPv6, State: x.State, Flows: len(x.Flows), RadioGTP: ""}
 			lte := x.APN != "" || (x.DNN == "" && x.EBI != 0)
+			src := ""
+			if lte {
+				src = s2bSource(x.RATType, x.APN, mmePDNs[imsi], mmeKnown)
+			}
 			if lte {
 				s.DNN, s.ID = x.APN, x.EBI
 				if len(x.Flows) > 0 {
@@ -720,7 +742,9 @@ func assemble(r *ranRaw, since map[string]sinceEntry) *RANState {
 				}
 				s.RadioGTP, _ = parsePeer(x.N3.GNB.Addr)
 			}
-			if lte {
+			if src != "" {
+				u.wifi, u.wifiSrc = append(u.wifi, s), src
+			} else if lte {
 				u.s4 = append(u.s4, s)
 			} else {
 				u.s5 = append(u.s5, s)
@@ -731,7 +755,9 @@ func assemble(r *ranRaw, since map[string]sinceEntry) *RANState {
 				dnns[s.DNN] = d
 			}
 			d.Sessions++
-			if lte {
+			if src != "" {
+				d.SessionsWifi++
+			} else if lte {
 				d.Sessions4G++
 			} else {
 				d.Sessions5G++
@@ -789,6 +815,34 @@ func assemble(r *ranRaw, since map[string]sinceEntry) *RANState {
 		seen[ueKey("5g", imsi)] = true
 		out.UEs = append(out.UEs, u)
 	}
+	// UEs on Wi-Fi Calling: sessions the ePDG set up over S2b. A phone on LTE
+	// and VoWiFi at once has both entries.
+	for imsi, x := range smf {
+		if len(x.wifi) == 0 {
+			continue
+		}
+		u := RANUE{IMSI: imsi, RAT: "wifi", MMState: "registered", Connected: true, MSISDN: []string{},
+			Slices: []RANSlice{}, Sessions: append([]RANSession{}, x.wifi...), Activity: x.activity,
+			EPDG: r.epdg, WifiSource: x.wifiSrc}
+		setSince("ue/"+ueKey("wifi", imsi), &u.Since, &u.SinceSource)
+		out.UEs = append(out.UEs, u)
+	}
+	// A 4G context that is detached and now holds no session is only the
+	// MME's leftover of a phone that moved to Wi-Fi: the Wi-Fi entry stands for it.
+	onWifi := map[string]bool{}
+	for _, u := range out.UEs {
+		if u.RAT == "wifi" {
+			onWifi[u.IMSI] = true
+		}
+	}
+	kept := out.UEs[:0]
+	for _, u := range out.UEs {
+		if u.RAT == "4g" && onWifi[u.IMSI] && len(u.Sessions) == 0 && (u.MMState == "deregistered" || u.MMState == "unknown") {
+			continue
+		}
+		kept = append(kept, u)
+	}
+	out.UEs = kept
 	// Sessions whose UE neither the MME nor the AMF reported (one of them
 	// didn't answer): still listed, so an IP resolves to its IMSI.
 	for imsi, x := range smf {
@@ -810,6 +864,38 @@ func assemble(r *ranRaw, since map[string]sinceEntry) *RANState {
 		return out.UEs[i].RAT < out.UEs[j].RAT
 	})
 	return out
+}
+
+// mmePDNIndex lists each IMSI's PDN APNs (lower case) the MME holds, and
+// whether the MME's UE list answered at all.
+func mmePDNIndex(r *ranRaw) (map[string]map[string]bool, bool) {
+	idx := map[string]map[string]bool{}
+	for _, m := range r.mmeUEs {
+		set := map[string]bool{}
+		for _, p := range m.PDN {
+			set[strings.ToLower(p.APN)] = true
+		}
+		idx[bareIMSI(m.SUPI)] = set
+	}
+	return idx, r.ok["mme/ue-info"]
+}
+
+// s2bSource says why a 4G-style SMF session is a Wi-Fi Calling session: the
+// SMF reported RAT type WLAN ("smf", a positive signal), or the MME answered
+// and holds no bearer for this APN of this IMSI ("inferred": an S2b session
+// is a PDN connection at the SMF/PGW-C that the MME never saw). "" is an
+// ordinary LTE session, also whenever the MME's list is missing.
+func s2bSource(ratType, apn string, mme map[string]bool, mmeAnswered bool) string {
+	if strings.EqualFold(ratType, "WLAN") {
+		return "smf"
+	}
+	if ratType != "" || !mmeAnswered || apn == "" {
+		return ""
+	}
+	if mme[strings.ToLower(apn)] {
+		return ""
+	}
+	return "inferred"
 }
 
 func hasDNN(ss []RANSession, dnn string) bool {
@@ -877,6 +963,7 @@ func (t *sinceTracker) update(ctx context.Context, s *Service, r *ranRaw) {
 	for _, u := range r.amfUEs {
 		amf.keys["ue/"+ueKey("5g", bareIMSI(u.SUPI))] = bareIMSI(u.SUPI)
 	}
+	t.trackWifi(r)
 	for _, g := range []nfKeys{mme, amf} {
 		if !g.ok {
 			continue
@@ -918,6 +1005,40 @@ func (t *sinceTracker) update(ctx context.Context, s *Service, r *ranRaw) {
 				}
 			}
 			t.mu.Unlock()
+		}
+	}
+}
+
+// trackWifi keeps the first-seen time of Wi-Fi Calling UEs (the SMF and the
+// journal don't date them, so the time is when this reads first saw them).
+func (t *sinceTracker) trackWifi(r *ranRaw) {
+	if !r.ok["smf/pdu-info"] {
+		return
+	}
+	mme, answered := mmePDNIndex(r)
+	now := map[string]bool{}
+	for _, p := range r.pdus {
+		for _, x := range p.PDU {
+			if x.APN != "" || (x.DNN == "" && x.EBI != 0) {
+				if s2bSource(x.RATType, x.APN, mme[bareIMSI(p.SUPI)], answered) != "" {
+					now["ue/"+ueKey("wifi", bareIMSI(p.SUPI))] = true
+				}
+			}
+		}
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.seen == nil {
+		t.primed, t.seen = map[string]bool{}, map[string]sinceEntry{}
+	}
+	for k := range t.seen {
+		if strings.HasPrefix(k, "ue/wifi/") && !now[k] {
+			delete(t.seen, k)
+		}
+	}
+	for k := range now {
+		if _, ok := t.seen[k]; !ok {
+			t.seen[k] = sinceEntry{at: r.at, src: "observed"}
 		}
 	}
 }

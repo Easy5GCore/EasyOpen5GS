@@ -1371,6 +1371,38 @@
         ],
         "type": "object"
       },
+      "BlockState": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/BlockState.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "4g": {
+            "$ref": "#/components/schemas/RATState",
+            "description": "4G: S1AP, SCTP 36412 to the MME"
+          },
+          "5g": {
+            "$ref": "#/components/schemas/RATState",
+            "description": "5G: NGAP, SCTP 38412 to the AMF"
+          },
+          "table": {
+            "description": "The nftables table the block lives in (inet)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "4g",
+          "5g",
+          "table"
+        ],
+        "type": "object"
+      },
       "BulkInBody": {
         "additionalProperties": false,
         "properties": {
@@ -14111,6 +14143,29 @@
         ],
         "type": "object"
       },
+      "RANBlockInput": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/RANBlockInput.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "4g": {
+            "description": "true: block 4G (drop S1AP, SCTP 36412, to the MME and restart it once); false: unblock; omitted: unchanged",
+            "type": "boolean"
+          },
+          "5g": {
+            "description": "true: block 5G (drop NGAP, SCTP 38412, to the AMF and restart it once); false: unblock; omitted: unchanged",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
       "RANDNN": {
         "additionalProperties": false,
         "properties": {
@@ -14138,6 +14193,11 @@
           "sessions_5g": {
             "format": "int64",
             "type": "integer"
+          },
+          "sessions_wifi": {
+            "description": "Of Sessions, those from the ePDG over S2b (VoWiFi); not counted in sessions_4g",
+            "format": "int64",
+            "type": "integer"
           }
         },
         "required": [
@@ -14145,6 +14205,7 @@
           "sessions",
           "sessions_4g",
           "sessions_5g",
+          "sessions_wifi",
           "ipv4",
           "ipv6"
         ],
@@ -14348,6 +14409,10 @@
             "readOnly": true,
             "type": "string"
           },
+          "block": {
+            "$ref": "#/components/schemas/BlockState",
+            "description": "The radio block: per RAT whether the radios' link to the MME (4G) / AMF (5G) is being dropped, since when and by whom. Absent when the agent could not be asked"
+          },
           "checked_at": {
             "description": "RFC 3339 time the info API was read",
             "type": "string"
@@ -14453,6 +14518,10 @@
             "description": "ECM/CM-CONNECTED: a signalling connection through a radio now (false: idle, reachable by paging)",
             "type": "boolean"
           },
+          "epdg": {
+            "description": "rat wifi: the ePDG's address from the core plan (ims.epdg); empty when the plan has none",
+            "type": "string"
+          },
           "guti": {
             "description": "5G-GUTI the AMF assigned (5G)",
             "type": "string"
@@ -14494,9 +14563,11 @@
             "type": "integer"
           },
           "rat": {
+            "description": "4g: attached through an eNodeB (MME); 5g: registered through a gNodeB (AMF); wifi: Wi-Fi Calling through the ePDG over S2b, no radio and no MME/AMF context",
             "enum": [
               "4g",
-              "5g"
+              "5g",
+              "wifi"
             ],
             "type": "string"
           },
@@ -14532,6 +14603,15 @@
             "format": "int32",
             "minimum": 0,
             "type": "integer"
+          },
+          "wifi_source": {
+            "description": "rat wifi: how the session was recognised. smf: the SMF reported RAT type WLAN. inferred: the SMF holds a 4G-style PDN connection that the MME has no bearer for, which is how an S2b session from the ePDG looks (the pinned SMF doesn't report the RAT type)",
+            "enum": [
+              "smf",
+              "inferred",
+              ""
+            ],
+            "type": "string"
           }
         },
         "required": [
@@ -14608,6 +14688,43 @@
           "sources",
           "ues",
           "radios"
+        ],
+        "type": "object"
+      },
+      "RATState": {
+        "additionalProperties": false,
+        "properties": {
+          "blocked": {
+            "description": "The radios' link to the core is being dropped",
+            "type": "boolean"
+          },
+          "by": {
+            "description": "Who set the block (the signed-in user or token name)",
+            "type": "string"
+          },
+          "in_force": {
+            "description": "The drop rule is loaded in the kernel now; false while blocked means the agent is about to re-apply it",
+            "type": "boolean"
+          },
+          "port": {
+            "description": "SCTP port that is dropped: 36412 (S1AP, MME) or 38412 (NGAP, AMF)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "since": {
+            "description": "RFC 3339 time the block was set",
+            "type": "string"
+          },
+          "unit": {
+            "description": "The NF restarted once when the block was set, so existing associations close",
+            "type": "string"
+          }
+        },
+        "required": [
+          "blocked",
+          "port",
+          "unit",
+          "in_force"
         ],
         "type": "object"
       },
@@ -18383,9 +18500,11 @@
             "type": "string"
           },
           "rat": {
+            "description": "wifi: the session came in through the ePDG (S2b): no radio, no MME/AMF context",
             "enum": [
               "4g",
-              "5g"
+              "5g",
+              "wifi"
             ],
             "type": "string"
           },
@@ -22418,6 +22537,80 @@
           "core"
         ],
         "x-permission": "config.read"
+      }
+    },
+    "/core/ran/block": {
+      "get": {
+        "description": "Per RAT: blocked, since, by, the SCTP port and the NF, and in_force (the drop rule is loaded in the kernel now). The block survives restarts of the API, agent and NFs, core deployments, network applies, upgrades and reboots.",
+        "operationId": "getCoreRANBlock",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlockState"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The radio block: whether the radios' link to the MME (4G) and AMF (5G) is being dropped",
+        "tags": [
+          "core"
+        ],
+        "x-permission": "config.read"
+      },
+      "put": {
+        "description": "The core cannot switch a radio's RF off: it cuts the radios' signalling link instead, and commercial radios take the cell out of service when that link is lost. 4G: inbound SCTP 36412 to the MME; 5G: inbound SCTP 38412 to the AMF, dropped by the nftables table inet easyopen5gs_ranblock. Blocking a RAT restarts its NF once so the existing associations close at once; phones on that RAT lose service. Unblocking only removes the rule: the radios set the link up again on their own retry timers. A RAT left out of the body is unchanged. Idempotent. Needs services.control.",
+        "operationId": "setCoreRANBlock",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RANBlockInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlockState"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Block or unblock the radios per RAT so they stop transmitting: drops S1AP (4G) / NGAP (5G) at the core",
+        "tags": [
+          "core"
+        ],
+        "x-permission": "services.control"
       }
     },
     "/core/ran/ues/{imsi}": {

@@ -19,6 +19,8 @@ import {
   tacLabel,
   ueIPs,
   ueState,
+  wifiEPDG,
+  wifiUEs,
   type RANRadio,
   type RANState,
   type RANUE,
@@ -30,6 +32,7 @@ import { Page } from "@/components/layout/AppShell";
 import { Badge, Button, Callout, Card, CardHeader, Dot, Empty, ErrorBox, PageHeader, Segmented, Spinner, Table, Td, Th, Tip } from "@/components/ui";
 import { KpiCard, N } from "@/components/overview/parts";
 import { LiveState, RatBadge, useRAN } from "@/components/ran/parts";
+import { RanBlockBanner } from "@/components/ran/RanBlock";
 import { RanCard } from "@/routes/health";
 
 type Tab = "radios" | "phones" | "connect";
@@ -57,6 +60,7 @@ export function RadioAccessPage() {
           </Button>
         }
       />
+      <RanBlockBanner />
       <ErrorBox error={ran.error} className="mb-4" />
       {d && !d.deployed && (
         <Callout tone="info" title="The core is not deployed" className="mb-4">
@@ -114,6 +118,7 @@ function Kpis({ d, ct }: { d: RANState; ct: string }) {
   const g = radios("5g");
   const u4 = ues("4g");
   const u5 = ues("5g");
+  const uw = wifiUEs(d.ues);
   const sessions = d.dnns.reduce((a, x) => a + x.sessions, 0);
   return (
     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -151,19 +156,25 @@ function Kpis({ d, ct }: { d: RANState; ct: string }) {
       />
       <KpiCard
         label="Phones"
-        value={d.ues_hidden ? "—" : u4.length + u5.length}
+        value={d.ues_hidden ? "—" : u4.length + u5.length + uw.length}
         sub={
           d.ues_hidden ? (
             "needs subscribers.read"
           ) : (
             <>
-              <N>{u4.length}</N> attached (4G) · <N>{u5.length}</N> registered (5G) · <N>{[...u4, ...u5].filter((u) => u.connected).length}</N> connected
+              <N>{u4.length}</N> attached (4G) · <N>{u5.length}</N> registered (5G){uw.length > 0 && (
+                <>
+                  {" "}
+                  · <N>{uw.length}</N> VoWiFi
+                </>
+              )}{" "}
+              · <N>{[...u4, ...u5].filter((u) => u.connected).length}</N> connected
             </>
           )
         }
-        tip="UEs the MME (4G) and AMF (5G) hold a context for (/ue-info). Connected = a signalling connection now; the others are idle and reached by paging."
+        tip="UEs the MME (4G) and AMF (5G) hold a context for (/ue-info), plus phones on Wi-Fi Calling (VoWiFi: a session at the SMF that came in through the ePDG, no radio). Connected = a signalling connection now; the others are idle and reached by paging."
         icon={<Smartphone />}
-        tone={u4.length + u5.length > 0 ? "ok" : "neutral"}
+        tone={u4.length + u5.length + uw.length > 0 ? "ok" : "neutral"}
       />
       <KpiCard
         label="Data sessions"
@@ -190,7 +201,9 @@ function Kpis({ d, ct }: { d: RANState; ct: string }) {
 function RadiosTab({ d, ct }: { d: RANState; ct: string }) {
   const [open, setOpen] = useState<Set<string>>(new Set());
   const key = (r: RANRadio) => `${r.rat}/${r.id}/${r.address}`;
-  if (d.radios.length === 0) {
+  const wifi = wifiUEs(d.ues);
+  const epdg = wifiEPDG(d.ues);
+  if (d.radios.length === 0 && wifi.length === 0) {
     return (
       <Card>
         <Empty icon={<Antenna className="size-6" />} title="No radio connected">
@@ -314,6 +327,54 @@ function RadiosTab({ d, ct }: { d: RANState; ct: string }) {
               </Fragment>
             );
           })}
+          {wifi.length > 0 && (
+            <Fragment>
+              <tr
+                className="cursor-pointer hover:bg-surface-2/60"
+                onClick={() =>
+                  setOpen((cur) => {
+                    const n = new Set(cur);
+                    if (n.has("wifi")) n.delete("wifi");
+                    else n.add("wifi");
+                    return n;
+                  })
+                }
+              >
+                <Td className="pr-0 text-fg-subtle">{open.has("wifi") ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}</Td>
+                <Td>
+                  <RatBadge rat="wifi" epdg={epdg} />
+                </Td>
+                <Td>
+                  <p className="text-[13px] font-medium">ePDG{epdg ? ` ${epdg}` : ""}</p>
+                  <Tip content="Not a radio: the evolved packet data gateway Wi-Fi Calling phones reach the core through (IPsec on SWu from the phone, GTP-C on S2b to the SMF). Its phones have no eNodeB or gNodeB.">
+                    <p className="cursor-default text-[11.5px] text-fg-subtle">Wi-Fi Calling · no radio</p>
+                  </Tip>
+                </Td>
+                <Td className="text-[12.5px] text-fg-muted">
+                  <Tip content="Where the sessions come from: the ePDG opens them to the SMF over S2b (GTP-C), so there is no SCTP association to the MME or AMF.">
+                    <span className="cursor-default">S2b to the SMF</span>
+                  </Tip>
+                </Td>
+                <Td className="text-[12.5px] text-fg-subtle">—</Td>
+                <Td>
+                  <Tip content="There is no S1/NG Setup for the ePDG; the phones' sessions at the SMF are what show it is in use.">
+                    <span className="cursor-default">
+                      <Badge tone="violet">in use</Badge>
+                    </span>
+                  </Tip>
+                </Td>
+                <Td className="text-right tabular-nums">{wifi.length}</Td>
+                <Td className="hidden text-[12.5px] text-fg-subtle md:table-cell">—</Td>
+              </tr>
+              {open.has("wifi") && (
+                <tr>
+                  <Td colSpan={8} className="bg-surface-2/40 px-6 py-2">
+                    {d.ues_hidden ? <p className="text-[12.5px] text-fg-subtle">Listing phones needs the subscribers.read permission.</p> : <UETable ues={wifi} compact />}
+                  </Td>
+                </tr>
+              )}
+            </Fragment>
+          )}
         </tbody>
       </Table>
     </Card>
@@ -325,7 +386,7 @@ function PhonesTab({ d }: { d: RANState }) {
     return (
       <Card>
         <Empty icon={<Smartphone className="size-6" />} title="No phone attached">
-          Neither the MME nor the AMF holds a UE context now.
+          Neither the MME nor the AMF holds a UE context now, and no session came in through the ePDG.
         </Empty>
       </Card>
     );
@@ -334,7 +395,7 @@ function PhonesTab({ d }: { d: RANState }) {
     <Card>
       <CardHeader
         title="Phones"
-        description="Every UE the MME (4G) or AMF (5G) holds a context for, with its serving radio and the address of each session (from the SMF). A phone on 4G and 5G at once has two rows."
+        description="Every UE the MME (4G) or AMF (5G) holds a context for, with its serving radio and the address of each session (from the SMF). A phone on 4G and 5G at once has two rows; a phone on Wi-Fi Calling (VoWiFi) has a row with no radio."
       />
       <UETable ues={d.ues} radios={d.radios} />
     </Card>

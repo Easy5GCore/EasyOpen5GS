@@ -102,3 +102,20 @@ test("formatting and checks", () => {
   assert.match(sinceTip("log", "radio", "MME"), /log line/);
   assert.match(sinceTip("nf_start", "ue", "AMF"), /some point after/);
 });
+
+import { isWifi, ratOf, ratTip, ueState as ueStateW, wifiEPDG, wifiUEs, RAT as RATW } from "./ran.ts";
+
+test("wifi is its own RAT: label, tone, tooltip with the ePDG, state", () => {
+  assert.equal(ratOf("wifi"), "wifi");
+  assert.equal(RATW.wifi.label, "VoWiFi");
+  assert.notEqual(RATW.wifi.tone, RATW["4g"].tone);
+  assert.notEqual(RATW.wifi.tone, RATW["5g"].tone);
+  assert.match(ratTip("wifi", "192.0.2.50"), /Wi-Fi Calling through the ePDG 192\.0\.2\.50; no radio/);
+  assert.equal(ratTip("4g"), RATW["4g"].tip);
+  const u = { rat: "wifi", mm_state: "registered", connected: true, epdg: "192.0.2.50" } as never;
+  assert.equal(ueStateW(u).word, "connected");
+  assert.equal(ueStateW(u).tone, "ok");
+  assert.equal(isWifi(u), true);
+  assert.deepEqual(wifiUEs([u, { rat: "4g" } as never]).length, 1);
+  assert.equal(wifiEPDG([{ rat: "4g" } as never, u]), "192.0.2.50");
+});

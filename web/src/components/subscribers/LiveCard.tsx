@@ -13,6 +13,7 @@ import {
   plmnLabel,
   radioLabel,
   ratOf,
+  wifiSourceTip,
   sinceTip,
   sliceLabel,
   sourcesDown,
@@ -81,6 +82,7 @@ function UEBlock({ u, radios }: { u: RANUE; radios: RANRadio[] }) {
   const r = RAT[rat];
   const st = ueState(u);
   const radio = radios.find((x) => x.rat === u.rat && x.id === u.radio_id);
+  const wifi = rat === "wifi";
   const rows: { label: string; tip: string; value: React.ReactNode }[] = [
     {
       label: "State",
@@ -135,6 +137,23 @@ function UEBlock({ u, radios }: { u: RANUE; radios: RANRadio[] }) {
       value: `↑ ${fmtBps(u.ambr_ul)} · ↓ ${fmtBps(u.ambr_dl)}`,
     },
   ];
+  if (wifi) {
+    // No radio, cell, TAC or AMBR: the phone is on Wi-Fi Calling.
+    rows.splice(
+      2,
+      rows.length - 2,
+      {
+        label: "ePDG",
+        tip: "The evolved packet data gateway the phone's IPsec tunnel ends on (SWu). It opened this session to the SMF over S2b, so there is no radio, cell or tracking area.",
+        value: u.epdg ? u.epdg : <span className="text-fg-subtle">not in the core plan</span>,
+      },
+      {
+        label: "Recognised by",
+        tip: "How the core knew this session came from Wi-Fi Calling.",
+        value: <span className="font-sans">{wifiSourceTip(u.wifi_source)}</span>,
+      },
+    );
+  }
   if (rat === "5g") {
     rows.push(
       {
@@ -162,9 +181,9 @@ function UEBlock({ u, radios }: { u: RANUE; radios: RANRadio[] }) {
   return (
     <div className="border-t border-line first:border-t-0">
       <div className="flex items-center gap-2 bg-surface-2/50 px-4 py-2">
-        <RatBadge rat={u.rat} />
+        <RatBadge rat={u.rat} epdg={u.epdg} />
         <span className="text-[13px] font-medium">
-          {r.label} · {r.core}
+          {wifi ? "Wi-Fi Calling · ePDG" : `${r.label} · ${r.core}`}
         </span>
         {u.activity && (
           <Tip content="The SMF's view of the UE's user plane: active (its tunnels to the radio are up), idle (released until it is paged or sends data), unknown (the SMF can't tell).">

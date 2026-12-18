@@ -23,6 +23,7 @@ import (
 
 	"github.com/paulmataruso/easyopen5gs/internal/agentapi"
 	"github.com/paulmataruso/easyopen5gs/internal/backup"
+	"github.com/paulmataruso/easyopen5gs/internal/ranblock"
 )
 
 // Server is the agent.
@@ -31,11 +32,12 @@ type Server struct {
 	allowedUIDs []uint32
 	units       *unitManager
 	backup      *backup.Engine
+	block       *ranblock.Manager
 }
 
 // New returns an agent server.
 func New(log *slog.Logger, allowedUIDs []uint32) *Server {
-	return &Server{log: log, allowedUIDs: allowedUIDs, units: newUnitManager(log)}
+	return &Server{log: log, allowedUIDs: allowedUIDs, units: newUnitManager(log), block: ranblock.NewManager(hostRunner{})}
 }
 
 type ctxKey struct{}
@@ -100,6 +102,11 @@ func (s *Server) Serve(ctx context.Context, socketPath string, socketGID int) er
 	mux.HandleFunc("GET /v1/host/prerequisites", s.handlePrereqs)
 	mux.HandleFunc("POST /v1/core/diameter-cert", s.handleDiameterCert)
 	mux.HandleFunc("POST /v1/core/tun-sync", s.handleTunSync)
+	mux.HandleFunc("GET /v1/ran/block", s.handleRANBlockGet)
+	mux.HandleFunc("POST /v1/ran/block", s.handleRANBlockSet)
+	// A block in effect is re-applied at start and re-checked every 30 s.
+	s.block.Log = func(msg string, kv ...any) { s.log.Info(msg, kv...) }
+	go s.block.Run(ctx, 30*time.Second)
 	s.backupRoutes(mux)
 
 	srv := &http.Server{

@@ -1356,6 +1356,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/core/ran/block": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The radio block: whether the radios' link to the MME (4G) and AMF (5G) is being dropped
+         * @description Per RAT: blocked, since, by, the SCTP port and the NF, and in_force (the drop rule is loaded in the kernel now). The block survives restarts of the API, agent and NFs, core deployments, network applies, upgrades and reboots.
+         */
+        get: operations["getCoreRANBlock"];
+        /**
+         * Block or unblock the radios per RAT so they stop transmitting: drops S1AP (4G) / NGAP (5G) at the core
+         * @description The core cannot switch a radio's RF off: it cuts the radios' signalling link instead, and commercial radios take the cell out of service when that link is lost. 4G: inbound SCTP 36412 to the MME; 5G: inbound SCTP 38412 to the AMF, dropped by the nftables table inet easyopen5gs_ranblock. Blocking a RAT restarts its NF once so the existing associations close at once; phones on that RAT lose service. Unblocking only removes the rule: the radios set the link up again on their own retry timers. A RAT left out of the body is unchanged. Idempotent. Needs services.control.
+         */
+        put: operations["setCoreRANBlock"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/core/ran/ues/{imsi}": {
         parameters: {
             query?: never;
@@ -4090,6 +4114,20 @@ export interface components {
              * @description The rate, in Unit (Open5GS stores a 32-bit integer)
              */
             value: number;
+        };
+        BlockState: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/BlockState.json
+             */
+            readonly $schema?: string;
+            /** @description 4G: S1AP, SCTP 36412 to the MME */
+            "4g": components["schemas"]["RATState"];
+            /** @description 5G: NGAP, SCTP 38412 to the AMF */
+            "5g": components["schemas"]["RATState"];
+            /** @description The nftables table the block lives in (inet) */
+            table: string;
         };
         BulkInBody: {
             /**
@@ -8870,6 +8908,18 @@ export interface components {
             current_password: string;
             new_password: string;
         };
+        RANBlockInput: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/RANBlockInput.json
+             */
+            readonly $schema?: string;
+            /** @description true: block 4G (drop S1AP, SCTP 36412, to the MME and restart it once); false: unblock; omitted: unchanged */
+            "4g"?: boolean;
+            /** @description true: block 5G (drop NGAP, SCTP 38412, to the AMF and restart it once); false: unblock; omitted: unchanged */
+            "5g"?: boolean;
+        };
         RANDNN: {
             dnn: string;
             /**
@@ -8888,6 +8938,11 @@ export interface components {
             sessions_4g: number;
             /** Format: int64 */
             sessions_5g: number;
+            /**
+             * Format: int64
+             * @description Of Sessions, those from the ePDG over S2b (VoWiFi); not counted in sessions_4g
+             */
+            sessions_wifi: number;
         };
         RANPLMN: {
             plmn: string;
@@ -8980,6 +9035,8 @@ export interface components {
              * @example /api/v1/schemas/RANState.json
              */
             readonly $schema?: string;
+            /** @description The radio block: per RAT whether the radios' link to the MME (4G) / AMF (5G) is being dropped, since when and by whom. Absent when the agent could not be asked */
+            block?: components["schemas"]["BlockState"];
             /** @description RFC 3339 time the info API was read */
             checked_at: string;
             deployed: boolean;
@@ -9023,6 +9080,8 @@ export interface components {
             ciphering: string;
             /** @description ECM/CM-CONNECTED: a signalling connection through a radio now (false: idle, reachable by paging) */
             connected: boolean;
+            /** @description rat wifi: the ePDG's address from the core plan (ims.epdg); empty when the plan has none */
+            epdg?: string;
             /** @description 5G-GUTI the AMF assigned (5G) */
             guti: string;
             imsi: string;
@@ -9043,8 +9102,11 @@ export interface components {
              * @description eNB/gNB ID of the serving radio; 0 when unknown
              */
             radio_id: number;
-            /** @enum {string} */
-            rat: "4g" | "5g";
+            /**
+             * @description 4g: attached through an eNodeB (MME); 5g: registered through a gNodeB (AMF); wifi: Wi-Fi Calling through the ePDG over S2b, no radio and no MME/AMF context
+             * @enum {string}
+             */
+            rat: "4g" | "5g" | "wifi";
             sessions: components["schemas"]["RANSession"][];
             /** @description RFC 3339 time the UE attached (4G) or registered (5G); empty when unknown */
             since: string;
@@ -9060,6 +9122,11 @@ export interface components {
              * @description Last tracking area code
              */
             tac: number;
+            /**
+             * @description rat wifi: how the session was recognised. smf: the SMF reported RAT type WLAN. inferred: the SMF holds a 4G-style PDN connection that the MME has no bearer for, which is how an S2b session from the ePDG looks (the pinned SMF doesn't report the RAT type)
+             * @enum {string}
+             */
+            wifi_source?: "smf" | "inferred" | "";
         };
         RANUEState: {
             /**
@@ -9076,6 +9143,23 @@ export interface components {
             sources: components["schemas"]["InfoSource"][];
             /** @description The MME's and/or AMF's contexts for this IMSI; empty: neither holds one (not attached or registered) */
             ues: components["schemas"]["RANUE"][];
+        };
+        RATState: {
+            /** @description The radios' link to the core is being dropped */
+            blocked: boolean;
+            /** @description Who set the block (the signed-in user or token name) */
+            by?: string;
+            /** @description The drop rule is loaded in the kernel now; false while blocked means the agent is about to re-apply it */
+            in_force: boolean;
+            /**
+             * Format: int64
+             * @description SCTP port that is dropped: 36412 (S1AP, MME) or 38412 (NGAP, AMF)
+             */
+            port: number;
+            /** @description RFC 3339 time the block was set */
+            since?: string;
+            /** @description The NF restarted once when the block was set, so existing associations close */
+            unit: string;
         };
         RebaseResult: {
             /**
@@ -10584,8 +10668,11 @@ export interface components {
             /** Format: int32 */
             radio_id: number;
             radio_name: string;
-            /** @enum {string} */
-            rat: "4g" | "5g";
+            /**
+             * @description wifi: the session came in through the ePDG (S2b): no radio, no MME/AMF context
+             * @enum {string}
+             */
+            rat: "4g" | "5g" | "wifi";
             sd: string;
             /**
              * Format: int64
@@ -13299,6 +13386,68 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RANState"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getCoreRANBlock: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlockState"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    setCoreRANBlock: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RANBlockInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlockState"];
                 };
             };
             /** @description Error */

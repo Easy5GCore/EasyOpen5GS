@@ -237,7 +237,7 @@ run sh -c "mariadb < '$HERE/packaging/sql/bootstrap.sql'"
 step "Installing Prometheus and Grafana (dashboards)"
 run bash "$HERE/packaging/observability/install-observability.sh"
 run systemctl daemon-reload
-run systemctl enable easyopen5gs-net-guard.service easyopen5gs-firewall.service easyopen5gs-agent.service easyopen5gs-api.service
+run systemctl enable easyopen5gs-net-guard.service easyopen5gs-firewall.service easyopen5gs-ranblock.service easyopen5gs-agent.service easyopen5gs-api.service
 run systemctl restart easyopen5gs-agent.service
 run systemctl restart easyopen5gs-api.service
 
