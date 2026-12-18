@@ -233,7 +233,7 @@ func (s *Server) registerLink() {
 	}
 	huma.Register(s.api, huma.Operation{OperationID: "getLink", Method: http.MethodGet, Path: "/link", Tags: linkTags,
 		Summary: "The EasyIMS link as the core's IMS card shows it",
-		Description: "State (pairing, linked, out_of_step, unreachable, overridden, unlinked), the peer, scopes, policy, allowed " +
+		Description: "State (pairing, linked, subscribers_only, out_of_step, unreachable, overridden, unlinked), the peer, scopes, policy, allowed " +
 			"sources, the stored intent, the core's status and checks, EasyIMS's last heartbeat and the newest changes."},
 		func(ctx context.Context, _ *struct{}) (*viewOut, error) {
 			if _, err := require(ctx, auth.PermConfigRead); err != nil {

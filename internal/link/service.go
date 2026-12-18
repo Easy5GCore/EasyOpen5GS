@@ -155,10 +155,14 @@ func (s *Service) active(ctx context.Context) (*Link, error) {
 
 // Owner says who owns the core's EasyIMS settings: "link:<id>" while a
 // link manages them, "local" while its administrator overrides the link,
-// "" without a link.
+// "" without a link, or while the link has no IMS settings yet (EasyIMS
+// paired only to read subscribers: the IMS section stays editable).
 func (s *Service) Owner(ctx context.Context) string {
 	l, err := s.active(ctx)
 	if err != nil || l == nil {
+		return ""
+	}
+	if l.Intent == nil && !l.Overridden {
 		return ""
 	}
 	if l.Overridden {

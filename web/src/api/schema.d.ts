@@ -1876,7 +1876,7 @@ export interface paths {
         };
         /**
          * The EasyIMS link as the core's IMS card shows it
-         * @description State (pairing, linked, out_of_step, unreachable, overridden, unlinked), the peer, scopes, policy, allowed sources, the stored intent, the core's status and checks, EasyIMS's last heartbeat and the newest changes.
+         * @description State (pairing, linked, subscribers_only, out_of_step, unreachable, overridden, unlinked), the peer, scopes, policy, allowed sources, the stored intent, the core's status and checks, EasyIMS's last heartbeat and the newest changes.
          */
         get: operations["getLink"];
         put?: never;
@@ -7261,7 +7261,7 @@ export interface components {
              * @example linked
              * @enum {string}
              */
-            link_state: "pairing" | "linked" | "out_of_step" | "unreachable" | "overridden" | "unlinked";
+            link_state: "pairing" | "linked" | "subscribers_only" | "out_of_step" | "unreachable" | "overridden" | "unlinked";
             overridden: boolean;
             pending: components["schemas"]["LinkPendingView"];
             /** @description Changes running or waiting for the core's approval */
@@ -7384,7 +7384,7 @@ export interface components {
             policy: components["schemas"]["LinkPolicy"];
             scopes: string[];
             /** @enum {string} */
-            state: "pairing" | "linked" | "out_of_step" | "unreachable" | "overridden" | "unlinked";
+            state: "pairing" | "linked" | "subscribers_only" | "out_of_step" | "unreachable" | "overridden" | "unlinked";
             status: components["schemas"]["LinkStatusResult"] | null;
         };
         LinkWarning: {

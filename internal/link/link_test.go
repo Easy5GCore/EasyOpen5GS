@@ -436,7 +436,8 @@ func TestSubscribersAndKeys(t *testing.T) {
 func TestUnpairDetachRevokes(t *testing.T) {
 	r := newRig(t)
 	ctx := context.Background()
-	r.pair(t, "192.0.2.10", nil)
+	m := testManifest(t)
+	r.pair(t, "192.0.2.10", &m)
 	l := r.link(t)
 	if owner := r.svc.Owner(ctx); owner != "link:"+l.ID {
 		t.Errorf("owner %q", owner)
@@ -509,5 +510,30 @@ func TestPlmnMismatch(t *testing.T) {
 	m.PLMN.MNC = "02"
 	if _, err := r.svc.PutIntent(context.Background(), r.link(t), m, "", false); code(err) != "link.plmn_mismatch" {
 		t.Errorf("PLMN mismatch: %v", err)
+	}
+}
+
+// A link without an IMS manifest (EasyIMS only reads subscribers) leaves the
+// core's IMS settings editable; storing an intent hands them to the link.
+func TestSubscribersOnlyLinkOwnership(t *testing.T) {
+	r := newRig(t)
+	ctx := context.Background()
+	r.pair(t, "192.0.2.10", nil)
+	l := r.link(t)
+	if owner := r.svc.Owner(ctx); owner != "" {
+		t.Errorf("intent-less link owns the IMS settings: %q", owner)
+	}
+	if st := r.svc.state(ctx, l); st != LinkSubscribersOnly {
+		t.Errorf("state %q, want %q", st, LinkSubscribersOnly)
+	}
+	if _, err := r.svc.PutIntent(ctx, l, testManifest(t), "", false); err != nil {
+		t.Fatal(err)
+	}
+	l = r.link(t)
+	if owner := r.svc.Owner(ctx); owner != "link:"+l.ID {
+		t.Errorf("owner with an intent %q", owner)
+	}
+	if st := r.svc.state(ctx, l); st == LinkSubscribersOnly {
+		t.Error("link with an intent still subscribers_only")
 	}
 }

@@ -36,12 +36,13 @@ const (
 
 // API link states (§7.3).
 const (
-	LinkPairing     = "pairing"
-	LinkLinked      = "linked"
-	LinkOutOfStep   = "out_of_step"
-	LinkUnreachable = "unreachable"
-	LinkOverridden  = "overridden"
-	LinkUnlinked    = "unlinked"
+	LinkPairing         = "pairing"
+	LinkLinked          = "linked"
+	LinkSubscribersOnly = "subscribers_only"
+	LinkOutOfStep       = "out_of_step"
+	LinkUnreachable     = "unreachable"
+	LinkOverridden      = "overridden"
+	LinkUnlinked        = "unlinked"
 )
 
 // ---------------------------------------------------------------- manifest
