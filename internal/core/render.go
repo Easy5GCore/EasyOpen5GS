@@ -274,7 +274,7 @@ func Render(s Site) ([]File, error) {
 		out = append(out, File{Path: m.dst, Content: content, Mode: 0o644, Units: m.units})
 	}
 	out = append(out, dnsFiles(s, am)...)
-	if s.SpeedTest.Enabled {
+	if s.SpeedTest.On() {
 		out = append(out, File{Path: SpeedTestUnitPath, Content: renderSpeedTestUnit(s), Mode: 0o644, Units: []string{SpeedTestUnit}})
 	}
 	if slices.Contains(EnabledNFs(s.CoreType), "upf") {

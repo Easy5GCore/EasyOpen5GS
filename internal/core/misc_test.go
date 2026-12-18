@@ -90,12 +90,12 @@ func TestUnitsAndRestartOrder(t *testing.T) {
 	s, _ := site4GL2()
 	en, dis := Units(s)
 	wantEn := []string{NATUnit, DNSUnit, "open5gs-nrfd.service", "open5gs-scpd.service", "open5gs-hssd.service", "open5gs-pcrfd.service",
-		"open5gs-upfd.service", "open5gs-sgwud.service", "open5gs-smfd.service", "open5gs-sgwcd.service", "open5gs-mmed.service"}
+		"open5gs-upfd.service", "open5gs-sgwud.service", "open5gs-smfd.service", "open5gs-sgwcd.service", "open5gs-mmed.service", SpeedTestUnit}
 	if !slices.Equal(en, wantEn) {
 		t.Errorf("enable %v", en)
 	}
 	wantDis := []string{"open5gs-amfd.service", "open5gs-ausfd.service", "open5gs-udmd.service", "open5gs-udrd.service",
-		"open5gs-pcfd.service", "open5gs-nssfd.service", "open5gs-bsfd.service", "open5gs-seppd.service", SpeedTestUnit}
+		"open5gs-pcfd.service", "open5gs-nssfd.service", "open5gs-bsfd.service", "open5gs-seppd.service"}
 	if !slices.Equal(dis, wantDis) {
 		t.Errorf("disable %v", dis)
 	}

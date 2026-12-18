@@ -49,6 +49,7 @@ table inet easyopen5gs {
 		ip daddr 10.0.50.110 ip saddr @core_v4 tcp dport 9090 accept comment "Open5GS PCF metrics (EasyIMS)"
 		ip daddr 10.0.50.113 ip saddr @core_v4 udp dport 53 accept comment "BIND DNS (EasyIMS)"
 		ip daddr 10.0.50.113 ip saddr @core_v4 tcp dport 53 accept comment "BIND DNS (EasyIMS)"
+		ip daddr 10.60.0.1 tcp dport 80 accept comment "Speed test (LibreSpeed, UEs)"
 		# EasyOpen5GS routing rules begin
 		iifname "ens19" ip saddr { 192.168.253.0/24 } meta l4proto 89 accept comment "OSPF on ens19"
 		ip saddr @bgp_peers_v4 tcp dport 179 accept comment "BGP"

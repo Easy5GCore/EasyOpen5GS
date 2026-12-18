@@ -23,10 +23,11 @@ func TestBindingsSpeedTest(t *testing.T) {
 		}
 		return out
 	}
+	s.SpeedTest = core.SpeedTest{Disabled: true}
 	if got := speed(s); len(got) != 0 {
 		t.Fatalf("off: %v", got)
 	}
-	s.SpeedTest = core.SpeedTest{Enabled: true}
+	s.SpeedTest = core.SpeedTest{}
 	core.Normalize(&s)
 	got := speed(s)
 	if len(got) != 1 {

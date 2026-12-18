@@ -174,7 +174,7 @@ func siteL3NativeUPF() (Site, HostFacts) {
 // internet DNN's gateway (the default) and the IMS DNN's, on port 8080.
 func siteL3SpeedTest() (Site, HostFacts) {
 	s, h := siteL3EasyIMSFull()
-	s.SpeedTest = SpeedTest{Enabled: true, DNNs: []string{"internet", "ims"}, Port: 8080}
+	s.SpeedTest = SpeedTest{DNNs: []string{"internet", "ims"}, Port: 8080}
 	return s, h
 }
 

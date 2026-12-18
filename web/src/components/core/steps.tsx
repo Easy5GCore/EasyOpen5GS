@@ -1167,7 +1167,7 @@ function CoreDnsCard({ site, set, problems }: Pick<StepProps, "site" | "set" | "
   );
 }
 
-const speedDefaults: SpeedTest = { enabled: false, dnns: [], port: 80 };
+const speedDefaults: SpeedTest = { disabled: false, dnns: [], port: 80 };
 
 /** The effective data networks of the speed test: the named ones, else the first plain (non-IMS, non-XCAP) one. */
 function speedTestNetworks(site: Site, st: SpeedTest) {
@@ -1201,7 +1201,7 @@ function SpeedTestCard({ site, set, problems }: Pick<StepProps, "site" | "set" |
           <span className="flex items-center gap-2">
             <Gauge className="size-4 text-accent" />
             Speed test
-            {st.enabled && <Badge tone="info">on</Badge>}
+            {!st.disabled && <Badge tone="info">on</Badge>}
           </span>
         }
         description="A LibreSpeed page served on the data networks' gateway addresses (on ogstun): a phone opens it in its browser and measures download, upload, ping and jitter through the radio, the UPF and the core. Nothing is stored."
@@ -1209,10 +1209,10 @@ function SpeedTestCard({ site, set, problems }: Pick<StepProps, "site" | "set" |
       <div className="grid gap-4 p-4 sm:grid-cols-3">
         <Field
           label="Speed test"
-          hint="Off by default. On: the core runs the speed-test service and the firewall opens its port to the UE pools only (never to the management network). It starts and stops with the next deployment."
+          hint="On by default, also for plans saved before this existed. On: the core runs the speed-test service and the firewall opens its port to the UE pools only (never to the management network). Turn it off to stop and remove it at the next deployment."
         >
           <div className="flex h-8.5 items-center">
-            <Switch checked={st.enabled} label="Speed test" onCheckedChange={(v) => setSt((x) => void (x.enabled = v))} />
+            <Switch checked={!st.disabled} label="Speed test" onCheckedChange={(v) => setSt((x) => void (x.disabled = !v))} />
           </div>
         </Field>
         <Field
@@ -1225,12 +1225,12 @@ function SpeedTestCard({ site, set, problems }: Pick<StepProps, "site" | "set" |
         <Field
           label="Address phones open"
           hint={
-            st.enabled
+            !st.disabled
               ? "Type this in the phone's browser (plain http, no certificate). It is the gateway of each chosen data network, so the phone must have a session on that network."
               : "Shown once the speed test is on: the gateway address of each chosen data network."
           }
         >
-          <div className="mono flex min-h-8.5 flex-col justify-center text-sm">{st.enabled ? urls.filter(Boolean).map((u) => <span key={u}>{u}</span>) : <span className="text-fg-subtle">off</span>}</div>
+          <div className="mono flex min-h-8.5 flex-col justify-center text-sm">{!st.disabled ? urls.filter(Boolean).map((u) => <span key={u}>{u}</span>) : <span className="text-fg-subtle">off</span>}</div>
         </Field>
         <div className="sm:col-span-3">
           <Field

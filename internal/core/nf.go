@@ -153,9 +153,9 @@ func Units(s Site) (enable []string, disable []string) {
 			disable = append(disable, Unit(nf))
 		}
 	}
-	// The speed test is optional: running while it is on, stopped (when it
+	// The speed test is on unless an administrator turned it off: running while it is on, stopped (when it
 	// ever ran) while it is off.
-	if s.SpeedTest.Enabled {
+	if s.SpeedTest.On() {
 		enable = append(enable, SpeedTestUnit)
 	} else {
 		disable = append(disable, SpeedTestUnit)

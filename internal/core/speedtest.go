@@ -24,12 +24,17 @@ const SpeedTestUnit = "easyopen5gs-speedtest.service"
 // SpeedTestUnitPath is where the unit is written.
 const SpeedTestUnitPath = "/etc/systemd/system/" + SpeedTestUnit
 
-// SpeedTest is the speed-test service (core plan, Data networks).
+// SpeedTest is the speed-test service (core plan, Data networks). It is on
+// unless Disabled: an absent field (a new plan, a plan saved before the
+// feature) means on, and an administrator who turned it off stays off.
 type SpeedTest struct {
-	Enabled bool     `json:"enabled" doc:"Serve a speed-test page (LibreSpeed) on the UE pools' gateway addresses: phones open http://<gateway> to measure download, upload, ping and jitter through the core. Off by default"`
+	Disabled bool     `json:"disabled" required:"false" doc:"Turn the speed-test page (LibreSpeed on the UE pools' gateway addresses: phones open http://<gateway> to measure download, upload, ping and jitter through the core) off. The page is on by default, so a plan without this field has it on"`
 	DNNs    []string `json:"dnns" required:"false" nullable:"true" doc:"The data networks whose gateway address serves the page, by name. Empty: the first data network that is not for IMS or XCAP (the internet one)"`
 	Port    int      `json:"port" minimum:"0" maximum:"65535" example:"80" doc:"TCP port, 1-65535; 0 or empty: 80, so phones need type no port. Reachable from the UE pools only"`
 }
+
+// On reports whether the speed test runs.
+func (st SpeedTest) On() bool { return !st.Disabled }
 
 // speedTestDNNs are the data networks that serve the page: the named ones,
 // else the first data network that is not for IMS signalling or XCAP.
@@ -58,7 +63,7 @@ func speedTestDNNs(s Site) []DNN {
 func SpeedTestAddresses(s Site) []string {
 	s = s.Clone()
 	Normalize(&s)
-	if !s.SpeedTest.Enabled {
+	if !s.SpeedTest.On() {
 		return nil
 	}
 	var out []string
@@ -131,7 +136,7 @@ func validateSpeedTest(p *problems, s Site) {
 			p.err(fmt.Sprintf("speedtest.dnns[%d]", i), "%q is not one of the data networks.", n)
 		}
 	}
-	if !st.Enabled {
+	if !st.On() {
 		return
 	}
 	ds := speedTestDNNs(s)

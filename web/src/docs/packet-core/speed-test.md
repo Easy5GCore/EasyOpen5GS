@@ -6,7 +6,7 @@ routes: [/core]
 tags: [speed test, speedtest, LibreSpeed, throughput, download, upload, ping, jitter, gateway, ogstun, UE pool, port 80, firewall]
 ---
 
-The **Speed test** card in the **Data networks** step of [Core settings](/core) turns the core into its own speed-test server. A phone with a data session opens `http://<gateway>` in its browser (for the default internet pool, `http://10.45.0.1`), presses **Start**, and gets download, upload, ping and jitter measured **through the radio, the UPF and the core**, with no internet path or third party in between. Use it to check what a radio, a UPF backend (see [UPF data plane](/docs/packet-core/upf-data-plane)) or a pool really delivers.
+The **Speed test** card (on by default) in the **Data networks** step of [Core settings](/core) turns the core into its own speed-test server. A phone with a data session opens `http://<gateway>` in its browser (for the default internet pool, `http://10.45.0.1`), presses **Start**, and gets download, upload, ping and jitter measured **through the radio, the UPF and the core**, with no internet path or third party in between. Use it to check what a radio, a UPF backend (see [UPF data plane](/docs/packet-core/upf-data-plane)) or a pool really delivers.
 
 ## How the phone reaches it
 
@@ -16,7 +16,7 @@ Each data network's **gateway** address (the first host of its UE pool, such as 
 
 | Field | Meaning |
 |---|---|
-| **Speed test** | Off by default. On: the core runs `easyopen5gs-speedtest.service` and the firewall opens its port to the UE pools. Turning it off stops and disables the service at the next deployment. |
+| **Speed test** | **On by default**, for new cores and for plans saved before the feature existed; a plan you turned it off in stays off. On: the core runs `easyopen5gs-speedtest.service` and the firewall opens its port to the UE pools. Turning it off stops and disables the service at the next deployment. |
 | **Port** | TCP port, 1–65535. 0 or empty: 80, so phones need type no port. If you pick another port, the phone must add it (`http://10.45.0.1:8080`). |
 | **Address phones open** | Read-only: the URL for each chosen data network. Plain `http` (there is no certificate for an address like 10.45.0.1). |
 | **Data networks** | The data networks whose gateway serves the page. None selected: the first data network that is not for IMS or XCAP (the internet one). A phone sees only the gateway of the network its own session is on, so select every network you want to test over. |

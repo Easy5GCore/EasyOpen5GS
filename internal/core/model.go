@@ -42,7 +42,7 @@ type Site struct {
 	// DNS is what BIND answers beyond the core's own zones: the clients
 	// (phones' Wi-Fi networks) that may ask it and local records.
 	DNS CoreDNS `json:"dns" required:"false"`
-	// SpeedTest serves a LibreSpeed page on the UE pools' gateways (off by
+	// SpeedTest serves a LibreSpeed page on the UE pools' gateways (on by
 	// default; see speedtest.go).
 	SpeedTest SpeedTest `json:"speedtest" required:"false"`
 }

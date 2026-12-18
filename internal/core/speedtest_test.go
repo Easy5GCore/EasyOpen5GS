@@ -1,6 +1,7 @@
 package core
 
 import (
+	"encoding/json"
 	"slices"
 	"strings"
 	"testing"
@@ -18,10 +19,10 @@ func TestSpeedTestAddresses(t *testing.T) {
 	for _, d := range s.DNNs {
 		t.Logf("dnn %s %s gw %s purpose %q", d.Name, d.Subnet, d.Gateway, d.Purpose)
 	}
-	if got := SpeedTestAddresses(speedSite(t, SpeedTest{})); got != nil {
+	if got := SpeedTestAddresses(speedSite(t, SpeedTest{Disabled: true})); got != nil {
 		t.Errorf("off: %v", got)
 	}
-	def := SpeedTestAddresses(speedSite(t, SpeedTest{Enabled: true}))
+	def := SpeedTestAddresses(speedSite(t, SpeedTest{}))
 	if len(def) != 1 {
 		t.Fatalf("default: %v", def)
 	}
@@ -38,14 +39,14 @@ func TestSpeedTestAddresses(t *testing.T) {
 	if def[0] != want {
 		t.Errorf("default address %s, want the internet DNN's gateway %s", def[0], want)
 	}
-	two := SpeedTestAddresses(speedSite(t, SpeedTest{Enabled: true, DNNs: []string{"INTERNET", "ims", "internet"}}))
+	two := SpeedTestAddresses(speedSite(t, SpeedTest{DNNs: []string{"INTERNET", "ims", "internet"}}))
 	if len(two) != 2 || two[0] != want {
 		t.Errorf("named (case-insensitive, deduplicated): %v", two)
 	}
-	if got := SpeedTestListen(speedSite(t, SpeedTest{Enabled: true})); len(got) != 1 || !strings.HasSuffix(got[0], ":80") {
+	if got := SpeedTestListen(speedSite(t, SpeedTest{})); len(got) != 1 || !strings.HasSuffix(got[0], ":80") {
 		t.Errorf("default port: %v", got)
 	}
-	if got := SpeedTestListen(speedSite(t, SpeedTest{Enabled: true, Port: 8080})); !strings.HasSuffix(got[0], ":8080") {
+	if got := SpeedTestListen(speedSite(t, SpeedTest{Port: 8080})); !strings.HasSuffix(got[0], ":8080") {
 		t.Errorf("port: %v", got)
 	}
 }
@@ -60,29 +61,29 @@ func TestSpeedTestValidate(t *testing.T) {
 		}
 		return false
 	}
-	if has(SpeedTest{Enabled: true}, "speedtest.port", SeverityError) {
+	if has(SpeedTest{}, "speedtest.port", SeverityError) {
 		t.Error("the defaults must be valid")
 	}
-	if !has(SpeedTest{Enabled: true, Port: 70000}, "speedtest.port", SeverityError) {
+	if !has(SpeedTest{Port: 70000}, "speedtest.port", SeverityError) {
 		t.Error("port 70000 accepted")
 	}
-	if !has(SpeedTest{Enabled: true, Port: -1}, "speedtest.port", SeverityError) {
+	if !has(SpeedTest{Port: -1}, "speedtest.port", SeverityError) {
 		t.Error("port -1 accepted")
 	}
-	if !has(SpeedTest{Enabled: true, DNNs: []string{"nope"}}, "speedtest.dnns[0]", SeverityError) {
+	if !has(SpeedTest{DNNs: []string{"nope"}}, "speedtest.dnns[0]", SeverityError) {
 		t.Error("an unknown data network accepted")
 	}
-	if !has(SpeedTest{Enabled: true, DNNs: []string{"ims"}}, "speedtest.dnns", SeverityWarning) {
+	if !has(SpeedTest{DNNs: []string{"ims"}}, "speedtest.dnns", SeverityWarning) {
 		t.Error("no warning for the IMS data network")
 	}
-	if has(SpeedTest{Enabled: false, DNNs: []string{"ims"}}, "speedtest.dnns", SeverityWarning) {
+	if has(SpeedTest{Disabled: true, DNNs: []string{"ims"}}, "speedtest.dnns", SeverityWarning) {
 		t.Error("an off speed test must not warn about its networks")
 	}
 }
 
 func TestSpeedTestRender(t *testing.T) {
 	_, h := siteL3EasyIMSFull()
-	off := speedSite(t, SpeedTest{})
+	off := speedSite(t, SpeedTest{Disabled: true})
 	files, err := Render(off)
 	if err != nil {
 		t.Fatal(err)
@@ -96,7 +97,7 @@ func TestSpeedTestRender(t *testing.T) {
 	if slices.Contains(en, SpeedTestUnit) || !slices.Contains(dis, SpeedTestUnit) {
 		t.Errorf("off: enable %v disable %v", en, dis)
 	}
-	on := speedSite(t, SpeedTest{Enabled: true, DNNs: []string{"internet", "ims"}, Port: 8080})
+	on := speedSite(t, SpeedTest{DNNs: []string{"internet", "ims"}, Port: 8080})
 	if HasErrors(Validate(on, h)) {
 		t.Fatalf("%v", Validate(on, h))
 	}
@@ -124,5 +125,27 @@ func TestSpeedTestRender(t *testing.T) {
 	en, dis = Units(on)
 	if !slices.Contains(en, SpeedTestUnit) || slices.Contains(dis, SpeedTestUnit) {
 		t.Errorf("on: enable %v disable %v", en, dis)
+	}
+}
+
+// An absent speedtest field means on (new plans, plans saved before the
+// feature); only an explicit "disabled" turns it off.
+func TestSpeedTestOnByDefault(t *testing.T) {
+	var s Site
+	if err := json.Unmarshal([]byte(`{"core_type":"both"}`), &s); err != nil {
+		t.Fatal(err)
+	}
+	if !s.SpeedTest.On() {
+		t.Error("a plan without the field must have the speed test on")
+	}
+	if err := json.Unmarshal([]byte(`{"speedtest":{"disabled":true}}`), &s); err != nil || s.SpeedTest.On() {
+		t.Errorf("disabled:true must turn it off (err %v)", err)
+	}
+	d, _ := siteL3EasyIMSFull()
+	if got := SpeedTestListen(d); len(got) != 1 || !strings.HasSuffix(got[0], ":80") {
+		t.Errorf("a plan with no speedtest settings listens on %v, want the internet gateway on 80", got)
+	}
+	if n, _ := Units(d); !slices.Contains(n, SpeedTestUnit) {
+		t.Error("the unit is not enabled by default")
 	}
 }

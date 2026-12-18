@@ -5171,10 +5171,10 @@ export interface components {
             sst: number;
         };
         CoreSpeedTest: {
+            /** @description Turn the speed-test page (LibreSpeed on the UE pools' gateway addresses: phones open http://<gateway> to measure download, upload, ping and jitter through the core) off. The page is on by default, so a plan without this field has it on */
+            disabled?: boolean;
             /** @description The data networks whose gateway address serves the page, by name. Empty: the first data network that is not for IMS or XCAP (the internet one) */
             dnns?: string[] | null;
-            /** @description Serve a speed-test page (LibreSpeed) on the UE pools' gateway addresses: phones open http://<gateway> to measure download, upload, ping and jitter through the core. Off by default */
-            enabled: boolean;
             /**
              * Format: int64
              * @description TCP port, 1-65535; 0 or empty: 80, so phones need type no port. Reachable from the UE pools only
