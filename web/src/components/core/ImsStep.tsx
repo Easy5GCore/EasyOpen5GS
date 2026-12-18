@@ -1,8 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
-import { Phone } from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import { Phone, Plus, Trash2 } from "lucide-react";
 import type { components } from "@/api/schema";
 import { api, unwrap } from "@/lib/api";
-import { has4G, has5G } from "@/lib/core";
+import { has4G, has5G, hostAddresses } from "@/lib/core";
 import {
   Badge,
   Button,
@@ -31,7 +32,7 @@ type Neighbor = components["schemas"]["CoreBGPNeighbor"];
  * /core/ims for EasyIMS itself). Defaults and what saving adds (the ims and
  * xcap DNNs, routed and announced) come from the server; this step only
  * edits the fields. */
-export function ImsStep({ site, set, problems }: StepProps) {
+export function ImsStep({ site, set, problems, facts }: StepProps) {
   const q = useQuery({
     queryKey: ["core-ims"],
     queryFn: () => unwrap(api.GET("/core/ims")),
@@ -324,6 +325,53 @@ export function ImsStep({ site, set, problems }: StepProps) {
             >
               <Input className="mono" value={String(site.bgp?.asn ?? view?.local_asn ?? 65030)} readOnly disabled aria-label="Local AS" />
             </Field>
+            <Field
+              label="Multihop (hops)"
+              hint={
+                bgpMultihopError(nb) ??
+                "0: EasyIMS is on a subnet this host is connected to. 2 to 255: EasyIMS is that many routed hops away (eBGP multihop; the TTL of the session), which needs an update source."
+              }
+              error={err("ims.bgp.multihop") ?? bgpMultihopError(nb)}
+            >
+              <NumberInput
+                value={nb.multihop}
+                min={0}
+                max={255}
+                onChange={(v) => setNb((n) => void (n.multihop = v))}
+              />
+            </Field>
+            <Field
+              label="Update source"
+              hint="The local IPv4 address the BGP session comes from: EasyIMS peers with this address. Pick one of this host's addresses (a BGP loopback you added on the Network page is listed too) or type one. Required with multihop."
+              error={err("ims.bgp.update_source") ?? bgpUpdateSourceError(nb)}
+            >
+              <Input
+                className="mono"
+                list="bgp-update-sources"
+                value={nb.update_source ?? ""}
+                placeholder="10.0.51.47"
+                onChange={(e) =>
+                  setNb((n) => void (n.update_source = e.target.value.trim() || undefined))
+                }
+              />
+              <datalist id="bgp-update-sources">
+                {hostAddresses(facts).map((a) => (
+                  <option key={a.cidr + a.iface} value={a.ip}>
+                    {a.iface}
+                  </option>
+                ))}
+              </datalist>
+            </Field>
+            <p className="text-xs text-fg-subtle md:col-span-4">
+              With multihop, EasyIMS and this core peer loopback to loopback. Create
+              the loopback on the{" "}
+              <Link to="/network" className="underline">
+                Network page
+              </Link>
+              : add a dummy interface (for example <span className="mono">dummy-bgp</span>)
+              with a /32 address, advertise it in OSPF, then pick that address as the
+              update source here.
+            </p>
           </div>
         )}
       </Card>
@@ -344,28 +392,14 @@ export function ImsStep({ site, set, problems }: StepProps) {
               onChange={(e) => setIms((i) => void (i.sms_over_ims = e.target.value))}
             />
           </Field>
-          <Field
-            label="AAA server identity (VoWiFi)"
-            hint={warn("ims.aaa_peers[0].identity")}
-            error={err("ims.aaa_peers[0].identity")}
-          >
-            <Input
-              className="mono"
-              value={ims.aaa_peers?.[0]?.identity ?? ""}
-              onChange={(e) =>
-                setIms((i) => void (i.aaa_peers = aaaWith(i.aaa_peers, { identity: e.target.value })))
-              }
+          <div className="md:col-span-3">
+            <AaaPeers
+              peers={ims.aaa_peers ?? []}
+              onChange={(v) => setIms((i) => void (i.aaa_peers = v))}
+              err={err}
+              warn={warn}
             />
-          </Field>
-          <Field label="AAA server address" error={err("ims.aaa_peers[0].address")}>
-            <Input
-              className="mono"
-              value={ims.aaa_peers?.[0]?.address ?? ""}
-              onChange={(e) =>
-                setIms((i) => void (i.aaa_peers = aaaWith(i.aaa_peers, { address: e.target.value })))
-              }
-            />
-          </Field>
+          </div>
           <Field
             label="ePDG address (VoWiFi)"
             hint={
@@ -435,13 +469,119 @@ export function ImsStep({ site, set, problems }: StepProps) {
   );
 }
 
-/** aaaWith sets the first AAA peer's fields (the form edits one; empty
- * identity and address remove it). */
-function aaaWith(
-  peers: { identity: string; address: string; port?: number }[] | null | undefined,
-  patch: { identity?: string; address?: string },
-) {
-  const first = { identity: "", address: "", port: 0, ...(peers?.[0] ?? {}), ...patch }
-  const rest = (peers ?? []).slice(1)
-  return first.identity === "" && first.address === "" ? rest : [first, ...rest]
+const MAX_AAA_PEERS = 4;
+
+/** bgpMultihopError mirrors validate.go's multihop checks for the neighbor. */
+function bgpMultihopError(n: Neighbor): string | undefined {
+  if (n.multihop === 0) return undefined;
+  if (n.multihop < 2 || n.multihop > 255)
+    return "Multihop must be 0 (connected) or 2 to 255 hops.";
+  if (!n.update_source)
+    return "A multihop neighbor needs an update source (a local address).";
+  return undefined;
+}
+
+/** bgpUpdateSourceError mirrors validate.go's update-source format check. */
+function bgpUpdateSourceError(n: Neighbor): string | undefined {
+  const u = n.update_source;
+  if (!u) return undefined;
+  const ok =
+    /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.test(u) &&
+    u.split(".").every((x) => Number(x) <= 255);
+  return ok ? undefined : `Update source "${u}" is not an IPv4 address.`;
+}
+
+type AAAPeer = components["schemas"]["CoreAAAPeer"];
+
+/** AaaPeers lists, edits, adds and removes every AAA server of the ePDG
+ * (the model allows four). Each is a Diameter peer of the HSS (SWx) and
+ * the SMF (S6b). */
+function AaaPeers({
+  peers,
+  onChange,
+  err,
+  warn,
+}: {
+  peers: AAAPeer[];
+  onChange: (v: AAAPeer[]) => void;
+  err: (f: string) => string | undefined;
+  warn: (f: string) => string | undefined;
+}) {
+  const edit = (k: number, patch: Partial<AAAPeer>) =>
+    onChange(peers.map((p, j) => (j === k ? { ...p, ...patch } : p)));
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center justify-between">
+        <div>
+          <div className="text-sm font-medium">AAA servers (VoWiFi)</div>
+          <p className="text-xs text-fg-subtle">
+            The ePDG's AAA servers. The HSS (SWx) and the SMF (S6b) peer with each
+            one over Diameter; up to {MAX_AAA_PEERS}. None: no VoWiFi peers.
+          </p>
+        </div>
+        <Button
+          size="sm"
+          disabled={peers.length >= MAX_AAA_PEERS}
+          onClick={() =>
+            onChange([...peers, { identity: "", address: "", port: 3868 }])
+          }
+        >
+          <Plus /> Add AAA server
+        </Button>
+      </div>
+      {peers.length === 0 && (
+        <p className="text-sm text-fg-muted">No AAA server: VoWiFi peers are off.</p>
+      )}
+      {peers.map((p, k) => (
+        <div key={k} className="grid gap-4 md:grid-cols-[2fr_1fr_8rem_auto]">
+          <Field
+            label={`AAA server ${k + 1} identity`}
+            hint={
+              warn(`ims.aaa_peers[${k}].identity`) ??
+              "Its Diameter identity (a host name), for example aaa.epc.mnc001.mcc001.3gppnetwork.org."
+            }
+            error={err(`ims.aaa_peers[${k}].identity`)}
+          >
+            <Input
+              className="mono"
+              value={p.identity}
+              onChange={(e) => edit(k, { identity: e.target.value })}
+            />
+          </Field>
+          <Field
+            label="Address"
+            hint="Its IPv4 address (freeDiameter ConnectTo)."
+            error={err(`ims.aaa_peers[${k}].address`)}
+          >
+            <Input
+              className="mono"
+              value={p.address}
+              onChange={(e) => edit(k, { address: e.target.value.trim() })}
+            />
+          </Field>
+          <Field
+            label="Port"
+            hint="Diameter port; 0 means 3868."
+            error={err(`ims.aaa_peers[${k}].port`)}
+          >
+            <NumberInput
+              value={p.port ?? 0}
+              min={0}
+              max={65535}
+              onChange={(v) => edit(k, { port: v })}
+            />
+          </Field>
+          <div className="flex items-end">
+            <Button
+              size="sm"
+              aria-label={`Remove AAA server ${k + 1}`}
+              onClick={() => onChange(peers.filter((_, j) => j !== k))}
+            >
+              <Trash2 /> Remove
+            </Button>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
 }

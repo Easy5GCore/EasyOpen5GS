@@ -40,7 +40,7 @@ func propertyCases() []fixture {
 		fixture{"l2-both-split", func() (Site, HostFacts) {
 			h := labHost()
 			h.Interfaces[2].Addresses = []string{"192.168.253.225/24"}
-			s := Defaults(h)
+			s := defaultsL2(h)
 			s.Network.L2.N2 = &Binding{Interface: "ens19", Address: "192.168.253.225/24"}
 			s.Network.L2.N3 = &Binding{Interface: "ens19", Address: "192.168.253.226/24"}
 			Resolve(&s, h)

@@ -395,20 +395,6 @@ export function NetworkingStep(p: StepProps) {
         <div className="grid gap-3 p-4 md:grid-cols-2" role="radiogroup" aria-label="Networking mode">
           <ChoiceTile
             name="net-mode"
-            checked={mode === "l2"}
-            onSelect={() =>
-              set((s) => {
-                s.network.mode = "l2";
-                s.network = withRanBindings(s, facts).network;
-              })
-            }
-            icon={<Cable />}
-            title="L2 — simple"
-            text="Use addresses on this host's interfaces. The eNodeBs and gNodeBs reach the core on the same LAN or through routes you already have. Everything else stays on loopback inside this host."
-            footer={<Badge tone="ok">recommended to start</Badge>}
-          />
-          <ChoiceTile
-            name="net-mode"
             checked={mode === "l3"}
             onSelect={() =>
               set((s) => {
@@ -433,7 +419,21 @@ export function NetworkingStep(p: StepProps) {
             icon={<Route />}
             title="L3 — routed"
             text="Every network function gets its own /32 address on this host, advertised into OSPF over a transit link to your router. Suits networks that route everything and labs with several cores."
-            footer={<Badge>needs an OSPF router</Badge>}
+            footer={<Badge tone="ok">default · needs an OSPF router</Badge>}
+          />
+          <ChoiceTile
+            name="net-mode"
+            checked={mode === "l2"}
+            onSelect={() =>
+              set((s) => {
+                s.network.mode = "l2";
+                s.network = withRanBindings(s, facts).network;
+              })
+            }
+            icon={<Cable />}
+            title="L2 — simple (alternative)"
+            text="Use addresses on this host's interfaces. The eNodeBs and gNodeBs reach the core on the same LAN or through routes you already have. Everything else stays on loopback inside this host."
+            footer={<Badge>no OSPF router needed</Badge>}
           />
         </div>
       </Card>

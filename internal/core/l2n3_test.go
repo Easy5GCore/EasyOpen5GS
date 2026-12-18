@@ -61,7 +61,7 @@ func TestFillN3(t *testing.T) {
 		t.Error("L3 plan got an N3")
 	}
 	// Defaults fill it on a host with a second address.
-	if d := Defaults(twoAddr); d.Network.L2.N3 == nil || d.Network.L2.N3.Address != "192.0.2.11/24" {
+	if d := defaultsL2(twoAddr); d.Network.L2.N3 == nil || d.Network.L2.N3.Address != "192.0.2.11/24" {
 		t.Errorf("Defaults N3 = %+v", d.Network.L2.N3)
 	}
 }

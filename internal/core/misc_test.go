@@ -13,6 +13,20 @@ import (
 func TestDefaults(t *testing.T) {
 	h := labHost()
 	s := Defaults(h)
+	if s.Network.Mode != ModeL3 {
+		t.Errorf("a new plan starts in %q, want L3", s.Network.Mode)
+	}
+	var e0 Site
+	Normalize(&e0)
+	if e0.Network.Mode != ModeL3 {
+		t.Errorf("Normalize of an empty plan gives %q, want L3", e0.Network.Mode)
+	}
+	l2p := Site{Network: Networking{Mode: ModeL2}}
+	Normalize(&l2p)
+	if l2p.Network.Mode != ModeL2 {
+		t.Errorf("Normalize changed an explicit L2 plan")
+	}
+	s = defaultsL2(h)
 	id := s.Identity
 	if s.CoreType != CoreBoth || id.MCC != "999" || id.MNC != "70" || !slices.Equal(id.TACs, []int{1}) ||
 		!reflect.DeepEqual(id.Slices, []Slice{{SST: 1}}) {
@@ -64,7 +78,7 @@ func TestDefaultsTransitSuggestion(t *testing.T) {
 		DefaultInterface: "eth0",
 		MgmtAddress:      "10.1.1.5",
 	}
-	if got := Defaults(h).Network.L3.TransitInterface; got != "eth2" {
+	if got := defaultsL2(h).Network.L3.TransitInterface; got != "eth2" {
 		t.Errorf("transit suggestion %q, want eth2", got)
 	}
 }
@@ -172,7 +186,7 @@ func TestCloneIsDeep(t *testing.T) {
 }
 
 func TestRenderRefusesInvalid(t *testing.T) {
-	s := Defaults(l2Host()) // N3 has no address yet
+	s := defaultsL2(l2Host()) // N3 has no address yet
 	if _, err := Render(s); err == nil || !strings.Contains(err.Error(), "network.l2.n3.address") {
 		t.Errorf("Render of an invalid site: %v", err)
 	}

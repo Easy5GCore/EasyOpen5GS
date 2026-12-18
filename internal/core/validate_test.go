@@ -61,7 +61,7 @@ func TestValidate(t *testing.T) {
 		{name: "slice duplicate", base: l2, mut: func(s *Site, _ *HostFacts) { s.Identity.Slices = []Slice{{SST: 1}, {SST: 1}} }, want: []want{errAt("identity.slices[1]")}},
 
 		// L2.
-		{name: "default n3 empty", base: func() (Site, HostFacts) { return Defaults(l2Host()), l2Host() }, want: []want{errAt("network.l2.n3.address")}},
+		{name: "default n3 empty", base: func() (Site, HostFacts) { return defaultsL2(l2Host()), l2Host() }, want: []want{errAt("network.l2.n3.address")}},
 		{name: "s1u equals n3 in both", base: l2, mut: func(s *Site, _ *HostFacts) { s.Network.L2.N3.Address = "172.16.0.225/24" }, want: []want{errAt("network.l2.n3.address")}},
 		{name: "s1mme n2 s1u share ok", base: l2, clean: true},
 		{name: "n3 equals n2 in 5g ok", base: l2, mut: func(s *Site, _ *HostFacts) { s.CoreType = Core5G; s.Network.L2.N3.Address = "172.16.0.225/24" }, clean: true},
