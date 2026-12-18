@@ -6285,6 +6285,7 @@ export interface components {
              */
             schema: number;
             time: components["schemas"]["LinkTimeStatus"];
+            ue_routing: components["schemas"]["LinkCoreUERouting"];
             /** @example https://core.example.net:8443/ */
             ui_url: string;
             /** @description Why something EasyIMS asked for is not offered (metrics in L2, ...) */
@@ -6358,6 +6359,17 @@ export interface components {
             ues_5g: number;
             /** Format: date-time */
             updated_at: string;
+        };
+        LinkCoreUERouting: {
+            /** @description The core announces its UE pools to EasyIMS over BGP (EasyIMS learns them; no static route is needed) */
+            announces_bgp: boolean;
+            /**
+             * @description The UPF's address: the next hop for every UE pool. Empty when the core has no address of its own for it
+             * @example 203.0.113.101
+             */
+            next_hop: string;
+            /** @description Every DNN's IPv4 UE pool, in the DNN order */
+            pools: string[];
         };
         LinkDNNRequest: {
             /** @description The default bearer QoS of this DNN's subscriber sessions */
