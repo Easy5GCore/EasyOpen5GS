@@ -1,89 +1,227 @@
-# EasyOpen5GS
+<div align="center">
 
-EasyOpen5GS is a wizard-driven appliance that installs and manages an
-[Open5GS](https://open5gs.org) 4G/5G core on a single Ubuntu 26.04 host. It
-covers every Open5GS network function (MME, SGW-C/U, SMF, UPF, AMF, NRF, SCP,
-AUSF, UDM, UDR, PCF, NSSF, BSF, HSS and PCRF), the subscriber store
-(MongoDB), and the host around them: interfaces, routing, firewall, time,
-logs and TLS. Everything is managed from a web UI and an HTTP API.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/logo/easyopen5gs-dark.png">
+  <img src="docs/images/logo/easyopen5gs-light.png" alt="EasyOpen5GS" width="440">
+</picture>
 
-## Networking modes
+**A complete Open5GS 4G EPC and 5G SA core, installed on one Ubuntu server and run entirely from a web GUI.**
 
-- **L2**: you give the core's interface addresses (S1-MME, S1-U, N2, N3).
-  They are configured on the host's interfaces and the RAN reaches them
-  directly on the attached networks.
-- **L3**: each network function gets its own /32 on the host, and FRR
-  advertises them over OSPF, so the RAN and peers reach the core through
-  your routers.
+![Ubuntu 26.04](https://img.shields.io/badge/Ubuntu-26.04%20LTS-E95420?logo=ubuntu&logoColor=white)
+![Open5GS 2.8](https://img.shields.io/badge/Open5GS-2.8%20(Globex5GS%20build)-0B7A75)
+![4G + 5G SA](https://img.shields.io/badge/core-4G%20EPC%20%2B%205G%20SA-2D7FC1)
+![L3 routed](https://img.shields.io/badge/networking-L2%20or%20L3%20(OSPF%2FBGP)-2E8B57)
+![Status](https://img.shields.io/badge/status-active%20development-orange)
 
-Every host network change is checked, applied, and rolled back automatically
-unless you confirm that the host is still reachable.
+[Install](docs/guides/installation.md) ·
+[Build the reference lab](docs/guides/reference-lab.md) ·
+[Reference architecture](docs/guides/reference-architecture.md) ·
+[All guides](docs/guides/README.md) ·
+[Built-in docs](web/src/docs/README.md)
 
-## How it works
+![EasyOpen5GS overview dashboard](docs/images/screenshots/overview.png)
 
-- `easyopen5gs-api`: the web UI and REST API (OpenAPI 3.1 in
-  `api/openapi.json`), with users, roles, API tokens, two-factor sign-in and
-  an audit log. It runs unprivileged.
-- `easyopen5gs-agent`: a small privileged agent on a Unix socket. It writes
-  only allow-listed files (`/etc/open5gs`, `/etc/freeDiameter`,
-  `/etc/systemd/network`, ...) and manages only allow-listed units.
-- `easyopen5gsctl`: a command-line tool for administration on the host.
-- Configuration files are edited as drafts, validated, reviewed as a diff
-  and applied. Each change is kept in a version history with one-click
-  rollback.
-- State is kept in MariaDB. Secrets are encrypted with a key sealed by
-  `systemd-creds`.
+</div>
 
-## Install
+## What EasyOpen5GS is
 
-Build a release tarball (see below), copy it to a fresh Ubuntu 26.04 amd64
-host, and run:
+EasyOpen5GS turns a plain Ubuntu server into a private LTE and 5G standalone packet core. It installs
+[Open5GS](https://open5gs.org) with every 4G and 5G network function, the subscriber store (MongoDB),
+and the host around them: interfaces, routing, firewall, time, DNS, logs, monitoring and TLS. You
+set the core up with a wizard and keep running it from a web GUI and an HTTP API.
 
-```sh
-tar xzf easyopen5gs-<version>-linux-amd64.tar.gz
-cd easyopen5gs-<version>-linux-amd64
-sudo ./install.sh            # --listen ADDRESS, --port PORT, --yes
+- **One wizard builds the whole core.** Core type (4G, 5G or both), PLMN, tracking areas, slices,
+  networking, data networks and the IMS link are collected in one draft. A review shows every file,
+  every listener and every service restart before anything is applied.
+- **Every change is reviewed, deployed as one job and versioned.** Any deployed version can be
+  previewed and rolled back. Host network changes are reverted automatically unless you confirm
+  that the host is still reachable.
+- **Every setting is in the GUI.** Configuration files can still be opened in a code editor
+  (Advanced mode), and every token is explained.
+- **Routed (L3) by default.** Every network function gets its own /32 on a dummy interface, and the
+  built-in FRR advertises them into OSPF. A site only adds the stack as an OSPF neighbour on its
+  router (area 0 on one transit VLAN) and everything is reachable. The UE pools are announced over
+  BGP to EasyIMS alone. A simple **L2** mode (the host's own addresses, no routing) is the
+  alternative for a single LAN.
+
+EasyOpen5GS is the packet-core sister of [EasyIMS](https://github.com/Easy5GCore/EasyIMS), the IMS
+appliance. They look and work alike, and they can be linked so that voice (VoLTE, VoNR and Wi-Fi
+calling) is set up on both sides from one place. The full stack is three hosts that are deployed
+together: **EasyOpen5GS** (the core), **EasyIMS** (voice and messaging) and an **ePDG with its AAA**
+(VectorCore, for Wi-Fi calling). The [reference lab guide](docs/guides/reference-lab.md) builds all three.
+
+> **Status (December 2026):** under active development and not yet released. The reference lab
+> ([guide](docs/guides/reference-lab.md)) runs it as the live 4G and 5G core for real radios and
+> phones, with EasyIMS and the ePDG next to it.
+
+## What your site provides
+
+L3 needs very little from your network. The router (or router pair) must:
+
+- have an interface on one **transit VLAN** shared with the stack's hosts;
+- run **OSPF area 0** on it as a broadcast network (hello 10, dead 40, no authentication; the stack
+  never becomes the designated router) and win the DR and BDR roles;
+- carry a matching **MTU** on that VLAN (the reference lab uses 9000);
+- reach your radios, your Wi-Fi network and your upstream network, and send the stack's /32s
+  (learned over OSPF) on to them.
+
+Nothing else: the UE pools are never routed by your routers, because the core announces them to
+EasyIMS over BGP. The values you fill in are your own; the reference lab's are the example:
+
+| Input | Reference lab |
+|---|---|
+| PLMN (MCC / MNC), TAC, slices | 001 / 01, TAC 1, SST 1 SD 19cde1 and SST 1 |
+| Transit VLAN and router address | VLAN 253, 192.168.253.0/24, router 192.168.253.1 |
+| Management network | 172.16.0.0/24 |
+| Service /32 blocks (one /24 per product, from .30) | core 10.0.51.0/24, EasyIMS 10.0.50.0/24, ePDG 10.0.52.0/24 |
+| UE pools | 10.45.0.0/24 internet, 10.46.0.0/24 ims, 10.47.0.0/24 xcap |
+| BGP AS numbers and loopbacks | core 65030 (10.0.51.47), EasyIMS 65010 (10.0.50.36) |
+| Radios | eNodeB 10.0.2.47, gNodeB 10.0.2.48 |
+| Wi-Fi phone subnet | 172.16.4.0/24 |
+| Admin passwords, subscriber keys, SUCI keys | yours: never reuse an example |
+
+## Highlights
+
+| | |
+|---|---|
+| **4G and 5G in one** | MME, SGW-C, SGW-U, SMF, UPF, HSS, PCRF (4G) and AMF, AUSF, UDM, UDR, PCF, NSSF, BSF, NRF, SCP (5G): all 16 network functions, 4G only, 5G only or both. |
+| **Routed networking** | L3 with one /32 per network function on its own dummy interface, advertised over OSPF (the deployed design). L2, on the host's own addresses, is the alternative for a single LAN. |
+| **Dynamic routing** | OSPF and BGP through FRR with BFD, authentication, an always-on import guard and review, confirm and rollback. UE pools are announced over BGP only, never into OSPF. |
+| **Subscribers** | The SIM list in the GUI: add from a template, generate batches, import and export CSV, slices, data networks with QoS, static IPs, live attach state. |
+| **SUCI keys** | Home-network keys for 5G SUCI concealment (profiles A and B): generate, import, retire, delete, and the values to program into SIMs. |
+| **Data networks** | `internet`, `ims` and `xcap` with their own UE pools, NAT or routed, MTU and DNS. A native multithreaded UPF backend for throughput. |
+| **DNS** | BIND on the core answers for phones and Wi-Fi networks, delegates the IMS zone to EasyIMS and carries local records such as an ePDG name. |
+| **EasyIMS link** | Voice settings (the `ims` and `xcap` networks, P-CSCF, Rx and N5 policy, BGP, SMS over IMS) can be set by hand or kept in step by a paired EasyIMS. |
+| **ePDG and Wi-Fi calling** | The ePDG and its AAA are part of the stack. The core peers with the AAA (SWx, S6b), answers the ePDG's names in DNS, and its build carries the fixes Wi-Fi calling needs. |
+| **Radio access** | Connected eNodeBs, gNodeBs and phones, and the exact values to enter on the radios. |
+| **Observability** | Live logs from every function, Prometheus and Grafana dashboards, health and service pages, crash recording. |
+| **Backups** | Encrypted full backups, scheduled and copied off the host, restore onto the same or a new host. |
+| **Security** | Roles and permissions, two-factor sign-in and passkeys, API tokens, service accounts, an audit log and an encrypted secret store. |
+
+## Screenshots
+
+| | |
+|---|---|
+| ![Core setup](docs/images/screenshots/core-setup-l3.png)<br>**Core setup:** the wizard, here with L3 routed addressing. | ![Review](docs/images/core-review.png)<br>**Review:** every file, listener and restart before deploy. |
+| ![Network](docs/images/screenshots/network-routing.png)<br>**Network:** OSPF and BGP neighbours, advertised /32s. | ![Subscribers](docs/images/subscribers.png)<br>**Subscribers:** SIMs with live attach state. |
+| ![Radio access](docs/images/screenshots/radio-access.png)<br>**Radio access:** connected eNodeBs, gNodeBs and phones. | ![SUCI keys](docs/images/suci-keys.png)<br>**SUCI keys:** home-network keys and SIM values. |
+| ![IMS and voice](docs/images/screenshots/ims-and-voice.png)<br>**IMS & voice:** the core next to EasyIMS. | ![Dashboards](docs/images/dashboards.png)<br>**Dashboards:** built-in Grafana. |
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph RAN["Radio"]
+    ENB["eNodeB"]
+    GNB["gNodeB"]
+  end
+  subgraph CORE["EasyOpen5GS host"]
+    EPC["MME · SGW-C · SGW-U<br/>HSS · PCRF"]
+    FGC["AMF · AUSF · UDM · UDR<br/>PCF · NSSF · BSF · NRF · SCP"]
+    SESS["SMF · UPF"]
+    MONGO["MongoDB<br/>(subscribers)"]
+    FRR["FRR<br/>OSPF · BGP"]
+    BIND["BIND DNS"]
+    GUI["Web GUI · API · agent<br/>Prometheus · Grafana"]
+  end
+  IMS["EasyIMS<br/>(P-CSCF)"]
+  EPDG["ePDG + AAA"]
+  NET["Your routers"]
+
+  ENB -- "S1-MME / S1-U" --> EPC
+  GNB -- "N2 / N3" --> FGC
+  EPC --- SESS
+  FGC --- SESS
+  EPC --- MONGO
+  FGC --- MONGO
+  IMS -- "Rx (Diameter)" --> EPC
+  IMS -- "N5 (HTTP/2)" --> FGC
+  EPDG -- "S2b · S6b · SWx" --> SESS
+  FRR -- "OSPF: every /32" --> NET
+  FRR -- "BGP: UE pools" --> IMS
+  BIND -- "ims zone" --> IMS
 ```
 
-The installer sets up MariaDB, chrony, nftables, FRR, BIND, MongoDB 8.0, the
-monitoring stack (Prometheus and Grafana) and the core: Globex5GS, an Open5GS
-2.8 fork, built on the host from the commit pinned in
-`packaging/open5gs/source.env` (every NF stays stopped until the core is
-deployed). It then installs EasyOpen5GS and prints
-the web UI's address and a one-time setup token. Open the address, create
-the first administrator, and run **Core > Setup**.
+`easyopen5gs-api` serves the GUI and the REST API and runs unprivileged. `easyopen5gs-agent` is a small
+privileged agent on a Unix socket: it writes only allow-listed files and controls only allow-listed
+units. State is kept in MariaDB, and secrets are encrypted with a key sealed by `systemd-creds`.
+The reference network (core, IMS and ePDG on one routed lab) is in the
+[reference architecture](docs/guides/reference-architecture.md).
 
-Running `install.sh` again upgrades EasyOpen5GS in place.
+## Quick start
 
-## Build
+On a fresh **Ubuntu 26.04 LTS (amd64)** server with at least **4 GB of memory** and **8 GB free on `/`**:
 
-You need Go 1.27 or later and Node.js 22 or later.
+```sh
+# On a build machine (Go 1.27+, Node.js 22+)
+make dist
+scp dist/easyopen5gs-*-linux-amd64.tar.gz admin@core-server:
+
+# On the server
+tar -xzf easyopen5gs-*-linux-amd64.tar.gz && cd easyopen5gs-*-linux-amd64
+sudo ./install.sh                 # --listen ADDRESS, --port PORT, --yes
+```
+
+The installer sets up everything:
+- Open5GS 2.8 as the Globex5GS fork, built on the host from a pinned commit (the first run takes
+  several minutes; every network function stays stopped until you deploy a core);
+- MongoDB 8.0, MariaDB, chrony, nftables, FRR and BIND;
+- Prometheus and Grafana;
+- EasyOpen5GS itself.
+
+It then prints the web GUI's address and a one-time setup token. Open the address, create the first
+administrator and run **Core setup**. Running the installer again upgrades EasyOpen5GS in place and
+keeps the configuration, the database, the encryption key and a deployed core.
+
+Full walkthrough: **[Installation guide](docs/guides/installation.md)**.
+
+## Guides
+
+| Guide | What it covers |
+|---|---|
+| [Installation](docs/guides/installation.md) | Requirements, building, installing, first sign-in, the appliance CA, upgrades, ports, backups, troubleshooting |
+| [Build the reference lab](docs/guides/reference-lab.md) | The whole lab by hand: three VMs, OSPF to a router pair, a /32 per network function, BGP to EasyIMS, DNS, the ePDG's addresses, radios, subscribers and SUCI keys |
+| [Reference architecture](docs/guides/reference-architecture.md) | The routed lab network as diagrams: who routes what, every service address, the three VMs |
+| [Built-in documentation](web/src/docs/README.md) | The full manual shipped in the GUI: first setup, L2 and L3, network, subscribers, SUCI, backups |
+
+## Components
+
+| Component | Role | Version |
+|---|---|---|
+| [Open5GS](https://open5gs.org) (Globex5GS fork) | The 4G and 5G network functions | 2.8, built from a pinned commit ([packaging/open5gs](packaging/open5gs/README.md)) |
+| [MongoDB](https://www.mongodb.com/) | Subscriber store | 8.0 |
+| [FRRouting](https://frrouting.org/) | OSPF, BGP and BFD | Ubuntu 26.04 package |
+| [BIND](https://www.isc.org/bind/) | DNS for phones and the core's names | Ubuntu 26.04 package |
+| MariaDB, chrony, nftables | EasyOpen5GS state, time, firewall | Ubuntu 26.04 packages |
+| Prometheus, Grafana | Metrics and dashboards | installed and set up by EasyOpen5GS ([packaging/observability](packaging/observability)) |
+| EasyOpen5GS | Go API and privileged agent; React/TypeScript GUI | this repository |
+
+## Repository layout
+
+| Path | Contents |
+|---|---|
+| `cmd/` | Entry points: the API server (`easyopen5gs-api`), the privileged agent (`easyopen5gs-agent`), the `easyopen5gsctl` CLI and the settings-catalog generator |
+| `internal/` | Go packages: the core plan and its rendering, network, routing, subscribers, SUCI, backups, logs, auth, jobs, secrets |
+| `migrations/` | MariaDB schema (goose) |
+| `web/` | The React GUI and the built-in documentation (`web/src/docs`) |
+| `packaging/` | The installer, systemd units, default configuration, and how each component is built and installed |
+| `api/openapi.json` | The REST API description (also served by the GUI, with a browser) |
+| `docs/` | Deployment guides (`docs/guides`) and images |
+
+## Development
 
 ```sh
 make build        # web UI (web/dist) + bin/easyopen5gs-{api,agent} + bin/easyopen5gsctl
 make test         # go test ./...
 make dist         # dist/easyopen5gs-<version>-linux-amd64.tar.gz
 make openapi      # regenerate api/openapi.json and web/src/api/schema.d.ts
+cd web && npm ci && npm run lint && npm run build && npm test   # GUI only
 ```
 
-Web UI only: `cd web && npm ci && npm run lint && npm run build && npm test`.
+`scripts/dev-deploy.sh user@host` builds the project and installs it on a development host over SSH
+(run `packaging/install.sh` on that host once first).
 
-`scripts/dev-deploy.sh user@host` builds the project and installs it on a
-development host over SSH. Run `packaging/install.sh` on that host once first.
+## Contributing
 
-## Repository layout
-
-| Path | Contents |
-| --- | --- |
-| `cmd/` | The three binaries |
-| `internal/` | API, agent, configuration engine, network, logs, auth, jobs, secrets |
-| `migrations/` | MariaDB schema (goose) |
-| `web/` | React web UI and the built-in documentation (`web/src/docs`) |
-| `packaging/` | Installer, systemd units, default config, FRR and coredump setup |
-| `api/` | The OpenAPI description of the REST API |
-
-## Documentation
-
-The user and API documentation is built into the web UI (`web/src/docs`, and
-the API reference generated from `api/openapi.json`). How the core is built
-from source and upgraded: [packaging/open5gs/README.md](packaging/open5gs/README.md).
+Work on feature branches and open pull requests into `main`. Use
+[Conventional Commits](https://www.conventionalcommits.org/) for commit messages.
