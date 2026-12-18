@@ -434,9 +434,11 @@ function Stat({
 function LiveStatus({ ues }: { ues: RANUE[] }) {
   if (ues.length === 0) {
     return (
-      <Tip content="Neither the MME nor the AMF holds a context for this IMSI now: the phone is off, out of coverage, or detached.">
-        <Badge className="cursor-default">Detached</Badge>
-      </Tip>
+      <div className="flex h-5 items-center">
+        <Tip content="Neither the MME nor the AMF holds a context for this IMSI now: the phone is off, out of coverage, or detached.">
+          <Badge className="cursor-default">Detached</Badge>
+        </Tip>
+      </div>
     );
   }
   return (
@@ -445,7 +447,7 @@ function LiveStatus({ ues }: { ues: RANUE[] }) {
         const st = liveStatus(u);
         const core = RAT[ratOf(u.rat)].core;
         return (
-          <span key={u.rat} className="inline-flex items-center gap-1.5 leading-5">
+          <span key={u.rat} className="flex h-5 items-center gap-1.5">
             <Tip
               content={
                 <span>
@@ -471,11 +473,11 @@ function LiveStatus({ ues }: { ues: RANUE[] }) {
  * kept in step so the APN and its address sit on the same row. */
 function SessionLines({ ues, col }: { ues: RANUE[]; col: "apn" | "ip" }) {
   const rows = liveSessions(ues);
-  if (rows.length === 0) return <span className="text-fg-subtle">—</span>;
+  if (rows.length === 0) return <div className="flex h-5 items-center text-fg-subtle">—</div>;
   return (
     <div className="flex flex-col gap-1">
       {rows.map((x) => (
-        <div key={`${x.dnn.toLowerCase()}|${x.ipv4}|${x.ipv6}`} className="mono text-[12.5px] leading-5">
+        <div key={`${x.dnn.toLowerCase()}|${x.ipv4}|${x.ipv6}`} className="mono flex h-5 items-center text-[12.5px]">
           {col === "apn" ? (
             <span className="text-fg-muted">{x.dnn}</span>
           ) : (
@@ -546,7 +548,7 @@ function Row({
         )}
       </Td>
       <Td className="whitespace-nowrap">
-        <div className="flex flex-wrap gap-1">
+        <div className="flex flex-wrap items-center gap-1">
           {barred ? (
             <Badge tone="warn" title={`Operator determined barring, bits ${s.operator_determined_barring ?? 0}`}>
               barred
@@ -559,19 +561,19 @@ function Row({
       </Td>
       {live && (
         <>
-          <Td className="whitespace-nowrap py-3 align-top">
+          <Td className="whitespace-nowrap">
             <LiveStatus ues={live} />
           </Td>
-          <Td className="whitespace-nowrap py-3 align-top">
+          <Td className="whitespace-nowrap">
             <SessionLines ues={live} col="apn" />
           </Td>
-          <Td className="whitespace-nowrap py-3 align-top">
+          <Td className="whitespace-nowrap">
             <SessionLines ues={live} col="ip" />
           </Td>
         </>
       )}
       <Td>
-        <div className="flex max-w-72 flex-wrap gap-1">
+        <div className="flex max-w-72 flex-wrap items-center gap-1">
           {(s.dnns ?? []).map((d) => (
             <Badge key={d} tone={d.toLowerCase() === "ims" ? "info" : "neutral"} className="max-w-40 truncate">
               {d}
