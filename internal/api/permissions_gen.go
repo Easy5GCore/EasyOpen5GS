@@ -193,6 +193,7 @@ var operationAuth = map[string]opAuth{
 	"retireSUCIKey":                {Permissions: []string{"suci.keys"}},
 	"revertNetwork":                {Permissions: []string{"network.write"}},
 	"reviewDraft":                  {Permissions: []string{"config.write"}},
+	"reviewDraftResolved":          {Permissions: []string{"config.write"}},
 	"revokeServiceAccountToken":    {Permissions: []string{"users.manage"}},
 	"revokeToken":                  {},
 	"rollback":                     {Permissions: []string{"config.write"}},

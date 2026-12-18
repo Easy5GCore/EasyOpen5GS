@@ -24,10 +24,9 @@ export function ReviewDialog({ component, open, onOpenChange, onJump, onHistory 
     queryKey: ['review', component.name, JSON.stringify(answers)],
     queryFn: () =>
       unwrap(
-        api.POST('/config/components/{component}/review', {
+        api.POST('/config/components/{component}/review/resolved', {
           params: { path: { component: component.name } },
-          body: JSON.stringify({ resolutions: answers }),
-          headers: { 'Content-Type': 'application/json' },
+          body: { resolutions: answers },
         }),
       ),
     placeholderData: (prev) => prev,

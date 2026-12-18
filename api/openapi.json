@@ -15566,6 +15566,34 @@
         ],
         "type": "object"
       },
+      "ReviewResolvedInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/ReviewResolvedInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "resolutions": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "description": "Answers to the conflicts the review lists (files[].conflicts), per file path: one answer per conflict in order, live (keep the hand-edited live line, the default) or mine (use the draft's line); an empty string is unanswered",
+            "type": "object"
+          }
+        },
+        "required": [
+          "resolutions"
+        ],
+        "type": "object"
+      },
       "Revision": {
         "additionalProperties": false,
         "properties": {
@@ -22193,8 +22221,51 @@
     },
     "/config/components/{component}/review": {
       "post": {
-        "description": "A draft made against an older version of a live file (a hand edit, a core deployment) is first merged onto the live file, line by line, and saved (files[].merged). Where both changed the same line differently the file is listed with its conflicts; answer them in an optional JSON body {\"resolutions\": {\"\u003cfile path\u003e\": [\"live\"|\"mine\", ...]}} (one answer per conflict, in order) to see the result. Nothing is overwritten without an answer.",
+        "description": "A draft made against an older version of a live file (a hand edit, a core deployment) is first merged onto the live file, line by line, and saved (files[].merged). Where both changed the same line differently the file is listed with its conflicts (files[].conflicts); to see the result of an answer use POST .../review/resolved. Nothing is overwritten without an answer.",
         "operationId": "reviewDraft",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "component",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Review"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Diff the draft against the live files and run the native validator",
+        "tags": [
+          "config"
+        ],
+        "x-permission": "config.write"
+      }
+    },
+    "/config/components/{component}/review/resolved": {
+      "post": {
+        "description": "Like the review, with the admin's answer to each conflict: the files show the result of the answers (nothing is saved until the apply).",
+        "operationId": "reviewDraftResolved",
         "parameters": [
           {
             "in": "path",
@@ -22207,11 +22278,9 @@
         ],
         "requestBody": {
           "content": {
-            "application/octet-stream": {
+            "application/json": {
               "schema": {
-                "contentMediaType": "application/octet-stream",
-                "format": "binary",
-                "type": "string"
+                "$ref": "#/components/schemas/ReviewResolvedInputBody"
               }
             }
           },
@@ -22239,7 +22308,7 @@
             "description": "Error"
           }
         },
-        "summary": "Diff the draft against the live files and run the native validator",
+        "summary": "Review the draft with answers to its conflicts",
         "tags": [
           "config"
         ],

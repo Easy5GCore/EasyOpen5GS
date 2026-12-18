@@ -1,9 +1,7 @@
 package api
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"net/http"
 
@@ -312,29 +310,36 @@ func (s *Server) registerConfig() {
 			return &struct{ Body []configengine.OpenDraft }{Body: out}, nil
 		})
 
-	// The body is optional (older clients post none): it is read by hand.
-	type reviewInput struct {
-		Component string `path:"component"`
-		RawBody   []byte `doc:"Optional JSON {\"resolutions\": {path: [live|mine, ...]}}: answers to the conflicts the review lists (files[].conflicts), per file path, one per conflict in order; live keeps the hand-edited live line (the default), mine uses the draft's line; an empty string is unanswered"`
-	}
 	huma.Register(s.api, huma.Operation{OperationID: "reviewDraft", Method: http.MethodPost, Path: "/config/components/{component}/review",
 		Summary: "Diff the draft against the live files and run the native validator", Tags: tags,
 		Description: "A draft made against an older version of a live file (a hand edit, a core deployment) is first merged onto the live file, line by line, " +
-			"and saved (files[].merged). Where both changed the same line differently the file is listed with its conflicts; " +
-			"answer them in an optional JSON body {\"resolutions\": {\"<file path>\": [\"live\"|\"mine\", ...]}} (one answer per conflict, in order) to see the result. Nothing is overwritten without an answer."},
-		func(ctx context.Context, in *reviewInput) (*struct{ Body *configengine.Review }, error) {
+			"and saved (files[].merged). Where both changed the same line differently the file is listed with its conflicts (files[].conflicts); " +
+			"to see the result of an answer use POST .../review/resolved. Nothing is overwritten without an answer."},
+		func(ctx context.Context, in *componentPath) (*struct{ Body *configengine.Review }, error) {
 			if _, err := require(ctx, auth.PermConfigWrite); err != nil {
 				return nil, err
 			}
-			var body struct {
-				Resolutions map[string][]string `json:"resolutions"`
+			r, err := eng.Review(ctx, in.Component, nil)
+			if err != nil {
+				return nil, s.configErr(err)
 			}
-			if len(bytes.TrimSpace(in.RawBody)) > 0 {
-				if err := json.Unmarshal(in.RawBody, &body); err != nil {
-					return nil, huma.Error400BadRequest("the body must be JSON like {\"resolutions\": {...}}")
-				}
+			return &struct{ Body *configengine.Review }{Body: r}, nil
+		})
+
+	type reviewResolvedInput struct {
+		Component string `path:"component"`
+		Body      struct {
+			Resolutions map[string][]string `json:"resolutions" doc:"Answers to the conflicts the review lists (files[].conflicts), per file path: one answer per conflict in order, live (keep the hand-edited live line, the default) or mine (use the draft's line); an empty string is unanswered"`
+		}
+	}
+	huma.Register(s.api, huma.Operation{OperationID: "reviewDraftResolved", Method: http.MethodPost, Path: "/config/components/{component}/review/resolved",
+		Summary: "Review the draft with answers to its conflicts", Tags: tags,
+		Description: "Like the review, with the admin's answer to each conflict: the files show the result of the answers (nothing is saved until the apply)."},
+		func(ctx context.Context, in *reviewResolvedInput) (*struct{ Body *configengine.Review }, error) {
+			if _, err := require(ctx, auth.PermConfigWrite); err != nil {
+				return nil, err
 			}
-			r, err := eng.Review(ctx, in.Component, body.Resolutions)
+			r, err := eng.Review(ctx, in.Component, in.Body.Resolutions)
 			if err != nil {
 				return nil, s.configErr(err)
 			}

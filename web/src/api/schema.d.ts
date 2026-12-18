@@ -1047,9 +1047,29 @@ export interface paths {
         put?: never;
         /**
          * Diff the draft against the live files and run the native validator
-         * @description A draft made against an older version of a live file (a hand edit, a core deployment) is first merged onto the live file, line by line, and saved (files[].merged). Where both changed the same line differently the file is listed with its conflicts; answer them in an optional JSON body {"resolutions": {"<file path>": ["live"|"mine", ...]}} (one answer per conflict, in order) to see the result. Nothing is overwritten without an answer.
+         * @description A draft made against an older version of a live file (a hand edit, a core deployment) is first merged onto the live file, line by line, and saved (files[].merged). Where both changed the same line differently the file is listed with its conflicts (files[].conflicts); to see the result of an answer use POST .../review/resolved. Nothing is overwritten without an answer.
          */
         post: operations["reviewDraft"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/config/components/{component}/review/resolved": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Review the draft with answers to its conflicts
+         * @description Like the review, with the admin's answer to each conflict: the files show the result of the answers (nothing is saved until the apply).
+         */
+        post: operations["reviewDraftResolved"];
         delete?: never;
         options?: never;
         head?: never;
@@ -9501,6 +9521,18 @@ export interface components {
             units: string[];
             validation?: components["schemas"]["ValidateResponse"];
         };
+        ReviewResolvedInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/ReviewResolvedInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description Answers to the conflicts the review lists (files[].conflicts), per file path: one answer per conflict in order, live (keep the hand-edited live line, the default) or mine (use the draft's line); an empty string is unanswered */
+            resolutions: {
+                [key: string]: string[];
+            };
+        };
         Revision: {
             /**
              * Format: uri
@@ -13049,9 +13081,40 @@ export interface operations {
             };
             cookie?: never;
         };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Review"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    reviewDraftResolved: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                component: string;
+            };
+            cookie?: never;
+        };
         requestBody: {
             content: {
-                "application/octet-stream": string;
+                "application/json": components["schemas"]["ReviewResolvedInputBody"];
             };
         };
         responses: {
