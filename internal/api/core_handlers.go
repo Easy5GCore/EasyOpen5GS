@@ -170,7 +170,7 @@ func (s *Server) registerCore() {
 			if err != nil {
 				return nil, s.coreErr(err)
 			}
-			return &siteOut{ETag: etagOf(st.Site), Body: *st}, nil
+			return &siteOut{ETag: etagOf(st.Site), Body: withEmptyLists(*st)}, nil
 		})
 
 	type putSiteIn struct {
@@ -202,7 +202,7 @@ func (s *Server) registerCore() {
 			if err != nil {
 				return nil, s.coreErr(err)
 			}
-			return &siteOut{ETag: etagOf(st.Site), Body: *st}, nil
+			return &siteOut{ETag: etagOf(st.Site), Body: withEmptyLists(*st)}, nil
 		})
 
 	huma.Register(s.api, huma.Operation{OperationID: "allocateCoreAddresses", Method: http.MethodPost, Path: "/core/allocate",
