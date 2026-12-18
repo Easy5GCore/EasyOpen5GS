@@ -17,6 +17,7 @@ import {
   type CoreDNSRecord as DNSRecord,
   type CoreHostFacts as HostFacts,
   type CoreL3 as L3,
+  type CoreL2PerNF as PerNF,
   type CoreProblem as Problem,
   type CoreSpeedTest as SpeedTest,
   type CoreSite as Site,
@@ -33,6 +34,8 @@ import {
   hostAddresses,
   imsDNN,
   inPrefix,
+  maskedCIDR,
+  mgmtBinding,
   l2Clash,
   neededRan,
   newDNN,
@@ -426,23 +429,281 @@ export function NetworkingStep(p: StepProps) {
             checked={mode === "l2"}
             onSelect={() =>
               set((s) => {
+                const fromL3 = s.network.mode !== "l2";
                 s.network.mode = "l2";
                 s.network = withRanBindings(s, facts).network;
+                // A new L2 plan gives every function its own address (the older fixed bindings stay for saved plans).
+                if (fromL3 && s.network.l2 && !s.network.l2.per_nf) s.network.l2.per_nf = newPerNF(facts);
               })
             }
             icon={<Cable />}
             title="L2 — simple (alternative)"
-            text="Use addresses on this host's interfaces. The eNodeBs and gNodeBs reach the core on the same LAN or through routes you already have. Everything else stays on loopback inside this host."
+            text="Every function gets its own address on one interface of this host, in one subnet your router already routes. No OSPF, no BGP: the router needs only that connected subnet and a static route for each UE pool via the UPF's address."
             footer={<Badge>no OSPF router needed</Badge>}
           />
         </div>
       </Card>
-      {mode === "l2" ? <L2Form {...p} /> : <L3Form {...p} />}
+      {mode === "l2" && <L2Addressing {...p} />}
+      {mode === "l2" ? site.network.l2?.per_nf ? <PerNFForm {...p} /> : <L2Form {...p} /> : <L3Form {...p} />}
     </div>
   );
 }
 
 const NEW = "__new";
+
+/** newPerNF starts the per-NF plan on the management interface and its subnet; the start address is left for the operator. */
+function newPerNF(facts?: HostFacts): PerNF {
+  const m = mgmtBinding(facts);
+  return { interface: m.interface, subnet: maskedCIDR(m.address), start: "", nf_addresses: {}, dns_address: "" };
+}
+
+/** L2Addressing picks how L2 addresses the functions: one address each (recommended), or the older fixed bindings. */
+function L2Addressing({ site, set, facts }: StepProps) {
+  const per = !!site.network.l2?.per_nf;
+  return (
+    <Card>
+      <CardHeader
+        title="How the functions are addressed"
+        description="In L2 the functions can each have an address of their own on this host's interface (as in L3, but without OSPF), or keep the older layout. Saved plans keep their layout until you switch."
+      />
+      <div className="grid gap-3 p-4 md:grid-cols-2" role="radiogroup" aria-label="L2 addressing">
+        <ChoiceTile
+          name="l2-addressing"
+          checked={per}
+          onSelect={() =>
+            set((s) => {
+              s.network.l2 = { ...(s.network.l2 ?? {}), per_nf: s.network.l2?.per_nf ?? newPerNF(facts) };
+            })
+          }
+          title="An address per function (recommended)"
+          text="Every function listens on its own address in one subnet, so the eNodeBs, gNodeBs, EasyIMS and the ePDG reach each one directly. The router holds the subnet as a connected network plus a static route per UE pool."
+          footer={<Badge tone="ok">same addresses as L3 · ePDG works</Badge>}
+        />
+        <ChoiceTile
+          name="l2-addressing"
+          checked={!per}
+          onSelect={() =>
+            set((s) => {
+              if (s.network.l2) delete s.network.l2.per_nf;
+              s.network = withRanBindings(s, facts).network;
+            })
+          }
+          title="Fixed addresses (older layout)"
+          text="Functions talk on loopback inside this host; only S1-MME, S1-U, N2, N3 and the IMS-facing address are on the interface. An external ePDG cannot reach the SMF, UPF or HSS in this layout."
+          footer={<Badge tone="warn">no external ePDG</Badge>}
+        />
+      </div>
+    </Card>
+  );
+}
+
+/** PerNFForm edits the L2 plan with an address per function: interface, subnet, start, and the table of addresses. */
+function PerNFForm({ site, set, problems, facts, writable }: StepProps) {
+  const pn = site.network.l2!.per_nf!;
+  const err = (f: string) => fieldError(problems, `network.l2.per_nf.${f}`);
+  const nfs = enabledNFs(site.core_type);
+  const setPN = (fn: (l: PerNF) => void) => set((s) => fn(s.network.l2!.per_nf!));
+  const ifaces = (facts?.interfaces ?? []).filter((i) => i.name !== "lo" && !isCoreDummy(i.name) && i.name !== "ogstun");
+  const [allocProblems, setAllocProblems] = useState<Problem[]>([]);
+  const alloc = useMutation({
+    mutationFn: (keep: Record<string, string>) =>
+      unwrap(
+        api.POST("/core/allocate", {
+          body: { block: pn.subnet, start: pn.start, core_type: site.core_type as CoreType, keep },
+        }),
+      ),
+    onSuccess: (r) => {
+      setAllocProblems(r.problems ?? []);
+      setPN((l) => {
+        l.nf_addresses = { ...r.addresses };
+        l.dns_address = r.dns_address;
+      });
+    },
+  });
+  const ready = !!parseCIDR(pn.subnet) && !!parseIPv4(pn.start) && inPrefix(pn.start, pn.subnet);
+  // Hand out the addresses when the subnet, the start or the core type change.
+  const key = `${pn.subnet}|${pn.start}|${site.core_type}`;
+  const last = useRef<string>("");
+  useEffect(() => {
+    if (!writable || !ready || last.current === key) return;
+    const inBlock = Object.fromEntries(
+      Object.entries(pn.nf_addresses ?? {}).filter(([nf, ip]) => nfs.includes(nf) && inPrefix(ip, pn.subnet)),
+    );
+    if (nfs.every((nf) => inBlock[nf]) && pn.dns_address) {
+      last.current = key;
+      return;
+    }
+    const t = setTimeout(() => {
+      last.current = key;
+      alloc.mutate(inBlock);
+    }, 400);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, writable]);
+  const addrs = nfs.map((nf) => pn.nf_addresses?.[nf]).filter(Boolean) as string[];
+  const used = [...addrs, ...(pn.dns_address ? [pn.dns_address] : [])];
+  const upf = pn.nf_addresses?.upf;
+  return (
+    <div className="space-y-4">
+      <Card>
+        <CardHeader
+          title="The subnet the functions live in"
+          description="One interface and one subnet your router already routes (the router holds the gateway address, usually .1). Each function's address is added to the interface as a secondary address with this subnet's prefix."
+        />
+        <div className="grid gap-4 p-4 sm:grid-cols-3">
+          <Field
+            label="Interface"
+            hint="The NIC or VLAN interface facing the router, the base stations and EasyIMS. It may be the management interface."
+            error={err("interface")}
+          >
+            <Select value={pn.interface} onChange={(e) => setPN((l) => void (l.interface = e.target.value))}>
+              <option value="">Choose an interface…</option>
+              {ifaces.map((i) => (
+                <option key={i.name} value={i.name}>
+                  {i.name}
+                  {i.addresses?.length ? ` (${i.addresses.join(", ")})` : " (no address)"}
+                  {i.name === facts?.default_interface ? " · management" : ""}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field
+            label="Subnet"
+            hint="The network with its prefix length, for example 10.0.51.0/24. The functions' addresses must sit inside it."
+            error={err("subnet")}
+          >
+            <Input
+              className="mono"
+              value={pn.subnet}
+              placeholder="10.0.51.0/24"
+              onChange={(e) => setPN((l) => void (l.subnet = e.target.value.trim()))}
+            />
+          </Field>
+          <Field
+            label="First function address"
+            hint={
+              err("start")
+                ? undefined
+                : used.length
+                  ? `Uses ${used.length} addresses: ${used[0]} to ${used[used.length - 1]} (${nfs.length} functions${pn.dns_address ? " and BIND" : ""}). Pick a start that skips the router's and other hosts' addresses.`
+                  : `Never assumed to be .1. ${nfs.length} functions and BIND take consecutive free addresses from here.`
+            }
+            error={err("start")}
+          >
+            <Input
+              className="mono"
+              value={pn.start}
+              placeholder="10.0.51.30"
+              onChange={(e) => setPN((l) => void (l.start = e.target.value.trim()))}
+            />
+          </Field>
+        </div>
+        {upf && site.dnns.length > 0 && (
+          <div className="border-t border-line px-4 py-3 text-[12.5px] text-fg-muted">
+            Your router needs this subnet as a connected network and, for the UE pools, static routes via the UPF:{" "}
+            <span className="mono">
+              {site.dnns.map((d) => `${d.subnet} via ${upf}`).join(", ")}
+            </span>
+            . There is no OSPF or BGP on this host in this layout.
+          </div>
+        )}
+      </Card>
+
+      <Card>
+        <CardHeader
+          title="Network function addresses"
+          description="Each function listens on its own address, so the base stations, EasyIMS and the ePDG reach it directly. S1-U (SGW-U) and N3 (UPF) both use UDP 2152, which is why they differ."
+          actions={
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={!ready || alloc.isPending}
+              loading={alloc.isPending}
+              onClick={() => alloc.mutate({})}
+              title="Hand out the addresses again from the start address"
+            >
+              <RefreshCw className="size-3.5" /> Re-assign
+            </Button>
+          }
+        />
+        <ErrorBox error={alloc.error} className="mx-4 mb-3" />
+        {allocProblems.length > 0 && (
+          <Callout tone="warn" className="mx-4 mb-3">
+            <ul className="list-disc pl-5">
+              {allocProblems.map((x, i) => (
+                <li key={i}>{x.message}</li>
+              ))}
+            </ul>
+          </Callout>
+        )}
+        {ready ? (
+          <Table>
+            <thead>
+              <tr>
+                <Th>Function</Th>
+                <Th>Answers on</Th>
+                <Th className="w-56">Address</Th>
+              </tr>
+            </thead>
+            <tbody>
+              {[...nfs, "dns"].map((nf) => {
+                const isDns = nf === "dns";
+                const ip = (isDns ? pn.dns_address : pn.nf_addresses?.[nf]) ?? "";
+                const e = err(isDns ? "dns_address" : `nf_addresses.${nf}`);
+                const w = fieldWarning(problems, `network.l2.per_nf.${isDns ? "dns_address" : `nf_addresses.${nf}`}`);
+                const info = isDns ? null : nfInfo(nf);
+                return (
+                  <tr key={nf}>
+                    <Td>
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-medium">{info ? info.title : "BIND (DNS)"}</span>
+                        <Help>
+                          {info
+                            ? `${info.name}: ${info.what}`
+                            : "The core's DNS server: EasyIMS, the ePDG and DNS clients ask it for the core's names."}
+                        </Help>
+                      </div>
+                    </Td>
+                    <Td>
+                      <div className="flex flex-wrap gap-1">
+                        {(isDns ? ["DNS 53"] : nfRoles(nf, site.core_type)).map((t) => (
+                          <TermBadge key={t} term={t} />
+                        ))}
+                      </div>
+                    </Td>
+                    <Td>
+                      <Input
+                        className={cn("mono h-7.5", (e || w) && "border-warn")}
+                        value={ip}
+                        aria-invalid={!!e || undefined}
+                        aria-label={`${info ? info.title : "BIND"} address`}
+                        onChange={(ev) =>
+                          setPN((l) => {
+                            if (isDns) l.dns_address = ev.target.value.trim();
+                            else l.nf_addresses = { ...(l.nf_addresses ?? {}), [nf]: ev.target.value.trim() };
+                          })
+                        }
+                      />
+                      {(e || w) && <p className={cn("mt-1 text-xs", e ? "text-err" : "text-warn")}>{e || w}</p>}
+                    </Td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </Table>
+        ) : (
+          <p className="px-4 pb-4 text-[12.5px] text-fg-muted">
+            Enter the subnet and the first address and the functions' addresses fill in by themselves.
+          </p>
+        )}
+        <div className="border-t border-line px-4 py-3 text-[12.5px] text-fg-muted">
+          Each address is put on the interface at deploy. UE pools stay behind the UPF: give the router a static route for each.
+          {alloc.isPending && <Spinner className="ml-2 inline size-3" />}
+        </div>
+      </Card>
+    </div>
+  );
+}
 
 function L2Form({ site, set, problems, facts }: StepProps) {
   const ran = neededRan(site.core_type);

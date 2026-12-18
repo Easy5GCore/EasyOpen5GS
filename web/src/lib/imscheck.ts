@@ -279,25 +279,42 @@ export function imsChecklist(x: IMSCheckInput): IMSCheck[] {
         },
   )
 
-  // 12. Wi-Fi calling (ePDG AAA).
+  // 12. Wi-Fi calling (ePDG AAA, and what the ePDG must reach).
   const aaa = on ? (ims?.aaa_peers ?? []) : []
-  out.push(
-    aaa.length > 0
-      ? {
-          key: 'wifi',
-          title: 'Wi-Fi calling (ePDG): the HSS and SMF peer with the AAA server (SWx, S6b)',
-          neededFor: 'VoWiFi',
-          state: 'met',
-          detail: `The HSS (SWx) and SMF (S6b) peer with ${aaa.map((a) => `${a.identity}${a.address ? ` at ${a.address}` : ''}`).join(', ')}.`,
-        }
-      : {
-          key: 'wifi',
-          title: 'Wi-Fi calling (ePDG): the HSS and SMF peer with the AAA server (SWx, S6b)',
-          neededFor: 'VoWiFi',
-          state: 'na',
-          detail: 'No AAA server set: Wi-Fi calling is not in use. Enter the ePDG\'s AAA identity and address to use it.',
-        },
-  )
+  const needs = on ? (x.view?.epdg_needs ?? []) : []
+  const wifiTitle = 'Wi-Fi calling (ePDG): reaches the SMF (S2b), the UPF, the HSS (SWx) and the SMF (S6b)'
+  const where = (n: (typeof needs)[number]) =>
+    `${n.interface}: ${n.proto.toUpperCase()} ${n.port} on ${n.address || 'a host-local address'} (${n.nf.toUpperCase()}), open to ${n.from}`
+  const stuck = needs.filter((n) => !n.reachable)
+  if (aaa.length === 0 && !ims?.epdg) {
+    out.push({
+      key: 'wifi',
+      title: wifiTitle,
+      neededFor: 'VoWiFi',
+      state: 'na',
+      detail: "No ePDG or AAA server set: Wi-Fi calling is not in use. Enter the ePDG's address and its AAA identity and address to use it.",
+    })
+  } else if (stuck.length > 0) {
+    out.push({
+      key: 'wifi',
+      title: wifiTitle,
+      neededFor: 'VoWiFi',
+      state: 'action',
+      detail: `The ePDG can't reach: ${stuck.map(where).join('; ')}.`,
+      todo: 'In L2 mode give every function its own address (Core settings, Networking: "An address per function"), or use L3 mode.',
+      link: { to: '/core', label: 'Core settings' },
+    })
+  } else {
+    out.push({
+      key: 'wifi',
+      title: wifiTitle,
+      neededFor: 'VoWiFi',
+      state: 'met',
+      detail:
+        (aaa.length ? `The HSS (SWx) and SMF (S6b) peer with ${aaa.map((a) => `${a.identity}${a.address ? ` at ${a.address}` : ''}`).join(', ')}. ` : '') +
+        (needs.length ? `The ePDG reaches: ${needs.map(where).join('; ')}.` : ''),
+    })
+  }
 
   // 13. SMS over IMS.
   out.push(

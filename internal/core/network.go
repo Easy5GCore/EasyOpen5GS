@@ -81,6 +81,12 @@ func nfRank(nf string) int {
 // handed to another NF. NFs not in nfs are dropped. The result depends only
 // on the inputs.
 func Allocate(block string, nfs []string, keep map[string]string) (map[string]string, error) {
+	return AllocateFrom(block, "", nfs, keep)
+}
+
+// AllocateFrom is Allocate starting at start (an address of block) instead of
+// the block's first host; an empty or invalid start means the first host.
+func AllocateFrom(block, start string, nfs []string, keep map[string]string) (map[string]string, error) {
 	p, ok := parseV4Prefix(block)
 	if !ok {
 		return nil, fmt.Errorf("service block %q is not an IPv4 CIDR", block)
@@ -104,6 +110,9 @@ func Allocate(block string, nfs []string, keep map[string]string) (map[string]st
 		}
 	}
 	next := firstHost(p)
+	if a, ok := parseV4(start); ok && p.Contains(a) {
+		next = a
+	}
 	for _, nf := range order {
 		if _, ok := out[nf]; ok {
 			continue
@@ -127,6 +136,11 @@ func Allocate(block string, nfs []string, keep map[string]string) (map[string]st
 // an address is kept, so validation reports it. "" when the block is
 // invalid or has no free address left.
 func DNSAllocate(block string, nfAddrs map[string]string, cur string) string {
+	return DNSAllocateFrom(block, "", nfAddrs, cur)
+}
+
+// DNSAllocateFrom is DNSAllocate searching from start (an address of block).
+func DNSAllocateFrom(block, start string, nfAddrs map[string]string, cur string) string {
 	cur = strings.TrimSpace(cur)
 	p, ok := parseV4Prefix(block)
 	if !ok {
@@ -148,7 +162,11 @@ func DNSAllocate(block string, nfAddrs map[string]string, cur string) string {
 			return a.String()
 		}
 	}
-	for a := firstHost(p); a.IsValid() && p.Contains(a); a = a.Next() {
+	first := firstHost(p)
+	if a, ok := parseV4(start); ok && p.Contains(a) {
+		first = a
+	}
+	for a := first; a.IsValid() && p.Contains(a); a = a.Next() {
 		if usable(p, a) && !used[a] {
 			return a.String()
 		}
@@ -194,6 +212,11 @@ func Network(s Site) NetIntent {
 			n.Transit.SourceAddress = a.String()
 		}
 	case ModeL2:
+		if perNFExtra(s) != nil || PerNFL2(s) != nil {
+			// An address per function: plain host addresses, no routing.
+			n.ExtraAddresses = perNFExtra(s)
+			break
+		}
 		for _, b := range l2Bindings(s) {
 			if b.b == nil || b.b.Address == "" || !b.need {
 				continue

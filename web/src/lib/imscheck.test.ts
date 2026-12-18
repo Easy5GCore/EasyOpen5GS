@@ -78,3 +78,20 @@ test("a NATed IMS pool and a down BGP session", () => {
   assert.equal(c.warn, 1);
   assert.match(checklistMarkdown(down), /^# EasyIMS core requirements/);
 });
+
+test("Wi-Fi calling lists what the ePDG must reach, and asks for addresses it cannot reach", () => {
+  const need = (interface_: string, nf: string, reachable: boolean) =>
+    ({ interface: interface_, nf, proto: "udp", port: 2123, address: reachable ? "10.0.51.33" : "", from: "the ePDG", reachable }) as Schemas["CoreEPDGNeed"];
+  const run = (needs: Schemas["CoreEPDGNeed"][]) =>
+    imsChecklist({
+      applied: ims({ epdg: "10.0.52.30", aaa_peers: [{ identity: "aaa.epc.mnc001.mcc001.3gppnetwork.org", address: "10.0.52.31", port: 0 }] }),
+      site: site([dnn("ims")]),
+      view: { epdg_needs: needs } as Schemas["CoreIMSView"],
+    }).find((c) => c.key === "wifi")!;
+  const ok = run([need("S2b (GTP-C)", "smf", true)]);
+  assert.equal(ok.state, "met");
+  assert.match(ok.detail, /S2b \(GTP-C\): UDP 2123 on 10\.0\.51\.33 \(SMF\), open to the ePDG/);
+  const stuck = run([need("S2b (GTP-C)", "smf", false)]);
+  assert.equal(stuck.state, "action");
+  assert.match(stuck.todo ?? "", /An address per function/);
+});

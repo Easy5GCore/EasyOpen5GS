@@ -227,7 +227,24 @@ type L2 struct {
 	// Diameter (Rx), the SCP's SBI (N5; the PCF is reached through it) and
 	// BIND (the epc/5gc zones) also listen here, opened to EasyIMS only.
 	// nil: none (EasyIMS can't reach them). Used only while site.ims is on.
+	// PerNF gives every network function its own address on one host
+	// interface, the same plan as L3 (one address per NF, BIND's own) but as
+	// plain host addresses of one subnet: no dummy interfaces, no OSPF. The
+	// S1-MME, S1-U, N2, N3 and IMS-facing bindings are then not used (each is
+	// its NF's own address). nil: the older plan, NFs on 127.0.0.x and the
+	// bindings above.
+	PerNF     *L2PerNF `json:"per_nf,omitempty" required:"false" doc:"L2 with an address per network function (the same addresses as in L3, as host addresses of one subnet on one interface: no OSPF, no dummy interfaces; the router routes the subnet and the UE pools via the UPF's address). Replaces the S1-MME/S1-U/N2/N3/IMS-facing bindings. Absent: the older plan (functions on 127.0.0.x, only the bindings on the host)"`
 	IMSFacing *Binding `json:"ims_facing,omitempty" required:"false" doc:"L2 only, while the EasyIMS settings are on: an address on this host (interface + CIDR, e.g. ens18 192.0.2.230/24; the management address may be reused) that the PCRF's Diameter (Rx, TCP/SCTP 3868), the SCP's SBI (N5, TCP 7777) and BIND (DNS 53 for the epc/5gc zones) also listen on, so EasyIMS can reach them. The firewall opens them to EasyIMS's addresses only. Absent: they answer this host only"`
+}
+
+// L2PerNF is the L2 plan with an address per network function.
+type L2PerNF struct {
+	Interface string `json:"interface" doc:"The host interface (NIC or VLAN) that carries every function's address and faces the RAN, EasyIMS, the ePDG and the router"`
+	Subnet    string `json:"subnet" doc:"The subnet the addresses sit in, with its prefix length (e.g. 10.0.51.0/24). Each function's address is added to the interface with this prefix"`
+	Start     string `json:"start" doc:"The first address handed to a function (never assumed to be .1: the router and other hosts use that). Functions get consecutive free addresses from here, in the order of the table" example:"10.0.51.30"`
+	// NFAddresses maps NF name to its IPv4 address (no prefix).
+	NFAddresses map[string]string `json:"nf_addresses" doc:"Each function's own address (no prefix), allocated from start; editable"`
+	DNSAddress  string            `json:"dns_address,omitempty" required:"false" doc:"BIND's own address (no prefix) on the interface: EasyIMS, the ePDG and DNS clients ask it. Empty: the next free address after the functions'"`
 }
 
 // L3 is the routed plan: one /32 per NF, advertised into OSPF.
@@ -401,6 +418,11 @@ func (s Site) Clone() Site {
 				v := **b
 				*b = &v
 			}
+		}
+		if s.Network.L2.PerNF != nil {
+			pn := *s.Network.L2.PerNF
+			pn.NFAddresses = maps.Clone(pn.NFAddresses)
+			l2.PerNF = &pn
 		}
 		c.Network.L2 = &l2
 	}

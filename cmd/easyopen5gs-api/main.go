@@ -131,6 +131,7 @@ func run(cfgPath string) error {
 		if prov != nil {
 			out.Bindings = append(out.Bindings, prov.FirewallBindings(ctx)...)
 			out.CorePeers = append(out.CorePeers, prov.FirewallPeers(ctx)...)
+			out.EPDGPeers, out.AAAPeers = prov.FirewallEPDG(ctx)
 			out.UEPools = append(out.UEPools, prov.FirewallUEPools(ctx)...)
 		}
 		return out

@@ -140,6 +140,28 @@ func siteL2EasyIMS() (Site, HostFacts) {
 	return s, h
 }
 
+// siteL2PerNF: L2 with an address per function (4G and 5G, next to EasyIMS
+// with a VoWiFi ePDG and its AAA server). Documentation addresses: the
+// subnet 198.51.100.0/24 with the router at .1 and this host at .20, the
+// functions from .30 and BIND after them.
+func siteL2PerNF(ct string) func() (Site, HostFacts) {
+	return func() (Site, HostFacts) {
+		h := docHost()
+		s := defaultsL2(h)
+		s.CoreType = ct
+		s.Identity.MCC, s.Identity.MNC = "001", "01"
+		s.Network.L2 = &L2{PerNF: &L2PerNF{Interface: "ens18", Subnet: "198.51.100.0/24", Start: "198.51.100.30"}}
+		s.DNNs = []DNN{{Name: "internet", Subnet: "10.60.0.0/24", DNS: []string{"8.8.8.8"}, MTU: 1400, NAT: true}}
+		ims := docIMS(s, "198.51.100.10")
+		ims.EPDG = "192.0.2.50"
+		ims.AAAPeers = []AAAPeer{{Identity: "aaa.epc.mnc001.mcc001.3gppnetwork.org", Address: "192.0.2.80"}}
+		ims.ShareMetrics = true
+		ApplyIMS(&s, ims)
+		Resolve(&s, h)
+		return s, h
+	}
+}
+
 // siteL3EasyIMSFull: L3, 4G and 5G, next to EasyIMS with every IMS
 // setting: SMS over IMS, a VoWiFi AAA server on port 3869, metrics shared,
 // EasyIMS's sources and networks, Ut (xcap).
@@ -209,6 +231,8 @@ var goldenCases = []fixture{
 	{"l3-5g", site5GL3},
 	{"l3-easyims", siteL3BGP},
 	{"l2-both-easyims", siteL2EasyIMS},
+	{"l2-pernf", siteL2PerNF(CoreBoth)},
+	{"l2-pernf-4g", siteL2PerNF(Core4G)},
 	{"l3-easyims-full", siteL3EasyIMSFull},
 	{"l3-native-upf", siteL3NativeUPF},
 	{"l3-dns-clients", siteL3DNSClients},

@@ -173,6 +173,9 @@ func Normalize(s *Site) {
 		if f := l2.IMSFacing; f != nil && f.Interface == "" && f.Address == "" {
 			l2.IMSFacing = nil
 		}
+		if pn := l2.PerNF; pn != nil {
+			normalizePerNF(s, pn)
+		}
 		if !has4G(s.CoreType) {
 			l2.S1MME, l2.S1U = nil, nil
 		}
@@ -328,4 +331,35 @@ func trimAll(in []string) []string {
 		}
 	}
 	return out
+}
+
+// normalizePerNF trims the per-NF L2 plan and, once the subnet and the start
+// address are valid, gives every enabled NF that has none the next free
+// address from the start (keeping the ones it has), and BIND the next after
+// them. Nothing is allocated without a start: the planner never assumes .1.
+func normalizePerNF(s *Site, pn *L2PerNF) {
+	pn.Interface = strings.TrimSpace(pn.Interface)
+	pn.Subnet = strings.TrimSpace(pn.Subnet)
+	pn.Start = strings.TrimSpace(pn.Start)
+	pn.DNSAddress = strings.TrimSpace(pn.DNSAddress)
+	for k, v := range pn.NFAddresses {
+		pn.NFAddresses[k] = strings.TrimSpace(v)
+	}
+	p, ok := parseV4Prefix(pn.Subnet)
+	if !ok {
+		return
+	}
+	pn.Subnet = p.Masked().String()
+	if st, ok := parseV4(pn.Start); !ok || !p.Contains(st) {
+		return
+	}
+	if m, err := AllocateFrom(pn.Subnet, pn.Start, EnabledNFs(s.CoreType), pn.NFAddresses); err == nil {
+		for nf, v := range pn.NFAddresses {
+			if _, ok := m[nf]; ok && v != "" && v != m[nf] {
+				m[nf] = v // not an address (or the user's own): validation reports it
+			}
+		}
+		pn.NFAddresses = m
+	}
+	pn.DNSAddress = DNSAllocateFrom(pn.Subnet, pn.Start, pn.NFAddresses, pn.DNSAddress)
 }

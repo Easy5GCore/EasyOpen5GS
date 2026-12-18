@@ -4340,6 +4340,11 @@ export interface components {
             keep?: {
                 [key: string]: string;
             };
+            /**
+             * @description L2 per-NF plan: allocate from this address of the block (the planner never assumes .1) and report BIND's address after the functions'. Empty: from the block's first host (L3)
+             * @example 10.0.51.30
+             */
+            start?: string;
         };
         CoreAllocation: {
             /**
@@ -4619,6 +4624,22 @@ export interface components {
              */
             s6a_ulr_errors: number;
         };
+        CoreEPDGNeed: {
+            /** @description Where it listens; empty when it is host-local (the older L2 plan: it cannot be reached) */
+            address: string;
+            /** @description Who the firewall lets reach it: the ePDG, its AAA servers, or any */
+            from: string;
+            /** @description The VoWiFi interface: S2b (GTP-C), S2b-U (GTP-U), SWx or S6b (Diameter), DNS */
+            interface: string;
+            /** @description The core function that listens */
+            nf: string;
+            /** Format: int64 */
+            port: number;
+            /** @description udp, tcp or sctp */
+            proto: string;
+            /** @description The address is reachable from another host */
+            reachable: boolean;
+        };
         CoreHealth: {
             /**
              * Format: uri
@@ -4735,6 +4756,8 @@ export interface components {
             announced: string[];
             dns_address: string;
             domain_5gc: string;
+            /** @description What the ePDG and its AAA servers must reach (S2b GTP-C and GTP-U, SWx and S6b Diameter, DNS): the address, port, who the firewall lets in, and whether it is reachable from another host (not in the older L2 plan). Empty without an ePDG */
+            epdg_needs?: components["schemas"]["CoreEPDGNeed"][];
             ims_domain: string;
             /** Format: int32 */
             local_asn: number;
@@ -4774,8 +4797,27 @@ export interface components {
             ims_facing?: components["schemas"]["CoreBinding"];
             n2?: components["schemas"]["CoreBinding"];
             n3?: components["schemas"]["CoreBinding"];
+            /** @description L2 with an address per network function (the same addresses as in L3, as host addresses of one subnet on one interface: no OSPF, no dummy interfaces; the router routes the subnet and the UE pools via the UPF's address). Replaces the S1-MME/S1-U/N2/N3/IMS-facing bindings. Absent: the older plan (functions on 127.0.0.x, only the bindings on the host) */
+            per_nf?: components["schemas"]["CoreL2PerNF"];
             s1mme?: components["schemas"]["CoreBinding"];
             s1u?: components["schemas"]["CoreBinding"];
+        };
+        CoreL2PerNF: {
+            /** @description BIND's own address (no prefix) on the interface: EasyIMS, the ePDG and DNS clients ask it. Empty: the next free address after the functions' */
+            dns_address?: string;
+            /** @description The host interface (NIC or VLAN) that carries every function's address and faces the RAN, EasyIMS, the ePDG and the router */
+            interface: string;
+            /** @description Each function's own address (no prefix), allocated from start; editable */
+            nf_addresses: {
+                [key: string]: string;
+            };
+            /**
+             * @description The first address handed to a function (never assumed to be .1: the router and other hosts use that). Functions get consecutive free addresses from here, in the order of the table
+             * @example 10.0.51.30
+             */
+            start: string;
+            /** @description The subnet the addresses sit in, with its prefix length (e.g. 10.0.51.0/24). Each function's address is added to the interface with this prefix */
+            subnet: string;
         };
         CoreL3: {
             area: string;
@@ -7880,7 +7922,7 @@ export interface components {
         NetworkBinding: {
             address: string;
             /** @enum {string} */
-            from?: "mgmt" | "ue" | "core" | "carriers" | "any" | "local" | "";
+            from?: "mgmt" | "ue" | "core" | "carriers" | "epdg" | "aaa" | "any" | "local" | "";
             ports?: string;
             /** @description tcp, udp, tcp+udp, sctp or esp */
             proto?: string;

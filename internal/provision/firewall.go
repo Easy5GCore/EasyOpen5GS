@@ -41,6 +41,16 @@ func Bindings(s core.Site) []network.Binding {
 			from = network.FromCore
 			used = fmt.Sprintf("Open5GS %s %s (EasyIMS)", NFTitle(l.NF), l.Role)
 		}
+		// The ePDG (VoWiFi): S2b GTP-C and GTP-U open to its address, SWx and
+		// S6b Diameter to its AAA servers, nobody else.
+		if a, err := netip.ParseAddr(l.Address); err == nil && !a.IsLoopback() && !l.External {
+			switch core.EPDGOpens(s, l.NF, l.Role) {
+			case "epdg":
+				from, used = network.FromEPDG, fmt.Sprintf("Open5GS %s %s (ePDG)", NFTitle(l.NF), l.Role)
+			case "aaa":
+				from, used = network.FromAAA, fmt.Sprintf("Open5GS %s %s (ePDG AAA)", NFTitle(l.NF), l.Role)
+			}
+		}
 		if l.External {
 			from = network.FromAny
 			if l.RAN != "" {
@@ -117,6 +127,25 @@ func (p *Provisioner) FirewallPeers(ctx context.Context) []string {
 	a := st.Applied.Clone()
 	core.Normalize(&a)
 	return core.IMSPeers(a)
+}
+
+// FirewallEPDG are the ePDG's address and its AAA servers' addresses (the
+// firewall's "epdg" and "aaa" sets), from the plan in force (or the one a
+// deployment acts for).
+func (p *Provisioner) FirewallEPDG(ctx context.Context) (epdg, aaa []string) {
+	of := func(s core.Site) ([]string, []string) {
+		s = s.Clone()
+		core.Normalize(&s)
+		return core.EPDGSources(s), core.AAASources(s)
+	}
+	if s := siteFrom(ctx); s != nil {
+		return of(*s)
+	}
+	st, _, err := p.load(ctx)
+	if err != nil || st.Applied == nil || !st.Deployed {
+		return nil, nil
+	}
+	return of(*st.Applied)
 }
 
 // FirewallBindings are the core's bindings for the network services
