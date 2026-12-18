@@ -6,7 +6,11 @@ Kind=tun
 
 # The native UPF backend opens one queue per worker. networkd never changes
 # an existing device: a deployment that switches the backend deletes ogstun
-# first so this file creates it again.
+# first so this file creates it again. The UPF runs as open5gs and attaches
+# its worker queues itself: the device must be owned by that user, or the
+# kernel refuses the queues (EPERM) when networkd creates ogstun at boot.
 [Tun]
 MultiQueue=yes
+User=open5gs
+Group=open5gs
 [[- end ]]

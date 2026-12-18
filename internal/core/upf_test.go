@@ -87,8 +87,9 @@ func TestRenderUPFBackend(t *testing.T) {
 	if strings.Contains(upf, "receive_batch") {
 		t.Errorf("unset batches rendered:\n%s", upf)
 	}
-	if c := find(files, NetdevPath); !strings.Contains(c, "[Tun]\nMultiQueue=yes") {
-		t.Errorf("native backend TUN is not multi-queue:\n%s", c)
+	if c := find(files, NetdevPath); !strings.Contains(c, "[Tun]\nMultiQueue=yes\nUser=open5gs\nGroup=open5gs") {
+		// Unowned, the device created at boot refuses the UPF's queues (EPERM).
+		t.Errorf("native backend TUN is not multi-queue and owned by open5gs:\n%s", c)
 	}
 	if c := find(files, UPFDropInPath); !strings.Contains(c, "AmbientCapabilities=CAP_BPF") {
 		t.Errorf("native backend lacks CAP_BPF:\n%s", c)
