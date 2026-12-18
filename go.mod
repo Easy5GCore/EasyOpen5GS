@@ -1,6 +1,6 @@
 module github.com/Easy5GCore/EasyOpen5GS
 
-go 1.27
+go 1.27.5
 
 require (
 	filippo.io/age v1.4.0
