@@ -21,6 +21,7 @@ import {
 test("states and impacts have words and fall back safely", () => {
   assert.equal(linkStateInfo("linked").tone, "ok");
   assert.equal(linkStateInfo("overridden").word, "taken over locally");
+  assert.equal(linkStateInfo("subscribers_only").word, "linked · subscribers only");
   assert.equal(linkStateInfo(undefined).word, "not linked");
   assert.equal(linkStateInfo("bogus").word, "not linked");
   assert.equal(impactInfo("disruptive").tone, "err");

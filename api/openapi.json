@@ -9821,6 +9821,7 @@
             "enum": [
               "pairing",
               "linked",
+              "subscribers_only",
               "out_of_step",
               "unreachable",
               "overridden",
@@ -10177,6 +10178,7 @@
             "enum": [
               "pairing",
               "linked",
+              "subscribers_only",
               "out_of_step",
               "unreachable",
               "overridden",
@@ -24171,7 +24173,7 @@
         "x-permission": "link.manage"
       },
       "get": {
-        "description": "State (pairing, linked, out_of_step, unreachable, overridden, unlinked), the peer, scopes, policy, allowed sources, the stored intent, the core's status and checks, EasyIMS's last heartbeat and the newest changes.",
+        "description": "State (pairing, linked, subscribers_only, out_of_step, unreachable, overridden, unlinked), the peer, scopes, policy, allowed sources, the stored intent, the core's status and checks, EasyIMS's last heartbeat and the newest changes.",
         "operationId": "getLink",
         "responses": {
           "200": {

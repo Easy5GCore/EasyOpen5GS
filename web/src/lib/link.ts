@@ -34,6 +34,12 @@ export const linkStates: Record<
     explain:
       "EasyIMS reports every minute (the heartbeat) and its IMS settings are applied here. EasyIMS manages the IMS settings; this core's other settings stay yours.",
   },
+  subscribers_only: {
+    word: "linked · subscribers only",
+    tone: "info",
+    explain:
+      "EasyIMS reads this core's subscribers (and copies SIM keys when the pairing link allowed it). The IMS settings stay yours until EasyIMS starts managing them.",
+  },
   out_of_step: {
     word: "out of step",
     tone: "warn",

@@ -62,7 +62,7 @@ type Drift struct {
 // StatusResult answers GET /link/status (and is the heartbeat's answer
 // without the request).
 type StatusResult struct {
-	LinkState             string          `json:"link_state" enum:"pairing,linked,out_of_step,unreachable,overridden,unlinked" example:"linked"`
+	LinkState             string          `json:"link_state" enum:"pairing,linked,subscribers_only,out_of_step,unreachable,overridden,unlinked" example:"linked"`
 	LinkID                string          `json:"link_id" example:"lnk_01JFX3M7Q2"`
 	CoreRevision          int64           `json:"core_revision" example:"42"`
 	CoreETag              string          `json:"core_etag" example:"\"m42-9b0e1c2d\""`
@@ -98,7 +98,11 @@ func (s *Service) state(ctx context.Context, l *Link) string {
 	if l.LastHeartbeatAt != nil && s.now().Sub(*l.LastHeartbeatAt) > 3*time.Minute {
 		return LinkUnreachable
 	}
-	if l.Intent == nil || l.Applied == nil || l.Applied.Revision != l.Intent.Revision {
+	if l.Intent == nil {
+		// EasyIMS paired without IMS settings (it only reads subscribers).
+		return LinkSubscribersOnly
+	}
+	if l.Applied == nil || l.Applied.Revision != l.Intent.Revision {
 		return LinkOutOfStep
 	}
 	if list, err := s.d.Store.Changes(ctx, l.ID, 10); err == nil {
@@ -389,7 +393,7 @@ func AnnouncedOf(s core.Site) []string { return core.AnnouncedPools(s) }
 
 // LinkView is the link as the core's IMS card shows it (GET /link).
 type LinkView struct {
-	State          string          `json:"state" enum:"pairing,linked,out_of_step,unreachable,overridden,unlinked"`
+	State          string          `json:"state" enum:"pairing,linked,subscribers_only,out_of_step,unreachable,overridden,unlinked"`
 	LinkID         string          `json:"link_id,omitempty" required:"false"`
 	Peer           *Peer           `json:"peer" nullref:"true"`
 	Scopes         []string        `json:"scopes"`
