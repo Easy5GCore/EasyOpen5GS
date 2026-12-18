@@ -98,6 +98,22 @@ EasyIMS over BGP. The values you fill in are your own; the reference lab's are t
 | **Backups** | Encrypted full backups, scheduled and copied off the host, restore onto the same or a new host. |
 | **Security** | Roles and permissions, two-factor sign-in and passkeys, API tokens, service accounts, an audit log and an encrypted secret store. |
 
+## Reference architecture
+
+![L3 logical: OSPF for every service /32, BGP for the UE pools](docs/images/architecture-logical.png)
+
+*The routed lab: OSPF carries every service /32, BGP carries the UE pools to EasyIMS.*
+
+![L3 routed: every service is a /32 on a dummy interface, carried by OSPF](docs/images/architecture-routed.png)
+
+*Every network function has its own /32 on a dummy interface, and the router learns it over OSPF.*
+
+![The three virtual machines](docs/images/architecture-vms.png)
+
+*The three virtual machines of the reference lab: the core, EasyIMS and the ePDG.*
+
+The full explanation is in the [reference architecture guide](docs/guides/reference-architecture.md).
+
 ## Screenshots
 
 | | |
