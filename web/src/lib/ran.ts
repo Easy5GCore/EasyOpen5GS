@@ -61,7 +61,7 @@ export const wifiEPDG = (ues: RANUE[] | null | undefined): string => wifiUEs(ues
 export function wifiSourceTip(src: string | undefined | null): string {
   return src === 'smf'
     ? 'The SMF reported RAT type WLAN for the session (GTP-C Create Session Request on S2b).'
-    : "Recognised by elimination: the SMF holds a 4G-style PDN connection that the MME has no bearer for, which is how a session from the ePDG looks (this core is too old to report the RAT type)."
+    : "Recognised by elimination: the SMF holds a 4G-style PDN connection that the MME has no bearer for, which is how a session from the ePDG looks (the SMF's info API doesn't report the RAT type yet)."
 }
 
 /** plmnLabel turns the info API's "00101" (MCC then MNC) into "001-01";

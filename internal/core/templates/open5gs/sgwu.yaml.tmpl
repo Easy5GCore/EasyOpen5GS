@@ -2,22 +2,6 @@
 [[ template "logger" "sgwu" ]]
 
 sgwu:
-[[- with .Site.SGWU ]][[ if .Native ]]
-  performance:
-    backend: native
-[[- if .Workers ]]
-    workers: [[ .Workers ]]
-[[- end ]]
-[[- if .CPUAffinity ]]
-    cpu_affinity: [[ cpuList .CPUAffinity ]]
-[[- end ]]
-[[- if .ReceiveBatch ]]
-    receive_batch: [[ .ReceiveBatch ]]
-[[- end ]]
-[[- if .TransmitBatch ]]
-    transmit_batch: [[ .TransmitBatch ]]
-[[- end ]]
-[[- end ]][[ end ]]
   pfcp:
     server:
       - address: [[ name "sgwu" "pfcp" ]]

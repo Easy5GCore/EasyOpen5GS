@@ -1,4 +1,4 @@
-# Every YAML key the Globex5GS 2.8.0 (feature/epc-native-userplane 62952cd) config parsers accept, per NF, recovered from the
+# Every YAML key the Globex5GS 2.8.0 (main 2c55795) config parsers accept, per NF, recovered from the
 # C source by cmd/catalog-gen; TestOpen5GSCoverage checks the catalog documents each one.
 # Columns: nf, key path ([] marks list items), status (ok, undocumented, unmapped).
 amf	amf	ok
@@ -2446,14 +2446,6 @@ sgwu	sgwu.gtpu.server[].port	ok
 sgwu	sgwu.gtpu.server[].source_interface	ok
 sgwu	sgwu.gtpu.server[].teid_range	ok
 sgwu	sgwu.gtpu.server[].teid_range_indication	ok
-sgwu	sgwu.performance	ok
-sgwu	sgwu.performance.backend	ok
-sgwu	sgwu.performance.cpu_affinity	ok
-sgwu	sgwu.performance.receive_batch	ok
-sgwu	sgwu.performance.receive_buffer	ok
-sgwu	sgwu.performance.transmit_batch	ok
-sgwu	sgwu.performance.transmit_buffer	ok
-sgwu	sgwu.performance.workers	ok
 sgwu	sgwu.pfcp	ok
 sgwu	sgwu.pfcp.client	ok
 sgwu	sgwu.pfcp.client.sgwc	ok

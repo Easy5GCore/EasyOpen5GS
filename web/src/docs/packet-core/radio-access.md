@@ -155,7 +155,7 @@ Set in [Core settings](/core), step **Core**:
 
 A phone on Wi-Fi Calling reaches the core through the ePDG (IPsec from the phone on SWu, GTP-C to the SMF on S2b), so it has no radio and no MME or AMF context. It shows with a **VoWiFi** badge, **connected**, its IMS address and the time EasyOpen5GS first saw it; **Connected radios** lists the ePDG (the address from the core plan's EasyIMS settings) as a row without an S1/NG association. A phone on LTE and Wi-Fi Calling at once shows both lines.
 
-The SMF reports each session's RAT type: **WLAN** for a session from the ePDG (S2b), **EUTRAN** for one from an eNodeB (S5/S8), **NR** for a 5G one. EasyOpen5GS goes by that. Only a core too old to report it falls back to elimination: a 4G-style PDN connection that the SMF holds but the MME has no bearer for is taken to be an S2b session. The tooltip on the badge says which one applied.
+The core recognises such a session in one of two ways. When the SMF reports RAT type WLAN for it, that is used. Otherwise, a 4G-style PDN connection that the SMF holds but the MME has no bearer for is taken to be an S2b session: the tooltip on the badge says which one applied.
 
 ## Blocking the radios
 

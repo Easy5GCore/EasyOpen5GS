@@ -39,9 +39,6 @@ type Site struct {
 	SUCI SUCI `json:"suci" required:"false"`
 	// UPF is the UPF's data plane (the zero value: the socket backend).
 	UPF UPF `json:"upf" required:"false"`
-	// SGWU is the SGW-U's data plane, the 4G relay between the eNodeBs and
-	// the UPF (the zero value: the socket backend).
-	SGWU SGWU `json:"sgwu" required:"false"`
 	// DNS is what BIND answers beyond the core's own zones: the clients
 	// (phones' Wi-Fi networks) that may ask it and local records.
 	DNS CoreDNS `json:"dns" required:"false"`
@@ -63,8 +60,7 @@ type DNSRecord struct {
 	Address string `json:"address" doc:"IPv4 address the name resolves to" example:"192.0.2.60"`
 }
 
-// UPF and SGW-U data-plane backends (Globex5GS upf.performance.backend and
-// sgwu.performance.backend).
+// UPF data-plane backends (Globex5GS upf.performance.backend).
 const (
 	UPFSocket = "socket"
 	UPFNative = "native"
@@ -92,24 +88,6 @@ type UPF struct {
 
 // Native reports whether the UPF uses the native backend.
 func (u UPF) Native() bool { return u.Backend == UPFNative }
-
-// SGWU is the SGW-U's data plane (Globex5GS sgwu.performance). The native
-// backend relays established S1-U and S5/S8-U bearers on worker threads
-// that share the SGW-U's GTP-U address; anything else (idle buffering,
-// End Markers, indirect forwarding during a handover) stays on the SGW-U's
-// own thread. Socket and native take the same Backend values as the UPF's.
-// The other fields only apply to the native backend and are kept while the
-// socket one is chosen.
-type SGWU struct {
-	Backend       string `json:"backend" enum:",socket,native" example:"native" doc:"socket (default): the SGW-U relays 4G user data in one thread; native: relay worker threads, for more LTE throughput (Globex5GS)"`
-	Workers       int    `json:"workers" minimum:"0" maximum:"32" example:"2" doc:"Native: relay threads, 1-32; 0: one per CPU in cpu_affinity, else up to four the SGW-U picks"`
-	CPUAffinity   []int  `json:"cpu_affinity" required:"false" nullable:"true" example:"[2,3]" doc:"Native: distinct CPU numbers, one per worker (each worker is pinned to one); empty: the workers run on any CPU"`
-	ReceiveBatch  int    `json:"receive_batch" minimum:"0" maximum:"32" doc:"Native: packets read per call, 1-32; 0: 16"`
-	TransmitBatch int    `json:"transmit_batch" minimum:"0" maximum:"32" doc:"Native: packets sent per call, 1-32; 0: 16"`
-}
-
-// Native reports whether the SGW-U uses the native backend.
-func (g SGWU) Native() bool { return g.Backend == UPFNative }
 
 // BGP is the core's BGP speaker: it announces the announced DNNs' UE pools
 // (and nothing else) to its neighbors and accepts nothing from them.
