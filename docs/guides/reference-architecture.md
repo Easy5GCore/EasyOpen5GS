@@ -37,6 +37,14 @@ and EasyIMS keeps a static route to the core (via `192.168.253.229`) as a fallba
 
 ![L3 routed: every service is a /32 on a dummy interface, carried by OSPF](../images/architecture-routed.png)
 
+**L2 alternative, logical:** the same addresses, each product's range a flat subnet with the router as .1; UE pools by static route, no OSPF or BGP.
+
+![L2 logical: the same addresses on flat subnets, UE pools by static route on the router](../images/architecture-l2-logical.png)
+
+**L2 alternative, physical:** every service is a plain host address on its product's VLAN.
+
+![L2 physical: every service is a host address on its product's subnet, router .1 on each](../images/architecture-l2-physical.png)
+
 Each VM advertises its service /32s over the transit VLAN, and the router pair learns all 28. The UE
 pools never enter OSPF: the core announces them to EasyIMS alone over BGP between the two purple
 loopbacks.

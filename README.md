@@ -106,6 +106,14 @@ EasyIMS over BGP. The values you fill in are your own; the reference lab's are t
 
 ![L3 routed: every service is a /32 on a dummy interface, carried by OSPF](docs/images/architecture-routed.png)
 
+**L2 alternative, logical:** the same addresses, each product's range a flat subnet with the router as .1; UE pools by static route, no OSPF or BGP.
+
+![L2 logical: the same addresses on flat subnets, UE pools by static route on the router](docs/images/architecture-l2-logical.png)
+
+**L2 alternative, physical:** every service is a plain host address on its product's VLAN.
+
+![L2 physical: every service is a host address on its product's subnet, router .1 on each](docs/images/architecture-l2-physical.png)
+
 *Every network function has its own /32 on a dummy interface, and the router learns it over OSPF.*
 
 ![The three virtual machines](docs/images/architecture-vms.png)
