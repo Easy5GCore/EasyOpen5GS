@@ -138,6 +138,8 @@ func run(cfgPath string) error {
 	})
 	prov = provision.New(provision.Options{DB: database, Agent: agent, Traced: traced, Secrets: store, Jobs: runner, Audit: auditLog,
 		Engine: engine, Network: netSvc, Log: log, StateDir: cfg.StateDir, Listen: cfg.HTTP.Listen})
+	// The SGW-U and UPF files and the core plan agree on the data plane.
+	engine.SetObserver(prov)
 	// Dynamic routing: keys and passwords in the secret store, each change
 	// as a job, and the FRR exporter's port.
 	netSvc.SetSecrets(store)

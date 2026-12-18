@@ -150,6 +150,9 @@ func (e *Engine) recordIfChanged(ctx context.Context, c Component, path, rawSHA 
 		_ = e.audit.Write(ctx, audit.Entry{Actor: audit.SystemActor, Action: "config.external_change", TargetType: "file", TargetID: path,
 			Result: audit.ResultSuccess, Details: map[string]any{"component": c.Name, "revision": id}})
 		e.log.Info("config: external change recorded", "component", c.Name, "path", path, "revision", id)
+		if e.observer != nil {
+			e.observer.FileChanged(ctx, c.Name, path, masked)
+		}
 	}
 	return nil
 }

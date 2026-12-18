@@ -1215,6 +1215,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/core/cpu-suggestion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A worker count and CPU list for a native SGW-U or UPF on this host
+         * @description Uses this host's CPU count. It leaves out the first CPUs kept for the control plane (CPU 0-1 on small hosts, about a quarter on large ones) and the CPUs in avoid, and proposes up to four workers on neighbouring CPUs. For example, 12 CPUs with the UPF on 4-7: the SGW-U gets 8-11.
+         */
+        get: operations["getCoreCPUSuggestion"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/core/deploy": {
         parameters: {
             query?: never;
@@ -4547,6 +4567,31 @@ export interface components {
              */
             version: string;
         };
+        CoreCPUSuggestion: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/CoreCPUSuggestion.json
+             */
+            readonly $schema?: string;
+            /** @description Suggested CPU list, one per worker, avoiding the reserved CPUs and the avoid list */
+            cpu_affinity: number[];
+            /**
+             * Format: int64
+             * @description This host's CPU count (0: unknown)
+             */
+            cpus: number;
+            /**
+             * Format: int64
+             * @description The first CPUs kept free for the control plane and the rest of the host
+             */
+            reserved: number;
+            /**
+             * Format: int64
+             * @description Suggested workers (0: no CPU is free)
+             */
+            workers: number;
+        };
         CoreComponentDraft: {
             /** @example upf */
             component: string;
@@ -5717,6 +5762,22 @@ export interface components {
             settings?: components["schemas"]["Setting"][];
             /** Format: int64 */
             size: number;
+        };
+        FileNote: {
+            /**
+             * @description The core plan field the finding is about
+             * @example sgwu.cpu_affinity
+             */
+            field?: string;
+            /** @description The file content with the correction applied */
+            fix_content?: string;
+            /** @description What the offered correction does */
+            fix_label?: string;
+            message: string;
+            /** @example /etc/open5gs/sgwu.yaml */
+            path: string;
+            /** @enum {string} */
+            severity: "error" | "warning" | "info";
         };
         FullBackupCreateInputBody: {
             /**
@@ -9551,6 +9612,8 @@ export interface components {
             conflicts: boolean;
             disruptive?: string;
             files: components["schemas"]["FileChange"][];
+            /** @description Findings of the core plan's rules about the files, for example the SGW-U and UPF CPU rules; an error blocks the apply */
+            notes?: components["schemas"]["FileNote"][];
             units: string[];
             validation?: components["schemas"]["ValidateResponse"];
         };
@@ -13419,6 +13482,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CoreAllocation"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getCoreCPUSuggestion: {
+        parameters: {
+            query?: {
+                /** @description CPUs the other function's workers are pinned to, comma separated (for example the UPF's list when asking for the SGW-U) */
+                avoid?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoreCPUSuggestion"];
                 };
             };
             /** @description Error */

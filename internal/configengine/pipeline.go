@@ -48,6 +48,9 @@ type Review struct {
 	Disruptive string                     `json:"disruptive,omitempty"`
 	Validation *agentapi.ValidateResponse `json:"validation,omitempty"`
 	Conflicts  bool                       `json:"conflicts"`
+	// Notes are findings of the core plan's rules about the files (errors
+	// block the apply).
+	Notes []FileNote `json:"notes,omitempty" required:"false" doc:"Findings of the core plan's rules about the files, for example the SGW-U and UPF CPU rules; an error blocks the apply"`
 }
 
 // changedPaths are the paths of the files a review changes.
@@ -99,6 +102,9 @@ func (e *Engine) review(ctx context.Context, c Component, res Resolutions, persi
 		f := &r.Files[i]
 		f.Merged = d.Files[f.Path].Merged
 		f.Conflicts = conflicts[f.Path]
+		if e.observer != nil && !f.Delete {
+			r.Notes = append(r.Notes, e.observer.FileNotes(ctx, c.Name, f.Path, f.Modified)...)
+		}
 	}
 	return r, nil
 }
@@ -279,6 +285,12 @@ func (e *Engine) Apply(ctx context.Context, req ApplyRequest) (uint64, error) {
 	if rev.Validation != nil && !rev.Validation.OK {
 		release()
 		return 0, fmt.Errorf("%w: %s", ErrValidation, firstLine(rev.Validation.Output))
+	}
+	for _, n := range rev.Notes {
+		if n.Severity == "error" {
+			release()
+			return 0, fmt.Errorf("%w: %s", ErrValidation, n.Message)
+		}
 	}
 	d, err := e.loadDraft(ctx, c.Name)
 	if err != nil {
@@ -625,6 +637,13 @@ func (e *Engine) runPlan(ctx context.Context, p *applyPlan, pre *jobs.Log, relea
 				e.rawSHA[p] = s
 			}
 			e.mu.Unlock()
+			if e.observer != nil {
+				for _, f := range files {
+					if !f.Delete {
+						e.observer.FileChanged(sc, c.Name, f.Path, content[f.Path].Content)
+					}
+				}
+			}
 			msg := fmt.Sprintf("Recorded change #%d in the configuration history", changeID)
 			if req.recorded != "" {
 				msg += " " + req.recorded

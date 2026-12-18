@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -149,6 +150,39 @@ func (s *Server) registerCore() {
 				return nil, s.coreErr(err)
 			}
 			return &struct{ Body provision.Host }{Body: *h}, nil
+		})
+
+	type cpuSuggestIn struct {
+		Avoid string `query:"avoid" doc:"CPUs the other function's workers are pinned to, comma separated (for example the UPF's list when asking for the SGW-U)" example:"4,5,6,7"`
+	}
+	huma.Register(s.api, huma.Operation{OperationID: "getCoreCPUSuggestion", Method: http.MethodGet, Path: "/core/cpu-suggestion",
+		Summary: "A worker count and CPU list for a native SGW-U or UPF on this host", Tags: tags,
+		Description: "Uses this host's CPU count. It leaves out the first CPUs kept for the control plane (CPU 0-1 on small hosts, " +
+			"about a quarter on large ones) and the CPUs in avoid, and proposes up to four workers on neighbouring CPUs. " +
+			"For example, 12 CPUs with the UPF on 4-7: the SGW-U gets 8-11."},
+		func(ctx context.Context, in *cpuSuggestIn) (*struct{ Body provision.CPUSuggestion }, error) {
+			if _, err := require(ctx, auth.PermConfigRead); err != nil {
+				return nil, err
+			}
+			if p == nil {
+				return nil, s.coreUnavailable()
+			}
+			var avoid []int
+			for _, f := range strings.Split(in.Avoid, ",") {
+				if f = strings.TrimSpace(f); f == "" {
+					continue
+				}
+				n, err := strconv.Atoi(f)
+				if err != nil || n < 0 || n > 1023 {
+					return nil, huma.Error422UnprocessableEntity("avoid is a comma separated list of CPU numbers")
+				}
+				avoid = append(avoid, n)
+			}
+			sug, err := p.SuggestCPUs(ctx, avoid)
+			if err != nil {
+				return nil, s.coreErr(err)
+			}
+			return &struct{ Body provision.CPUSuggestion }{Body: *sug}, nil
 		})
 
 	type siteOut struct {

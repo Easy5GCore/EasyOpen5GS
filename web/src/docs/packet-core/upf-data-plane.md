@@ -50,3 +50,18 @@ LTE data crosses two GTP-U hops: the eNodeB sends it to the SGW-U (S1-U), and th
 A deployment writes `sgwu.performance` into `sgwu.yaml` and restarts the SGW-U; 4G data stops for those seconds. The SGW-U needs no extra capability. It logs `SGW-U native relay backend` with its worker count when it starts natively, and each worker's relayed packets, bytes and drops when it stops. Check them in [Logs](/logs) for the SGW-U.
 
 The native UPF also forwards LTE default bearers on its workers; a PDN connection with a dedicated bearer, such as a VoLTE call, stays on the UPF's own thread for as long as that bearer exists.
+
+## Suggested CPUs
+
+Choosing **Native** for the SGW-U or the UPF fills **Workers** and **Worker CPUs** from a suggestion when the list is empty or can't work. The server proposes up to four workers on neighbouring CPUs of this host. It leaves out the first CPUs kept for the control plane and the rest of the host (CPU 0 and 1 on a small host, about a quarter of the CPUs on a large one), and the CPUs the other function is pinned to. On a host with 12 CPUs and the UPF on CPUs 4–7, the SGW-U gets 8–11. A list you already have stays as it is when it works. You can change the suggestion.
+
+**Use suggested CPUs** appears under **Worker CPUs** whenever the field has a problem: a CPU that doesn't exist (for example after the VM was resized), a CPU listed twice, or a CPU shared with the other function. The same proposal is `GET /core/cpu-suggestion?avoid=4,5,6,7`.
+
+With the **Socket** backend the SGW-U or UPF runs one thread, so workers and CPU pinning don't apply. The card says so, the file leaves them out, and the plan keeps them for a later switch back.
+
+## The files and the plan agree
+
+The SGW-U and UPF files (`sgwu.yaml`, `upf.yaml`) have a `performance:` block. Two things connect it to the plan:
+
+- **Review applies the plan's rules.** Reviewing a draft of either file checks its `performance:` block with the same rules as the Core page: the same errors (a CPU that doesn't exist, a CPU listed twice, workers and CPUs that don't match) and warnings (a CPU shared with the other function). An error blocks Apply. With backend `socket`, a note says that `workers` and `cpu_affinity` are ignored and offers **Remove workers and cpu_affinity**, which puts the corrected text into the draft.
+- **The plan follows the file.** When the block changes through the file page (an apply or a rollback) or by a hand edit that EasyOpen5GS detects, the plan's SGW-U or UPF fields, both the draft and the plan in force, are set to match. The Core page then shows what runs, and the next core deployment neither fights the file nor renders it again. Only the data-plane fields (backend, workers, CPUs, N6 steering, batches) follow the file; with the socket backend only the backend changes.

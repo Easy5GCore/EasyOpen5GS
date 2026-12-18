@@ -66,6 +66,7 @@ var operationAuth = map[string]opAuth{
 	"getCatalogSchema":             {Permissions: []string{"config.read"}},
 	"getComponent":                 {Permissions: []string{"config.read"}},
 	"getConfigFile":                {Permissions: []string{"config.read"}},
+	"getCoreCPUSuggestion":         {Permissions: []string{"config.read"}},
 	"getCoreHealth":                {Permissions: []string{"config.read"}},
 	"getCoreHost":                  {Permissions: []string{"config.read"}},
 	"getCoreIMS":                   {Permissions: []string{"config.read"}},

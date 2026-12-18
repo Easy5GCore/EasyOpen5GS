@@ -2343,6 +2343,50 @@
         ],
         "type": "object"
       },
+      "CoreCPUSuggestion": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/CoreCPUSuggestion.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "cpu_affinity": {
+            "description": "Suggested CPU list, one per worker, avoiding the reserved CPUs and the avoid list",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "cpus": {
+            "description": "This host's CPU count (0: unknown)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "reserved": {
+            "description": "The first CPUs kept free for the control plane and the rest of the host",
+            "format": "int64",
+            "type": "integer"
+          },
+          "workers": {
+            "description": "Suggested workers (0: no CPU is free)",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "cpus",
+          "reserved",
+          "workers",
+          "cpu_affinity"
+        ],
+        "type": "object"
+      },
       "CoreComponentDraft": {
         "additionalProperties": false,
         "properties": {
@@ -5451,6 +5495,49 @@
           "size",
           "drift",
           "in_draft"
+        ],
+        "type": "object"
+      },
+      "FileNote": {
+        "additionalProperties": false,
+        "properties": {
+          "field": {
+            "description": "The core plan field the finding is about",
+            "examples": [
+              "sgwu.cpu_affinity"
+            ],
+            "type": "string"
+          },
+          "fix_content": {
+            "description": "The file content with the correction applied",
+            "type": "string"
+          },
+          "fix_label": {
+            "description": "What the offered correction does",
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "examples": [
+              "/etc/open5gs/sgwu.yaml"
+            ],
+            "type": "string"
+          },
+          "severity": {
+            "enum": [
+              "error",
+              "warning",
+              "info"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "severity",
+          "message"
         ],
         "type": "object"
       },
@@ -15615,6 +15702,13 @@
             },
             "type": "array"
           },
+          "notes": {
+            "description": "Findings of the core plan's rules about the files, for example the SGW-U and UPF CPU rules; an error blocks the apply",
+            "items": {
+              "$ref": "#/components/schemas/FileNote"
+            },
+            "type": "array"
+          },
           "units": {
             "items": {
               "type": "string"
@@ -22767,6 +22861,54 @@
           }
         },
         "summary": "Assign one /32 per enabled NF from a service block (L3)",
+        "tags": [
+          "core"
+        ],
+        "x-permission": "config.read"
+      }
+    },
+    "/core/cpu-suggestion": {
+      "get": {
+        "description": "Uses this host's CPU count. It leaves out the first CPUs kept for the control plane (CPU 0-1 on small hosts, about a quarter on large ones) and the CPUs in avoid, and proposes up to four workers on neighbouring CPUs. For example, 12 CPUs with the UPF on 4-7: the SGW-U gets 8-11.",
+        "operationId": "getCoreCPUSuggestion",
+        "parameters": [
+          {
+            "description": "CPUs the other function's workers are pinned to, comma separated (for example the UPF's list when asking for the SGW-U)",
+            "explode": false,
+            "in": "query",
+            "name": "avoid",
+            "schema": {
+              "description": "CPUs the other function's workers are pinned to, comma separated (for example the UPF's list when asking for the SGW-U)",
+              "examples": [
+                "4,5,6,7"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoreCPUSuggestion"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "A worker count and CPU list for a native SGW-U or UPF on this host",
         "tags": [
           "core"
         ],

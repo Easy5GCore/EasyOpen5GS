@@ -67,6 +67,7 @@ type Engine struct {
 	byName     map[string]Component
 
 	mu       sync.Mutex
+	observer FileObserver      // sees review and change of component files (may be nil)
 	draftMu  sync.Mutex        // serialises the draft rebases (syncDraft)
 	rawSHA   map[string]string // path -> last seen raw sha (watcher cache)
 	applying map[string]bool   // component -> apply in progress

@@ -10,6 +10,7 @@ import {
   Route,
   Trash2,
 } from "lucide-react";
+import { avoidQuery, cpuListNeedsHelp, socketNote, whySuggest, type CpuSuggestion } from "@/lib/cpusuggest";
 import {
   api,
   unwrap,
@@ -1547,6 +1548,10 @@ function UpfCard({ site, set, problems, facts }: Pick<StepProps, "site" | "set" 
   const upf = { ...upfDefaults, ...site.upf };
   const native = upf.backend === "native";
   const cpus = facts?.cpus ?? 0;
+  // The SGW-U's pinned workers (4G traffic crosses both functions).
+  const otherCpus = has4G(site.core_type as CoreType) && site.sgwu?.backend === "native" ? (site.sgwu.cpu_affinity ?? []) : [];
+  const needsHelp = cpuListNeedsHelp(upf.cpu_affinity, cpus, otherCpus);
+  const showSuggest = !!(err("upf.cpu_affinity") || warn("upf.cpu_affinity")) || (upf.cpu_affinity ?? []).length > 0 && needsHelp;
   const setUpf = (fn: (u: UPF) => void) =>
     set((s) => {
       const u = { ...upfDefaults, ...s.upf };
@@ -1571,11 +1576,23 @@ function UpfCard({ site, set, problems, facts }: Pick<StepProps, "site" | "set" 
           hint="Socket: one thread does all the forwarding. Native: worker threads, each with its own queue on a multi-queue ogstun, for more throughput. Switching restarts the UPF and recreates ogstun."
           error={err("upf.backend")}
         >
-          <Select value={upf.backend || "socket"} onChange={(e) => setUpf((u) => void (u.backend = e.target.value as UPF["backend"]))}>
+          <Select
+            value={upf.backend || "socket"}
+            onChange={(e) => {
+              const backend = e.target.value as UPF["backend"];
+              setUpf((u) => void (u.backend = backend));
+              if (backend === "native" && needsHelp) {
+                fetchCpuSuggestion(otherCpus)
+                  .then((r) => setUpf((u) => void ((u.workers = r.workers), (u.cpu_affinity = r.cpu_affinity ?? []))))
+                  .catch(() => undefined);
+              }
+            }}
+          >
             <option value="socket">Socket (default)</option>
             <option value="native">Native (multithreaded)</option>
           </Select>
         </Field>
+        {!native && <p className="text-[12.5px] text-fg-muted sm:col-span-2">{socketNote("UPF")}</p>}
         {native && (
           <>
             <Field
@@ -1607,6 +1624,13 @@ function UpfCard({ site, set, problems, facts }: Pick<StepProps, "site" | "set" 
                 }
                 placeholder={cpus >= 8 ? "4, 5, 6, 7" : "2, 3"}
               />
+              {showSuggest && (
+                <SuggestCpus
+                  avoid={otherCpus}
+                  reason={whySuggest(upf.cpu_affinity, cpus, otherCpus)}
+                  onPick={(w, c) => setUpf((u) => void ((u.workers = w), (u.cpu_affinity = c)))}
+                />
+              )}
             </Field>
             <Field
               label="N6 steering"
@@ -1631,6 +1655,29 @@ function UpfCard({ site, set, problems, facts }: Pick<StepProps, "site" | "set" 
   );
 }
 
+
+/** Asks the server for a worker count and CPU list that avoids the other function's CPUs. */
+function fetchCpuSuggestion(avoid: number[]): Promise<CpuSuggestion> {
+  return unwrap(api.GET("/core/cpu-suggestion", { params: { query: { avoid: avoidQuery(avoid) } } }));
+}
+
+/** The "Use suggested CPUs" action under a worker CPU list. */
+function SuggestCpus({ reason, avoid, onPick }: { reason: string; avoid: number[]; onPick: (workers: number, cpus: number[]) => void }) {
+  const ask = useMutation({
+    mutationFn: () => fetchCpuSuggestion(avoid),
+    onSuccess: (r) => onPick(r.workers, r.cpu_affinity ?? []),
+  });
+  return (
+    <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[12px] text-fg-muted">
+      <Button size="sm" variant="secondary" loading={ask.isPending} onClick={() => ask.mutate()}>
+        Use suggested CPUs
+      </Button>
+      {reason && <span>{reason}</span>}
+      {ask.isError && <span className="text-err">The suggestion could not be loaded.</span>}
+    </div>
+  );
+}
+
 const sgwuDefaults: SGWU = {
   backend: "socket",
   workers: 0,
@@ -1646,6 +1693,10 @@ function SgwuCard({ site, set, problems, facts }: Pick<StepProps, "site" | "set"
   const sgwu = { ...sgwuDefaults, ...site.sgwu };
   const native = sgwu.backend === "native";
   const cpus = facts?.cpus ?? 0;
+  // The UPF's pinned workers (4G traffic crosses both functions).
+  const otherCpus = site.upf?.backend === "native" ? (site.upf.cpu_affinity ?? []) : [];
+  const needsHelp = cpuListNeedsHelp(sgwu.cpu_affinity, cpus, otherCpus);
+  const showSuggest = !!(err("sgwu.cpu_affinity") || warn("sgwu.cpu_affinity")) || (sgwu.cpu_affinity ?? []).length > 0 && needsHelp;
   const setSgwu = (fn: (g: SGWU) => void) =>
     set((s) => {
       const g = { ...sgwuDefaults, ...s.sgwu };
@@ -1670,11 +1721,24 @@ function SgwuCard({ site, set, problems, facts }: Pick<StepProps, "site" | "set"
           hint="Socket: one thread relays every packet. Native: relay worker threads on the SGW-U's own address, for more LTE throughput; idle phones, End Markers and handover forwarding stay on the SGW-U's thread. Switching restarts the SGW-U: 4G data stops for those seconds."
           error={err("sgwu.backend")}
         >
-          <Select value={sgwu.backend || "socket"} onChange={(e) => setSgwu((g) => void (g.backend = e.target.value as SGWU["backend"]))}>
+          <Select
+            value={sgwu.backend || "socket"}
+            onChange={(e) => {
+              const backend = e.target.value as SGWU["backend"];
+              setSgwu((g) => void (g.backend = backend));
+              // Native needs CPUs of its own: fill them in when the list is empty or can't work.
+              if (backend === "native" && needsHelp) {
+                fetchCpuSuggestion(otherCpus)
+                  .then((r) => setSgwu((g) => void ((g.workers = r.workers), (g.cpu_affinity = r.cpu_affinity ?? []))))
+                  .catch(() => undefined);
+              }
+            }}
+          >
             <option value="socket">Socket (default)</option>
             <option value="native">Native (multithreaded)</option>
           </Select>
         </Field>
+        {!native && <p className="text-[12.5px] text-fg-muted sm:col-span-2">{socketNote("SGW-U")}</p>}
         {native && (
           <>
             <Field
@@ -1706,6 +1770,13 @@ function SgwuCard({ site, set, problems, facts }: Pick<StepProps, "site" | "set"
                 }
                 placeholder="2, 3"
               />
+              {showSuggest && (
+                <SuggestCpus
+                  avoid={otherCpus}
+                  reason={whySuggest(sgwu.cpu_affinity, cpus, otherCpus)}
+                  onPick={(w, c) => setSgwu((g) => void ((g.workers = w), (g.cpu_affinity = c)))}
+                />
+              )}
             </Field>
             <Field label="Receive batch" hint="Packets read per call, 1-32. 0: 16." error={err("sgwu.receive_batch")}>
               <NumberInput value={sgwu.receive_batch} min={0} max={32} onChange={(v) => setSgwu((g) => void (g.receive_batch = v))} />

@@ -51,6 +51,17 @@ export function ReviewDialog({ component, open, onOpenChange, onJump, onHistory 
     onError: (e) => toast.error(errorMessage(e)),
   })
 
+  // A note's correction goes into the draft of its file; the review runs again.
+  const fix = useMutation({
+    mutationFn: (n: { path: string; content: string }) =>
+      unwrap(api.PUT('/config/components/{component}/draft/file', { params: { path: { component: component.name }, query: { path: n.path } }, body: { content: n.content } })),
+    onSuccess: () => {
+      toast.success('The draft was corrected')
+      review.refetch()
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  })
+
   const job = useJob(jobId)
   const done = !!job.data?.finished_at
 
@@ -80,7 +91,8 @@ export function ReviewDialog({ component, open, onOpenChange, onJump, onHistory 
   const files = r?.files ?? []
   const f = files[Math.min(sel, Math.max(0, files.length - 1))]
   const v = r?.validation
-  const blocked = (v && !v.ok) || r?.conflicts
+  const notes = r?.notes ?? []
+  const blocked = (v && !v.ok) || r?.conflicts || notes.some((n) => n.severity === 'error')
 
   return (
     <Dialog
@@ -179,6 +191,22 @@ export function ReviewDialog({ component, open, onOpenChange, onJump, onHistory 
               <Callout tone="info" title="No service restart needed" />
             )}
           </div>
+          {notes.length > 0 && (
+            <ul className="space-y-1.5 rounded-md border border-line px-3 py-2 text-[12.5px]">
+              {notes.map((n, i) => (
+                <li key={i} className="flex flex-wrap items-center gap-2">
+                  {n.severity === 'error' ? <XCircle className="size-4 shrink-0 text-err" /> : <AlertTriangle className="size-4 shrink-0 text-warn" />}
+                  <span className="mono text-[11.5px] text-fg-muted">{n.path.slice(n.path.lastIndexOf('/') + 1)}</span>
+                  <span className="min-w-0 flex-1 text-fg">{n.message}</span>
+                  {n.fix_label && n.fix_content != null && (
+                    <Button size="sm" variant="secondary" loading={fix.isPending} onClick={() => fix.mutate({ path: n.path, content: n.fix_content ?? '' })}>
+                      {n.fix_label}
+                    </Button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
           {files.some((x) => x.merged) && (
             <Callout tone="info" title="Merged onto a changed file">
               {MERGED_NOTE}
