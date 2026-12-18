@@ -206,7 +206,7 @@ func (s addrSet) empty() bool { return len(s.v4) == 0 && len(s.v6) == 0 }
 func FirewallSets(f *Firewall, auto map[string][]string) map[string]addrSet {
 	return map[string]addrSet{
 		"mgmt":     splitFamilies(f.MgmtSources),
-		"ue":       splitFamilies(f.UEPools),
+		"ue":       splitFamilies(append(slices.Clone(f.UEPools), auto["ue"]...)),
 		"core":     splitFamilies(append(slices.Clone(f.CorePeers), auto["core"]...)),
 		"carriers": splitFamilies(auto["carriers"]),
 	}

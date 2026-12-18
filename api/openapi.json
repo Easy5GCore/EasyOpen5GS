@@ -4176,6 +4176,9 @@
           "network": {
             "$ref": "#/components/schemas/CoreNetworking"
           },
+          "speedtest": {
+            "$ref": "#/components/schemas/CoreSpeedTest"
+          },
           "suci": {
             "$ref": "#/components/schemas/CoreSUCI"
           },
@@ -4205,6 +4208,40 @@
         "required": [
           "sst",
           "sd"
+        ],
+        "type": "object"
+      },
+      "CoreSpeedTest": {
+        "additionalProperties": false,
+        "properties": {
+          "dnns": {
+            "description": "The data networks whose gateway address serves the page, by name. Empty: the first data network that is not for IMS or XCAP (the internet one)",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "enabled": {
+            "description": "Serve a speed-test page (LibreSpeed) on the UE pools' gateway addresses: phones open http://\u003cgateway\u003e to measure download, upload, ping and jitter through the core. Off by default",
+            "type": "boolean"
+          },
+          "port": {
+            "description": "TCP port, 1-65535; 0 or empty: 80, so phones need type no port. Reachable from the UE pools only",
+            "examples": [
+              80
+            ],
+            "format": "int64",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "enabled",
+          "port"
         ],
         "type": "object"
       },

@@ -18,6 +18,7 @@ import (
 	"github.com/paulmataruso/easyopen5gs/internal/appconfig"
 	"github.com/paulmataruso/easyopen5gs/internal/backup"
 	"github.com/paulmataruso/easyopen5gs/internal/logging"
+	"github.com/paulmataruso/easyopen5gs/internal/speedtest"
 	"github.com/paulmataruso/easyopen5gs/internal/version"
 )
 
@@ -33,6 +34,13 @@ func main() {
 		return
 	case "net-guard":
 		exitOn(agent.NetGuardCommand())
+		return
+	case "speedtest":
+		// The speed-test service (easyopen5gs-speedtest.service): runs as
+		// an unprivileged user, apart from the agent's socket and files.
+		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+		defer stop()
+		exitOn(speedtest.Command(ctx, flag.Args()[1:]))
 		return
 	}
 	if *showVersion {

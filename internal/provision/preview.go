@@ -362,7 +362,11 @@ func (p *Provisioner) unitPlan(ctx context.Context, pl *plan) ([]UnitAction, err
 			continue
 		}
 		if st.ActiveState == "active" || st.ActiveState == "activating" || st.UnitFileState == "enabled" {
-			out = append(out, UnitAction{Unit: u, Action: ActStop, Reason: "not used by a " + coreTypeName(pl.site.CoreType) + " core (stopped and disabled)"})
+			why := "not used by a " + coreTypeName(pl.site.CoreType) + " core (stopped and disabled)"
+			if u == core.SpeedTestUnit {
+				why = "the speed test is off (stopped and disabled)"
+			}
+			out = append(out, UnitAction{Unit: u, Action: ActStop, Reason: why})
 		}
 	}
 	return nonNil(out), nil

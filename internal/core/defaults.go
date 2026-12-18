@@ -3,6 +3,8 @@ package core
 import (
 	"slices"
 	"strings"
+
+	"github.com/paulmataruso/easyopen5gs/internal/speedtest"
 )
 
 // Default values (the Open5GS package's test PLMN and identities).
@@ -141,6 +143,12 @@ func Normalize(s *Site) {
 	u.N6Steering = strings.ToLower(strings.TrimSpace(u.N6Steering))
 	if u.N6Steering == "" {
 		u.N6Steering = N6Fixed
+	}
+
+	st := &s.SpeedTest
+	st.DNNs = trimAll(st.DNNs)
+	if st.Port == 0 {
+		st.Port = speedtest.DefaultPort
 	}
 
 	n := &s.Network

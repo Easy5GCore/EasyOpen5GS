@@ -3,6 +3,7 @@ package provision
 import (
 	"context"
 	"fmt"
+	"net"
 	"net/netip"
 	"strconv"
 	"strings"
@@ -71,7 +72,35 @@ func Bindings(s core.Site) []network.Binding {
 			out = append(out, network.Binding{Address: x, UsedBy: "BIND DNS (DNS clients)", Proto: proto, Ports: "53", From: network.FromAny})
 		}
 	}
+	// The speed test answers the UE pools only, on the gateway addresses.
+	for _, l := range core.SpeedTestListen(s) {
+		if host, port, err := net.SplitHostPort(l); err == nil {
+			out = append(out, network.Binding{Address: host, UsedBy: "Speed test (LibreSpeed, UEs)", Proto: "tcp", Ports: port, From: network.FromUE})
+		}
+	}
 	return out
+}
+
+// FirewallUEPools are the plan's UE pools (every data network's subnet):
+// the sources the firewall's "UE pools" set is made of, besides the ones
+// the administrator lists. From the plan in force (or the one a deployment
+// acts for).
+func (p *Provisioner) FirewallUEPools(ctx context.Context) []string {
+	pools := func(s core.Site) []string {
+		var out []string
+		for _, cp := range CorePools(s) {
+			out = append(out, cp.Subnet)
+		}
+		return out
+	}
+	if s := siteFrom(ctx); s != nil {
+		return pools(*s)
+	}
+	st, _, err := p.load(ctx)
+	if err != nil || st.Applied == nil || !st.Deployed {
+		return nil
+	}
+	return pools(*st.Applied)
 }
 
 // FirewallPeers are EasyIMS's addresses (P-CSCF, Rx peer) that reach the

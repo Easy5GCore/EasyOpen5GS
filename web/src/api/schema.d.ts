@@ -5161,6 +5161,7 @@ export interface components {
             identity: components["schemas"]["CoreIdentity"];
             ims?: components["schemas"]["CoreIMS"];
             network: components["schemas"]["CoreNetworking"];
+            speedtest?: components["schemas"]["CoreSpeedTest"];
             suci?: components["schemas"]["CoreSUCI"];
             upf?: components["schemas"]["CoreUPF"];
         };
@@ -5168,6 +5169,18 @@ export interface components {
             sd: string;
             /** Format: int64 */
             sst: number;
+        };
+        CoreSpeedTest: {
+            /** @description The data networks whose gateway address serves the page, by name. Empty: the first data network that is not for IMS or XCAP (the internet one) */
+            dnns?: string[] | null;
+            /** @description Serve a speed-test page (LibreSpeed) on the UE pools' gateway addresses: phones open http://<gateway> to measure download, upload, ping and jitter through the core. Off by default */
+            enabled: boolean;
+            /**
+             * Format: int64
+             * @description TCP port, 1-65535; 0 or empty: 80, so phones need type no port. Reachable from the UE pools only
+             * @example 80
+             */
+            port: number;
         };
         CoreState: {
             /**

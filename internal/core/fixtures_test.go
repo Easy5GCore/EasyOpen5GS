@@ -170,6 +170,14 @@ func siteL3NativeUPF() (Site, HostFacts) {
 	return s, h
 }
 
+// siteL3SpeedTest is the full EasyIMS core with the speed test on the
+// internet DNN's gateway (the default) and the IMS DNN's, on port 8080.
+func siteL3SpeedTest() (Site, HostFacts) {
+	s, h := siteL3EasyIMSFull()
+	s.SpeedTest = SpeedTest{Enabled: true, DNNs: []string{"internet", "ims"}, Port: 8080}
+	return s, h
+}
+
 // siteL3DNSClients is the full EasyIMS core serving phones' DNS: the ePDG
 // name, a Wi-Fi network and a management network as DNS clients, the
 // internet DNN handing out the core's DNS address (its pool joins the
@@ -204,4 +212,5 @@ var goldenCases = []fixture{
 	{"l3-easyims-full", siteL3EasyIMSFull},
 	{"l3-native-upf", siteL3NativeUPF},
 	{"l3-dns-clients", siteL3DNSClients},
+	{"l3-speedtest", siteL3SpeedTest},
 }

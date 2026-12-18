@@ -3,6 +3,7 @@ import { useMutation } from "@tanstack/react-query";
 import {
   Cable,
   Cpu,
+  Gauge,
   Globe,
   Plus,
   RefreshCw,
@@ -17,6 +18,7 @@ import {
   type CoreHostFacts as HostFacts,
   type CoreL3 as L3,
   type CoreProblem as Problem,
+  type CoreSpeedTest as SpeedTest,
   type CoreSite as Site,
   type CoreUPF as UPF,
 } from "@/lib/api";
@@ -1060,6 +1062,8 @@ export function DnnStep({ site, set, problems, facts }: StepProps) {
 
       <CoreDnsCard site={site} set={set} problems={problems} />
 
+      <SpeedTestCard site={site} set={set} problems={problems} />
+
       <UpfCard site={site} set={set} problems={problems} facts={facts} />
     </div>
   );
@@ -1157,6 +1161,106 @@ function CoreDnsCard({ site, set, problems }: Pick<StepProps, "site" | "set" | "
           >
             <Plus className="size-3.5" /> Add record
           </Button>
+        </div>
+      </div>
+    </Card>
+  );
+}
+
+const speedDefaults: SpeedTest = { enabled: false, dnns: [], port: 80 };
+
+/** The effective data networks of the speed test: the named ones, else the first plain (non-IMS, non-XCAP) one. */
+function speedTestNetworks(site: Site, st: SpeedTest) {
+  const named = (st.dnns ?? []).map((n) => site.dnns.find((d) => d.name.toLowerCase() === n.toLowerCase())).filter((d) => !!d);
+  if (named.length) return named;
+  const first = site.dnns.find((d) => !d.purpose);
+  return first ? [first] : [];
+}
+
+/** The speed test: a LibreSpeed page on the UE pools' gateway addresses, for phones to measure their path through the core. */
+function SpeedTestCard({ site, set, problems }: Pick<StepProps, "site" | "set" | "problems">) {
+  const err = (f: string) => fieldError(problems, f);
+  const warn = (f: string) => fieldWarning(problems, f);
+  const st = { ...speedDefaults, ...site.speedtest };
+  const setSt = (fn: (x: SpeedTest) => void) =>
+    set((s) => {
+      const x = { ...speedDefaults, ...s.speedtest };
+      fn(x);
+      s.speedtest = x;
+    });
+  const port = st.port || 80;
+  const urls = speedTestNetworks(site, st).map((d) => {
+    const gw = d.gateway || (d.subnet ? firstHost(d.subnet) : "");
+    return gw ? `http://${gw}${port === 80 ? "" : `:${port}`}` : "";
+  });
+  const named = st.dnns ?? [];
+  return (
+    <Card>
+      <CardHeader
+        title={
+          <span className="flex items-center gap-2">
+            <Gauge className="size-4 text-accent" />
+            Speed test
+            {st.enabled && <Badge tone="info">on</Badge>}
+          </span>
+        }
+        description="A LibreSpeed page served on the data networks' gateway addresses (on ogstun): a phone opens it in its browser and measures download, upload, ping and jitter through the radio, the UPF and the core. Nothing is stored."
+      />
+      <div className="grid gap-4 p-4 sm:grid-cols-3">
+        <Field
+          label="Speed test"
+          hint="Off by default. On: the core runs the speed-test service and the firewall opens its port to the UE pools only (never to the management network). It starts and stops with the next deployment."
+        >
+          <div className="flex h-8.5 items-center">
+            <Switch checked={st.enabled} label="Speed test" onCheckedChange={(v) => setSt((x) => void (x.enabled = v))} />
+          </div>
+        </Field>
+        <Field
+          label="Port"
+          hint={warn("speedtest.port") ?? "TCP port, 1-65535. 0 or empty: 80, so phones need type no port. The page is reachable from the UE pools only."}
+          error={err("speedtest.port")}
+        >
+          <NumberInput value={st.port} min={0} max={65535} onChange={(v) => setSt((x) => void (x.port = v))} />
+        </Field>
+        <Field
+          label="Address phones open"
+          hint={
+            st.enabled
+              ? "Type this in the phone's browser (plain http, no certificate). It is the gateway of each chosen data network, so the phone must have a session on that network."
+              : "Shown once the speed test is on: the gateway address of each chosen data network."
+          }
+        >
+          <div className="mono flex min-h-8.5 flex-col justify-center text-sm">{st.enabled ? urls.filter(Boolean).map((u) => <span key={u}>{u}</span>) : <span className="text-fg-subtle">off</span>}</div>
+        </Field>
+        <div className="sm:col-span-3">
+          <Field
+            label="Data networks"
+            hint={
+              warn("speedtest.dnns") ??
+              "Which data networks' gateway addresses serve the page. None selected: the first data network that is not for IMS or XCAP (the internet one). A phone reaches only the gateway of the network its session is on."
+            }
+            error={err("speedtest.dnns") ?? (problems ?? []).find((p) => p.field.startsWith("speedtest.dnns["))?.message}
+          >
+            <div className="flex flex-wrap gap-x-6 gap-y-2">
+              {site.dnns.map((d) => (
+                <div key={d.name} className="flex items-center gap-2 text-sm">
+                  <Switch
+                    checked={named.some((n) => n.toLowerCase() === d.name.toLowerCase())}
+                    label={`Serve on ${d.name}`}
+                    onCheckedChange={(v) =>
+                      setSt((x) => {
+                        const rest = (x.dnns ?? []).filter((n) => n.toLowerCase() !== d.name.toLowerCase());
+                        x.dnns = v ? [...rest, d.name] : rest;
+                      })
+                    }
+                  />
+                  <span>
+                    {d.name} <span className="mono text-fg-subtle">{d.gateway || (d.subnet ? firstHost(d.subnet) : "")}</span>
+                  </span>
+                </div>
+              ))}
+            </div>
+          </Field>
         </div>
       </div>
     </Card>

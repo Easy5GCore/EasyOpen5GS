@@ -95,7 +95,7 @@ func TestUnitsAndRestartOrder(t *testing.T) {
 		t.Errorf("enable %v", en)
 	}
 	wantDis := []string{"open5gs-amfd.service", "open5gs-ausfd.service", "open5gs-udmd.service", "open5gs-udrd.service",
-		"open5gs-pcfd.service", "open5gs-nssfd.service", "open5gs-bsfd.service", "open5gs-seppd.service"}
+		"open5gs-pcfd.service", "open5gs-nssfd.service", "open5gs-bsfd.service", "open5gs-seppd.service", SpeedTestUnit}
 	if !slices.Equal(dis, wantDis) {
 		t.Errorf("disable %v", dis)
 	}
