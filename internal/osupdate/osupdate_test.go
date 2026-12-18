@@ -123,6 +123,9 @@ func TestNeverBatch(t *testing.T) {
 			t.Errorf("%s may be batch-restarted", u)
 		}
 	}
+	if NeverBatch("easyopen5gs-speedtest.service") != "" {
+		t.Error("the speed test should restart with the batch")
+	}
 	if NeverBatch("mongod.service") != "" {
 		t.Error("mongod is excluded")
 	}
