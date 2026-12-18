@@ -301,12 +301,23 @@
             "type": "string"
           },
           "force": {
-            "description": "Apply even though a live file changed since the draft started",
+            "deprecated": true,
+            "description": "Ignored: hand edits are never overwritten without an answer. Answer the conflicts with resolutions",
             "type": "boolean"
           },
           "reason": {
             "maxLength": 512,
             "type": "string"
+          },
+          "resolutions": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "description": "Answers to the conflicts the review lists, per file path, one per conflict in order: live (keep the hand-edited line, the default) or mine (use the draft's line). Apply is refused until every conflict has an answer",
+            "type": "object"
           }
         },
         "type": "object"
@@ -4793,6 +4804,40 @@
         ],
         "type": "object"
       },
+      "DraftConflict": {
+        "additionalProperties": false,
+        "properties": {
+          "answer": {
+            "description": "The answer this review used: live or mine; empty when the place is still unanswered",
+            "type": "string"
+          },
+          "index": {
+            "description": "Position of the conflict in the file (the answers are given in this order)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "line": {
+            "description": "Line of the version the draft started from; 0 when the whole file conflicts",
+            "format": "int64",
+            "type": "integer"
+          },
+          "live": {
+            "description": "The live file's version of the place (the default answer)",
+            "type": "string"
+          },
+          "mine": {
+            "description": "The draft's version of the place",
+            "type": "string"
+          }
+        },
+        "required": [
+          "index",
+          "line",
+          "mine",
+          "live"
+        ],
+        "type": "object"
+      },
       "DraftFile": {
         "additionalProperties": false,
         "properties": {
@@ -4803,6 +4848,10 @@
             "type": "string"
           },
           "delete": {
+            "type": "boolean"
+          },
+          "merged": {
+            "description": "The live file changed after the draft was started and the draft's edits were merged onto it",
             "type": "boolean"
           }
         },
@@ -5188,6 +5237,13 @@
           "conflict": {
             "type": "boolean"
           },
+          "conflicts": {
+            "description": "Places where the draft and the live file changed the same line differently; answer each with live (default) or mine",
+            "items": {
+              "$ref": "#/components/schemas/DraftConflict"
+            },
+            "type": "array"
+          },
           "delete": {
             "type": "boolean"
           },
@@ -5196,6 +5252,10 @@
           },
           "language": {
             "type": "string"
+          },
+          "merged": {
+            "description": "The file changed outside EasyOpen5GS after the draft was started; the draft's edits were merged onto it",
+            "type": "boolean"
           },
           "modified": {
             "type": "string"
@@ -5246,6 +5306,10 @@
           },
           "draft": {
             "type": "string"
+          },
+          "draft_merged": {
+            "description": "The file changed outside EasyOpen5GS after the draft was started; the draft's edits were merged onto it",
+            "type": "boolean"
           },
           "draft_stale": {
             "description": "The draft was made against an older version of the live file: applying it would revert the newer changes; rebase (POST .../draft/rebase) or discard it",
@@ -10870,6 +10934,10 @@
       "ManagedFile": {
         "additionalProperties": false,
         "properties": {
+          "draft_merged": {
+            "description": "The file changed outside EasyOpen5GS after the draft was started; the draft's edits were merged onto it",
+            "type": "boolean"
+          },
           "draft_stale": {
             "description": "The draft was made against an older version of the live file: applying it would revert the newer changes; rebase (POST .../draft/rebase) or discard it",
             "type": "boolean"
@@ -15498,6 +15566,31 @@
         ],
         "type": "object"
       },
+      "ReviewInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/ReviewInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "resolutions": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "description": "Answers to the conflicts the review lists (files[].conflicts), per file path: one answer per conflict in order, live (keep the hand-edited live line, the default) or mine (use the draft's line); an empty string is unanswered",
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
       "Revision": {
         "additionalProperties": false,
         "properties": {
@@ -15717,6 +15810,13 @@
           "conflict": {
             "type": "boolean"
           },
+          "conflicts": {
+            "description": "Places where the draft and the live file changed the same line differently; answer each with live (default) or mine",
+            "items": {
+              "$ref": "#/components/schemas/DraftConflict"
+            },
+            "type": "array"
+          },
           "delete": {
             "type": "boolean"
           },
@@ -15734,6 +15834,10 @@
           },
           "live_sha": {
             "type": "string"
+          },
+          "merged": {
+            "description": "The file changed outside EasyOpen5GS after the draft was started; the draft's edits were merged onto it",
+            "type": "boolean"
           },
           "modified": {
             "type": "string"
@@ -22114,6 +22218,7 @@
     },
     "/config/components/{component}/review": {
       "post": {
+        "description": "A draft made against an older version of a live file (a hand edit, a core deployment) is first merged onto the live file, line by line, and saved (files[].merged). Where both changed the same line differently the file is listed with its conflicts; answer them in the body (resolutions) to see the result. Nothing is overwritten without an answer.",
         "operationId": "reviewDraft",
         "parameters": [
           {
@@ -22125,6 +22230,16 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewInputBody"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "content": {

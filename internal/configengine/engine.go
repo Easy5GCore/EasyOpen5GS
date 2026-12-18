@@ -67,6 +67,7 @@ type Engine struct {
 	byName     map[string]Component
 
 	mu       sync.Mutex
+	draftMu  sync.Mutex        // serialises the draft rebases (syncDraft)
 	rawSHA   map[string]string // path -> last seen raw sha (watcher cache)
 	applying map[string]bool   // component -> apply in progress
 }
@@ -116,7 +117,10 @@ type ManagedFile struct {
 	InDraft      bool   `json:"in_draft"`
 	// DraftStale: the file's draft was made against another version of the
 	// live file (a core deployment or an outside edit changed it since).
-	DraftStale bool `json:"draft_stale,omitempty" doc:"The draft was made against an older version of the live file: applying it would revert the newer changes; rebase (POST .../draft/rebase) or discard it"`
+	// DraftMerged: the draft was merged onto a live file that changed
+	// outside EasyOpen5GS after the draft was started.
+	DraftMerged bool `json:"draft_merged,omitempty" doc:"The file changed outside EasyOpen5GS after the draft was started; the draft's edits were merged onto it"`
+	DraftStale  bool `json:"draft_stale,omitempty" doc:"The draft was made against an older version of the live file: applying it would revert the newer changes; rebase (POST .../draft/rebase) or discard it"`
 }
 
 func (e *Engine) rel(c Component, p string) string {
@@ -181,7 +185,7 @@ func (e *Engine) Files(ctx context.Context, name string) ([]ManagedFile, error) 
 	if err != nil {
 		return nil, err
 	}
-	draft, err := e.loadDraft(ctx, name)
+	draft, _, err := e.syncDraft(ctx, c, nil, false)
 	if err != nil {
 		return nil, err
 	}
@@ -199,6 +203,7 @@ func (e *Engine) Files(ctx context.Context, name string) ([]ManagedFile, error) 
 			var df DraftFile
 			df, mf.InDraft = draft.Files[f.Path]
 			mf.DraftStale = mf.InDraft && draftStale(df, f.SHA256)
+			mf.DraftMerged = mf.InDraft && df.Merged
 		}
 		out = append(out, mf)
 	}
@@ -273,7 +278,7 @@ func (e *Engine) FileWith(ctx context.Context, name, path string, opts FileOptio
 	if f := formatFor(c.Name, path); f != nil {
 		out.Format = f.Name()
 	}
-	d, err := e.loadDraft(ctx, name)
+	d, _, err := e.syncDraft(ctx, c, nil, false)
 	if err != nil {
 		return nil, err
 	}
@@ -284,6 +289,7 @@ func (e *Engine) FileWith(ctx context.Context, name, path string, opts FileOptio
 			out.Draft = &s
 			out.InDraft = true
 			out.DraftStale = draftStale(df, fi.SHA256)
+			out.DraftMerged = df.Merged
 			effective = df.Content
 		}
 	}
@@ -342,6 +348,9 @@ type DraftFile struct {
 	Content    string `json:"content"`
 	BaseRawSHA string `json:"base_raw_sha"` // live file sha when the draft started ("" = new file)
 	Delete     bool   `json:"delete,omitempty"`
+	// Merged: the live file changed outside the draft after it was started
+	// and the draft's edits were merged onto it (see syncDraft).
+	Merged bool `json:"merged,omitempty" doc:"The live file changed after the draft was started and the draft's edits were merged onto it"`
 }
 
 // Draft is a component's shared draft.
@@ -398,10 +407,12 @@ func (e *Engine) saveDraft(ctx context.Context, d *Draft, userID uint64) error {
 
 // GetDraft returns the component's draft (nil if none).
 func (e *Engine) GetDraft(ctx context.Context, name string) (*Draft, error) {
-	if _, err := e.Component(name); err != nil {
+	c, err := e.Component(name)
+	if err != nil {
 		return nil, err
 	}
-	return e.loadDraft(ctx, name)
+	d, _, err := e.syncDraft(ctx, c, nil, false)
+	return d, err
 }
 
 // PutDraftFile sets a file's draft content (Advanced mode).

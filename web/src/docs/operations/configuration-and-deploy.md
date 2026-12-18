@@ -67,12 +67,18 @@ If any step fails, the previous files are restored and the services restarted au
 
 ### Conflicts and outside edits
 
-A **conflict** on a component page means a live file changed after your draft was started: someone applied another change, or edited the file outside EasyOpen5GS. Review says so: "Some live files changed outside EasyOpen5GS after this draft was started. Applying overwrites those changes (they stay in the revision history)." You must tick **Overwrite** before Apply is enabled.
+Your hand edits are respected: EasyOpen5GS never writes back the old content of a file that was changed outside your draft.
 
-**A draft made against an older file.** A core deployment (Core setup, Data networks, IMS & voice, SUCI keys) renders the Open5GS, freeDiameter and BIND files again. When it rewrites a file that has an unapplied component draft, the draft becomes **stale**: it was made against the version before the deployment, so applying it as it is would undo the deployment's change. The file list marks the file, and the file shows "This draft was made against an older file" with two buttons:
+**A file changed after you started editing.** When the live file changes under an unapplied draft (a hand edit in a terminal, a core deployment that rendered it again, a rollback), the draft follows it. EasyOpen5GS compares three versions, line by line: the file your draft started from (taken from the revision history), your draft, and the live file. A line only one side changed takes that side's version. So a draft that changes `backend` merges cleanly with a hand edit of the `workers` and `cpu_affinity` lines next to it. The draft is saved with the new live file as its base, and the file page and Review show "This file was changed outside EasyOpen5GS after you started editing; your edits were merged onto it." with a link to the revision history. Nothing needs confirming.
 
-- **Rebase** puts your draft's edits on top of the current live file. It compares three versions: the file your draft started from (taken from the revision history), your draft, and the live file. Lines only one side changed take that side's version. When both changed the same lines, nothing is changed and the message names the places; edit the draft in Advanced mode, or discard it. When the live file already has all your edits, the file's draft is dropped.
-- **Discard** drops the file's draft.
+**A real conflict** is a line that both your draft and the live file changed, differently. The draft is then left as it was, the file is marked, and Review lists each such place with two choices:
+
+- **Keep the live line** (the default) keeps the hand edit.
+- **Use my edit** replaces the hand edit with your line. It is never chosen for you.
+
+Review shows the result of your choices, and Apply stays disabled until every conflict has an answer (through the API: `resolutions` on `POST /config/components/{component}/review` and `/apply`). The old `force` field of the apply request is ignored. Rebase on the file page tries the merge again, and Discard drops the file's draft. If the version the draft started from is no longer in the history, the whole file is one conflict: keep the live file (drop the draft) or use the draft.
+
+**Core deployments protect hand edits in every file they write.** A core deployment merges your edits the same way, for component files and for the other files it writes (systemd network files, drop-ins): the rendering and your edit on different lines merge, a file the rendering doesn't change keeps your edit as it is, and a line both changed blocks the deployment until you choose. The first deployment after an upgrade has no record of what it wrote to the files without a component, so it replaces them as before and records the rendering; the protection starts with the next one.
 
 Before a core deployment, its review lists every open component draft, and warns about those the deployment will make stale (and those that already are).
 

@@ -221,6 +221,9 @@ func (p *Provisioner) deploySpec(req DeployRequest, prev stored, pl *plan) jobs.
 	var (
 		snaps   []snapshot
 		written = map[string]string{} // path -> sha256 written
+		// prevBases: the bases of files without a component as they were
+		// before this deployment recorded its own (restored on a rollback).
+		prevBases map[string]fileBase
 		// touched are the units the job restarted or started with the new
 		// files, restarted again once the files are back on a rollback.
 		touched []string
@@ -266,6 +269,7 @@ func (p *Provisioner) deploySpec(req DeployRequest, prev stored, pl *plan) jobs.
 			return nil
 		}},
 		{Name: "Write configuration files", Do: func(sc *jobs.StepContext) error {
+			prevBases = map[string]fileBase{}
 			for _, pf := range pl.preview.Files {
 				switch pf.Edits {
 				case EditsKept:
@@ -299,6 +303,7 @@ func (p *Provisioner) deploySpec(req DeployRequest, prev stored, pl *plan) jobs.
 						return err
 					}
 					if live.Content == f.Content {
+						p.recordFileBase(sc, pl, f, prevBases)
 						sc.Log.File(jobs.FileDiff{Component: component(f.Path), Path: f.Path, Language: languageOf(f.Path), Unchanged: true, Note: "already as rendered"})
 						continue
 					}
@@ -347,9 +352,19 @@ func (p *Provisioner) deploySpec(req DeployRequest, prev stored, pl *plan) jobs.
 					}
 				}
 			}
+			for _, f := range changed {
+				p.recordFileBase(sc, pl, f, prevBases)
+			}
 			sc.Detail(fmt.Sprintf("%d of %d files written", len(items), len(pl.files)))
 			return nil
 		}, Undo: func(sc *jobs.StepContext) error {
+			for path, old := range prevBases {
+				if old.ok {
+					_ = p.saveFileBase(sc, path, old.content)
+				} else {
+					_ = p.deleteFileBase(sc, path)
+				}
+			}
 			if len(snaps) > 0 {
 				var items []agentapi.FileWrite
 				for _, sn := range snaps {

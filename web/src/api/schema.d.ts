@@ -1045,7 +1045,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Diff the draft against the live files and run the native validator */
+        /**
+         * Diff the draft against the live files and run the native validator
+         * @description A draft made against an older version of a live file (a hand edit, a core deployment) is first merged onto the live file, line by line, and saved (files[].merged). Where both changed the same line differently the file is listed with its conflicts; answer them in the body (resolutions) to see the result. Nothing is overwritten without an answer.
+         */
         post: operations["reviewDraft"];
         delete?: never;
         options?: never;
@@ -3737,9 +3740,16 @@ export interface components {
              * @example /api/v1/schemas/ApplyInputBody.json
              */
             readonly $schema?: string;
-            /** @description Apply even though a live file changed since the draft started */
+            /**
+             * @deprecated
+             * @description Ignored: hand edits are never overwritten without an answer. Answer the conflicts with resolutions
+             */
             force?: boolean;
             reason?: string;
+            /** @description Answers to the conflicts the review lists, per file path, one per conflict in order: live (keep the hand-edited line, the default) or mine (use the draft's line). Apply is refused until every conflict has an answer */
+            resolutions?: {
+                [key: string]: string[];
+            };
         };
         ApplyOutputBody: {
             /**
@@ -5454,10 +5464,30 @@ export interface components {
             /** Format: int64 */
             updated_by?: number;
         };
+        DraftConflict: {
+            /** @description The answer this review used: live or mine; empty when the place is still unanswered */
+            answer?: string;
+            /**
+             * Format: int64
+             * @description Position of the conflict in the file (the answers are given in this order)
+             */
+            index: number;
+            /**
+             * Format: int64
+             * @description Line of the version the draft started from; 0 when the whole file conflicts
+             */
+            line: number;
+            /** @description The live file's version of the place (the default answer) */
+            live: string;
+            /** @description The draft's version of the place */
+            mine: string;
+        };
         DraftFile: {
             base_raw_sha: string;
             content: string;
             delete?: boolean;
+            /** @description The live file changed after the draft was started and the draft's edits were merged onto it */
+            merged?: boolean;
         };
         Entry: {
             aliases?: string[];
@@ -5589,9 +5619,13 @@ export interface components {
             /** Format: int64 */
             added: number;
             conflict?: boolean;
+            /** @description Places where the draft and the live file changed the same line differently; answer each with live (default) or mine */
+            conflicts?: components["schemas"]["DraftConflict"][];
             delete?: boolean;
             diff: string;
             language: string;
+            /** @description The file changed outside EasyOpen5GS after the draft was started; the draft's edits were merged onto it */
+            merged?: boolean;
             modified: string;
             new?: boolean;
             original: string;
@@ -5609,6 +5643,8 @@ export interface components {
             readonly $schema?: string;
             catalog?: components["schemas"]["FileCatalog"];
             draft?: string;
+            /** @description The file changed outside EasyOpen5GS after the draft was started; the draft's edits were merged onto it */
+            draft_merged?: boolean;
             /** @description The draft was made against an older version of the live file: applying it would revert the newer changes; rebase (POST .../draft/rebase) or discard it */
             draft_stale?: boolean;
             drift: boolean;
@@ -7681,6 +7717,8 @@ export interface components {
             ticket: string;
         };
         ManagedFile: {
+            /** @description The file changed outside EasyOpen5GS after the draft was started; the draft's edits were merged onto it */
+            draft_merged?: boolean;
             /** @description The draft was made against an older version of the live file: applying it would revert the newer changes; rebase (POST .../draft/rebase) or discard it */
             draft_stale?: boolean;
             drift: boolean;
@@ -9463,6 +9501,18 @@ export interface components {
             units: string[];
             validation?: components["schemas"]["ValidateResponse"];
         };
+        ReviewInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/ReviewInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description Answers to the conflicts the review lists (files[].conflicts), per file path: one answer per conflict in order, live (keep the hand-edited live line, the default) or mine (use the draft's line); an empty string is unanswered */
+            resolutions?: {
+                [key: string]: string[];
+            };
+        };
         Revision: {
             /**
              * Format: uri
@@ -9537,12 +9587,16 @@ export interface components {
             /** Format: int64 */
             added: number;
             conflict?: boolean;
+            /** @description Places where the draft and the live file changed the same line differently; answer each with live (default) or mine */
+            conflicts?: components["schemas"]["DraftConflict"][];
             delete?: boolean;
             diff: string;
             external?: boolean;
             in_draft?: boolean;
             language: string;
             live_sha: string;
+            /** @description The file changed outside EasyOpen5GS after the draft was started; the draft's edits were merged onto it */
+            merged?: boolean;
             modified: string;
             new?: boolean;
             original: string;
@@ -13007,7 +13061,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewInputBody"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {

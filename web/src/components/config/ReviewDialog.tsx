@@ -10,16 +10,26 @@ import { DiffViewer } from '@/components/monaco/editors'
 import { SideNav, SideNavLabel } from '@/components/layout/SidePanel'
 import { JobSteps, JobSummary, useJob } from './JobProgress'
 
-export function ReviewDialog({ component, open, onOpenChange, onJump }: { component: ComponentInfo; open: boolean; onOpenChange: (v: boolean) => void; onJump?: (path: string, line: number) => void }) {
+import { MERGED_NOTE } from '@/lib/staledraft'
+
+export function ReviewDialog({ component, open, onOpenChange, onJump, onHistory }: { component: ComponentInfo; open: boolean; onOpenChange: (v: boolean) => void; onJump?: (path: string, line: number) => void; onHistory?: () => void }) {
   const qc = useQueryClient()
   const [sel, setSel] = useState(0)
   const [reason, setReason] = useState('')
-  const [force, setForce] = useState(false)
+  // answers[path][i]: the answer to conflict i of a file (live = keep the hand-edited line).
+  const [answers, setAnswers] = useState<Record<string, string[]>>({})
   const [jobId, setJobId] = useState<number>()
 
   const review = useQuery({
-    queryKey: ['review', component.name],
-    queryFn: () => unwrap(api.POST('/config/components/{component}/review', { params: { path: { component: component.name } } })),
+    queryKey: ['review', component.name, JSON.stringify(answers)],
+    queryFn: () =>
+      unwrap(
+        api.POST('/config/components/{component}/review', {
+          params: { path: { component: component.name } },
+          body: { resolutions: answers },
+        }),
+      ),
+    placeholderData: (prev) => prev,
     enabled: open && !jobId,
     gcTime: 0,
     staleTime: 0,
@@ -29,14 +39,14 @@ export function ReviewDialog({ component, open, onOpenChange, onJump }: { compon
     if (open) {
       setSel(0)
       setReason('')
-      setForce(false)
+      setAnswers({})
       setJobId(undefined)
     }
   }, [open])
 
   const apply = useMutation({
     mutationFn: () =>
-      unwrap(api.POST('/config/components/{component}/apply', { params: { path: { component: component.name } }, body: { reason: reason || undefined, force: force || undefined } })),
+      unwrap(api.POST('/config/components/{component}/apply', { params: { path: { component: component.name } }, body: { reason: reason || undefined, resolutions: answers } })),
     onSuccess: (r) => setJobId(r.job_id),
     onError: (e) => toast.error(errorMessage(e)),
   })
@@ -55,10 +65,22 @@ export function ReviewDialog({ component, open, onOpenChange, onJump }: { compon
   }, [done, job.data, qc, component.name, component.title])
 
   const r = review.data
+  // Every conflict starts on its default answer: keep the live (hand-edited) line.
+  useEffect(() => {
+    if (!r) return
+    let next: Record<string, string[]> | undefined
+    for (const x of r.files ?? []) {
+      const cs = x.conflicts ?? []
+      if (!cs.length || cs.every((c) => c.answer)) continue
+      next ??= { ...answers }
+      next[x.path] = cs.map((c, i) => answers[x.path]?.[i] || c.answer || 'live')
+    }
+    if (next) setAnswers(next)
+  }, [r, answers])
   const files = r?.files ?? []
   const f = files[Math.min(sel, Math.max(0, files.length - 1))]
   const v = r?.validation
-  const blocked = (v && !v.ok) || (r?.conflicts && !force)
+  const blocked = (v && !v.ok) || r?.conflicts
 
   return (
     <Dialog
@@ -157,15 +179,26 @@ export function ReviewDialog({ component, open, onOpenChange, onJump }: { compon
               <Callout tone="info" title="No service restart needed" />
             )}
           </div>
-          {r.conflicts && (
-            <div className="flex items-center gap-3 rounded-md border border-warn/30 bg-warn-soft px-3 py-2 text-[12.5px]">
-              <ShieldAlert className="size-4 shrink-0 text-warn" />
-              <p className="flex-1 text-fg">
-                Some live files changed outside EasyOpen5GS after this draft was started. Applying overwrites those changes (they stay in the revision history).
+          {files.some((x) => x.merged) && (
+            <Callout tone="info" title="Merged onto a changed file">
+              {MERGED_NOTE}
+              {onHistory && (
+                <>
+                  {' '}
+                  <button className="text-accent hover:underline" onClick={onHistory}>
+                    Open the revision history
+                  </button>
+                  .
+                </>
+              )}
+            </Callout>
+          )}
+          {files.some((x) => (x.conflicts ?? []).length > 0) && (
+            <div className="rounded-md border border-warn/30 bg-warn-soft px-3 py-2 text-[12.5px]">
+              <p className="flex items-center gap-1.5 text-fg">
+                <ShieldAlert className="size-4 shrink-0 text-warn" />
+                Both the live file and your draft changed the same line. Nothing is overwritten unless you choose your edit: by default the live (hand-edited) line stays.
               </p>
-              <label className="flex items-center gap-2 text-fg">
-                <input type="checkbox" checked={force} onChange={(e) => setForce(e.target.checked)} /> Overwrite
-              </label>
             </div>
           )}
           <div className="flex min-h-0 flex-1 overflow-hidden rounded-md border border-line">
@@ -192,13 +225,36 @@ export function ReviewDialog({ component, open, onOpenChange, onJump }: { compon
                     <span className="mono">{f.path}</span>
                     {f.new && <Badge tone="accent">new file</Badge>}
                     {f.delete && <Badge tone="err">deleted</Badge>}
+                    {f.merged && <Badge tone="info">merged onto a changed file</Badge>}
                     {f.conflict && (
                       <Badge tone="warn">
-                        <AlertTriangle className="size-3" /> changed on disk
+                        <AlertTriangle className="size-3" /> needs an answer
                       </Badge>
                     )}
                     <span className="ml-auto">live ← → draft</span>
                   </div>
+                  {(f.conflicts ?? []).length > 0 && (
+                    <ul className="max-h-48 space-y-2 overflow-auto border-b border-line px-3 py-2">
+                      {(f.conflicts ?? []).map((c, i) => {
+                        const ans = answers[f.path]?.[i] || c.answer || 'live'
+                        const set = (v: string) => setAnswers((cur) => ({ ...cur, [f.path]: (f.conflicts ?? []).map((_, j) => (j === i ? v : cur[f.path]?.[j] || 'live')) }))
+                        return (
+                          <li key={i} className="text-[12px]">
+                            <p className="text-fg-muted">{c.line ? `Line ${c.line}` : 'Whole file'}</p>
+                            {(['live', 'mine'] as const).map((k) => (
+                              <label key={k} className="flex items-start gap-2">
+                                <input type="radio" name={`${f.path}#${i}`} checked={ans === k} onChange={() => set(k)} className="mt-1" />
+                                <span className="min-w-0">
+                                  <span className="font-medium">{k === 'live' ? 'Keep the live line (default)' : 'Use my edit'}</span>
+                                  <pre className="mono whitespace-pre-wrap text-[11.5px] text-fg-muted">{(k === 'live' ? c.live : c.mine) || '(removed)'}</pre>
+                                </span>
+                              </label>
+                            ))}
+                          </li>
+                        )
+                      })}
+                    </ul>
+                  )}
                   <div className="min-h-0 flex-1">
                     <DiffViewer original={f.original} modified={f.modified} language={f.language} path={f.path} />
                   </div>

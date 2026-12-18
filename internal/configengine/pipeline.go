@@ -29,7 +29,12 @@ type FileChange struct {
 	Removed  int    `json:"removed"`
 	New      bool   `json:"new,omitempty"`
 	Delete   bool   `json:"delete,omitempty"`
-	Conflict bool   `json:"conflict,omitempty"` // live file changed since the draft started
+	Conflict bool   `json:"conflict,omitempty"` // the draft and the live file changed the same lines: needs an answer
+	// Merged: the live file changed outside the draft; the draft's edits
+	// were merged onto it.
+	Merged bool `json:"merged,omitempty" doc:"The file changed outside EasyOpen5GS after the draft was started; the draft's edits were merged onto it"`
+	// Conflicts are the places to answer (live or mine) before applying.
+	Conflicts []DraftConflict `json:"conflicts,omitempty" required:"false" doc:"Places where the draft and the live file changed the same line differently; answer each with live (default) or mine"`
 
 	liveSHA string // sha256 of the live file the review read ("" if absent)
 }
@@ -68,20 +73,34 @@ func diffStats(d string) (added, removed int) {
 }
 
 // Review builds the review of the component's draft, including native
-// validation of the draft.
-func (e *Engine) Review(ctx context.Context, name string) (*Review, error) {
+// validation of the draft. The draft first follows the live files (see
+// syncDraft); res answers the conflicts that remain.
+func (e *Engine) Review(ctx context.Context, name string, res Resolutions) (*Review, error) {
 	c, err := e.Component(name)
 	if err != nil {
 		return nil, err
 	}
-	d, err := e.loadDraft(ctx, name)
+	return e.review(ctx, c, res, false)
+}
+
+func (e *Engine) review(ctx context.Context, c Component, res Resolutions, persistResolved bool) (*Review, error) {
+	d, conflicts, err := e.syncDraft(ctx, c, res, persistResolved)
 	if err != nil {
 		return nil, err
 	}
 	if d == nil || len(d.Files) == 0 {
 		return nil, ErrNoChanges
 	}
-	return e.reviewFiles(ctx, c, d.Files)
+	r, err := e.reviewFiles(ctx, c, d.Files)
+	if err != nil {
+		return nil, err
+	}
+	for i := range r.Files {
+		f := &r.Files[i]
+		f.Merged = d.Files[f.Path].Merged
+		f.Conflicts = conflicts[f.Path]
+	}
+	return r, nil
 }
 
 // reviewFiles diffs the given file contents against the live files and runs
@@ -220,9 +239,10 @@ type ApplyRequest struct {
 	ActorID   uint64
 	ActorName string
 	ActorIP   string
-	// Force applies even if the live file changed since the draft started
-	// (after the admin reviewed the three-way situation).
-	Force bool
+	// Resolutions answer the places where the draft and a hand-edited live
+	// file changed the same line (live keeps the hand edit, mine uses the
+	// draft's line). Apply stays blocked until every one has an answer.
+	Resolutions Resolutions
 }
 
 type snapshotFile struct {
@@ -246,12 +266,12 @@ func (e *Engine) Apply(ctx context.Context, req ApplyRequest) (uint64, error) {
 	// The review (live files read, native validation) runs before the job
 	// exists; its events become the job's first ones.
 	pre := jobs.NewPrelude()
-	rev, err := e.Review(jobs.WithLog(ctx, pre), c.Name)
+	rev, err := e.review(jobs.WithLog(ctx, pre), c, req.Resolutions, true)
 	if err != nil {
 		release()
 		return 0, err
 	}
-	if rev.Conflicts && !req.Force {
+	if rev.Conflicts {
 		release()
 		return 0, ErrConflict
 	}
@@ -274,7 +294,7 @@ func (e *Engine) Apply(ctx context.Context, req ApplyRequest) (uint64, error) {
 		trigger += ": " + req.Reason
 	}
 	return e.runPlan(ctx, &applyPlan{
-		c: c, files: rev.Files, content: d.Files, force: req.Force,
+		c: c, files: rev.Files, content: d.Files,
 		since: "the draft was started", basis: "the draft started from",
 		source: SourceEasyOpen5GS, reason: req.Reason,
 		actorID: req.ActorID, actorName: req.ActorName, actorIP: req.ActorIP,

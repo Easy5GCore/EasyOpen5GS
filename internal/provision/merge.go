@@ -41,6 +41,16 @@ func (p *Provisioner) mergeEdits(ctx context.Context, f *core.File, live string,
 			return editOutcome{}, err
 		}
 		base, hasBase = b, ok
+	} else if exists && c == "" {
+		// A file without a component: the deployment's own record of it.
+		// With none (the first deployment since this was added) the
+		// rendering replaces the file, as before, and the base is
+		// recorded from then on.
+		b, ok, err := p.loadFileBase(ctx, f.Path)
+		if err != nil {
+			return editOutcome{}, err
+		}
+		base, hasBase = b, ok
 	}
 	ours := live // the live file as compared and merged
 	if zone {

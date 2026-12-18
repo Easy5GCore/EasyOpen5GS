@@ -57,41 +57,28 @@ func TestStaleDraftRebase(t *testing.T) {
 		}
 	}
 	deploy(v2)
-	if !stale() {
-		t.Fatal("the draft is not marked stale after the core deployment")
-	}
-	ods, err := r.e.OpenDrafts(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var found bool
-	for _, d := range ods {
-		if d.Component == r.comp {
-			found = len(d.Files) == 1 && d.Files[0].Stale
-		}
-	}
-	if !found {
-		t.Errorf("open drafts: %+v", ods)
-	}
-
-	// Rebase: the draft keeps its logger change on top of the new rendering.
-	res, err := r.e.RebaseDraft(ctx, r.comp, "", 0)
-	if err != nil || !res.Applied || res.Files[0].Result != RebaseRebased {
-		t.Fatalf("rebase: %v %+v", err, res)
+	// The draft follows the live file on its own: its edits are merged
+	// onto the new rendering and the file says so.
+	if stale() {
+		t.Fatal("the draft is still stale after the core deployment: it should have been merged")
 	}
 	fc, _ := r.e.File(ctx, r.comp, r.main)
-	if fc.Draft == nil || !strings.Contains(*fc.Draft, "n3.upf.example") || !strings.Contains(*fc.Draft, "level: debug") {
-		t.Errorf("rebased draft:\n%v", fc.Draft)
+	if fc.Draft == nil || !strings.Contains(*fc.Draft, "n3.upf.example") || !strings.Contains(*fc.Draft, "level: debug") || !fc.DraftMerged {
+		t.Errorf("merged draft (merged=%v):\n%v", fc.DraftMerged, fc.Draft)
 	}
-	if stale() {
-		t.Error("still stale after the rebase")
+	ods, err := r.e.OpenDrafts(ctx)
+	if err != nil || len(ods) == 0 || ods[0].Files[0].Stale {
+		t.Fatalf("open drafts: %v %+v", err, ods)
 	}
 
-	// Another deployment changes the line the draft changed: conflict, and
-	// the draft is left as it was.
+	// Another deployment changes the line the draft changed: a conflict,
+	// and the draft is left as it was.
 	before := *fc.Draft
 	deploy(strings.Replace(v2, "level: info", "level: warning", 1))
-	res, err = r.e.RebaseDraft(ctx, r.comp, r.main, 0)
+	if !stale() {
+		t.Fatal("a conflicting change must leave the draft stale")
+	}
+	res, err := r.e.RebaseDraft(ctx, r.comp, r.main, 0)
 	if !errors.Is(err, ErrRebase) || res == nil || res.Applied || res.Files[0].Result != RebaseConflict || len(res.Files[0].Conflicts) == 0 {
 		t.Fatalf("conflicting rebase: %v %+v", err, res)
 	}
@@ -99,22 +86,95 @@ func TestStaleDraftRebase(t *testing.T) {
 		t.Error("a conflicting rebase changed the draft or cleared its stale mark")
 	}
 
-	// The live file catches up with the draft: rebasing drops the file.
+	// The live file catches up with the draft: the draft of it is dropped.
 	deploy(before)
-	if !stale() {
-		t.Fatal("not stale")
-	}
-	if fc, _ := r.e.File(ctx, r.comp, r.main); fc.Draft == nil {
-		t.Fatal("draft gone early")
-	}
-	// The draft's base is the "warning" version now gone from disk: merge
-	// against it gives the live file itself.
-	res, err = r.e.RebaseDraft(ctx, r.comp, "", 0)
-	if err != nil || !res.Applied || res.Files[0].Result != RebaseDropped {
-		t.Fatalf("catch-up rebase: %v %+v", err, res)
-	}
 	if fc, _ := r.e.File(ctx, r.comp, r.main); fc.Draft != nil {
 		t.Error("the draft still holds a file the live one already matches")
+	}
+}
+
+const sgwuBase = "sgwu:\n  gtpu:\n    backend: native\n    workers: 2\n    cpu_affinity: [2, 3]\n  metrics:\n    port: 9090\n"
+
+// The owner's case: a hand edit of workers and cpu_affinity, a draft edit
+// of backend. The draft follows the hand edit; applying keeps it.
+func TestDraftFollowsHandEdit(t *testing.T) {
+	r := newRollbackEnv(t)
+	ctx := context.Background()
+	r.apply(t, map[string]string{r.main: sgwuBase}, "initial")
+	if err := r.e.PutDraftFile(ctx, r.comp, r.main, strings.Replace(sgwuBase, "backend: native", "backend: socket", 1), 0); err != nil {
+		t.Fatal(err)
+	}
+	live := strings.Replace(strings.Replace(sgwuBase, "workers: 2", "workers: 4", 1), "[2, 3]", "[8, 9, 10, 11]", 1)
+	r.agent.set(r.main, live)
+	want := "sgwu:\n  gtpu:\n    backend: socket\n    workers: 4\n    cpu_affinity: [8, 9, 10, 11]\n  metrics:\n    port: 9090\n"
+
+	d, err := r.e.GetDraft(ctx, r.comp)
+	if err != nil || d.Files[r.main].Content != want || !d.Files[r.main].Merged {
+		t.Fatalf("draft: %v %+v", err, d)
+	}
+	rev, err := r.e.Review(ctx, r.comp, nil)
+	if err != nil || rev.Conflicts || len(rev.Files) != 1 || !rev.Files[0].Merged || rev.Files[0].Modified != want {
+		t.Fatalf("review: %v %+v", err, rev)
+	}
+	id, err := r.e.Apply(ctx, ApplyRequest{Component: r.comp})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.wait(t, id)
+	if got := r.agent.get(r.main); got != want {
+		t.Errorf("live after apply:\n%s", got)
+	}
+}
+
+// A real conflict is answered per place; the hand edit is the default
+// answer to pick and nothing is applied before every place has one.
+func TestDraftConflictNeedsAnswers(t *testing.T) {
+	r := newRollbackEnv(t)
+	ctx := context.Background()
+	r.apply(t, map[string]string{r.main: sgwuBase}, "initial")
+	draft := strings.Replace(strings.Replace(sgwuBase, "workers: 2", "workers: 3", 1), "port: 9090", "port: 9191", 1)
+	if err := r.e.PutDraftFile(ctx, r.comp, r.main, draft, 0); err != nil {
+		t.Fatal(err)
+	}
+	r.agent.set(r.main, strings.Replace(strings.Replace(sgwuBase, "workers: 2", "workers: 4", 1), "port: 9090", "port: 9292", 1))
+
+	rev, err := r.e.Review(ctx, r.comp, nil)
+	if err != nil || !rev.Conflicts || len(rev.Files[0].Conflicts) != 2 {
+		t.Fatalf("review: %v %+v", err, rev)
+	}
+	c0 := rev.Files[0].Conflicts[0]
+	if !strings.Contains(c0.Mine, "workers: 3") || !strings.Contains(c0.Live, "workers: 4") {
+		t.Errorf("conflict: %+v", c0)
+	}
+	if _, err := r.e.Apply(ctx, ApplyRequest{Component: r.comp}); !errors.Is(err, ErrConflict) {
+		t.Fatalf("apply without answers: %v", err)
+	}
+	// One answer of two is not enough.
+	if _, err := r.e.Apply(ctx, ApplyRequest{Component: r.comp, Resolutions: Resolutions{r.main: {ResolveLive, ""}}}); !errors.Is(err, ErrConflict) {
+		t.Fatalf("apply with one answer: %v", err)
+	}
+	if _, err := r.e.Review(ctx, r.comp, Resolutions{r.main: {"bogus", ""}}); err == nil {
+		t.Error("an unknown answer was accepted")
+	}
+	// Review with answers shows the result without saving it.
+	rev, err = r.e.Review(ctx, r.comp, Resolutions{r.main: {ResolveLive, ResolveMine}})
+	if err != nil || rev.Conflicts || !strings.Contains(rev.Files[0].Modified, "workers: 4") || !strings.Contains(rev.Files[0].Modified, "port: 9191") {
+		t.Fatalf("answered review: %v %+v", err, rev)
+	}
+	if a := rev.Files[0].Conflicts; len(a) != 2 || a[0].Answer != ResolveLive || a[1].Answer != ResolveMine {
+		t.Errorf("answered conflicts are listed with their answers: %+v", a)
+	}
+	if fc, _ := r.e.File(ctx, r.comp, r.main); !fc.DraftStale {
+		t.Error("a review saved the answers")
+	}
+	id, err := r.e.Apply(ctx, ApplyRequest{Component: r.comp, Resolutions: Resolutions{r.main: {ResolveLive, ResolveMine}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.wait(t, id)
+	want := strings.Replace(strings.Replace(sgwuBase, "workers: 2", "workers: 4", 1), "port: 9090", "port: 9191", 1)
+	if got := r.agent.get(r.main); got != want {
+		t.Errorf("live after apply:\n%s", got)
 	}
 }
 

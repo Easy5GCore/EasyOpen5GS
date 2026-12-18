@@ -8,28 +8,80 @@ import (
 	"strings"
 )
 
+// Conflict is one place where both sides changed the same base lines
+// differently. Where both sides replaced a region line for line, each line
+// is its own conflict; any other overlap is one conflict for the region.
+type Conflict struct {
+	// Line is the 1-based line of the base where the region starts.
+	Line int
+	// Ours and Theirs are the two versions of the region, with their newlines.
+	Ours, Theirs []string
+}
+
+// Side is the answer to one conflict.
+type Side int
+
+// Answers to a conflict. Unset keeps ours (and leaves the conflict open).
+const (
+	Unset Side = iota
+	Ours
+	Theirs
+)
+
 // Merge3 merges two line-based edits of base: ours (for example the live
 // file with the admin's edits, or a draft) and theirs (a new rendering, or
 // the live file the draft must catch up with). It reports the lines
 // where both changed the same place differently. Like diff3, a region that
-// only one side changed takes that side's version.
+// only one side changed takes that side's version; unlike diff3, where
+// both sides replaced a region line for line, each line is resolved on its
+// own, so neighbouring edits of different lines don't conflict.
 func Merge3(base, ours, theirs string) (string, []string) {
+	merged, cs := Merge3Detail(base, ours, theirs, nil)
+	var out []string
+	for _, c := range cs {
+		out = append(out, fmt.Sprintf("near line %d: %s", c.Line, summarize(c.Ours, c.Theirs)))
+	}
+	return merged, out
+}
+
+// Merge3Detail is Merge3 with the conflicts in full and an answer for each:
+// pick[i] says whose version of conflict i the result takes (Unset, or a
+// missing entry, keeps ours). It returns every conflict, answered or not.
+func Merge3Detail(base, ours, theirs string, pick []Side) (string, []Conflict) {
 	b, o, t := splitKeep(base), splitKeep(ours), splitKeep(theirs)
 	mo, mt := matchLines(b, o), matchLines(b, t)
 	var out []string
-	var conflicts []string
-	i, jo, jt := 0, 0, 0
+	var conflicts []Conflict
+	choose := func(line int, ro, rt []string) []string {
+		i := len(conflicts)
+		conflicts = append(conflicts, Conflict{Line: line + 1, Ours: ro, Theirs: rt})
+		if i < len(pick) && pick[i] == Theirs {
+			return rt
+		}
+		return ro // the admin's text; the caller decides
+	}
 	resolve := func(rb, ro, rt []string, baseLine int) {
 		switch {
 		case equal(ro, rb):
 			out = append(out, rt...)
 		case equal(rt, rb), equal(ro, rt):
 			out = append(out, ro...)
+		case len(ro) == len(rb) && len(rt) == len(rb):
+			for i := range rb {
+				switch {
+				case ro[i] == rb[i]:
+					out = append(out, rt[i])
+				case rt[i] == rb[i], ro[i] == rt[i]:
+					out = append(out, ro[i])
+				default:
+					out = append(out, choose(baseLine+i, ro[i:i+1], rt[i:i+1])...)
+				}
+			}
 		default:
-			out = append(out, ro...) // keep the admin's text; the caller decides
-			conflicts = append(conflicts, fmt.Sprintf("near line %d: %s", baseLine+1, summarize(ro, rt)))
+			out = append(out, choose(baseLine, ro, rt)...)
 		}
 	}
+	i, jo, jt := 0, 0, 0
 	for {
 		k := i
 		for k < len(b) && (mo[k] < 0 || mt[k] < 0) {

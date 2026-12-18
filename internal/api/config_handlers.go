@@ -21,7 +21,7 @@ func (s *Server) configErr(err error) error {
 	case errors.Is(err, configengine.ErrNoChanges):
 		return huma.Error409Conflict(err.Error())
 	case errors.Is(err, configengine.ErrConflict):
-		return huma.Error409Conflict(err.Error() + "; review the live file and apply with force, or discard the draft")
+		return huma.Error409Conflict(err.Error() + "; review the file and answer each conflict (keep the live line or use yours), or discard the draft")
 	case errors.Is(err, configengine.ErrValidation), errors.Is(err, cfgformat.ErrUnknownSetting), errors.Is(err, configengine.ErrReservedSecret):
 		return huma.Error422UnprocessableEntity(err.Error())
 	case errors.Is(err, configengine.ErrBadTarget):
@@ -310,13 +310,22 @@ func (s *Server) registerConfig() {
 			return &struct{ Body []configengine.OpenDraft }{Body: out}, nil
 		})
 
+	type reviewInput struct {
+		Component string `path:"component"`
+		Body      struct {
+			Resolutions map[string][]string `json:"resolutions,omitempty" doc:"Answers to the conflicts the review lists (files[].conflicts), per file path: one answer per conflict in order, live (keep the hand-edited live line, the default) or mine (use the draft's line); an empty string is unanswered"`
+		} `required:"false"`
+	}
 	huma.Register(s.api, huma.Operation{OperationID: "reviewDraft", Method: http.MethodPost, Path: "/config/components/{component}/review",
-		Summary: "Diff the draft against the live files and run the native validator", Tags: tags},
-		func(ctx context.Context, in *componentPath) (*struct{ Body *configengine.Review }, error) {
+		Summary: "Diff the draft against the live files and run the native validator", Tags: tags,
+		Description: "A draft made against an older version of a live file (a hand edit, a core deployment) is first merged onto the live file, line by line, " +
+			"and saved (files[].merged). Where both changed the same line differently the file is listed with its conflicts; " +
+			"answer them in the body (resolutions) to see the result. Nothing is overwritten without an answer."},
+		func(ctx context.Context, in *reviewInput) (*struct{ Body *configengine.Review }, error) {
 			if _, err := require(ctx, auth.PermConfigWrite); err != nil {
 				return nil, err
 			}
-			r, err := eng.Review(ctx, in.Component)
+			r, err := eng.Review(ctx, in.Component, in.Body.Resolutions)
 			if err != nil {
 				return nil, s.configErr(err)
 			}
@@ -326,8 +335,9 @@ func (s *Server) registerConfig() {
 	type applyInput struct {
 		Component string `path:"component"`
 		Body      struct {
-			Reason string `json:"reason,omitempty" maxLength:"512"`
-			Force  bool   `json:"force,omitempty" doc:"Apply even though a live file changed since the draft started"`
+			Reason      string              `json:"reason,omitempty" maxLength:"512"`
+			Force       bool                `json:"force,omitempty" deprecated:"true" doc:"Ignored: hand edits are never overwritten without an answer. Answer the conflicts with resolutions"`
+			Resolutions map[string][]string `json:"resolutions,omitempty" doc:"Answers to the conflicts the review lists, per file path, one per conflict in order: live (keep the hand-edited line, the default) or mine (use the draft's line). Apply is refused until every conflict has an answer"`
 		}
 	}
 	type applyOutput struct {
@@ -343,7 +353,7 @@ func (s *Server) registerConfig() {
 				return nil, err
 			}
 			id, err := eng.Apply(ctx, configengine.ApplyRequest{Component: in.Component, Reason: in.Body.Reason,
-				ActorID: p.UserID, ActorName: p.Username, ActorIP: clientIP(ctx), Force: in.Body.Force})
+				ActorID: p.UserID, ActorName: p.Username, ActorIP: clientIP(ctx), Resolutions: in.Body.Resolutions})
 			if err != nil {
 				s.auditWrite(ctx, audit.Entry{Action: "config.apply", TargetType: "component", TargetID: in.Component, Result: audit.ResultFailure, Error: err.Error()})
 				return nil, s.configErr(err)

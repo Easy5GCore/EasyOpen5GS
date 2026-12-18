@@ -86,3 +86,70 @@ func TestMergeEditsZoneBaseSerial(t *testing.T) {
 		t.Errorf("status %q, content kept %v", o.status, f.Content == live)
 	}
 }
+
+type memBases map[string]string
+
+func (m memBases) load(_ context.Context, p string) (string, bool, error) {
+	c, ok := m[p]
+	return c, ok, nil
+}
+func (m memBases) save(_ context.Context, p, c string) error { m[p] = c; return nil }
+func (m memBases) delete(_ context.Context, p string) error  { delete(m, p); return nil }
+
+// A file without a component (a systemd network file) keeps hand edits too,
+// from the base the deployment recorded; with no base yet the rendering
+// replaces it, as before, and the base is recorded from then on.
+func TestMergeEditsFileWithoutComponent(t *testing.T) {
+	now := time.Date(2026, 12, 18, 9, 0, 0, 0, time.UTC)
+	path := "/etc/systemd/network/99-example.netdev"
+	base := "[NetDev]\nName=dummy0\nKind=dummy\n\n[Extra]\nMTU=1500\n"
+	bases := memBases{}
+	p := &Provisioner{fileBases: bases}
+	run := func(rendered, live string, overwrite bool) (editOutcome, string) {
+		f := core.File{Path: path, Content: rendered}
+		o, err := p.mergeEdits(context.Background(), &f, live, true, overwrite, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return o, f.Content
+	}
+	// No base yet: replaced without a conflict, whatever the file holds.
+	if o, c := run(base, "# hand edit\n", false); o.status != "" || c != base {
+		t.Errorf("first deployment: %q %q", o.status, c)
+	}
+	bases[path] = base
+	if o, c := run(base, base+"# mine\n", false); o.status != EditsKept || c != base+"# mine\n" {
+		t.Errorf("kept: %q %q", o.status, c)
+	}
+	rendered := strings.Replace(base, "Name=dummy0", "Name=dummy1", 1)
+	hand := strings.Replace(base, "MTU=1500", "MTU=9000", 1)
+	if o, c := run(rendered, hand, false); o.status != EditsMerged || c != strings.Replace(rendered, "MTU=1500", "MTU=9000", 1) {
+		t.Errorf("merged: %q %q", o.status, c)
+	}
+	if o, _ := run(strings.Replace(base, "MTU=1500", "MTU=1400", 1), hand, false); o.status != EditsConflict {
+		t.Errorf("conflict: %q", o.status)
+	}
+	// Neighbouring lines changed on each side merge now.
+	if o, c := run(strings.Replace(base, "Kind=dummy", "Kind=bridge", 1), strings.Replace(base, "Name=dummy0", "Name=mine", 1), false); o.status != EditsMerged || !strings.Contains(c, "Name=mine") || !strings.Contains(c, "Kind=bridge") {
+		t.Errorf("neighbours: %q %q", o.status, c)
+	}
+}
+
+// A deployment records the rendering as the base of a file without a
+// component and remembers the earlier base for a rollback.
+func TestRecordFileBase(t *testing.T) {
+	path := "/etc/systemd/network/99-example.netdev"
+	bases := memBases{path: "old\n"}
+	p := &Provisioner{fileBases: bases}
+	pl := &plan{rendered: map[string]string{path: "rendering\n"}}
+	prev := map[string]fileBase{}
+	p.recordFileBase(context.Background(), pl, core.File{Path: path, Content: "rendering\n# mine\n"}, prev)
+	if bases[path] != "rendering\n" || prev[path] != (fileBase{"old\n", true}) {
+		t.Errorf("base %q prev %+v", bases[path], prev[path])
+	}
+	// A component file is left to the configuration history.
+	p.recordFileBase(context.Background(), pl, core.File{Path: "/etc/open5gs/nrf.yaml", Content: "x"}, prev)
+	if _, ok := bases["/etc/open5gs/nrf.yaml"]; ok {
+		t.Error("recorded a component file")
+	}
+}

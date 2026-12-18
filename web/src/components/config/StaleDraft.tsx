@@ -47,9 +47,9 @@ export function StaleDraftBanner({
     <div className="flex flex-wrap items-center gap-2 border-b border-warn/30 bg-warn-soft px-4 py-1.5 text-[12.5px] text-warn">
       <AlertTriangle className="size-3.5 shrink-0" />
       <span className="min-w-0 flex-1">
-        This draft was made against an older file: the live file changed since (for example a core deployment rendered it
-        again). Applying the draft as it is would undo that change. Rebase puts your edits on top of the current file;
-        Discard drops them.
+        The live file changed outside this draft and one of its lines clashes with your edit, so the draft was not merged
+        automatically. Review &amp; apply lets you choose per line; the live (hand-edited) line is the default. Rebase tries
+        the merge again; Discard drops your edits.
       </span>
       {canWrite && (
         <span className="flex shrink-0 items-center gap-1.5">

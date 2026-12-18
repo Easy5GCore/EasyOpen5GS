@@ -8,6 +8,7 @@ import {
   FileCode2,
   FileText,
   FolderOpen,
+  GitMerge,
   History,
   Save,
   SlidersHorizontal,
@@ -24,6 +25,7 @@ import { SideNav, SideNavLabel } from '@/components/layout/SidePanel'
 import { SettingsView, type SettingChange } from '@/components/config/SettingsView'
 import { ReviewDialog } from '@/components/config/ReviewDialog'
 import { StaleDraftBanner } from '@/components/config/StaleDraft'
+import { MERGED_NOTE } from '@/lib/staledraft'
 import { HistoryDialog, type HistoryTab } from '@/components/config/HistoryDialog'
 import { serviceLabel, serviceTone, useServices } from './services'
 import { ChronyTimePanel, ChronyViewSwitch, type ChronyView } from '@/components/chrony/TimePanel'
@@ -349,6 +351,15 @@ export function ComponentPage() {
                 )}
               </div>
             </div>
+            {file.data?.draft_merged && !file.data?.draft_stale && (
+              <div className="flex items-center gap-2 border-b border-info/40 bg-info-soft px-4 py-1.5 text-[12.5px] text-fg">
+                <GitMerge className="size-3.5 shrink-0 text-info" />
+                <span className="min-w-0 flex-1">{MERGED_NOTE}</span>
+                <button className="shrink-0 text-accent hover:underline" onClick={() => openHistory('versions')}>
+                  Revision history
+                </button>
+              </div>
+            )}
             {file.data?.draft_stale && selected && (
               <StaleDraftBanner
                 component={component}
@@ -437,7 +448,7 @@ export function ComponentPage() {
         </PageActionBar>
       )}
 
-      {reviewOpen && <ReviewDialog component={c} open={reviewOpen} onOpenChange={setReviewOpen} onJump={jumpToFile} />}
+      {reviewOpen && <ReviewDialog component={c} open={reviewOpen} onOpenChange={setReviewOpen} onJump={jumpToFile} onHistory={() => { setReviewOpen(false); openHistory('versions') }} />}
       {historyOpen && (
         <HistoryDialog
           component={component}

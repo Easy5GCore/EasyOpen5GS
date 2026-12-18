@@ -7,6 +7,9 @@
 // Rebase (the draft's edits merged onto the new live file); the core review
 // lists the open drafts and which of them its deployment makes stale.
 
+/** The note on a draft that was merged onto a file changed outside the draft. */
+export const MERGED_NOTE = "This file was changed outside EasyOpen5GS after you started editing; your edits were merged onto it.";
+
 /** One file's rebase outcome (RebaseResult.files[]). */
 export interface RebasedFile {
   rel: string;
@@ -57,7 +60,7 @@ export function draftWarnings(drafts: CoreDraftNote[] | null | undefined): { com
         component: d.component,
         title: d.title,
         tone: "warn" as const,
-        text: `This deployment rewrites ${touched.join(", ")}, which has an unapplied draft. The draft becomes stale: applying it unrebased would undo this deployment's change. Rebase or discard it on the ${d.title} page afterwards.`,
+        text: `This deployment rewrites ${touched.join(", ")}, which has an unapplied draft: your edits are merged onto the new file when you open the ${d.title} page; only a line both changed needs an answer.`,
       };
     }
     if (stale.length) {
@@ -65,7 +68,7 @@ export function draftWarnings(drafts: CoreDraftNote[] | null | undefined): { com
         component: d.component,
         title: d.title,
         tone: "warn" as const,
-        text: `The draft of ${stale.join(", ")} is already stale (the live file changed since it was made). Rebase or discard it on the ${d.title} page.`,
+        text: `The draft of ${stale.join(", ")} has a line that both the draft and the live file changed. Open the ${d.title} page and review it to choose.`,
       };
     }
     return {

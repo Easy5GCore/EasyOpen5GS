@@ -82,15 +82,17 @@ type Engine interface {
 
 // Provisioner deploys the core plan.
 type Provisioner struct {
-	db      *sql.DB
-	agent   Agent
-	traced  jobs.AgentClient
-	secrets *secretstore.Store
-	jobs    *jobs.Runner
-	audit   *audit.Logger
-	engine  Engine
-	net     Network
-	log     *slog.Logger
+	db *sql.DB
+	// fileBases records what deployments wrote to files without a component.
+	fileBases fileBaseStore
+	agent     Agent
+	traced    jobs.AgentClient
+	secrets   *secretstore.Store
+	jobs      *jobs.Runner
+	audit     *audit.Logger
+	engine    Engine
+	net       Network
+	log       *slog.Logger
 	// stateDir holds open5gs-version (written by install.sh).
 	stateDir string
 	// mgmtAddr is the address the web UI listens on.
@@ -138,8 +140,12 @@ func New(o Options) *Provisioner {
 	if o.Log == nil {
 		o.Log = slog.Default()
 	}
-	return &Provisioner{db: o.DB, agent: o.Agent, traced: o.Traced, secrets: o.Secrets, jobs: o.Jobs, audit: o.Audit,
+	pr := &Provisioner{db: o.DB, agent: o.Agent, traced: o.Traced, secrets: o.Secrets, jobs: o.Jobs, audit: o.Audit,
 		engine: o.Engine, net: o.Network, log: o.Log, stateDir: o.StateDir, mgmtAddr: host, settle: 15 * time.Second}
+	if o.DB != nil {
+		pr.fileBases = sqlFileBases{o.DB}
+	}
+	return pr
 }
 
 // stored is the app_settings row.
