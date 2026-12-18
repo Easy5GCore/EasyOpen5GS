@@ -15566,31 +15566,6 @@
         ],
         "type": "object"
       },
-      "ReviewInputBody": {
-        "additionalProperties": false,
-        "properties": {
-          "$schema": {
-            "description": "A URL to the JSON Schema for this object.",
-            "examples": [
-              "/api/v1/schemas/ReviewInputBody.json"
-            ],
-            "format": "uri",
-            "readOnly": true,
-            "type": "string"
-          },
-          "resolutions": {
-            "additionalProperties": {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            },
-            "description": "Answers to the conflicts the review lists (files[].conflicts), per file path: one answer per conflict in order, live (keep the hand-edited live line, the default) or mine (use the draft's line); an empty string is unanswered",
-            "type": "object"
-          }
-        },
-        "type": "object"
-      },
       "Revision": {
         "additionalProperties": false,
         "properties": {
@@ -22218,7 +22193,7 @@
     },
     "/config/components/{component}/review": {
       "post": {
-        "description": "A draft made against an older version of a live file (a hand edit, a core deployment) is first merged onto the live file, line by line, and saved (files[].merged). Where both changed the same line differently the file is listed with its conflicts; answer them in the body (resolutions) to see the result. Nothing is overwritten without an answer.",
+        "description": "A draft made against an older version of a live file (a hand edit, a core deployment) is first merged onto the live file, line by line, and saved (files[].merged). Where both changed the same line differently the file is listed with its conflicts; answer them in an optional JSON body {\"resolutions\": {\"\u003cfile path\u003e\": [\"live\"|\"mine\", ...]}} (one answer per conflict, in order) to see the result. Nothing is overwritten without an answer.",
         "operationId": "reviewDraft",
         "parameters": [
           {
@@ -22232,9 +22207,11 @@
         ],
         "requestBody": {
           "content": {
-            "application/json": {
+            "application/octet-stream": {
               "schema": {
-                "$ref": "#/components/schemas/ReviewInputBody"
+                "contentMediaType": "application/octet-stream",
+                "format": "binary",
+                "type": "string"
               }
             }
           },

@@ -1047,7 +1047,7 @@ export interface paths {
         put?: never;
         /**
          * Diff the draft against the live files and run the native validator
-         * @description A draft made against an older version of a live file (a hand edit, a core deployment) is first merged onto the live file, line by line, and saved (files[].merged). Where both changed the same line differently the file is listed with its conflicts; answer them in the body (resolutions) to see the result. Nothing is overwritten without an answer.
+         * @description A draft made against an older version of a live file (a hand edit, a core deployment) is first merged onto the live file, line by line, and saved (files[].merged). Where both changed the same line differently the file is listed with its conflicts; answer them in an optional JSON body {"resolutions": {"<file path>": ["live"|"mine", ...]}} (one answer per conflict, in order) to see the result. Nothing is overwritten without an answer.
          */
         post: operations["reviewDraft"];
         delete?: never;
@@ -9501,18 +9501,6 @@ export interface components {
             units: string[];
             validation?: components["schemas"]["ValidateResponse"];
         };
-        ReviewInputBody: {
-            /**
-             * Format: uri
-             * @description A URL to the JSON Schema for this object.
-             * @example /api/v1/schemas/ReviewInputBody.json
-             */
-            readonly $schema?: string;
-            /** @description Answers to the conflicts the review lists (files[].conflicts), per file path: one answer per conflict in order, live (keep the hand-edited live line, the default) or mine (use the draft's line); an empty string is unanswered */
-            resolutions?: {
-                [key: string]: string[];
-            };
-        };
         Revision: {
             /**
              * Format: uri
@@ -13063,7 +13051,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ReviewInputBody"];
+                "application/octet-stream": string;
             };
         };
         responses: {

@@ -26,7 +26,8 @@ export function ReviewDialog({ component, open, onOpenChange, onJump, onHistory 
       unwrap(
         api.POST('/config/components/{component}/review', {
           params: { path: { component: component.name } },
-          body: { resolutions: answers },
+          body: JSON.stringify({ resolutions: answers }),
+          headers: { 'Content-Type': 'application/json' },
         }),
       ),
     placeholderData: (prev) => prev,
