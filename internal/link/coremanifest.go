@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/paulmataruso/easyopen5gs/internal/core"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/core"
 )
 
 // ManifestInput is what the core manifest is built from.

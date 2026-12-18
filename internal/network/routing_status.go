@@ -20,8 +20,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/paulmataruso/easyopen5gs/internal/agentapi"
-	"github.com/paulmataruso/easyopen5gs/internal/audit"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/agentapi"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/audit"
 )
 
 // RoutingStatus is the live routing state.

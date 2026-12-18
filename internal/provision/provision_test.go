@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/paulmataruso/easyopen5gs/internal/agentapi"
-	"github.com/paulmataruso/easyopen5gs/internal/core"
-	"github.com/paulmataruso/easyopen5gs/internal/network"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/agentapi"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/core"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/network"
 )
 
 // labHost: management on eth0, an unaddressed transit NIC ens19.

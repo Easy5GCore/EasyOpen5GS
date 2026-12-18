@@ -13,8 +13,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/paulmataruso/easyopen5gs/internal/catalog"
-	"github.com/paulmataruso/easyopen5gs/internal/secretkey"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/catalog"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/secretkey"
 )
 
 // grafanaVersion is the release packaging/observability installs (the

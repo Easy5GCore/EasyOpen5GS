@@ -11,9 +11,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/paulmataruso/easyopen5gs/internal/audit"
-	"github.com/paulmataruso/easyopen5gs/internal/core"
-	"github.com/paulmataruso/easyopen5gs/internal/network"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/audit"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/core"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/network"
 )
 
 // keepVersions is the retention limit; older versions are pruned.

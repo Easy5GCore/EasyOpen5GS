@@ -11,14 +11,14 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
-	"github.com/paulmataruso/easyopen5gs/internal/agentapi"
-	"github.com/paulmataruso/easyopen5gs/internal/audit"
-	"github.com/paulmataruso/easyopen5gs/internal/auth"
-	"github.com/paulmataruso/easyopen5gs/internal/core"
-	"github.com/paulmataruso/easyopen5gs/internal/network"
-	"github.com/paulmataruso/easyopen5gs/internal/nfstatus"
-	"github.com/paulmataruso/easyopen5gs/internal/provision"
-	"github.com/paulmataruso/easyopen5gs/internal/subscribers"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/agentapi"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/audit"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/auth"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/core"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/network"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/nfstatus"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/provision"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/subscribers"
 )
 
 // SubsStatusDeps are the subscriber store and the core-status reader.

@@ -3,8 +3,8 @@ package version
 
 // Set at build time:
 //
-//	-ldflags "-X github.com/paulmataruso/easyopen5gs/internal/version.Version=v0.1.0
-//	          -X github.com/paulmataruso/easyopen5gs/internal/version.Commit=abc123"
+//	-ldflags "-X github.com/Easy5GCore/EasyOpen5GS/internal/version.Version=v0.1.0
+//	          -X github.com/Easy5GCore/EasyOpen5GS/internal/version.Commit=abc123"
 var (
 	Version = "dev"
 	Commit  = "unknown"

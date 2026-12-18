@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/paulmataruso/easyopen5gs/internal/agentapi"
-	"github.com/paulmataruso/easyopen5gs/internal/configengine"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/agentapi"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/configengine"
 )
 
 // The chrony validator accepts exactly the files the chrony configuration

@@ -12,7 +12,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/paulmataruso/easyopen5gs/internal/link"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/link"
 )
 
 // The IMS manifest's optional blocks (smsc, epdg, ocs) and the pairing

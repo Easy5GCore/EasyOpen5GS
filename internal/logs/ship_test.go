@@ -23,8 +23,8 @@ import (
 	"github.com/pkg/sftp"
 	"golang.org/x/crypto/ssh"
 
-	"github.com/paulmataruso/easyopen5gs/internal/agentapi"
-	"github.com/paulmataruso/easyopen5gs/internal/configengine"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/agentapi"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/configengine"
 )
 
 /* ---------- an in-process SSH server with the SFTP subsystem ---------- */

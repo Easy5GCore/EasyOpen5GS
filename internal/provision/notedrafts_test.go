@@ -3,7 +3,7 @@ package provision
 import (
 	"testing"
 
-	"github.com/paulmataruso/easyopen5gs/internal/configengine"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/configengine"
 )
 
 // The core review lists open component drafts and marks the files the

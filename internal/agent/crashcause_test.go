@@ -7,7 +7,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/paulmataruso/easyopen5gs/internal/agentapi"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/agentapi"
 )
 
 // fakeCore is the start of a 64-bit little-endian core file: the ELF

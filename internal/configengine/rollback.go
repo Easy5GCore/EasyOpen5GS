@@ -11,9 +11,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/paulmataruso/easyopen5gs/internal/agentapi"
-	"github.com/paulmataruso/easyopen5gs/internal/cfgformat"
-	"github.com/paulmataruso/easyopen5gs/internal/jobs"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/agentapi"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/cfgformat"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/jobs"
 )
 
 // Rollback errors.

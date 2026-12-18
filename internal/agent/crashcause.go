@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/paulmataruso/easyopen5gs/internal/agentapi"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/agentapi"
 )
 
 // Why a process dumped core: the kernel's own NT_SIGINFO note in the core

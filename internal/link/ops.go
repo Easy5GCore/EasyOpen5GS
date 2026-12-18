@@ -8,11 +8,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/paulmataruso/easyopen5gs/internal/audit"
-	"github.com/paulmataruso/easyopen5gs/internal/core"
-	"github.com/paulmataruso/easyopen5gs/internal/jobs"
-	"github.com/paulmataruso/easyopen5gs/internal/network"
-	"github.com/paulmataruso/easyopen5gs/internal/provision"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/audit"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/core"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/jobs"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/network"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/provision"
 )
 
 // Change kinds.

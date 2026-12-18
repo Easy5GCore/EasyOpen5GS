@@ -14,7 +14,7 @@ import (
 
 	"github.com/coder/websocket"
 
-	"github.com/paulmataruso/easyopen5gs/internal/auth"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/auth"
 )
 
 // TestGrafanaLive runs the proxy against a real Grafana provisioned by

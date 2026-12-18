@@ -22,11 +22,11 @@ import (
 
 	"golang.org/x/time/rate"
 
-	"github.com/paulmataruso/easyopen5gs/internal/auth"
-	"github.com/paulmataruso/easyopen5gs/internal/core"
-	"github.com/paulmataruso/easyopen5gs/internal/jobs"
-	"github.com/paulmataruso/easyopen5gs/internal/network"
-	"github.com/paulmataruso/easyopen5gs/internal/provision"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/auth"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/core"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/jobs"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/network"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/provision"
 )
 
 // Error is a link failure with a stable code (the API's problem type is

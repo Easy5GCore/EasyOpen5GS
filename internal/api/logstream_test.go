@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/paulmataruso/easyopen5gs/internal/ws"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/ws"
 )
 
 // Event topics such as config:<component> are published, not streamed: the

@@ -17,7 +17,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/paulmataruso/easyopen5gs/internal/appconfig"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/appconfig"
 )
 
 // This file holds the real host's implementations of DB, Units and KEK:

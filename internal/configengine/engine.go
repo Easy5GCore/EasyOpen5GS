@@ -23,13 +23,13 @@ import (
 	"sync"
 	"time"
 
-	"github.com/paulmataruso/easyopen5gs/internal/agentapi"
-	"github.com/paulmataruso/easyopen5gs/internal/audit"
-	"github.com/paulmataruso/easyopen5gs/internal/catalog"
-	"github.com/paulmataruso/easyopen5gs/internal/cfgformat"
-	"github.com/paulmataruso/easyopen5gs/internal/jobs"
-	"github.com/paulmataruso/easyopen5gs/internal/secretstore"
-	"github.com/paulmataruso/easyopen5gs/internal/ws"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/agentapi"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/audit"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/catalog"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/cfgformat"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/jobs"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/secretstore"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/ws"
 )
 
 // Errors.

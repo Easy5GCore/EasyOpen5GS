@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/paulmataruso/easyopen5gs/internal/logs"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/logs"
 )
 
 func TestJSONChanges(t *testing.T) {

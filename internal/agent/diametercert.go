@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/paulmataruso/easyopen5gs/internal/agentapi"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/agentapi"
 )
 
 // diameterCertHelper makes sure an NF's freeDiameter certificate is issued

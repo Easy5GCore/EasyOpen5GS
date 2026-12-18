@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/paulmataruso/easyopen5gs/internal/auth"
-	"github.com/paulmataruso/easyopen5gs/internal/core"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/auth"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/core"
 )
 
 func permsOf(scopes []string) []auth.Permission {

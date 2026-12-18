@@ -7,7 +7,7 @@ import (
 	"path"
 	"strings"
 
-	"github.com/paulmataruso/easyopen5gs/web"
+	"github.com/Easy5GCore/EasyOpen5GS/web"
 )
 
 // staticHandler serves the built UI: from Config.WebDir when set (useful

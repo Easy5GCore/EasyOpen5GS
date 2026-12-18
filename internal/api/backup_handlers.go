@@ -14,12 +14,12 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
-	"github.com/paulmataruso/easyopen5gs/internal/agentapi"
-	"github.com/paulmataruso/easyopen5gs/internal/audit"
-	"github.com/paulmataruso/easyopen5gs/internal/auth"
-	"github.com/paulmataruso/easyopen5gs/internal/backup"
-	"github.com/paulmataruso/easyopen5gs/internal/backupfmt"
-	"github.com/paulmataruso/easyopen5gs/internal/jobs"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/agentapi"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/audit"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/auth"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/backup"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/backupfmt"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/jobs"
 )
 
 // Full backups and restores (ADR-0032). The root agent does the work: it

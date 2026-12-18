@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/paulmataruso/easyopen5gs/internal/speedtest"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/speedtest"
 )
 
 // The speed test: a LibreSpeed page and its backend (internal/speedtest)
@@ -29,8 +29,8 @@ const SpeedTestUnitPath = "/etc/systemd/system/" + SpeedTestUnit
 // feature) means on, and an administrator who turned it off stays off.
 type SpeedTest struct {
 	Disabled bool     `json:"disabled" required:"false" doc:"Turn the speed-test page (LibreSpeed on the UE pools' gateway addresses: phones open http://<gateway> to measure download, upload, ping and jitter through the core) off. The page is on by default, so a plan without this field has it on"`
-	DNNs    []string `json:"dnns" required:"false" nullable:"true" doc:"The data networks whose gateway address serves the page, by name. Empty: the first data network that is not for IMS or XCAP (the internet one)"`
-	Port    int      `json:"port" minimum:"0" maximum:"65535" example:"80" doc:"TCP port, 1-65535; 0 or empty: 80, so phones need type no port. Reachable from the UE pools only"`
+	DNNs     []string `json:"dnns" required:"false" nullable:"true" doc:"The data networks whose gateway address serves the page, by name. Empty: the first data network that is not for IMS or XCAP (the internet one)"`
+	Port     int      `json:"port" minimum:"0" maximum:"65535" example:"80" doc:"TCP port, 1-65535; 0 or empty: 80, so phones need type no port. Reachable from the UE pools only"`
 }
 
 // On reports whether the speed test runs.

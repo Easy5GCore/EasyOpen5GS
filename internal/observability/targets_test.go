@@ -7,7 +7,7 @@ import (
 
 	"go.mongodb.org/mongo-driver/v2/bson"
 
-	"github.com/paulmataruso/easyopen5gs/internal/core"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/core"
 )
 
 func TestOpen5GSTargets(t *testing.T) {

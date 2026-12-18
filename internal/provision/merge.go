@@ -4,8 +4,8 @@ import (
 	"context"
 	"time"
 
-	"github.com/paulmataruso/easyopen5gs/internal/core"
-	"github.com/paulmataruso/easyopen5gs/internal/textmerge"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/core"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/textmerge"
 )
 
 // merge3 is textmerge.Merge3: ours is the live file with the admin's edits,

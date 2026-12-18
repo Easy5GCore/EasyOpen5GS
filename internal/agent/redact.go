@@ -4,7 +4,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/paulmataruso/easyopen5gs/internal/logging"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/logging"
 )
 
 // Log redaction: every log line leaves the agent through RedactLogLine

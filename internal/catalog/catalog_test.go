@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/paulmataruso/easyopen5gs/internal/cfgformat"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/cfgformat"
 )
 
 func mustDefault(t *testing.T) *Catalog {

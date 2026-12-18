@@ -10,10 +10,10 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/humatest"
 
-	"github.com/paulmataruso/easyopen5gs/internal/auth"
-	"github.com/paulmataruso/easyopen5gs/internal/core"
-	"github.com/paulmataruso/easyopen5gs/internal/provision"
-	"github.com/paulmataruso/easyopen5gs/internal/suci"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/auth"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/core"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/provision"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/suci"
 )
 
 // fakeSUCI records calls; key 1 exists, key 9 doesn't.

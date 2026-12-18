@@ -62,7 +62,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/paulmataruso/easyopen5gs/internal/catalog"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/catalog"
 )
 
 // Pinned upstream versions. Update these (and re-run) when EasyOpen5GS

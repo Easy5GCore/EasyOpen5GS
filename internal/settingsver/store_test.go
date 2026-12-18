@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/paulmataruso/easyopen5gs/internal/appconfig"
-	"github.com/paulmataruso/easyopen5gs/internal/audit"
-	"github.com/paulmataruso/easyopen5gs/internal/db"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/appconfig"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/audit"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/db"
 )
 
 func testStore(t *testing.T) *Store {

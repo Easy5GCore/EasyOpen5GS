@@ -12,7 +12,7 @@ import (
 
 	"github.com/coder/websocket"
 
-	"github.com/paulmataruso/easyopen5gs/internal/auth"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/auth"
 )
 
 // principalOf builds a principal with the permissions of a built-in role.

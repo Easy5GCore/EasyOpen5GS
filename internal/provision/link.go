@@ -8,8 +8,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/paulmataruso/easyopen5gs/internal/core"
-	"github.com/paulmataruso/easyopen5gs/internal/network"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/core"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/network"
 )
 
 // The plan-from-site path: preview and deploy an explicit site without

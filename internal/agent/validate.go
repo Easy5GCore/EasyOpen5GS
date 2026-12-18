@@ -15,7 +15,7 @@ import (
 
 	"github.com/goccy/go-yaml"
 
-	"github.com/paulmataruso/easyopen5gs/internal/agentapi"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/agentapi"
 )
 
 const stageBase = "/run/easyopen5gs/stage"

@@ -15,10 +15,10 @@ import (
 
 	"golang.org/x/term"
 
-	"github.com/paulmataruso/easyopen5gs/internal/agentapi"
-	"github.com/paulmataruso/easyopen5gs/internal/appconfig"
-	"github.com/paulmataruso/easyopen5gs/internal/backup"
-	"github.com/paulmataruso/easyopen5gs/internal/backupfmt"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/agentapi"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/appconfig"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/backup"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/backupfmt"
 )
 
 // backupCmd makes, checks and restores full backups. create and restore

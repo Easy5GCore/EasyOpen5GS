@@ -11,7 +11,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/paulmataruso/easyopen5gs/internal/agentapi"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/agentapi"
 )
 
 // routingRule is one accept rule for routing.

@@ -10,7 +10,7 @@
 // except by rebasing its ims part after a link deployment.
 package link
 
-import "github.com/paulmataruso/easyopen5gs/internal/core"
+import "github.com/Easy5GCore/EasyOpen5GS/internal/core"
 
 // SchemaVersion is the manifest schema this core speaks; APIVersions the
 // link API versions.

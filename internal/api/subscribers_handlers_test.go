@@ -10,9 +10,9 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/humatest"
 
-	"github.com/paulmataruso/easyopen5gs/internal/auth"
-	"github.com/paulmataruso/easyopen5gs/internal/nfstatus"
-	"github.com/paulmataruso/easyopen5gs/internal/subscribers"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/auth"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/nfstatus"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/subscribers"
 )
 
 // 3GPP TS 35.208 test set 1.

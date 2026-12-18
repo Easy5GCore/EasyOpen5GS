@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/paulmataruso/easyopen5gs/internal/core"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/core"
 )
 
 // TestCoreModelL2RedeployKeepsOwnedAddress: redeploying the same L2 plan

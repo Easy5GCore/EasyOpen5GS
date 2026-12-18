@@ -8,7 +8,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/paulmataruso/easyopen5gs/internal/secrets"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/secrets"
 )
 
 // ErrNotFound is returned for unknown secret names.

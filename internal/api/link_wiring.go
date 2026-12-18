@@ -5,9 +5,9 @@ import (
 	"errors"
 	"time"
 
-	"github.com/paulmataruso/easyopen5gs/internal/audit"
-	"github.com/paulmataruso/easyopen5gs/internal/link"
-	"github.com/paulmataruso/easyopen5gs/internal/version"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/audit"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/link"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/version"
 )
 
 // secretSealer keeps the pairing retry window's token in the secret store

@@ -8,8 +8,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/paulmataruso/easyopen5gs/internal/core"
-	"github.com/paulmataruso/easyopen5gs/internal/network"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/core"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/network"
 )
 
 // nfTitles name the NFs in firewall rules and status pages.

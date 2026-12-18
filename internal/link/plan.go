@@ -7,8 +7,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/paulmataruso/easyopen5gs/internal/core"
-	"github.com/paulmataruso/easyopen5gs/internal/provision"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/core"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/provision"
 )
 
 // Impact classes, from least to most disruptive.

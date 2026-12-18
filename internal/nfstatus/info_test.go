@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/paulmataruso/easyopen5gs/internal/agentapi"
-	"github.com/paulmataruso/easyopen5gs/internal/core"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/agentapi"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/core"
 )
 
 // Shapes as Globex5GS 2.8 serves them (src/mme/enb-info.c, ue-info.c,

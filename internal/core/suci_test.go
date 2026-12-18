@@ -7,7 +7,7 @@ import (
 
 	"github.com/goccy/go-yaml"
 
-	"github.com/paulmataruso/easyopen5gs/internal/suci"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/suci"
 )
 
 func suciKey(t *testing.T, id int, s suci.Scheme, retired bool) SUCIKey {

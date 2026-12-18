@@ -3,7 +3,7 @@ package provision
 import (
 	"context"
 
-	"github.com/paulmataruso/easyopen5gs/internal/audit"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/audit"
 )
 
 // RedeployRestored deploys the core plan in force after a full restore

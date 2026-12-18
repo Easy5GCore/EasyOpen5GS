@@ -12,7 +12,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/paulmataruso/easyopen5gs/internal/agentapi"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/agentapi"
 )
 
 // docASN reports documentation ASNs (RFC 5398).

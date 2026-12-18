@@ -11,8 +11,8 @@ import (
 	"github.com/go-sql-driver/mysql"
 	"github.com/pressly/goose/v3"
 
-	"github.com/paulmataruso/easyopen5gs/internal/appconfig"
-	"github.com/paulmataruso/easyopen5gs/migrations"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/appconfig"
+	"github.com/Easy5GCore/EasyOpen5GS/migrations"
 )
 
 // Open connects to MariaDB using the Unix socket (preferred) or TCP address.

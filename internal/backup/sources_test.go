@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/paulmataruso/easyopen5gs/internal/configengine"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/configengine"
 )
 
 // covered reports whether a full backup copies (and a restore writes

@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/paulmataruso/easyopen5gs/internal/agentapi"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/agentapi"
 )
 
 // LocalAgent is what writes to a local or mounted directory: the root

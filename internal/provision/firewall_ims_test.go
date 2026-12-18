@@ -3,8 +3,8 @@ package provision
 import (
 	"testing"
 
-	"github.com/paulmataruso/easyopen5gs/internal/core"
-	"github.com/paulmataruso/easyopen5gs/internal/network"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/core"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/network"
 )
 
 // L2 with an IMS-facing address: the PCRF's Diameter, the SCP's SBI and

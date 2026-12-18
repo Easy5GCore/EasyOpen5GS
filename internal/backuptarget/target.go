@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/paulmataruso/easyopen5gs/internal/backupfmt"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/backupfmt"
 )
 
 // Kinds of target.

@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/paulmataruso/easyopen5gs/internal/agentapi"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/agentapi"
 )
 
 // fakeAgent is an in-memory agent: files are a map, every unit action succeeds

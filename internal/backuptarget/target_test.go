@@ -22,8 +22,8 @@ import (
 	"github.com/pkg/sftp"
 	"golang.org/x/crypto/ssh"
 
-	"github.com/paulmataruso/easyopen5gs/internal/backupfmt"
-	"github.com/paulmataruso/easyopen5gs/internal/sshkeys"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/backupfmt"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/sshkeys"
 )
 
 func name(host, kind string, t time.Time) string { return backupfmt.FileName(kind, host, t) }

@@ -9,7 +9,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/paulmataruso/easyopen5gs/internal/catalog"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/catalog"
 )
 
 // --- BIND ---

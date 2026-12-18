@@ -16,7 +16,7 @@ import (
 	"github.com/minio/minio-go/v7"
 	"github.com/minio/minio-go/v7/pkg/credentials"
 
-	"github.com/paulmataruso/easyopen5gs/internal/backupfmt"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/backupfmt"
 )
 
 // S3Config is an S3-compatible target (AWS S3, MinIO, Ceph, Backblaze B2,

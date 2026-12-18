@@ -16,15 +16,15 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
-	"github.com/paulmataruso/easyopen5gs/internal/agentapi"
-	"github.com/paulmataruso/easyopen5gs/internal/audit"
-	"github.com/paulmataruso/easyopen5gs/internal/backup"
-	"github.com/paulmataruso/easyopen5gs/internal/backupfmt"
-	"github.com/paulmataruso/easyopen5gs/internal/backupsched"
-	"github.com/paulmataruso/easyopen5gs/internal/backuptarget"
-	"github.com/paulmataruso/easyopen5gs/internal/jobs"
-	"github.com/paulmataruso/easyopen5gs/internal/secretstore"
-	"github.com/paulmataruso/easyopen5gs/internal/sshkeys"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/agentapi"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/audit"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/backup"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/backupfmt"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/backupsched"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/backuptarget"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/jobs"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/secretstore"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/sshkeys"
 )
 
 // Scheduled, off-host backups (ADR-0034). The settings, the targets and

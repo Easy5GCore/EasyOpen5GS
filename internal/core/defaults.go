@@ -4,7 +4,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/paulmataruso/easyopen5gs/internal/speedtest"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/speedtest"
 )
 
 // Default values (the Open5GS package's test PLMN and identities).

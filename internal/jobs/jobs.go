@@ -24,7 +24,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/paulmataruso/easyopen5gs/internal/ws"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/ws"
 )
 
 // Status values.

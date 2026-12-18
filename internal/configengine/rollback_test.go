@@ -14,13 +14,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/paulmataruso/easyopen5gs/internal/agentapi"
-	"github.com/paulmataruso/easyopen5gs/internal/appconfig"
-	"github.com/paulmataruso/easyopen5gs/internal/audit"
-	"github.com/paulmataruso/easyopen5gs/internal/db"
-	"github.com/paulmataruso/easyopen5gs/internal/jobs"
-	"github.com/paulmataruso/easyopen5gs/internal/secrets"
-	"github.com/paulmataruso/easyopen5gs/internal/secretstore"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/agentapi"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/appconfig"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/audit"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/db"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/jobs"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/secrets"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/secretstore"
 )
 
 // --- grouping (no database) ---

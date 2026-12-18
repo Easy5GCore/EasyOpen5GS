@@ -1,4 +1,4 @@
-module github.com/paulmataruso/easyopen5gs
+module github.com/Easy5GCore/EasyOpen5GS
 
 go 1.27
 

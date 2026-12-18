@@ -11,12 +11,12 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Easy5GCore/EasyOpen5GS/internal/audit"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/auth"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/logs"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/network"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/settingsver"
 	"github.com/danielgtaylor/huma/v2"
-	"github.com/paulmataruso/easyopen5gs/internal/audit"
-	"github.com/paulmataruso/easyopen5gs/internal/auth"
-	"github.com/paulmataruso/easyopen5gs/internal/logs"
-	"github.com/paulmataruso/easyopen5gs/internal/network"
-	"github.com/paulmataruso/easyopen5gs/internal/settingsver"
 )
 
 // Version history of the settings that aren't single configuration files

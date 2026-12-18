@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/paulmataruso/easyopen5gs/internal/suci"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/suci"
 )
 
 // SUCI is the 5G subscriber-privacy part of the plan: the home-network

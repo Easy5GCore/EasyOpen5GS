@@ -3,7 +3,7 @@ package provision
 import (
 	"testing"
 
-	"github.com/paulmataruso/easyopen5gs/internal/core"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/core"
 )
 
 func linkSites() (core.Site, core.Site) {

@@ -19,7 +19,7 @@ import (
 
 	"github.com/goccy/go-yaml"
 
-	"github.com/paulmataruso/easyopen5gs/internal/catalog"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/catalog"
 )
 
 // open5gsDocs holds the hand-written documentation of the Open5GS keys,

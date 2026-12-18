@@ -12,7 +12,7 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/paulmataruso/easyopen5gs/internal/auth"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/auth"
 )
 
 // Role is a Grafana organisation role.

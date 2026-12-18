@@ -4,7 +4,7 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/paulmataruso/easyopen5gs/internal/ranblock"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/ranblock"
 )
 
 // RANBlockRequest changes the radio block (internal/ranblock). A nil RAT is

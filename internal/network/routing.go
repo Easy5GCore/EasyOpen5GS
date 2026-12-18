@@ -13,7 +13,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/paulmataruso/easyopen5gs/internal/agentapi"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/agentapi"
 )
 
 // Routing is the dynamic-routing part of the model. Absent (nil) means

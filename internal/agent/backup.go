@@ -10,9 +10,9 @@ import (
 	"strconv"
 	"sync"
 
-	"github.com/paulmataruso/easyopen5gs/internal/agentapi"
-	"github.com/paulmataruso/easyopen5gs/internal/backup"
-	"github.com/paulmataruso/easyopen5gs/internal/backupfmt"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/agentapi"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/backup"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/backupfmt"
 )
 
 // Uploads may not exceed this, whatever the configured limit.

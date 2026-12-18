@@ -3,7 +3,7 @@ package catalog
 import (
 	"strings"
 
-	"github.com/paulmataruso/easyopen5gs/internal/cfgformat"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/cfgformat"
 )
 
 // FileSettings is one parsed file of a component.

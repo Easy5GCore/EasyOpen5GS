@@ -18,8 +18,8 @@ import (
 	"github.com/pkg/sftp"
 	"golang.org/x/crypto/ssh"
 
-	"github.com/paulmataruso/easyopen5gs/internal/backupfmt"
-	"github.com/paulmataruso/easyopen5gs/internal/sshkeys"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/backupfmt"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/sshkeys"
 )
 
 // sshTimeout bounds connecting and the SSH handshake.

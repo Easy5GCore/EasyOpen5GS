@@ -16,7 +16,7 @@ import (
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 
-	"github.com/paulmataruso/easyopen5gs/internal/open5gs"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/open5gs"
 )
 
 // Collection is what the store needs from the subscribers collection.

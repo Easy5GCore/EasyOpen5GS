@@ -13,7 +13,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/paulmataruso/easyopen5gs/internal/secretkey"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/secretkey"
 )
 
 // Redacted is the placeholder written instead of a secret value.

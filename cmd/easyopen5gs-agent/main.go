@@ -14,12 +14,12 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/paulmataruso/easyopen5gs/internal/agent"
-	"github.com/paulmataruso/easyopen5gs/internal/appconfig"
-	"github.com/paulmataruso/easyopen5gs/internal/backup"
-	"github.com/paulmataruso/easyopen5gs/internal/logging"
-	"github.com/paulmataruso/easyopen5gs/internal/speedtest"
-	"github.com/paulmataruso/easyopen5gs/internal/version"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/agent"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/appconfig"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/backup"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/logging"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/speedtest"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/version"
 )
 
 func main() {

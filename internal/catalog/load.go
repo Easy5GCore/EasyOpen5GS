@@ -16,7 +16,7 @@ import (
 
 	"github.com/goccy/go-yaml"
 
-	"github.com/paulmataruso/easyopen5gs/internal/secretkey"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/secretkey"
 )
 
 // data holds the generated <project>.json.gz catalogs (cmd/catalog-gen).

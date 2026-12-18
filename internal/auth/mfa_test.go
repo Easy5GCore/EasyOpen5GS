@@ -7,7 +7,7 @@ import (
 
 	"github.com/pquerna/otp/hotp"
 
-	"github.com/paulmataruso/easyopen5gs/internal/appconfig"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/appconfig"
 )
 
 const testSecret = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"

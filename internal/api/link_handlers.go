@@ -11,9 +11,9 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
-	"github.com/paulmataruso/easyopen5gs/internal/auth"
-	"github.com/paulmataruso/easyopen5gs/internal/link"
-	"github.com/paulmataruso/easyopen5gs/internal/nfstatus"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/auth"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/link"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/nfstatus"
 )
 
 // The EasyIMS link API (/link/*): EasyIMS pairs with the core, sends its

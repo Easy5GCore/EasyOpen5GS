@@ -8,7 +8,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/paulmataruso/easyopen5gs/internal/textmerge"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/textmerge"
 )
 
 // Stale drafts. A component draft records the sha256 of the live file it

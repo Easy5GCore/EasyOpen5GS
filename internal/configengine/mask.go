@@ -6,7 +6,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/paulmataruso/easyopen5gs/internal/secretkey"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/secretkey"
 )
 
 // Secret values in config files are replaced by «secret:NAME» placeholders

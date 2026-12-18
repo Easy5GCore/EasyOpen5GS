@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/paulmataruso/easyopen5gs/internal/catalog"
-	"github.com/paulmataruso/easyopen5gs/internal/cfgformat"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/catalog"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/cfgformat"
 )
 
 // goldenYAML returns the rendered Globex Open5GS configs of every core

@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/paulmataruso/easyopen5gs/internal/core"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/core"
 )
 
 type baseEngine struct{ bases map[string]string }

@@ -5,8 +5,8 @@ import (
 	"net/netip"
 	"time"
 
-	"github.com/paulmataruso/easyopen5gs/internal/core"
-	"github.com/paulmataruso/easyopen5gs/internal/jobs"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/core"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/jobs"
 )
 
 // IMSState is the "next to EasyIMS" sub-document of the core plan, on its

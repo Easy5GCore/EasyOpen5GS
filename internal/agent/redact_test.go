@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/paulmataruso/easyopen5gs/internal/logging"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/logging"
 )
 
 const (

@@ -5,8 +5,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/paulmataruso/easyopen5gs/internal/agentapi"
-	"github.com/paulmataruso/easyopen5gs/internal/ranblock"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/agentapi"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/ranblock"
 )
 
 // hostRunner runs nft and systemctl for the radio block.

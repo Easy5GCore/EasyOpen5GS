@@ -22,8 +22,8 @@ import (
 	"github.com/pquerna/otp/totp"
 	"golang.org/x/time/rate"
 
-	"github.com/paulmataruso/easyopen5gs/internal/appconfig"
-	"github.com/paulmataruso/easyopen5gs/internal/secrets"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/appconfig"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/secrets"
 )
 
 // Errors returned by the service. Messages are safe to show to clients.

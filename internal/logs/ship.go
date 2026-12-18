@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/paulmataruso/easyopen5gs/internal/agentapi"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/agentapi"
 )
 
 // Source reads the journal (easyopen5gs-agent's /v1/logs).

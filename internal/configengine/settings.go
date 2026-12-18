@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/paulmataruso/easyopen5gs/internal/catalog"
-	"github.com/paulmataruso/easyopen5gs/internal/cfgformat"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/catalog"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/cfgformat"
 )
 
 // Secrets typed in the settings view. The value goes to the secret store;

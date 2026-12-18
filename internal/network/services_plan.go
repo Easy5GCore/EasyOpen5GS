@@ -8,8 +8,8 @@ import (
 	"net/netip"
 	"sort"
 
-	"github.com/paulmataruso/easyopen5gs/internal/agentapi"
-	"github.com/paulmataruso/easyopen5gs/internal/audit"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/agentapi"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/audit"
 )
 
 // Service-address changes (the core's NF bindings) change the generated

@@ -10,7 +10,7 @@ import (
 
 	"go.mongodb.org/mongo-driver/v2/bson"
 
-	"github.com/paulmataruso/easyopen5gs/internal/open5gs"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/open5gs"
 )
 
 // MongoTools is the local MongoDB: dumped and restored with MongoDB's own

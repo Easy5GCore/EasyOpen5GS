@@ -14,11 +14,11 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"golang.org/x/crypto/ssh"
 
-	"github.com/paulmataruso/easyopen5gs/internal/audit"
-	"github.com/paulmataruso/easyopen5gs/internal/auth"
-	"github.com/paulmataruso/easyopen5gs/internal/backupfmt"
-	"github.com/paulmataruso/easyopen5gs/internal/backuptarget"
-	"github.com/paulmataruso/easyopen5gs/internal/sshkeys"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/audit"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/auth"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/backupfmt"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/backuptarget"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/sshkeys"
 )
 
 // Scheduled, off-host backups (ADR-0034): the settings, targets, status

@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/paulmataruso/easyopen5gs/internal/backuptarget"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/backuptarget"
 )
 
 func target(f BackupTargetFields) BackupTarget {

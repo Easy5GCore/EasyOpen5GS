@@ -7,8 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/paulmataruso/easyopen5gs/internal/catalog"
-	"github.com/paulmataruso/easyopen5gs/internal/cfgformat"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/catalog"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/cfgformat"
 )
 
 // attachCatalog annotates out.Settings with catalog keys and adds the

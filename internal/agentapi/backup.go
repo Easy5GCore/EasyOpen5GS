@@ -13,7 +13,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/paulmataruso/easyopen5gs/internal/backupfmt"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/backupfmt"
 )
 
 // BackupInfo describes a stored backup without opening it (its manifest
