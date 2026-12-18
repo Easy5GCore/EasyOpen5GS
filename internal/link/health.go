@@ -309,7 +309,7 @@ func (s *Service) checks(ctx context.Context, l *Link, m *CoreManifest) ([]Check
 		}
 	}
 	// ims_facing
-	if site.Network.Mode == core.ModeL2 && ims.Enabled {
+	if site.Network.Mode == core.ModeL2 && core.PerNFL2(site) == nil && ims.Enabled {
 		if core.IMSFacingAddress(site) == "" {
 			out = append(out, check("ims_facing", "IMS-facing address (L2)", "fail", "none: EasyIMS can't reach the PCRF, SCP or DNS", "Set the IMS-facing address on the core's Network step"))
 		} else {

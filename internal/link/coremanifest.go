@@ -65,12 +65,12 @@ func BuildCoreManifest(in ManifestInput) CoreManifest {
 	if in.UIURL != "" {
 		m.Dashboards = append(m.Dashboards, Dashboard{Title: "Monitoring (Grafana)", URL: strings.TrimSuffix(in.UIURL, "/") + "/grafana/"})
 	}
-	facing := m.Mode == core.ModeL3 || core.IMSFacingAddress(s) != ""
+	facing := core.OwnAddresses(s) || core.IMSFacingAddress(s) != ""
 	// A plan in force that predates network.l3.dns_address gets one from
 	// Normalize above, but no deployment has put it on the dummy interface
 	// (or into OSPF) yet: publish it only once it is in the applied plan.
 	dnsPending := in.Deployed && v.DNSAddress != "" && v.DNSAddress == core.DNSServiceAddress(s) &&
-		(in.Site.Network.L3 == nil || strings.TrimSpace(in.Site.Network.L3.DNSAddress) == "")
+		!core.DNSAddressStored(in.Site)
 	if dnsPending {
 		m.Warnings = append(m.Warnings, ManifestNote{Code: "link.dns_pending",
 			Message: fmt.Sprintf("BIND's address %s goes live with the next deployment of the core plan; until then the core's DNS answers this host only", v.DNSAddress)})
@@ -231,14 +231,14 @@ func BuildCoreManifest(in ManifestInput) CoreManifest {
 			m.Metrics = append(m.Metrics, MetricsURL{NF: nf, URL: fmt.Sprintf("http://%s:%d/metrics", a, core.RolePort("metrics"))})
 		}
 	}
-	if ims.Enabled && s.Network.Mode == core.ModeL2 && (ims.ShareMetrics || in.MetricsWanted) {
+	if ims.Enabled && s.Network.Mode == core.ModeL2 && core.PerNFL2(s) == nil && (ims.ShareMetrics || in.MetricsWanted) {
 		m.Warnings = append(m.Warnings, ManifestNote{Code: "link.metrics_unavailable",
 			Message: "In L2 mode the NF metrics listen on host-local addresses: they are not shared (use L3 mode)"})
 	} else if ims.Enabled && in.MetricsWanted && !ims.ShareMetrics {
 		m.Warnings = append(m.Warnings, ManifestNote{Code: "link.metrics_refused",
 			Message: "The core's administrator doesn't share the NF metrics"})
 	}
-	if ims.Enabled && s.Network.Mode == core.ModeL2 && core.IMSFacingAddress(s) == "" {
+	if ims.Enabled && s.Network.Mode == core.ModeL2 && core.PerNFL2(s) == nil && core.IMSFacingAddress(s) == "" {
 		m.Warnings = append(m.Warnings, ManifestNote{Code: "link.ims_facing_missing",
 			Message: "L2 mode without an IMS-facing address: EasyIMS can't reach the PCRF, SCP or DNS"})
 	}

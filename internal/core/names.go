@@ -391,7 +391,10 @@ func renderBindOptions(s Site) string {
 		}
 		where := "the core's IMS-facing address\n// " + x + " (network.l2.ims_facing), so EasyIMS can forward the core's epc and 5gc\n// zones here and resolve the PCRF and SCP names."
 		what := "the IMS-facing address"
-		if s.Network.Mode == ModeL3 {
+		if PerNFL2(s) != nil {
+			where = "BIND's own address\n// " + x + " (network.l2.per_nf.dns_address, a host address like the NFs'), so EasyIMS can forward the core's epc and 5gc zones\n// here and resolve the PCRF and SCP names."
+			what = "BIND's own address"
+		} else if OwnAddresses(s) {
 			where = "BIND's own service address\n// " + x + " (network.l3.dns_address: a /32 on " + DummyName(DummyDNS) + ", advertised into OSPF\n// like the NF /32s), so EasyIMS can forward the core's epc and 5gc zones\n// here and resolve the PCRF and SCP names."
 			what = "BIND's service address"
 		}

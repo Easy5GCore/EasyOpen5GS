@@ -67,6 +67,11 @@ func DNSClients(s Site) []string {
 			add(d.Subnet)
 		}
 	}
+	// The external ePDG resolves the core's names (the PGW for S2b) through
+	// BIND, like any DNS client.
+	for _, a := range EPDGSources(s) {
+		add(a)
+	}
 	return out
 }
 

@@ -26,6 +26,7 @@ type CoreAllocateRequest struct {
 	Block    string            `json:"block" example:"203.0.113.0/27" doc:"Service block (CIDR), e.g. 203.0.113.0/27"`
 	CoreType string            `json:"core_type" enum:"4g,5g,both" example:"both"`
 	Keep     map[string]string `json:"keep,omitempty" required:"false" doc:"NF -> IPv4 addresses to keep (user overrides)"`
+	Start    string            `json:"start,omitempty" required:"false" example:"10.0.51.30" doc:"L2 per-NF plan: allocate from this address of the block (the planner never assumes .1) and report BIND's address after the functions'. Empty: from the block's first host (L3)"`
 }
 
 // CoreAllocation is one /32 per enabled NF.
@@ -212,9 +213,15 @@ func (s *Server) registerCore() {
 				return nil, err
 			}
 			a, probs := provision.Allocate(in.Body.Block, in.Body.CoreType, in.Body.Keep)
+			if in.Body.Start != "" && len(probs) == 0 {
+				var err error
+				if a, err = core.AllocateFrom(in.Body.Block, in.Body.Start, core.EnabledNFs(in.Body.CoreType), in.Body.Keep); err != nil {
+					a, probs = map[string]string{}, []core.Problem{{Field: "network.l2.per_nf.start", Message: err.Error(), Severity: core.SeverityError}}
+				}
+			}
 			dns := ""
 			if len(a) > 0 {
-				dns = core.DNSAllocate(in.Body.Block, a, "")
+				dns = core.DNSAllocateFrom(in.Body.Block, in.Body.Start, a, "")
 			}
 			return &struct{ Body CoreAllocation }{Body: CoreAllocation{Addresses: a, DNSAddress: dns, Problems: probs}}, nil
 		})

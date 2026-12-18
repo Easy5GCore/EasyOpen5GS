@@ -69,7 +69,7 @@ func TestDNSClientsAuto(t *testing.T) {
 	s, _ := siteL3DNSClients()
 	Normalize(&s)
 	got := strings.Join(DNSClients(s), " ")
-	if got != "198.51.100.128/25 203.0.113.64/26 10.60.0.0/24" {
+	if got != "198.51.100.128/25 203.0.113.64/26 10.60.0.0/24 192.0.2.50" { // the ePDG joins as a client
 		t.Errorf("clients %q", got)
 	}
 	if a := AutoDNSClients(s); len(a) != 1 || a[0] != "10.60.0.0/24" {

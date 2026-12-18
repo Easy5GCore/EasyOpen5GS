@@ -24,7 +24,7 @@ type RuleChange struct {
 	Address string `json:"address"`
 	Proto   string `json:"proto"`
 	Ports   string `json:"ports"`
-	From    string `json:"from" doc:"Source set: mgmt, ue, core, carriers or any"`
+	From    string `json:"from" doc:"Source set: mgmt, ue, core, carriers, epdg, aaa or any"`
 }
 
 // DiffServiceRules lists the service rules that are opened and closed

@@ -57,7 +57,7 @@ Turning the IMS settings on and deploying changes this core as follows:
 | Traffic from the phones to EasyIMS's addresses is never NATed | The UE NAT rules |
 | SMS over IMS, the AAA servers, metrics for EasyIMS | The HSS, SMF and the NF metrics listeners |
 
-In **L2** mode (layer 2: the functions use addresses on this host's interfaces) the PCRF, SCP and DNS listen on host-local addresses; EasyIMS can reach them only through an **IMS-facing address** (`network.l2.ims_facing`, in [Core settings](/core)). Without it, the review warns that EasyIMS can't reach the PCRF, SCP or DNS. See [L2 or L3 networking](/docs/getting-started/l2-vs-l3).
+In **L2** mode with **an address per function** (the default for new plans) every function, the PCRF, SCP and DNS included, has its own address on the host's interface and EasyIMS reaches them directly, as in L3; no IMS-facing address is needed. In the **older L2 layout** (functions on host-local addresses) the PCRF, SCP and DNS can be reached only through an **IMS-facing address** (`network.l2.ims_facing`, set through the API); without it the review warns that EasyIMS can't reach them. See [L2 or L3 networking](/docs/getting-started/l2-vs-l3).
 
 ## Using the page
 
@@ -153,6 +153,7 @@ Off, the tab offers **Work next to EasyIMS**, which turns the settings on with t
 |---|---|
 | **SMSC SIP URI** | The HSS's `sms_over_ims`, such as `sip:smsc.ims.mnc001.mcc001.3gppnetwork.org:7090;transport=tcp`. Empty: SMS over IMS not offered. 4G cores (the HSS) |
 | **AAA servers (VoWiFi)** | Every AAA server of the ePDG, one row each (up to 4): **Add AAA server**, edit a row, or **Remove** it. The HSS (SWx) and the SMF (S6b) peer with each. Per row: **identity** (its Diameter host name, such as `aaa.epc.mnc001.mcc001.3gppnetwork.org`), **Address** (its IPv4 address) and **Port** (Diameter port, `0` means 3868) |
+| **What the ePDG must reach** | Listed on the requirements sheet (Wi-Fi calling) once an ePDG or AAA server is set: the SMF's GTP-C (S2b, UDP 2123), the UPF's GTP-U (S2b-U, UDP 2152; N3 with 5G), the HSS's Diameter (SWx, 3868), the SMF's Diameter (S6b, 3868) and BIND (DNS), each with its address and who the firewall lets in: S2b ports from the ePDG's address only, Diameter from the AAA servers only. In L3, and in L2 with an address per function, every function has its own reachable address. In the older L2 layout they are host-local: the sheet shows "needs action" until you give every function its own address (see [L2 or L3 networking](/docs/getting-started/l2-vs-l3)) |
 | **ePDG address (VoWiFi)** | The ePDG's SWu address (IPv4, empty: none). BIND answers `epdg.epc.mnc<MNC>.mcc<MCC>.pub.3gppnetwork.org` (TS 23.003) with it, so phones find the ePDG; it applies while the EasyIMS settings are on. To let phones ask this core's BIND, add their networks under **DNS clients** on [Data networks](/dnn) |
 | **EasyIMS networks** | Extra prefixes phones reach without NAT; EasyIMS's addresses above always are |
 

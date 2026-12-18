@@ -1,9 +1,9 @@
 ---
 title: L2 or L3 networking
-summary: The two ways base stations reach the core, L2 on the host's own addresses or L3 with a /32 per network function advertised into OSPF, and every field of each.
+summary: The two ways base stations reach the core, L2 with an address per function on one subnet or L3 with a /32 per function advertised into OSPF, and every field of each.
 order: 3
 routes: [/core]
-tags: [L2, L3, networking mode, S1-MME, S1-U, N2, N3, GTP-U, transit, OSPF, area, router ID, service block, /32, dummy interface, DR, hello, dead, MTU ignore, MD5, UE pool, NAT]
+tags: [L2, L3, address per function, per-NF, start address, subnet, secondary address, static route, ePDG, VoWiFi, S2b, SWx, S6b, networking mode, S1-MME, S1-U, N2, N3, GTP-U, transit, OSPF, area, router ID, service block, /32, dummy interface, DR, hello, dead, MTU ignore, MD5, UE pool, NAT]
 ---
 
 The core's RAN-facing interfaces (S1-MME, S1-U, N2, N3) must be reachable by your eNodeBs and gNodeBs. The **Networking** step of [Core settings](/core) offers two ways to do that. Both run the same Open5GS network functions; they differ in which addresses those functions use and how the rest of the network finds them.
@@ -12,14 +12,32 @@ The core's RAN-facing interfaces (S1-MME, S1-U, N2, N3) must be reachable by you
 
 | | L2 — simple | L3 — routed |
 |---|---|---|
-| Addresses | The four RAN interfaces use addresses on this host's interfaces. Everything else stays on loopback (`127.0.0.x`). | Every network function gets its own /32 on its own dummy interface (`dummy-mme`, `dummy-amf`, ...; `dummy-dns` for BIND), and listens there for everything. |
-| Routing | None. Base stations reach the core on the same LAN or through routes you already have. | OSPF over a transit link to your router advertises every /32. |
-| Needs | An address (or two) on a LAN the base stations can reach. | A router running OSPF, a transit link and a free block of addresses. |
+| Addresses | **An address per function (recommended):** every function gets its own address in one subnet on one interface of this host, the same addresses L3 would give it, but as plain host addresses (no dummy interfaces). *Older layout:* only the four RAN interfaces use host addresses; everything else stays on loopback (`127.0.0.x`). | Every network function gets its own /32 on its own dummy interface (`dummy-mme`, `dummy-amf`, ...; `dummy-dns` for BIND), and listens there for everything. |
+| Routing | None on this host (no OSPF, no BGP). Your router holds the subnet as a connected network and one static route per UE pool via the UPF's address. | OSPF over a transit link to your router advertises every /32. |
+| Needs | A subnet on a LAN or VLAN your router already routes, and a free range of addresses in it. | A router running OSPF, a transit link and a free block of addresses. |
 | Good for | A first core, a lab on one LAN, a small site. | Networks that route everything, several cores, separating signalling and user data by address. |
 
 **L3 is the default** for a new core: it is the layout the reference lab uses, and it needs an OSPF router on a transit link. Choose **L2** instead when you have no OSPF router (a first core, a lab on one LAN). Switching either way later is one deploy: the listeners move and the review shows exactly what changes.
 
 ## L2 (simple)
+
+New L2 plans give **every function its own address**; plans saved before keep the **older layout** until you switch (the **How the functions are addressed** card). Only the per-function layout lets other hosts reach the SMF, UPF and HSS, which the external **ePDG** (Wi-Fi calling) needs.
+
+### An address per function
+
+- **Interface**: the NIC or VLAN interface that faces the router, the base stations, EasyIMS and the ePDG. It may be the management interface.
+- **Subnet**: the network with its prefix length (for example `10.0.51.0/24`). Every address is added to the interface with this prefix. Your router already routes it (it holds the gateway, usually `.1`).
+- **First function address**: where the allocation starts. It is never assumed to be `.1`; the router and other hosts use addresses in the subnet. Functions and BIND take consecutive free addresses from here, in the same order as L3. The field's help shows how many addresses are used and the range they span.
+- The **table** fills itself once the subnet and the start are valid: one address per function plus BIND (`DNS 53`). Edit any address; **Re-assign** hands them out again from the start. Each address must be a host address of the subnet, unique, not inside a UE pool, and not already on another interface.
+- S1-MME, S1-U, N2 and N3 follow the functions: the MME's, the SGW-U's, the AMF's and the UPF's addresses. S1-U and N3 differ because the SGW-U and UPF are different functions (see below).
+
+**On your router:** the subnet is connected; for each UE pool add a static route via the UPF's address (the card lists them, for example `10.45.0.0/24 via 10.0.51.33`). NATed pools leave through this host and need no route back.
+
+**The ePDG** (Wi-Fi calling, set on the IMS & voice page) then reaches each function directly: the SMF's GTP-C (S2b, UDP 2123), the UPF's GTP-U (S2b-U, UDP 2152; on N3 with 5G), the HSS's Diameter (SWx, port 3868), the SMF's Diameter (S6b, port 3868) and BIND (DNS). The firewall opens the S2b ports to the ePDG's address and the Diameter ports to its AAA servers only. Add the ePDG's and AAA servers' addresses on the IMS & voice page; see [IMS and voice](/docs/packet-core/ims-and-voice).
+
+**Saved plans:** a plan saved with the older layout keeps rendering exactly as before. Choosing **An address per function** moves the listeners on the next deploy; the review lists every address and file that changes.
+
+### The older layout
 
 One row per RAN interface the core type needs:
 
@@ -33,6 +51,8 @@ For each, pick the **interface** and one of its addresses, or **Add a new addres
 ### S1-U and N3
 
 In 4G + 5G, S1-U and N3 must be **different addresses**. The SGW-U (4G) and the UPF (5G) both receive GTP-U on UDP port 2152, and two programs can't listen on the same address and port. That is why the wizard proposes a second address for N3. S1-MME and N2 may share an address with each other and with either user-plane address: they use different SCTP ports (36412 and 38412).
+
+In this layout an ePDG cannot reach the SMF, UPF or HSS, and the review warns about it: switch to an address per function, or to L3.
 
 ## L3 (routed)
 

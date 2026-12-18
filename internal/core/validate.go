@@ -374,6 +374,10 @@ func validateL2(p *problems, s Site, h HostFacts) {
 		p.err("network.l2", "Pick the S1-MME, S1-U, N2 and N3 addresses.")
 		return
 	}
+	if s.Network.L2.PerNF != nil {
+		validatePerNF(p, s, h)
+		return
+	}
 	type seenAt struct {
 		label, iface string
 		p            netip.Prefix
@@ -444,6 +448,105 @@ func validateL2(p *problems, s Site, h HostFacts) {
 			}
 		}
 	}
+}
+
+// validatePerNF checks the L2 plan with an address per network function.
+func validatePerNF(p *problems, s Site, h HostFacts) {
+	pn := s.Network.L2.PerNF
+	const f = "network.l2.per_nf."
+	switch {
+	case pn.Interface == "":
+		p.err(f+"interface", "Pick the interface that carries the functions' addresses.")
+	case ownedIf(pn.Interface):
+		p.err(f+"interface", "%s is managed by EasyOpen5GS and cannot carry the functions' addresses.", pn.Interface)
+	case len(h.Interfaces) > 0:
+		if _, ok := hostIf(h, pn.Interface); !ok {
+			p.err(f+"interface", "Interface %s does not exist on this host.", pn.Interface)
+		}
+	}
+	sub, subOK := parseV4Prefix(pn.Subnet)
+	switch {
+	case !subOK:
+		p.err(f+"subnet", "The subnet must be an IPv4 CIDR such as 10.0.51.0/24.")
+	case sub.Bits() < 8 || sub.Bits() > 29:
+		p.err(f+"subnet", "The subnet prefix must be /8 to /29 so it holds the functions' addresses and the router.")
+		subOK = false
+	default:
+		for _, ha := range hostAddrs(h) {
+			if ha.iface != pn.Interface && ha.p.Overlaps(sub) {
+				p.err(f+"subnet", "%s overlaps %s on interface %s.", sub.Masked(), ha.p.Masked(), ha.iface)
+			}
+		}
+		for i, d := range s.DNNs {
+			if pool, ok := parseV4Prefix(d.Subnet); ok && pool.Overlaps(sub) {
+				p.err(f+"subnet", "%s overlaps the UE pool of DNN %q.", sub.Masked(), s.DNNs[i].Name)
+			}
+		}
+	}
+	nfs := EnabledNFs(s.CoreType)
+	start, startOK := parseV4(pn.Start)
+	switch {
+	case pn.Start == "":
+		p.err(f+"start", "Give the first address for the functions: the planner never assumes .1 (the router usually has it).")
+	case !startOK:
+		p.err(f+"start", "%q is not an IPv4 address.", pn.Start)
+	case subOK && !sub.Contains(start):
+		p.err(f+"start", "%s is outside the subnet %s.", start, sub.Masked())
+	case subOK:
+		if _, err := AllocateFrom(pn.Subnet, pn.Start, nfs, nil); err != nil {
+			p.err(f+"start", "From %s the subnet %s has room for fewer than the %d functions this core runs (plus BIND).", start, sub.Masked(), len(nfs))
+		}
+	}
+	owner := map[netip.Addr]string{}
+	check := func(ff, who string, v string) {
+		a, ok := parseV4(v)
+		switch {
+		case !ok && v == "":
+			p.err(ff, "%s has no address.", who)
+			return
+		case !ok:
+			p.err(ff, "%q is not an IPv4 address.", v)
+			return
+		}
+		if why := badHost(a); why != "" {
+			p.err(ff, "%s %s.", a, why)
+			return
+		}
+		if prev, dup := owner[a]; dup {
+			p.err(ff, "%s is already assigned to %s; every function needs its own address.", a, prev)
+		}
+		owner[a] = who
+		if subOK && !usable(sub, a) {
+			p.err(ff, "%s is not a host address of %s.", a, sub.Masked())
+		}
+		for _, ha := range hostAddrs(h) {
+			if ha.p.Addr() == a && ha.iface != pn.Interface {
+				p.err(ff, "%s is already on host interface %s.", a, ha.iface)
+			} else if ha.p.Addr() == a && subOK && ha.p.Bits() != sub.Bits() {
+				p.err(ff, "%s is on %s as %s; use the subnet's prefix /%d.", a, ha.iface, ha.p, sub.Bits())
+			}
+		}
+		if ip := cidrIP(h.MgmtAddress); ip == a.String() && ip != "" {
+			p.warn(ff, "%s is the management address of this host.", a)
+		}
+		for i, d := range s.DNNs {
+			if pool, ok := parseV4Prefix(d.Subnet); ok && pool.Contains(a) {
+				p.err(ff, "%s is inside the UE pool of DNN %q.", a, s.DNNs[i].Name)
+			}
+		}
+	}
+	for _, nf := range nfs {
+		check(f+"nf_addresses."+nf, strings.ToUpper(nf), pn.NFAddresses[nf])
+	}
+	switch v := pn.DNSAddress; {
+	case v == "" && subOK:
+		p.warn(f+"dns_address", "The subnet %s has no free address left for BIND: EasyIMS and the ePDG can't ask this core's DNS. Use a larger subnet or an earlier start.", sub.Masked())
+	case v != "":
+		check(f+"dns_address", "BIND", v)
+	}
+	// S1-U (SGW-U) and N3 (UPF) both bind UDP 2152: each is its function's
+	// own address, so they differ (a hand edit making them equal is caught
+	// above as a duplicate).
 }
 
 func validateL3(p *problems, s Site, h HostFacts) {
@@ -645,8 +748,13 @@ func planAddrs(s Site, h HostFacts) []netip.Prefix {
 	}
 	switch s.Network.Mode {
 	case ModeL2:
+		for _, b := range perNFExtra(s) {
+			if p, ok := parseV4Prefix(b.Address); ok {
+				out = append(out, p)
+			}
+		}
 		for _, nb := range l2Bindings(s) {
-			if nb.need && nb.b != nil {
+			if PerNFL2(s) == nil && nb.need && nb.b != nil {
 				if p, ok := parseV4Prefix(nb.b.Address); ok {
 					out = append(out, p)
 				}
@@ -799,7 +907,7 @@ func validateIMS(p *problems, s Site) {
 	}
 	// L2: the PCRF, the SCP and BIND listen on host-local addresses; the
 	// IMS-facing address is EasyIMS's way in.
-	if s.Network.Mode == ModeL2 && (s.Network.L2 == nil || s.Network.L2.IMSFacing == nil) {
+	if s.Network.Mode == ModeL2 && PerNFL2(s) == nil && (s.Network.L2 == nil || s.Network.L2.IMSFacing == nil) {
 		p.warn("network.l2.ims_facing", "EasyIMS can't reach the PCRF, SCP or DNS: give the core an IMS-facing address (network.l2.ims_facing).")
 	}
 	if ims.PCSCFAddress != "" {
@@ -849,7 +957,10 @@ func validateIMS(p *problems, s Site) {
 			p.warn(ff+".identity", "VoWiFi peers with the HSS and SMF over Diameter: a 5G-only core has no HSS.")
 		}
 	}
-	if ims.ShareMetrics && s.Network.Mode == ModeL2 {
+	if EPDGOn(s) && s.Network.Mode == ModeL2 && PerNFL2(s) == nil {
+		p.warn("network.l2.per_nf", "The ePDG (ims.epdg / ims.aaa_peers) cannot reach the SMF (S2b), the UPF (S2b-U) or the HSS (SWx/S6b): in this L2 plan they listen on host-local addresses. Give every function its own address (network.l2.per_nf), or use L3 mode.")
+	}
+	if ims.ShareMetrics && s.Network.Mode == ModeL2 && PerNFL2(s) == nil {
 		p.warn(f+"share_metrics", "In L2 mode the NFs' metrics listen on host-local addresses: EasyIMS cannot read them. Use L3 mode.")
 	}
 	for k, a := range ims.Sources {

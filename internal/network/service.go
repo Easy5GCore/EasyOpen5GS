@@ -38,6 +38,11 @@ type Services struct {
 	// CarrierPeers are the PSTN carriers' addresses (resolved hosts and
 	// their extra source networks).
 	CarrierPeers []string
+	// EPDGPeers is the ePDG's address (S2b GTP-C/GTP-U sources) and AAAPeers
+	// its AAA servers' addresses (SWx/S6b Diameter sources), from the core
+	// plan: the services open to them reach nobody else.
+	EPDGPeers []string
+	AAAPeers  []string
 	// UEPools are the core plan's UE pools (CIDRs): they join the firewall's
 	// "UE pools" set, so a service open to UEs answers them alone.
 	UEPools []string
@@ -82,7 +87,7 @@ func NewService(db *sql.DB, agent Agent, al *audit.Logger, services func(ctx con
 }
 
 func (s *Service) auto(svc Services) map[string][]string {
-	return map[string][]string{"core": svc.CorePeers, "carriers": svc.CarrierPeers, "ue": svc.UEPools}
+	return map[string][]string{"core": svc.CorePeers, "carriers": svc.CarrierPeers, "epdg": svc.EPDGPeers, "aaa": svc.AAAPeers, "ue": svc.UEPools}
 }
 
 // State is everything the network pages show.

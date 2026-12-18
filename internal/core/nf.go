@@ -275,8 +275,8 @@ func newAddrMap(s Site) addrMap {
 	for _, nf := range imsMetricsNFs {
 		m.metrics[nf] = imsMetrics(s, nf)
 	}
-	if s.Network.Mode == ModeL3 && s.Network.L3 != nil {
-		for nf, a := range s.Network.L3.NFAddresses {
+	if nfs, _ := nfAddressPlan(s); nfs != nil || OwnAddresses(s) {
+		for nf, a := range nfs {
 			m.base[nf] = a
 		}
 		return m

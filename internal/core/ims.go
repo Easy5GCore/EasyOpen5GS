@@ -298,7 +298,7 @@ var imsMetricsNFs = []string{"mme", "amf", "smf", "upf", "pcf"}
 // imsMetrics reports whether nf's metrics listen on its service address
 // for EasyIMS (L3 only: in L2 the NF addresses are host-local).
 func imsMetrics(s Site, nf string) bool {
-	return imsOn(s) && s.IMS.ShareMetrics && s.Network.Mode == ModeL3 && slices.Contains(imsMetricsNFs, nf)
+	return imsOn(s) && s.IMS.ShareMetrics && OwnAddresses(s) && slices.Contains(imsMetricsNFs, nf)
 }
 
 // aaaPeer reports whether the HSS and SMF peer with the ePDG's AAA server.
@@ -385,6 +385,11 @@ type IMSView struct {
 	Announced []string `json:"announced"`
 	// IMSDomain is the IMS home domain BIND forwards to EasyIMS.
 	IMSDomain string `json:"ims_domain"`
+	// EPDGNeeds is what the external ePDG and its AAA must reach (S2b GTP-C
+	// and GTP-U, SWx and S6b Diameter, DNS), with the address, port and who
+	// the firewall lets in; "reachable" is false for a host-local listener
+	// (the older L2 plan). Empty without an ePDG.
+	EPDGNeeds []EPDGNeed `json:"epdg_needs" required:"false" doc:"What the ePDG and its AAA servers must reach (S2b GTP-C and GTP-U, SWx and S6b Diameter, DNS): the address, port, who the firewall lets in, and whether it is reachable from another host (not in the older L2 plan). Empty without an ePDG"`
 }
 
 // IMSFacingAddress is the L2 IMS-facing address (network.l2.ims_facing,
@@ -392,7 +397,7 @@ type IMSView struct {
 // Diameter, the SCP's SBI and BIND also listen there. "" otherwise (L3, no
 // such address, or IMS off).
 func IMSFacingAddress(s Site) string {
-	if !imsOn(s) || s.Network.Mode != ModeL2 || s.Network.L2 == nil || s.Network.L2.IMSFacing == nil {
+	if !imsOn(s) || s.Network.Mode != ModeL2 || s.Network.L2 == nil || s.Network.L2.IMSFacing == nil || s.Network.L2.PerNF != nil {
 		return ""
 	}
 	if p, ok := parseV4Prefix(s.Network.L2.IMSFacing.Address); ok {
@@ -405,11 +410,13 @@ func IMSFacingAddress(s Site) string {
 // Normalize): on the dummy interface and advertised into OSPF whether or
 // not the IMS settings are on. "" in L2 or without a valid address.
 func DNSServiceAddress(s Site) string {
-	if s.Network.Mode != ModeL3 || s.Network.L3 == nil {
+	if !OwnAddresses(s) {
 		return ""
 	}
-	if a, ok := parseV4(s.Network.L3.DNSAddress); ok {
-		return a.String()
+	if _, d := nfAddressPlan(s); d != "" {
+		if a, ok := parseV4(d); ok {
+			return a.String()
+		}
 	}
 	return ""
 }
@@ -434,7 +441,10 @@ func IMSViewOf(s Site) IMSView {
 	s = s.Clone()
 	Normalize(&s)
 	m := newAddrMap(s)
-	v := IMSView{Realm: ZoneEPC(s), IMSDomain: ZoneIMS(s), Announced: []string{}}
+	v := IMSView{Realm: ZoneEPC(s), IMSDomain: ZoneIMS(s), Announced: []string{}, EPDGNeeds: []EPDGNeed{}}
+	if n := EPDGNeeds(s); n != nil {
+		v.EPDGNeeds = n
+	}
 	nfs := EnabledNFs(s.CoreType)
 	if slices.Contains(nfs, "pcrf") {
 		v.PCRFIdentity = DiameterIdentity(s, "pcrf")

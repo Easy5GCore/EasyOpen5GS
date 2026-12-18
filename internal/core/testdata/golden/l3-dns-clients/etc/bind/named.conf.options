@@ -19,7 +19,7 @@ acl "easyims" { 192.0.2.70; 192.0.2.74; 192.0.2.80; 203.0.113.10; 192.0.2.72; };
 // any name: the plan's DNS clients (dns.clients) and the UE pool of every DNN
 // that hands out 192.0.2.113. The firewall opens UDP and TCP 53 on 192.0.2.113 to every
 // address; this ACL is what restricts the sources.
-acl "clients" { 198.51.100.128/25; 203.0.113.64/26; 10.60.0.0/24; };
+acl "clients" { 198.51.100.128/25; 203.0.113.64/26; 10.60.0.0/24; 192.0.2.50; };
 
 options {
 	directory "/var/cache/bind";

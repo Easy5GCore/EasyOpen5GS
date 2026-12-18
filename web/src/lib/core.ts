@@ -197,6 +197,14 @@ export function parseCIDR(s: string): { ip: number; bits: number } | null {
 /** The address without its prefix length. */
 export const cidrIP = (s: string) => s.split('/')[0].trim()
 
+/** The network of a CIDR with its prefix length ("10.0.51.30/24" -> "10.0.51.0/24"); "" when it is not one. */
+export function maskedCIDR(s: string): string {
+  const p = parseCIDR(s)
+  if (!p) return ''
+  const n = (p.ip & mask(p.bits)) >>> 0
+  return `${n >>> 24}.${(n >>> 16) & 255}.${(n >>> 8) & 255}.${n & 255}/${p.bits}`
+}
+
 const mask = (bits: number) => (bits === 0 ? 0 : (0xffffffff << (32 - bits)) >>> 0)
 
 export function inPrefix(ip: string, cidr: string): boolean {

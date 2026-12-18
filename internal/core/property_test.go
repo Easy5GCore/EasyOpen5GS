@@ -204,8 +204,8 @@ func TestL3EveryNFBindsOnlyItsOwn32(t *testing.T) {
 func TestL2OnlyRANListenersLeaveLoopback(t *testing.T) {
 	lo := netip.MustParsePrefix("127.0.0.0/8")
 	for _, rc := range renderCases(t) {
-		if rc.site.Network.Mode != ModeL2 {
-			continue
+		if rc.site.Network.Mode != ModeL2 || PerNFL2(rc.site) != nil {
+			continue // per-NF addresses: every listener is off loopback (TestL2PerNF)
 		}
 		var ran []string
 		imsFacing := IMSFacingAddress(rc.site)

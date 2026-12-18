@@ -2035,6 +2035,13 @@
             },
             "description": "NF -\u003e IPv4 addresses to keep (user overrides)",
             "type": "object"
+          },
+          "start": {
+            "description": "L2 per-NF plan: allocate from this address of the block (the planner never assumes .1) and report BIND's address after the functions'. Empty: from the block's first host (L3)",
+            "examples": [
+              "10.0.51.30"
+            ],
+            "type": "string"
           }
         },
         "required": [
@@ -2636,6 +2643,49 @@
         ],
         "type": "object"
       },
+      "CoreEPDGNeed": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "description": "Where it listens; empty when it is host-local (the older L2 plan: it cannot be reached)",
+            "type": "string"
+          },
+          "from": {
+            "description": "Who the firewall lets reach it: the ePDG, its AAA servers, or any",
+            "type": "string"
+          },
+          "interface": {
+            "description": "The VoWiFi interface: S2b (GTP-C), S2b-U (GTP-U), SWx or S6b (Diameter), DNS",
+            "type": "string"
+          },
+          "nf": {
+            "description": "The core function that listens",
+            "type": "string"
+          },
+          "port": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "proto": {
+            "description": "udp, tcp or sctp",
+            "type": "string"
+          },
+          "reachable": {
+            "description": "The address is reachable from another host",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "interface",
+          "nf",
+          "proto",
+          "port",
+          "address",
+          "from",
+          "reachable"
+        ],
+        "type": "object"
+      },
       "CoreHealth": {
         "additionalProperties": false,
         "properties": {
@@ -2975,6 +3025,13 @@
           "domain_5gc": {
             "type": "string"
           },
+          "epdg_needs": {
+            "description": "What the ePDG and its AAA servers must reach (S2b GTP-C and GTP-U, SWx and S6b Diameter, DNS): the address, port, who the firewall lets in, and whether it is reachable from another host (not in the older L2 plan). Empty without an ePDG",
+            "items": {
+              "$ref": "#/components/schemas/CoreEPDGNeed"
+            },
+            "type": "array"
+          },
           "ims_domain": {
             "type": "string"
           },
@@ -3115,6 +3172,10 @@
           "n3": {
             "$ref": "#/components/schemas/CoreBinding"
           },
+          "per_nf": {
+            "$ref": "#/components/schemas/CoreL2PerNF",
+            "description": "L2 with an address per network function (the same addresses as in L3, as host addresses of one subnet on one interface: no OSPF, no dummy interfaces; the router routes the subnet and the UE pools via the UPF's address). Replaces the S1-MME/S1-U/N2/N3/IMS-facing bindings. Absent: the older plan (functions on 127.0.0.x, only the bindings on the host)"
+          },
           "s1mme": {
             "$ref": "#/components/schemas/CoreBinding"
           },
@@ -3122,6 +3183,44 @@
             "$ref": "#/components/schemas/CoreBinding"
           }
         },
+        "type": "object"
+      },
+      "CoreL2PerNF": {
+        "additionalProperties": false,
+        "properties": {
+          "dns_address": {
+            "description": "BIND's own address (no prefix) on the interface: EasyIMS, the ePDG and DNS clients ask it. Empty: the next free address after the functions'",
+            "type": "string"
+          },
+          "interface": {
+            "description": "The host interface (NIC or VLAN) that carries every function's address and faces the RAN, EasyIMS, the ePDG and the router",
+            "type": "string"
+          },
+          "nf_addresses": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Each function's own address (no prefix), allocated from start; editable",
+            "type": "object"
+          },
+          "start": {
+            "description": "The first address handed to a function (never assumed to be .1: the router and other hosts use that). Functions get consecutive free addresses from here, in the order of the table",
+            "examples": [
+              "10.0.51.30"
+            ],
+            "type": "string"
+          },
+          "subnet": {
+            "description": "The subnet the addresses sit in, with its prefix length (e.g. 10.0.51.0/24). Each function's address is added to the interface with this prefix",
+            "type": "string"
+          }
+        },
+        "required": [
+          "interface",
+          "subnet",
+          "start",
+          "nf_addresses"
+        ],
         "type": "object"
       },
       "CoreL3": {
@@ -11518,6 +11617,8 @@
               "ue",
               "core",
               "carriers",
+              "epdg",
+              "aaa",
               "any",
               "local",
               ""

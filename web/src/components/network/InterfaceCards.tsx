@@ -45,6 +45,8 @@ const fromWords: Record<string, string> = {
   ue: "phones (UE pools)",
   core: "the core network",
   carriers: "carrier peers",
+  epdg: "the ePDG",
+  aaa: "the ePDG's AAA servers",
   any: "anywhere",
   local: "this host only",
 };
