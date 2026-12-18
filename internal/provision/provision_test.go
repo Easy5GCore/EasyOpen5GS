@@ -242,6 +242,8 @@ func TestBindings(t *testing.T) {
 	for _, b := range bs {
 		if b.From == network.FromAny {
 			ext[b.Proto+"/"+b.Ports+"@"+b.Address] = true
+		} else if b.From == network.FromUE && strings.HasPrefix(b.UsedBy, "Speed test") {
+			continue // on by default, open to the UE pools only
 		} else if b.From != network.FromLocal {
 			t.Fatalf("unexpected source: %+v", b)
 		}

@@ -126,6 +126,7 @@ func Validate(s Site, h HostFacts) []Problem {
 	validateIMS(&p, s)
 	validateUPF(&p, s, h)
 	validateDNS(&p, s)
+	validateSpeedTest(&p, s)
 	return p
 }
 

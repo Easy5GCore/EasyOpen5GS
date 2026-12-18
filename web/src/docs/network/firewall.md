@@ -55,7 +55,7 @@ Dropped-packet logs appear in the central logs under the **Firewall** function. 
 | Set | Who it is | Used for | Empty means |
 |---|---|---|---|
 | **Management sources** (`@mgmt`) | Administrators' networks, such as `192.0.2.0/24` | Web UI and SSH | Anywhere |
-| **UE pools** (`@ue`) | The UEs' address pools, such as `10.45.0.0/16` | Services the UEs reach on the host, and custom rules | Anywhere |
+| **UE pools** (`@ue`) | The UEs' address pools, such as `10.45.0.0/16` | Services the UEs reach on the host (such as the [speed test](/docs/packet-core/speed-test)), and custom rules | Anywhere. The deployed core's UE pools are added automatically |
 | **Core peers** (`@core`) | Other packet-core hosts that talk to the NFs | Services limited to core peers, and custom rules | Anywhere. Peers known from the core setup are added automatically |
 <!-- verify: the automatic core peers come with the core provisioner (UI label: "Added from Core setup") -->
 
