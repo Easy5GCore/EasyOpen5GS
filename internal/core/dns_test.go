@@ -75,6 +75,12 @@ func TestDNSClientsAuto(t *testing.T) {
 	if a := AutoDNSClients(s); len(a) != 1 || a[0] != "10.60.0.0/24" {
 		t.Errorf("auto clients %v", a)
 	}
+	// An ePDG inside a listed client network adds nothing: the ACL, and so
+	// BIND, stays as it was.
+	s.DNS.Clients = append(s.DNS.Clients, "192.0.2.0/24")
+	if got := strings.Join(DNSClients(s), " "); got != "198.51.100.128/25 203.0.113.64/26 192.0.2.0/24 10.60.0.0/24" {
+		t.Errorf("covered ePDG: clients %q", got)
+	}
 }
 
 // Without DNS clients or an ePDG the BIND files do not change.

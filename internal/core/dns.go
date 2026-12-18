@@ -68,11 +68,28 @@ func DNSClients(s Site) []string {
 		}
 	}
 	// The external ePDG resolves the core's names (the PGW for S2b) through
-	// BIND, like any DNS client.
+	// BIND, like any DNS client; skipped when a listed network already holds
+	// it, so the ACL (and BIND) is unchanged for sites that list its subnet.
 	for _, a := range EPDGSources(s) {
-		add(a)
+		if !clientsCover(out, a) {
+			add(a)
+		}
 	}
 	return out
+}
+
+// clientsCover reports whether one of the masked clients holds address a.
+func clientsCover(clients []string, a string) bool {
+	ip, ok := parseV4(a)
+	if !ok {
+		return false
+	}
+	for _, c := range clients {
+		if p, ok := parseV4Prefix(c); ok && p.Contains(ip) {
+			return true
+		}
+	}
+	return false
 }
 
 // AutoDNSClients are the UE pools added to the DNS clients because their
