@@ -3889,6 +3889,71 @@
         ],
         "type": "object"
       },
+      "CoreSGWU": {
+        "additionalProperties": false,
+        "properties": {
+          "backend": {
+            "description": "socket (default): the SGW-U relays 4G user data in one thread; native: relay worker threads, for more LTE throughput (Globex5GS)",
+            "enum": [
+              "",
+              "socket",
+              "native"
+            ],
+            "examples": [
+              "native"
+            ],
+            "type": "string"
+          },
+          "cpu_affinity": {
+            "description": "Native: distinct CPU numbers, one per worker (each worker is pinned to one); empty: the workers run on any CPU",
+            "examples": [
+              [
+                2,
+                3
+              ]
+            ],
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "receive_batch": {
+            "description": "Native: packets read per call, 1-32; 0: 16",
+            "format": "int64",
+            "maximum": 32,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "transmit_batch": {
+            "description": "Native: packets sent per call, 1-32; 0: 16",
+            "format": "int64",
+            "maximum": 32,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "workers": {
+            "description": "Native: relay threads, 1-32; 0: one per CPU in cpu_affinity, else up to four the SGW-U picks",
+            "examples": [
+              2
+            ],
+            "format": "int64",
+            "maximum": 32,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "backend",
+          "workers",
+          "receive_batch",
+          "transmit_batch"
+        ],
+        "type": "object"
+      },
       "CoreSUCI": {
         "additionalProperties": false,
         "properties": {
@@ -4306,6 +4371,9 @@
           },
           "network": {
             "$ref": "#/components/schemas/CoreNetworking"
+          },
+          "sgwu": {
+            "$ref": "#/components/schemas/CoreSGWU"
           },
           "speedtest": {
             "$ref": "#/components/schemas/CoreSpeedTest"
