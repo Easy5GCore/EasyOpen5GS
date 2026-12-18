@@ -5066,6 +5066,38 @@ export interface components {
             id: string;
             message: string;
         };
+        CoreSGWU: {
+            /**
+             * @description socket (default): the SGW-U relays 4G user data in one thread; native: relay worker threads, for more LTE throughput (Globex5GS)
+             * @example native
+             * @enum {string}
+             */
+            backend: "" | "socket" | "native";
+            /**
+             * @description Native: distinct CPU numbers, one per worker (each worker is pinned to one); empty: the workers run on any CPU
+             * @example [
+             *       2,
+             *       3
+             *     ]
+             */
+            cpu_affinity?: number[] | null;
+            /**
+             * Format: int64
+             * @description Native: packets read per call, 1-32; 0: 16
+             */
+            receive_batch: number;
+            /**
+             * Format: int64
+             * @description Native: packets sent per call, 1-32; 0: 16
+             */
+            transmit_batch: number;
+            /**
+             * Format: int64
+             * @description Native: relay threads, 1-32; 0: one per CPU in cpu_affinity, else up to four the SGW-U picks
+             * @example 2
+             */
+            workers: number;
+        };
         CoreSUCI: {
             /** @description The home-network keys; the UDM loads the ones not retired */
             keys: components["schemas"]["CoreSUCIKey"][];
@@ -5241,6 +5273,7 @@ export interface components {
             identity: components["schemas"]["CoreIdentity"];
             ims?: components["schemas"]["CoreIMS"];
             network: components["schemas"]["CoreNetworking"];
+            sgwu?: components["schemas"]["CoreSGWU"];
             speedtest?: components["schemas"]["CoreSpeedTest"];
             suci?: components["schemas"]["CoreSUCI"];
             upf?: components["schemas"]["CoreUPF"];
@@ -9190,7 +9223,7 @@ export interface components {
              */
             tac: number;
             /**
-             * @description rat wifi: how the session was recognised. smf: the SMF reported RAT type WLAN. inferred: the SMF holds a 4G-style PDN connection that the MME has no bearer for, which is how an S2b session from the ePDG looks (the pinned SMF doesn't report the RAT type)
+             * @description rat wifi: how the session was recognised. smf: the SMF reported RAT type WLAN. inferred: the SMF holds a 4G-style PDN connection that the MME has no bearer for, which is how an S2b session from the ePDG looks (a core too old to report the RAT type)
              * @enum {string}
              */
             wifi_source?: "smf" | "inferred" | "";

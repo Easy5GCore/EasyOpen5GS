@@ -21,6 +21,7 @@ import {
   type CoreProblem as Problem,
   type CoreSpeedTest as SpeedTest,
   type CoreSite as Site,
+  type CoreSGWU as SGWU,
   type CoreUPF as UPF,
 } from "@/lib/api";
 import {
@@ -1326,6 +1327,8 @@ export function DnnStep({ site, set, problems, facts }: StepProps) {
       <SpeedTestCard site={site} set={set} problems={problems} />
 
       <UpfCard site={site} set={set} problems={problems} facts={facts} />
+
+      {has4G(site.core_type) && <SgwuCard site={site} set={set} problems={problems} facts={facts} />}
     </div>
   );
 }
@@ -1620,6 +1623,95 @@ function UpfCard({ site, set, problems, facts }: Pick<StepProps, "site" | "set" 
             </Field>
             <Field label="Transmit batch" hint="Packets sent per call, 1-32. 0: 16." error={err("upf.transmit_batch")}>
               <NumberInput value={upf.transmit_batch} min={0} max={32} onChange={(v) => setUpf((u) => void (u.transmit_batch = v))} />
+            </Field>
+          </>
+        )}
+      </div>
+    </Card>
+  );
+}
+
+const sgwuDefaults: SGWU = {
+  backend: "socket",
+  workers: 0,
+  cpu_affinity: [],
+  receive_batch: 0,
+  transmit_batch: 0,
+};
+
+/** The SGW-U's data plane (4G): the socket backend, or Globex5GS's native relay workers. */
+function SgwuCard({ site, set, problems, facts }: Pick<StepProps, "site" | "set" | "problems" | "facts">) {
+  const err = (f: string) => fieldError(problems, f);
+  const warn = (f: string) => fieldWarning(problems, f);
+  const sgwu = { ...sgwuDefaults, ...site.sgwu };
+  const native = sgwu.backend === "native";
+  const cpus = facts?.cpus ?? 0;
+  const setSgwu = (fn: (g: SGWU) => void) =>
+    set((s) => {
+      const g = { ...sgwuDefaults, ...s.sgwu };
+      fn(g);
+      s.sgwu = g;
+    });
+  return (
+    <Card>
+      <CardHeader
+        title={
+          <span className="flex items-center gap-2">
+            <Cpu className="size-4 text-accent" />
+            SGW-U data plane
+            {native && <Badge tone="info">native</Badge>}
+          </span>
+        }
+        description="How the SGW-U relays 4G user data between the eNodeBs (S1-U) and the UPF (S5/S8-U). Every LTE packet crosses it before the UPF."
+      />
+      <div className="grid gap-4 p-4 sm:grid-cols-3">
+        <Field
+          label="Backend"
+          hint="Socket: one thread relays every packet. Native: relay worker threads on the SGW-U's own address, for more LTE throughput; idle phones, End Markers and handover forwarding stay on the SGW-U's thread. Switching restarts the SGW-U: 4G data stops for those seconds."
+          error={err("sgwu.backend")}
+        >
+          <Select value={sgwu.backend || "socket"} onChange={(e) => setSgwu((g) => void (g.backend = e.target.value as SGWU["backend"]))}>
+            <option value="socket">Socket (default)</option>
+            <option value="native">Native (multithreaded)</option>
+          </Select>
+        </Field>
+        {native && (
+          <>
+            <Field
+              label="Workers"
+              hint={warn("sgwu.workers") ?? "Relay threads, 1-32. 0: one per CPU in the list below, else up to four. One or two carry an LTE cell."}
+              error={err("sgwu.workers")}
+            >
+              <NumberInput value={sgwu.workers} min={0} max={32} onChange={(v) => setSgwu((g) => void (g.workers = v))} />
+            </Field>
+            <Field
+              label="Worker CPUs"
+              hint={
+                warn("sgwu.cpu_affinity") ??
+                `One CPU number per worker; each worker runs only there. Keep them off the UPF's worker CPUs. Empty: the workers run on any CPU.${cpus ? ` This host has ${cpus} CPUs (0-${cpus - 1}).` : ""}`
+              }
+              error={err("sgwu.cpu_affinity")}
+            >
+              <ListInput
+                value={(sgwu.cpu_affinity ?? []).map(String)}
+                onChange={(v) =>
+                  setSgwu(
+                    (g) =>
+                      void (g.cpu_affinity = v
+                        .map((x) => x.trim())
+                        .filter((x) => x !== "")
+                        .map((x) => (/^\d+$/.test(x) ? Number(x) : NaN))
+                        .filter((n) => !Number.isNaN(n))),
+                  )
+                }
+                placeholder="2, 3"
+              />
+            </Field>
+            <Field label="Receive batch" hint="Packets read per call, 1-32. 0: 16." error={err("sgwu.receive_batch")}>
+              <NumberInput value={sgwu.receive_batch} min={0} max={32} onChange={(v) => setSgwu((g) => void (g.receive_batch = v))} />
+            </Field>
+            <Field label="Transmit batch" hint="Packets sent per call, 1-32. 0: 16." error={err("sgwu.transmit_batch")}>
+              <NumberInput value={sgwu.transmit_batch} min={0} max={32} onChange={(v) => setSgwu((g) => void (g.transmit_batch = v))} />
             </Field>
           </>
         )}
