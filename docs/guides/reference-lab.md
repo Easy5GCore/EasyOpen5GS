@@ -213,6 +213,10 @@ The core's own traffic toward the routed network leaves from the **SCP** address
 
 ![Core setup: data networks](../images/screenshots/core-setup-dnns.png)
 
+Below the cards, **Speed test** serves a LibreSpeed page on the data networks' gateway addresses (for example `http://10.45.0.1`); a phone opens it to measure download, upload, ping and jitter through the radio, the UPF and the core.
+
+![Core settings: the Speed test card](../images/screenshots/speed-test.png)
+
 Three data networks, each with its own UE pool. They are all handed `10.0.51.39` as the DNS server,
 have MTU 1380 and are announced over BGP.
 
@@ -306,6 +310,8 @@ the transit addresses. This survives a transit change and lets either side move 
    **OSPF**. Review and apply, Keep. (The prefix is listed as a service address on `dummy-bgp`.)
 3. The BGP neighbour itself is the **BGP to EasyIMS** card of the wizard ([step 4](#step-4-easyims)):
    address `10.0.50.36`, AS `65010`, BFD on. Multihop and the update source are set below.
+
+![Core setup: BGP to EasyIMS with multihop and update source](../images/screenshots/wizard-bgp.png)
 
 **Multihop 2 and the update source `10.0.51.47`.** The session goes loopback to loopback, which is two
 hops away, so the neighbour needs **eBGP multihop TTL 2** and **Update source** `10.0.51.47`. The
@@ -559,6 +565,11 @@ covers the ePDG side.
 ## 10. Radios
 
 ![Radio access: values for the radio](../images/screenshots/radio-access.png)
+
+The table lists each connected eNodeB and gNodeB and, as a **VoWiFi** row, the ePDG (`10.0.52.30`) that carries Wi-Fi calling sessions to the SMF.
+The **Block 4G**, **Block 5G** and **Block all** buttons in the header cut the radios' link to the core after a confirmation that names who loses service; **Cancel** leaves everything as it was.
+
+![Block 4G confirmation dialog](../images/screenshots/ran-block-confirm.png)
 
 Open **Radio access → How radios connect** (it shows the live values). Enter on the radios:
 

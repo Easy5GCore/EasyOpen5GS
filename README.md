@@ -102,10 +102,12 @@ EasyIMS over BGP. The values you fill in are your own; the reference lab's are t
 
 | | |
 |---|---|
-| ![Core setup](docs/images/screenshots/core-setup-l3.png)<br>**Core setup:** the wizard, here with L3 routed addressing. | ![Review](docs/images/core-review.png)<br>**Review:** every file, listener and restart before deploy. |
-| ![Network](docs/images/screenshots/network-routing.png)<br>**Network:** OSPF and BGP neighbours, advertised /32s. | ![Subscribers](docs/images/subscribers.png)<br>**Subscribers:** SIMs with live attach state. |
-| ![Radio access](docs/images/screenshots/radio-access.png)<br>**Radio access:** connected eNodeBs, gNodeBs and phones. | ![SUCI keys](docs/images/suci-keys.png)<br>**SUCI keys:** home-network keys and SIM values. |
-| ![IMS and voice](docs/images/screenshots/ims-and-voice.png)<br>**IMS & voice:** the core next to EasyIMS. | ![Dashboards](docs/images/dashboards.png)<br>**Dashboards:** built-in Grafana. |
+| ![Core setup](docs/images/screenshots/core-setup-l3.png)<br>**Core setup:** the wizard, here with L3 routed addressing. | ![Review](docs/images/screenshots/core-review.png)<br>**Review:** every file, listener and restart before deploy. |
+| ![Network](docs/images/screenshots/network-routing.png)<br>**Network:** OSPF and BGP neighbours, advertised /32s. | ![Subscribers](docs/images/screenshots/subscribers.png)<br>**Subscribers:** SIMs with live attach state. |
+| ![Radio access](docs/images/screenshots/radio-access.png)<br>**Radio access:** connected eNodeBs, gNodeBs and phones. | ![SUCI keys](docs/images/screenshots/suci-keys.png)<br>**SUCI keys:** home-network keys and SIM values. |
+| ![IMS and voice](docs/images/screenshots/ims-and-voice.png)<br>**IMS & voice:** the core next to EasyIMS. | ![Dashboards](docs/images/screenshots/dashboards.png)<br>**Dashboards:** built-in Grafana. |
+| ![Block 4G confirmation](docs/images/screenshots/ran-block-confirm.png)<br>**Block 4G / 5G / all:** the header buttons ask first and say who loses service. | ![BGP to EasyIMS](docs/images/screenshots/wizard-bgp.png)<br>**BGP to EasyIMS:** multihop and update source, set in the wizard. |
+| ![Speed test](docs/images/screenshots/speed-test.png)<br>**Speed test:** a built-in page phones open to measure the radio and the core. | |
 
 ## Architecture
 
