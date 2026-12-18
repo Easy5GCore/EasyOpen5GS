@@ -1,0 +1,18 @@
+<!-- EasyOpen5GS logo: the EasyRMM ring badge (as in EasyIMS) carrying a cell tower with radio waves, the waves centred on the antenna. viewBox cropped to the artwork (original canvas: 0 0 512 512). -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="62 62 388 388">
+  <defs>
+    <linearGradient id="aqua" gradientUnits="userSpaceOnUse" x1="200" y1="190" x2="312" y2="364">
+      <stop offset="0" stop-color="#35f2ed"/>
+      <stop offset="1" stop-color="#00a9d6"/>
+    </linearGradient>
+    <linearGradient id="green" gradientUnits="userSpaceOnUse" x1="256" y1="246" x2="256" y2="134">
+      <stop offset="0" stop-color="#00c985"/>
+      <stop offset="1" stop-color="#b4ff43"/>
+    </linearGradient>
+  </defs>
+  <circle cx="256" cy="256" r="185" fill="#102b39" stroke="#1c5667" stroke-width="18"/>
+  <path d="M256 196 L198 360 L314 360 Z" fill="#0c2230"/>
+  <path d="M256 196 L198 360 M256 196 L314 360 M234 258 L278 258 M216 310 L296 310 M234 258 L296 310 M278 258 L216 310 M182 362 L330 362" fill="none" stroke="url(#aqua)" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M296.96 161.32 A50 50 0 0 1 296.96 218.68 M215.04 218.68 A50 50 0 0 1 215.04 161.32 M331.36 137.23 A92 92 0 0 1 331.36 242.77 M180.64 242.77 A92 92 0 0 1 180.64 137.23" fill="none" stroke="url(#green)" stroke-width="16" stroke-linecap="round"/>
+  <circle cx="256" cy="190" r="16" fill="url(#green)"/>
+</svg>

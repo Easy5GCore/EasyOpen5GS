@@ -1,0 +1,17 @@
+# EasyOpen5GS guides
+
+Step-by-step guides for installing EasyOpen5GS and building the reference lab around it. Start with
+the installation guide, then the reference lab. Every setting these guides mention is also documented
+inside the GUI.
+
+| Guide | What it covers |
+|---|---|
+| [Installation](installation.md) | The full stack, requirements, what your router provides, site inputs, building the release, `install.sh` and its options, what gets installed and built, first sign-in, the appliance CA, first setup (L3, with L2 as the alternative), upgrades, file locations, backups and troubleshooting. |
+| [Build the reference lab](reference-lab.md) | The whole lab by hand: the Proxmox VMs, the router pair, the core setup wizard step by step (PLMN, L3 addressing with a /32 per network function, data networks, UPF, EasyIMS), BGP loopback to loopback, DNS, the EasyIMS and ePDG hosts, radios, SUCI keys and subscribers. |
+| [Reference architecture](reference-architecture.md) | The routed lab network as diagrams: who routes what, every service /32, the three VMs, and an interactive HTML version. |
+
+More reading:
+
+- The in-app guides, also readable here: [web/src/docs/](../../web/src/docs/README.md)
+- The sister project [EasyIMS](https://github.com/Easy5GCore/EasyIMS) and its
+  [guides](https://github.com/Easy5GCore/EasyIMS/blob/main/docs/guides/README.md)

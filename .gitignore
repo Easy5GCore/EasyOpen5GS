@@ -41,3 +41,6 @@ coverage.*
 /easyopen5gs-agent
 /easyopen5gs-api
 /easyopen5gsctl
+
+# Draft screenshot list for the guides (owner only; the images themselves are committed)
+docs/images/SHOTLIST.md
