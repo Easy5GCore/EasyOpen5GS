@@ -11,6 +11,7 @@ import {
   Lock,
   Plus,
   Search,
+  Trash2,
   Wand2,
 } from "lucide-react";
 import type {
@@ -27,6 +28,7 @@ import { docsForSettingKey } from "@/lib/docs/meta";
 import {
   Badge,
   Button,
+  Confirm,
   Empty,
   Input,
   Select,
@@ -36,6 +38,15 @@ import {
 import { isSecretKey } from "@/lib/secretkey";
 import { yamlRowLabels } from "@/lib/yamllabels";
 import { blockSummary, isBlockRow } from "@/lib/settingsblock";
+import {
+  addEntryChanges,
+  entryFields,
+  groupEntries,
+  keyInEntry,
+  nextEntryIndex,
+  removeEntryChange,
+  type Entry,
+} from "@/lib/yamlentries";
 
 export type SettingChange = Change;
 
@@ -1368,6 +1379,140 @@ function AddSetting({
   );
 }
 
+/* ---------- List entries ---------- */
+
+const rowKey = (r: Row) => ({
+  key: r.type === "set" ? r.s.key : r.item.key,
+  value: r.type === "set" ? r.s.value : undefined,
+});
+
+/** EntryCard shows one entry of a list of mappings (a UE pool of
+ * upf.session) as one bordered group with its own keys inside. */
+function EntryCard({
+  entry,
+  canEdit,
+  onRemove,
+  children,
+}: {
+  entry: Entry<Row>;
+  canEdit: boolean;
+  onRemove: () => void;
+  children: React.ReactNode;
+}) {
+  const changed = entry.rows.some((r) => r.type === "set" && r.s.changed);
+  return (
+    <div className="mx-4 my-2 overflow-hidden rounded-md border border-line bg-surface" data-entry={entry.path}>
+      <div className="flex items-center gap-2 border-b border-line bg-surface-2/60 px-3 py-1.5">
+        <span className="text-[12.5px] font-semibold text-fg">{entry.title}</span>
+        <span className="mono text-[11px] text-fg-subtle">{entry.path.slice(entry.path.lastIndexOf(".") + 1)}</span>
+        {changed && <Badge tone="warn">changed</Badge>}
+        {canEdit && (
+          <Tip content="Remove this entry from the draft">
+            <button
+              onClick={onRemove}
+              className="ml-auto rounded p-1 text-fg-subtle hover:bg-surface-3 hover:text-err"
+              aria-label={`Remove ${entry.title}`}
+            >
+              <Trash2 className="size-3.5" />
+            </button>
+          </Tip>
+        )}
+      </div>
+      <div className="divide-y divide-line/50">{children}</div>
+    </div>
+  );
+}
+
+/** AddEntry adds an entry to a list of mappings: a box per field of the
+ * list's existing entries. */
+function AddEntry({
+  list,
+  fields,
+  index,
+  onAdd,
+}: {
+  list: string;
+  fields: string[];
+  index: number;
+  onAdd: (changes: SettingChange[]) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [vals, setVals] = useState<Record<string, string>>({});
+  const [extra, setExtra] = useState("");
+  const [err, setErr] = useState("");
+  const name = list.slice(list.lastIndexOf(".") + 1);
+  const reset = () => {
+    setOpen(false);
+    setVals({});
+    setExtra("");
+    setErr("");
+  };
+  if (!open) {
+    return (
+      <button
+        onClick={() => setOpen(true)}
+        className="mx-4 mb-1 flex items-center gap-1 py-1.5 text-[11.5px] text-fg-subtle hover:text-accent"
+      >
+        <Plus className="size-3" /> Add a {name} entry
+      </button>
+    );
+  }
+  const names = fields.length ? fields : ["name"];
+  const submit = () => {
+    const all = names.map((n) => ({ name: n, value: vals[n] ?? "" }));
+    const x = extra.trim();
+    if (x) {
+      if (!/^[A-Za-z_][\w-]*$/.test(x)) return setErr("Extra key: letters, digits, _ and -");
+      all.push({ name: x, value: vals[`+${x}`] ?? "" });
+    }
+    const changes = addEntryChanges(list, index, all, yamlType) as SettingChange[];
+    if (!changes.length) return setErr("Fill in at least one field");
+    onAdd(changes);
+    reset();
+  };
+  return (
+    <form
+      className="mx-4 my-2 rounded-md border border-dashed border-line bg-surface-2/40 p-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        submit();
+      }}
+    >
+      <div className="mb-2 text-[12px] font-semibold text-fg">New {name} entry</div>
+      <div className="grid grid-cols-[minmax(80px,140px)_1fr] items-center gap-x-3 gap-y-1.5">
+        {names.map((n, i) => (
+          <React.Fragment key={n}>
+            <label className="mono text-[12px] text-fg-muted" htmlFor={`add-${list}-${n}`}>
+              {n}
+            </label>
+            <Input
+              id={`add-${list}-${n}`}
+              autoFocus={i === 0}
+              value={vals[n] ?? ""}
+              onChange={(e) => {
+                setVals((v) => ({ ...v, [n]: e.target.value }));
+                setErr("");
+              }}
+              onKeyDown={(e) => e.key === "Escape" && reset()}
+              className="mono h-7.5 text-[12.5px]"
+              spellCheck={false}
+            />
+          </React.Fragment>
+        ))}
+      </div>
+      <div className="mt-2 flex items-center gap-2">
+        <Button size="sm" variant="primary" type="submit" className="h-6.5 px-2 text-[11.5px]">
+          Add entry
+        </Button>
+        <Button size="sm" variant="ghost" type="button" className="h-6.5 px-2 text-[11.5px]" onClick={reset}>
+          Cancel
+        </Button>
+        {err && <span className="text-[11.5px] text-err">{err}</span>}
+      </div>
+    </form>
+  );
+}
+
 /* ---------- Module header ---------- */
 
 function ModuleHeaderInfo({
@@ -1429,6 +1574,7 @@ export function SettingsView({
   canEdit,
   canSecrets,
   onChange,
+  onChangeMany,
   onJumpToLine,
   onOpenFile,
   parseError,
@@ -1447,6 +1593,8 @@ export function SettingsView({
   /** May set secrets (config.advanced). */
   canSecrets: boolean;
   onChange: (c: SettingChange) => void;
+  /** Several changes in one request (adding an entry of a list). */
+  onChangeMany?: (c: SettingChange[]) => void;
   onJumpToLine: (line: number) => void;
   onOpenFile?: (path: string) => void;
   parseError?: string;
@@ -1456,6 +1604,7 @@ export function SettingsView({
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [openHelp, setOpenHelp] = useState<Record<string, boolean>>({});
   const [aboutOpen, setAboutOpen] = useState<Record<string, boolean>>({});
+  const [removing, setRemoving] = useState<Entry<Row> | null>(null);
   const [scrollEl, setScrollEl] = useState<HTMLDivElement | null>(null);
   const observer = useLazyObserver(scrollEl);
 
@@ -1464,6 +1613,7 @@ export function SettingsView({
   const hasModules = (catalog?.modules?.length ?? 0) > 0;
   const ql = q.trim().toLowerCase();
   const keys = useMemo(() => new Set(settings.map((s) => s.key)), [settings]);
+  const allKeys = useMemo(() => settings.map((s) => s.key), [settings]);
 
   const all = useMemo(() => {
     // MariaDB reads its options from several sections: options the file
@@ -1658,6 +1808,39 @@ export function SettingsView({
             const modDoc = g.module ? docOf(`loadmodule:${g.module}`) : undefined;
             const modState = g.module ? modules.get(g.module) : undefined;
             const rows = isCollapsed ? [] : [...g.set, ...g.unset];
+            const items = g.kind === "yaml" ? groupEntries(rows, rowKey) : rows.map((row) => ({ type: "row" as const, row }));
+            const lastOfList = new Map<string, string>();
+            for (const it of items) if (it.type === "entry") lastOfList.set(it.list, it.path);
+            const renderRow = (r: Row) =>
+              (
+                        r.type === "set" ? (
+                    <SetRow
+                      row={r}
+                      format={format}
+                      canEdit={canEdit}
+                      canSecrets={canSecrets}
+                      open={!!openHelp[r.id]}
+                      onToggle={() => toggle(setOpenHelp, r.id)}
+                      onChange={onChange}
+                      onJumpToLine={onJumpToLine}
+                      projectTitle={docsTitle}
+                      docsReady={!!docs}
+                      moduleKnown={!!docs?.get(`loadmodule:${r.s.section}`)}
+                    />
+                  ) : (
+                    <UnsetRow
+                      row={r}
+                      format={format}
+                      canEdit={canEdit}
+                      canSecrets={canSecrets}
+                      open={!!openHelp[r.id]}
+                      onToggle={() => toggle(setOpenHelp, r.id)}
+                      onChange={onChange}
+                      onOpenFile={onOpenFile}
+                      projectTitle={docsTitle}
+                    />
+                  )
+              );
             return (
               <section key={g.id} className="border-b border-line/70">
                 <div className="sticky top-0 z-10 flex w-full items-center gap-2 bg-surface/95 px-4 py-2 backdrop-blur">
@@ -1723,37 +1906,31 @@ export function SettingsView({
                 )}
                 {!isCollapsed && (
                   <div className="pb-1">
-                    {rows.map((r) => (
-                      <Lazy key={r.id} eager={eager-- > 0}>
-                        {r.type === "set" ? (
-                          <SetRow
-                            row={r}
-                            format={format}
-                            canEdit={canEdit}
-                            canSecrets={canSecrets}
-                            open={!!openHelp[r.id]}
-                            onToggle={() => toggle(setOpenHelp, r.id)}
-                            onChange={onChange}
-                            onJumpToLine={onJumpToLine}
-                            projectTitle={docsTitle}
-                            docsReady={!!docs}
-                            moduleKnown={!!docs?.get(`loadmodule:${r.s.section}`)}
-                          />
-                        ) : (
-                          <UnsetRow
-                            row={r}
-                            format={format}
-                            canEdit={canEdit}
-                            canSecrets={canSecrets}
-                            open={!!openHelp[r.id]}
-                            onToggle={() => toggle(setOpenHelp, r.id)}
-                            onChange={onChange}
-                            onOpenFile={onOpenFile}
-                            projectTitle={docsTitle}
-                          />
-                        )}
-                      </Lazy>
-                    ))}
+                    {items.map((it) =>
+                      it.type === "row" ? (
+                        <Lazy key={it.row.id} eager={eager-- > 0}>
+                          {renderRow(it.row)}
+                        </Lazy>
+                      ) : (
+                        <React.Fragment key={it.path}>
+                          <EntryCard entry={it} canEdit={canEdit && !searching} onRemove={() => setRemoving(it)}>
+                            {it.rows.map((r) => (
+                              <Lazy key={r.id} eager={eager-- > 0}>
+                                {renderRow({ ...r, label: keyInEntry(rowKey(r).key, it.path) })}
+                              </Lazy>
+                            ))}
+                          </EntryCard>
+                          {canAdd && onChangeMany && lastOfList.get(it.list) === it.path && (
+                            <AddEntry
+                              list={it.list}
+                              fields={entryFields(allKeys, it.list)}
+                              index={nextEntryIndex(allKeys, it.list)}
+                              onAdd={onChangeMany}
+                            />
+                          )}
+                        </React.Fragment>
+                      ),
+                    )}
                     {canAdd && g.kind === format && (
                       <AddSetting
                         format={format!}
@@ -1788,6 +1965,19 @@ export function SettingsView({
           )}
         </div>
       </LazyCtx.Provider>
+      <Confirm
+        open={!!removing}
+        onOpenChange={(v) => !v && setRemoving(null)}
+        title={`Remove ${removing?.title ?? "this entry"}?`}
+        danger
+        confirmLabel="Remove"
+        onConfirm={() => {
+          if (removing) onChange(removeEntryChange(removing.path) as SettingChange);
+          setRemoving(null);
+        }}
+      >
+        Removes the whole entry ({removing?.path}) from the draft. The live file isn't affected until you apply.
+      </Confirm>
     </div>
   );
 }

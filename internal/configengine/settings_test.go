@@ -113,3 +113,18 @@ func keys(m map[string]string) []string {
 	}
 	return out
 }
+
+func TestSettingsEditRemoveListEntry(t *testing.T) {
+	path := "/etc/open5gs/upf.yaml"
+	f := formatFor("upf", path)
+	live := "upf:\n  session:\n    - subnet: 192.0.2.0/24\n      dnn: internet\n    - subnet: 198.51.100.0/24\n      dnn: ims\n"
+	// the first entry goes: the second moves up, nothing else is "lost"
+	out, _, err := settingsEdit("upf", path, f, live, live, []cfgformat.Change{
+		{Key: "yaml:upf.session[0]", Kind: cfgformat.KindRemoveEntry}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out, "internet") || !strings.Contains(out, "dnn: ims") {
+		t.Fatalf("wrong entry removed:\n%s", out)
+	}
+}

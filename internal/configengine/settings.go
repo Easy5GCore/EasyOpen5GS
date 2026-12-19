@@ -169,7 +169,17 @@ func settingsEdit(component, path string, f cfgformat.Format, content, live stri
 		// A form save never turns a block into a value or drops keys it
 		// didn't show (it only switches off the keys it names).
 		off := map[string]bool{}
+		shape, _ := cfgformat.YAMLShape(content)
 		for _, ch := range out {
+			if ch.Kind == cfgformat.KindRemoveEntry {
+				// The entries after the removed one move up an index.
+				if base, n, ok := cfgformat.SplitYAMLEntry(strings.TrimPrefix(ch.Key, "yaml:")); ok {
+					for k := n; shape[fmt.Sprintf("%s[%d]", base, k)] != ""; k++ {
+						off[fmt.Sprintf("%s[%d]", base, k)] = true
+					}
+				}
+				continue
+			}
 			if !ch.Enabled {
 				k := strings.TrimPrefix(ch.Key, "yaml:")
 				if i := strings.LastIndex(k, "#"); i > 0 {

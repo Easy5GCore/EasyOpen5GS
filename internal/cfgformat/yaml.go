@@ -507,6 +507,13 @@ func renderYAMLScalar(value, typ string, origQuote byte) (string, error) {
 // Apply implements Format.
 func (y YAML) Apply(content string, changes []Change) (string, error) {
 	for _, ch := range changes {
+		if ch.Kind == KindRemoveEntry {
+			var err error
+			if content, err = y.removeEntry(content, strings.TrimPrefix(ch.Key, "yaml:")); err != nil {
+				return "", fmt.Errorf("%s: %w", ch.Key, err)
+			}
+			continue
+		}
 		st, err := y.settings(content)
 		if err != nil {
 			return "", err

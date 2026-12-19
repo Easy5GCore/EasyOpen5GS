@@ -188,20 +188,23 @@ export function ComponentPage() {
   }, [qc, component, selected])
 
   const changeSetting = useMutation({
-    mutationFn: (c: SettingChange) =>
+    mutationFn: (cs: SettingChange[]) =>
       unwrap(
         api.POST('/config/components/{component}/draft/settings', {
           params: { path: { component }, query: { path: selected!, all_modules: allModules || undefined } },
-          body: { changes: [c] },
+          body: { changes: cs },
         }),
       ),
-    onSuccess: (fc, c) => {
+    onSuccess: (fc, cs) => {
       qc.setQueryData(['file', component, selected, allModules], fc)
+      const c = cs[0]
       const name = c.name || c.key.slice(c.key.indexOf(':') + 1).replace(/#\d+$/, '')
       if (c.secret) {
         toast.success(`Secret ${name} stored`, { description: 'The draft holds only a placeholder; the value is written when you apply.' })
         qc.invalidateQueries({ queryKey: ['secrets'] })
-      } else if (c.create) toast.success(`Added ${name} to the draft`)
+      } else if (c.kind === 'remove-entry') toast.success(`Removed ${name} from the draft`)
+      else if (cs.length > 1) toast.success(`Added ${name.replace(/\.[^.]*$/, '')} to the draft`)
+      else if (c.create) toast.success(`Added ${name} to the draft`)
       qc.invalidateQueries({ queryKey: ['component', component] })
       qc.invalidateQueries({ queryKey: ['components'] })
     },
@@ -398,7 +401,8 @@ export function ComponentPage() {
                     onAllModulesChange={setAllModules}
                     canEdit={canWrite && !c.busy && !changeSetting.isPending}
                     canSecrets={canAdvanced}
-                    onChange={(ch) => changeSetting.mutate(ch)}
+                    onChange={(ch) => changeSetting.mutate([ch])}
+                    onChangeMany={(chs) => changeSetting.mutate(chs)}
                     onJumpToLine={jumpTo}
                     onOpenFile={setSelected}
                     parseError={file.data.parse_error}
