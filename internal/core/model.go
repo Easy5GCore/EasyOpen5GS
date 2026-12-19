@@ -48,6 +48,9 @@ type Site struct {
 	// SpeedTest serves a LibreSpeed page on the UE pools' gateways (on by
 	// default; see speedtest.go).
 	SpeedTest SpeedTest `json:"speedtest" required:"false"`
+	// IPerf is the iperf3 server on the UE pools' gateways (off by default;
+	// see iperf.go).
+	IPerf IPerf `json:"iperf" required:"false"`
 }
 
 // CoreDNS is the DNS BIND offers to phones and other networks, beyond the
@@ -464,6 +467,7 @@ func (s Site) Clone() Site {
 	c.IMS.AAAPeers = slices.Clone(s.IMS.AAAPeers)
 	c.DNS.Clients = slices.Clone(s.DNS.Clients)
 	c.SpeedTest.DNNs = slices.Clone(s.SpeedTest.DNNs)
+	c.IPerf.DNNs = slices.Clone(s.IPerf.DNNs)
 	c.DNS.Records = slices.Clone(s.DNS.Records)
 	if s.IMS.BGP != nil {
 		n := *s.IMS.BGP

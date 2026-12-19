@@ -78,6 +78,7 @@ import {
   Section,
   TermBadge,
 } from "@/components/core/parts";
+import { IPerfCard } from "@/components/core/IPerfCard";
 
 // Dummy interfaces the core creates in L3 mode (one per function, plus BIND's, and the single
 // eo5gs0 of older versions): never offered as a RAN or transit interface.
@@ -1327,6 +1328,8 @@ export function DnnStep({ site, set, problems, facts }: StepProps) {
       <CoreDnsCard site={site} set={set} problems={problems} />
 
       <SpeedTestCard site={site} set={set} problems={problems} />
+
+      <IPerfCard site={site} set={set} problems={problems} />
 
       <UpfCard site={site} set={set} problems={problems} facts={facts} />
 

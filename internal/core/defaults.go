@@ -161,6 +161,8 @@ func Normalize(s *Site) {
 		st.Port = speedtest.DefaultPort
 	}
 
+	s.IPerf.DNNs = trimAll(s.IPerf.DNNs)
+
 	n := &s.Network
 	n.Mode = strings.ToLower(strings.TrimSpace(n.Mode))
 	if n.Mode == "" {

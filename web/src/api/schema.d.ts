@@ -1805,6 +1805,162 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/iperf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The iperf3 tests, newest first, with the UE and user-plane setup of each
+         * @description Every test a phone ran against the built-in iperf3 server, finished, aborted or failed. Each carries the UE that held the phone's address (ue.known false: none did), the user-plane setup in force and the per-interval points. Filters combine.
+         */
+        get: operations["listIPerfTests"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/iperf/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Delete several tests */
+        post: operations["deleteIPerfTests"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/iperf/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download the matching tests as CSV
+         * @description One row per test, times in UTC, with the UE, the radio and the user-plane setup (the per-interval points and raw JSON are not included).
+         */
+        get: operations["exportIPerfTests"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/iperf/live": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Tests running now with their latest interval, and the server instances
+         * @description The live state lives in memory: the iperf3 service reports every interval of a running test (about once a second) and every instance's state (every 10 seconds). A test not reported for 15 seconds is dropped; an instance not reported for 45 seconds is unknown.
+         */
+        get: operations["getIPerfLive"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/iperf/server": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What the plan in force serves: the addresses and ports phones connect to
+         * @description The server's settings are the core plan's iperf block (GET and PUT /core/site, deployed with POST /core/deploy); this is the part of the plan in force that tells phones where to connect, and whether the draft differs.
+         */
+        get: operations["getIPerfServer"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/iperf/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** How many results and how long they are kept */
+        get: operations["getIPerfSettings"];
+        /**
+         * Set the retention limits of the iperf3 results
+         * @description Results beyond either limit are deleted at once and then hourly; 0 turns a limit off.
+         */
+        put: operations["changeIPerfSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/iperf/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Median, 10th and 90th percentile and best throughput per UE and per user-plane setup, by direction and protocol
+         * @description Computed from the finished tests the filter selects (the newest 20000 at most; truncated says so); aborted and failed tests are only counted. A setup is the UPF and SGW-U backend, workers and batch sizes plus the core build, so tests of an A/B comparison group themselves.
+         */
+        get: operations["getIPerfSummary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/iperf/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One test, with its raw iperf3 JSON */
+        get: operations["getIPerfTest"];
+        put?: never;
+        post?: never;
+        /** Delete one test */
+        delete: operations["deleteIPerfTest"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/jobs": {
         parameters: {
             query?: never;
@@ -5048,6 +5204,52 @@ export interface components {
             scp_name: string;
             scp_reachable: boolean;
         };
+        CoreIPerf: {
+            /**
+             * Format: int64
+             * @description TCP and UDP port of the first server instance, 1024-65535; 0 or empty: 5201 (iperf3's default). Instance n listens on base_port + n - 1
+             * @example 5201
+             */
+            base_port?: number;
+            /**
+             * Format: int64
+             * @description Limit of one instance's total bit rate in Mbit/s (iperf3 --server-bitrate-limit); 0: none
+             */
+            bitrate_limit?: number;
+            /** @description The data networks whose gateway address serves iperf3, by name. Empty: the first data network that is not for IMS or XCAP (the internet one) */
+            dnns?: string[] | null;
+            /** @description Run the built-in iperf3 server on the UE pools' gateway addresses so phones can measure throughput through the core and every test is logged. Off by default */
+            enabled?: boolean;
+            /**
+             * Format: int64
+             * @description Seconds an instance may sit with a stuck connection before it restarts itself (iperf3 --idle-timeout); 0: never
+             */
+            idle_timeout?: number;
+            /**
+             * Format: int64
+             * @description Server instances per address, on consecutive ports; each serves one test at a time, so this many phones can test at once. 0 or empty: 4
+             * @example 4
+             */
+            instances?: number;
+            /**
+             * Format: int64
+             * @description Longest test a phone may request, in seconds (iperf3 --server-max-duration): a longer request is refused; 0: no limit
+             */
+            max_duration?: number;
+            /**
+             * Format: int64
+             * @description Seconds a running test may receive no data before the instance ends it (iperf3 --rcv-timeout); 0 or empty: iperf3's default, 120
+             */
+            receive_timeout?: number;
+        };
+        CoreIPerfEndpoint: {
+            /** @description The gateway address phones connect to */
+            address: string;
+            /** @description The data network's name */
+            dnn: string;
+            /** @description One port per server instance: each serves one test at a time */
+            ports: number[];
+        };
         CoreIdentity: {
             /** Format: int64 */
             amf_pointer: number;
@@ -5546,6 +5748,7 @@ export interface components {
             dns?: components["schemas"]["CoreDNS"];
             identity: components["schemas"]["CoreIdentity"];
             ims?: components["schemas"]["CoreIMS"];
+            iperf?: components["schemas"]["CoreIPerf"];
             network: components["schemas"]["CoreNetworking"];
             sgwu?: components["schemas"]["CoreSGWU"];
             speedtest?: components["schemas"]["CoreSpeedTest"];
@@ -5739,6 +5942,16 @@ export interface components {
             title: string;
             uid: string;
             url: string;
+        };
+        DeleteIPerfTestsResponse: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/DeleteIPerfTestsResponse.json
+             */
+            readonly $schema?: string;
+            /** Format: int64 */
+            deleted: number;
         };
         DeletePasskeyInputBody: {
             /**
@@ -6312,6 +6525,487 @@ export interface components {
             ipv6?: string[];
         } & {
             [key: string]: unknown;
+        };
+        IPerfCell: {
+            /** @enum {string} */
+            direction: "upload" | "download" | "bidir";
+            /** @description Throughput in Mbit/s */
+            mbps: components["schemas"]["IPerfStat"];
+            /**
+             * Format: double
+             * @description Median UDP loss of the tests that report it (upload and bidirectional); null when none does
+             */
+            median_loss_percent: number | null;
+            /**
+             * Format: double
+             * @description Median TCP retransmits of the tests that report them (download and bidirectional); null when none does
+             */
+            median_retransmits: number | null;
+            /**
+             * Format: double
+             * @description Median of the tests' mean TCP round-trip time, in ms; null when none reports it
+             */
+            median_rtt_ms: number | null;
+            /** @enum {string} */
+            protocol: "tcp" | "udp";
+            /** Format: int64 */
+            tests: number;
+        };
+        IPerfDeleteRequest: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/IPerfDeleteRequest.json
+             */
+            readonly $schema?: string;
+            /** @description Result IDs */
+            ids: number[];
+        };
+        IPerfGroup: {
+            /** @description One per direction and protocol seen, in a fixed order */
+            cells: components["schemas"]["IPerfCell"][];
+            /**
+             * Format: int64
+             * @description Tests that aborted or failed; they are left out of the cells
+             */
+            failed: number;
+            /** @description RFC 3339 time of the oldest test */
+            first: string;
+            /** @description The UE's IMSI, the setup key, or empty for tests whose UE is unknown */
+            key: string;
+            /** @description IMSI with the MSISDN and device name for a UE; the setup line for a setup */
+            label: string;
+            /** @description RFC 3339 time of the newest test */
+            last: string;
+            /**
+             * Format: int64
+             * @description All tests of the group, finished or not
+             */
+            tests: number;
+        };
+        IPerfInstanceState: {
+            /** @description Why it is waiting, when known */
+            message?: string;
+            server_addr: string;
+            /** Format: int64 */
+            server_port: number;
+            /** Format: date-time */
+            since: string;
+            /**
+             * @description listening: ready for a test; busy: serving one; waiting: its address does not exist yet or it is restarting; stopped: the supervisor is shutting down
+             * @enum {string}
+             */
+            state: "listening" | "busy" | "waiting" | "stopped";
+        };
+        IPerfInterval: {
+            /**
+             * Format: int64
+             * @description TCP congestion window in bytes, averaged over the streams the server sends on (same condition as rtt_us)
+             */
+            cwnd_bytes?: number | null;
+            /**
+             * Format: double
+             * @description Bits per second the server sent to the phone; absent in an upload test
+             */
+            down_bps?: number | null;
+            /**
+             * Format: double
+             * @description Seconds since the test started, at the end of the interval
+             */
+            end: number;
+            /**
+             * Format: double
+             * @description UDP jitter the server measured on the phone's stream (upload and bidirectional tests)
+             */
+            jitter_ms?: number | null;
+            /**
+             * Format: int64
+             * @description UDP packets lost in the interval on the phone's stream
+             */
+            lost_packets?: number | null;
+            /**
+             * Format: double
+             * @description UDP loss in the interval, percent
+             */
+            lost_percent?: number | null;
+            /** @description The interval belongs to the omitted start-up seconds (client -O) and is not in the totals */
+            omitted?: boolean;
+            /**
+             * Format: int64
+             * @description TCP segments the server retransmitted in the interval (it sends in download and bidirectional tests)
+             */
+            retransmits?: number | null;
+            /**
+             * Format: int64
+             * @description TCP round-trip time in microseconds, averaged over the streams the server sends on (TCP download and bidirectional only; iperf3 reports it on the sending side)
+             */
+            rtt_us?: number | null;
+            /**
+             * Format: double
+             * @description Length of the interval
+             */
+            seconds: number;
+            /**
+             * Format: double
+             * @description Bits per second the phone sent, as the server received them; absent in a download test
+             */
+            up_bps?: number | null;
+        };
+        IPerfList: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/IPerfList.json
+             */
+            readonly $schema?: string;
+            /** @description Newest first, without the raw JSON */
+            items: components["schemas"]["IPerfResult"][];
+            /** Format: int64 */
+            limit: number;
+            /** Format: int64 */
+            offset: number;
+            /**
+             * Format: int64
+             * @description Tests that match the filter
+             */
+            total: number;
+        };
+        IPerfLive: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/IPerfLive.json
+             */
+            readonly $schema?: string;
+            /** @description Every server instance the iperf3 service reported lately: its address and port, and whether it is waiting for a test or serving one. Empty while the service is off or not reporting */
+            instances: components["schemas"]["IPerfInstanceState"][];
+            /** Format: date-time */
+            now: string;
+            /** @description Tests running now, newest first */
+            running: components["schemas"]["IPerfRunning"][];
+        };
+        IPerfResult: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/IPerfResult.json
+             */
+            readonly $schema?: string;
+            /**
+             * Format: int64
+             * @description Bytes per read or write (-l)
+             */
+            block_size: number;
+            /** @description The phone's address */
+            client_ip: string;
+            /**
+             * Format: int64
+             * @description The phone's control-connection port
+             */
+            client_port: number;
+            /** @description TCP congestion-control algorithm iperf3 reported, such as cubic */
+            congestion: string;
+            /**
+             * Format: double
+             * @description CPU the phone's iperf3 used, percent, when iperf3 reports it to the server (null when it does not)
+             */
+            cpu_client_pct: number | null;
+            /**
+             * Format: double
+             * @description CPU the iperf3 server process used during the test, percent of one core (host_total in iperf3's report)
+             */
+            cpu_server_pct: number | null;
+            /**
+             * Format: int64
+             * @description Largest TCP congestion window seen, in bytes
+             */
+            cwnd_max_bytes: number | null;
+            /**
+             * @description From the phone's view: upload (the phone sends, the default), download (iperf3 -R: the server sends) or bidir (--bidir: both)
+             * @enum {string}
+             */
+            direction: "upload" | "download" | "bidir";
+            /**
+             * Format: double
+             * @description Average bits per second the server sent to the phone (null in an upload test)
+             */
+            down_bps: number | null;
+            /**
+             * Format: int64
+             * @description Bytes the server sent to the phone
+             */
+            down_bytes: number | null;
+            /**
+             * Format: double
+             * @description The time the phone asked for (-t); 0 when it asked for a byte or block count
+             */
+            duration_s: number;
+            /**
+             * Format: double
+             * @description How long the test really ran
+             */
+            elapsed_s: number;
+            /** Format: int64 */
+            id: number;
+            /**
+             * Format: int64
+             * @description The server instance (1 is the base port) that served the test
+             */
+            instance: number;
+            /** @description Per-interval throughput and TCP/UDP details, for charts; thinned to at most 3600 points */
+            intervals: components["schemas"]["IPerfInterval"][];
+            /** @description The test had more intervals than are kept, so they were thinned evenly */
+            intervals_thinned?: boolean;
+            /** @description The server's iperf3 version */
+            iperf_version: string;
+            /**
+             * Format: double
+             * @description UDP jitter measured by the server on the phone's stream (upload and bidirectional tests; the receiver measures it, so a UDP download shows it on the phone only)
+             */
+            jitter_ms: number | null;
+            /**
+             * Format: int64
+             * @description UDP packets the server did not receive from the phone
+             */
+            lost_packets: number | null;
+            /**
+             * Format: double
+             * @description UDP loss, percent
+             */
+            lost_percent: number | null;
+            /**
+             * Format: int64
+             * @description Seconds omitted from the totals at the start (-O)
+             */
+            omit_s: number;
+            /**
+             * Format: int64
+             * @description UDP packets that arrived out of order
+             */
+            out_of_order: number | null;
+            /**
+             * Format: int64
+             * @description UDP packets the phone sent, as the server counted them
+             */
+            packets: number | null;
+            /**
+             * @description TCP or UDP
+             * @enum {string}
+             */
+            protocol: "tcp" | "udp";
+            /**
+             * @description The access of the session when the test finished. Different from rat_start when the phone moved between 4G and 5G during the test
+             * @enum {string}
+             */
+            rat_end: "4g" | "5g" | "wifi" | "";
+            /**
+             * @description The access (RAT) of the UE's session when the test started, from the same client-address lookup; empty when the UE was not found
+             * @enum {string}
+             */
+            rat_start: "4g" | "5g" | "wifi" | "";
+            /** @description The iperf3 server's JSON events of the test, one per line, capped at 256 KiB (only in the single-result view) */
+            raw_json?: string;
+            /** @description iperf3's error text or why the test ended early; empty when ok */
+            reason: string;
+            /**
+             * Format: int64
+             * @description TCP retransmitted segments of the server's sending side (download and bidirectional tests); the phone's own sending side is not visible to the server
+             */
+            retransmits: number | null;
+            /**
+             * Format: int64
+             * @description Largest TCP round-trip time seen
+             */
+            rtt_max_us: number | null;
+            /**
+             * Format: int64
+             * @description Mean TCP round-trip time in microseconds, over the streams the server sends on
+             */
+            rtt_mean_us: number | null;
+            /**
+             * Format: int64
+             * @description Smallest TCP round-trip time seen
+             */
+            rtt_min_us: number | null;
+            /** @description The gateway address the phone connected to */
+            server_addr: string;
+            /**
+             * Format: int64
+             * @description The instance's port
+             */
+            server_port: number;
+            /**
+             * @description ok: finished; aborted: the phone or the path ended it early; failed: iperf3 reported an error
+             * @enum {string}
+             */
+            status: "ok" | "aborted" | "failed";
+            /**
+             * Format: int64
+             * @description Parallel streams (-P)
+             */
+            streams: number;
+            /**
+             * Format: int64
+             * @description The bit rate the phone asked for (-b); 0: unlimited (TCP) or iperf3's 1 Mbit/s default is shown as given
+             */
+            target_bps: number;
+            /**
+             * Format: date-time
+             * @description When the test started (UTC)
+             */
+            time: string;
+            ue: components["schemas"]["SpeedTestUE"];
+            /**
+             * Format: double
+             * @description Average bits per second the phone sent, as the server received them (null in a download test)
+             */
+            up_bps: number | null;
+            /**
+             * Format: int64
+             * @description Bytes the server received from the phone
+             */
+            up_bytes: number | null;
+            user_plane: components["schemas"]["SpeedTestUserPlane"];
+        };
+        IPerfRunning: {
+            client_ip: string;
+            /** Format: int64 */
+            client_port: number;
+            /** @enum {string} */
+            direction: "upload" | "download" | "bidir";
+            /**
+             * Format: double
+             * @description The time the phone asked for; 0 when it asked for bytes or blocks
+             */
+            duration_s: number;
+            /**
+             * Format: double
+             * @description Seconds into the test at the latest interval
+             */
+            elapsed_s: number;
+            /** @description The intervals so far (the newest 300), for the live chart */
+            history: components["schemas"]["IPerfInterval"][];
+            /** Format: int64 */
+            instance: number;
+            /** @description The latest interval; absent before the first */
+            last?: components["schemas"]["IPerfInterval"];
+            /** @enum {string} */
+            protocol: "tcp" | "udp";
+            /** @description The access when the test started, once the UE was found */
+            rat_start: string;
+            server_addr: string;
+            /** Format: int64 */
+            server_port: number;
+            /** Format: date-time */
+            started_at: string;
+            /** Format: int64 */
+            streams: number;
+            /** @description The UE that holds the phone's address now */
+            ue: components["schemas"]["SpeedTestUE"];
+            /**
+             * Format: date-time
+             * @description When the server last reported on the test
+             */
+            updated: string;
+        };
+        IPerfServerView: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/IPerfServerView.json
+             */
+            readonly $schema?: string;
+            /** Format: int64 */
+            base_port: number;
+            /**
+             * Format: int64
+             * @description Per-instance bit rate limit in Mbit/s; 0: none
+             */
+            bitrate_limit: number;
+            /** @description The core has been deployed (there is a plan in force) */
+            deployed: boolean;
+            /** @description The draft's iperf3 settings differ from the plan in force: deploy to apply them */
+            draft_differs: boolean;
+            /** @description The draft turns it on; false while the draft turns it off */
+            draft_enabled: boolean;
+            /** @description The plan in force runs the iperf3 server */
+            enabled: boolean;
+            /** @description Per data network: the gateway address phones connect to and the instance ports */
+            endpoints: components["schemas"]["CoreIPerfEndpoint"][];
+            /**
+             * Format: int64
+             * @description Server instances per address, so tests that can run at once
+             */
+            instances: number;
+            /**
+             * Format: int64
+             * @description Longest test the server accepts, seconds; 0: no limit
+             */
+            max_duration: number;
+        };
+        IPerfSettings: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/IPerfSettings.json
+             */
+            readonly $schema?: string;
+            /**
+             * Format: int64
+             * @description Delete results older than this many days; 0: no limit by age
+             * @example 90
+             */
+            max_age_days: number;
+            /**
+             * Format: int64
+             * @description Keep at most this many results, oldest deleted first; 0: no limit by count
+             * @example 10000
+             */
+            max_results: number;
+        };
+        IPerfStat: {
+            /**
+             * Format: double
+             * @description The highest value
+             */
+            best: number;
+            /**
+             * Format: int64
+             * @description Tests that have the measure
+             */
+            count: number;
+            /** Format: double */
+            median: number;
+            /**
+             * Format: double
+             * @description 10th percentile: nine tests in ten did at least this well
+             */
+            p10: number;
+            /**
+             * Format: double
+             * @description 90th percentile
+             */
+            p90: number;
+        };
+        IPerfSummaryView: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/IPerfSummaryView.json
+             */
+            readonly $schema?: string;
+            /** @description One group per access label: 4G LTE, 5G NR, Wi-Fi, or a change such as 4G → 5G; tests whose UE was not found are 'Unknown RAT' */
+            by_rat: components["schemas"]["IPerfGroup"][];
+            by_setup: components["schemas"]["IPerfGroup"][];
+            by_ue: components["schemas"]["IPerfGroup"][];
+            /**
+             * Format: int64
+             * @description Results the summary is made of
+             */
+            considered: number;
+            total: components["schemas"]["IPerfGroup"];
+            /** @description More results match than were summarised (the newest are used) */
+            truncated: boolean;
         };
         ImportInBody: {
             /**
@@ -15134,6 +15828,377 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HistoryRollbackResult"];
                 };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    listIPerfTests: {
+        parameters: {
+            query?: {
+                /** @description Only tests at or after this time (RFC 3339) */
+                from?: string;
+                /** @description Only tests at or before this time (RFC 3339) */
+                to?: string;
+                /** @description IMSI prefix */
+                imsi?: string;
+                /** @description Part of one of the UE's numbers */
+                msisdn?: string;
+                /** @description Access; unknown: tests whose UE was not found */
+                rat?: "" | "4g" | "5g" | "wifi" | "unknown";
+                /** @description Data network (APN) name */
+                dnn?: string;
+                /** @description A user-plane setup key, as in a result's user_plane.key */
+                setup?: string;
+                /** @description The phone's address */
+                client_ip?: string;
+                /** @description TCP or UDP */
+                protocol?: "" | "tcp" | "udp";
+                /** @description From the phone's view */
+                direction?: "" | "upload" | "download" | "bidir";
+                /** @description Finished, ended early, or failed */
+                status?: "" | "ok" | "aborted" | "failed";
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IPerfList"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    deleteIPerfTests: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IPerfDeleteRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeleteIPerfTestsResponse"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    exportIPerfTests: {
+        parameters: {
+            query?: {
+                /** @description Only tests at or after this time (RFC 3339) */
+                from?: string;
+                /** @description Only tests at or before this time (RFC 3339) */
+                to?: string;
+                /** @description IMSI prefix */
+                imsi?: string;
+                /** @description Part of one of the UE's numbers */
+                msisdn?: string;
+                /** @description Access; unknown: tests whose UE was not found */
+                rat?: "" | "4g" | "5g" | "wifi" | "unknown";
+                /** @description Data network (APN) name */
+                dnn?: string;
+                /** @description A user-plane setup key, as in a result's user_plane.key */
+                setup?: string;
+                /** @description The phone's address */
+                client_ip?: string;
+                /** @description TCP or UDP */
+                protocol?: "" | "tcp" | "udp";
+                /** @description From the phone's view */
+                direction?: "" | "upload" | "download" | "bidir";
+                /** @description Finished, ended early, or failed */
+                status?: "" | "ok" | "aborted" | "failed";
+                /** @description Most results, newest first */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getIPerfLive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IPerfLive"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getIPerfServer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IPerfServerView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getIPerfSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IPerfSettings"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    changeIPerfSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IPerfSettings"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IPerfSettings"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getIPerfSummary: {
+        parameters: {
+            query?: {
+                /** @description Only tests at or after this time (RFC 3339) */
+                from?: string;
+                /** @description Only tests at or before this time (RFC 3339) */
+                to?: string;
+                /** @description IMSI prefix */
+                imsi?: string;
+                /** @description Part of one of the UE's numbers */
+                msisdn?: string;
+                /** @description Access; unknown: tests whose UE was not found */
+                rat?: "" | "4g" | "5g" | "wifi" | "unknown";
+                /** @description Data network (APN) name */
+                dnn?: string;
+                /** @description A user-plane setup key, as in a result's user_plane.key */
+                setup?: string;
+                /** @description The phone's address */
+                client_ip?: string;
+                /** @description TCP or UDP */
+                protocol?: "" | "tcp" | "udp";
+                /** @description From the phone's view */
+                direction?: "" | "upload" | "download" | "bidir";
+                /** @description Finished, ended early, or failed */
+                status?: "" | "ok" | "aborted" | "failed";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IPerfSummaryView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getIPerfTest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IPerfResult"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    deleteIPerfTest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Error */
             default: {

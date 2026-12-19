@@ -36,6 +36,8 @@ Everyone who uses EasyOpen5GS signs in with their own account, and what they may
 | `jobs.read` | View jobs and their progress |
 | `speedtests.read` | View and export the speed-test results |
 | `speedtests.write` | Delete speed-test results and set how long they are kept |
+| `iperf.read` | View and export the iperf3 test results and the live view |
+| `iperf.write` | Delete iperf3 test results and set how long they are kept |
 
 ## Roles
 
@@ -45,7 +47,7 @@ Three roles are built in; they are marked **built-in** and can't be changed or d
 |---|---|---|
 | **admin** | Full control, including users and Advanced mode | All |
 | **operator** | Day-to-day operation: services, settings, subscribers, network | Everything except `system.write`, `users.manage`, `config.advanced` and `secrets.export` |
-| **viewer** | Read-only access | `system.read`, `services.read`, `logs.read`, `config.read`, `subscribers.read`, `network.read`, `jobs.read`, `speedtests.read` |
+| **viewer** | Read-only access | `system.read`, `services.read`, `logs.read`, `config.read`, `subscribers.read`, `network.read`, `jobs.read`, `speedtests.read`, `iperf.read` |
 
 Note that the **viewer** role can read logs, which contain subscriber identities, but not the audit log.
 

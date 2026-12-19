@@ -24,6 +24,7 @@ import (
 	"github.com/Easy5GCore/EasyOpen5GS/internal/audit"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/auth"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/configengine"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/iperflog"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/jobs"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/link"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/logs"
@@ -72,6 +73,8 @@ type Deps struct {
 	Link *link.Service
 	// SpeedLog keeps the speed-test results (nil: /speedtests answers 503).
 	SpeedLog *speedlog.Service
+	// IPerfLog keeps the iperf3 server's tests (nil: /iperf answers 503).
+	IPerfLog *iperflog.Service
 }
 
 // Server holds the router and dependencies.
@@ -246,6 +249,10 @@ func (s *Server) handler() http.Handler {
 			if strings.HasSuffix(t.PkgPath(), "/internal/speedlog") && !strings.HasPrefix(name, "SpeedTest") {
 				return "SpeedTest" + name
 			}
+			// The iperf3 tests: IPerfResult, IPerfTest, IPerfInterval...
+			if strings.HasSuffix(t.PkgPath(), "/internal/iperflog") && !strings.HasPrefix(name, "IPerf") {
+				return "IPerf" + name
+			}
 			// Backups (ADR-0032/0034): BackupManifest, SshHostKeyInfo...
 			if strings.HasSuffix(t.PkgPath(), "/internal/sshkeys") {
 				return "Ssh" + name
@@ -282,6 +289,7 @@ func (s *Server) handler() http.Handler {
 		s.registerLink()
 		s.registerDevices()
 		s.registerSpeedTests()
+		s.registerIPerf()
 		s.registerServiceAccounts()
 	})
 

@@ -3150,6 +3150,101 @@
         ],
         "type": "object"
       },
+      "CoreIPerf": {
+        "additionalProperties": false,
+        "properties": {
+          "base_port": {
+            "description": "TCP and UDP port of the first server instance, 1024-65535; 0 or empty: 5201 (iperf3's default). Instance n listens on base_port + n - 1",
+            "examples": [
+              5201
+            ],
+            "format": "int64",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "bitrate_limit": {
+            "description": "Limit of one instance's total bit rate in Mbit/s (iperf3 --server-bitrate-limit); 0: none",
+            "format": "int64",
+            "maximum": 100000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "dnns": {
+            "description": "The data networks whose gateway address serves iperf3, by name. Empty: the first data network that is not for IMS or XCAP (the internet one)",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "enabled": {
+            "description": "Run the built-in iperf3 server on the UE pools' gateway addresses so phones can measure throughput through the core and every test is logged. Off by default",
+            "type": "boolean"
+          },
+          "idle_timeout": {
+            "description": "Seconds an instance may sit with a stuck connection before it restarts itself (iperf3 --idle-timeout); 0: never",
+            "format": "int64",
+            "maximum": 86400,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "instances": {
+            "description": "Server instances per address, on consecutive ports; each serves one test at a time, so this many phones can test at once. 0 or empty: 4",
+            "examples": [
+              4
+            ],
+            "format": "int64",
+            "maximum": 32,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "max_duration": {
+            "description": "Longest test a phone may request, in seconds (iperf3 --server-max-duration): a longer request is refused; 0: no limit",
+            "format": "int64",
+            "maximum": 86400,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "receive_timeout": {
+            "description": "Seconds a running test may receive no data before the instance ends it (iperf3 --rcv-timeout); 0 or empty: iperf3's default, 120",
+            "format": "int64",
+            "maximum": 3600,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "CoreIPerfEndpoint": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "description": "The gateway address phones connect to",
+            "type": "string"
+          },
+          "dnn": {
+            "description": "The data network's name",
+            "type": "string"
+          },
+          "ports": {
+            "description": "One port per server instance: each serves one test at a time",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "dnn",
+          "address",
+          "ports"
+        ],
+        "type": "object"
+      },
       "CoreIdentity": {
         "additionalProperties": false,
         "properties": {
@@ -4424,6 +4519,9 @@
           "ims": {
             "$ref": "#/components/schemas/CoreIMS"
           },
+          "iperf": {
+            "$ref": "#/components/schemas/CoreIPerf"
+          },
           "network": {
             "$ref": "#/components/schemas/CoreNetworking"
           },
@@ -4926,6 +5024,28 @@
           "tags",
           "file",
           "url"
+        ],
+        "type": "object"
+      },
+      "DeleteIPerfTestsResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/DeleteIPerfTestsResponse.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "deleted": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "deleted"
         ],
         "type": "object"
       },
@@ -6521,6 +6641,975 @@
         "required": [
           "ipv4",
           "identity"
+        ],
+        "type": "object"
+      },
+      "IPerfCell": {
+        "additionalProperties": false,
+        "properties": {
+          "direction": {
+            "enum": [
+              "upload",
+              "download",
+              "bidir"
+            ],
+            "type": "string"
+          },
+          "mbps": {
+            "$ref": "#/components/schemas/IPerfStat",
+            "description": "Throughput in Mbit/s"
+          },
+          "median_loss_percent": {
+            "description": "Median UDP loss of the tests that report it (upload and bidirectional); null when none does",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "median_retransmits": {
+            "description": "Median TCP retransmits of the tests that report them (download and bidirectional); null when none does",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "median_rtt_ms": {
+            "description": "Median of the tests' mean TCP round-trip time, in ms; null when none reports it",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "protocol": {
+            "enum": [
+              "tcp",
+              "udp"
+            ],
+            "type": "string"
+          },
+          "tests": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "direction",
+          "protocol",
+          "tests",
+          "mbps",
+          "median_loss_percent",
+          "median_retransmits",
+          "median_rtt_ms"
+        ],
+        "type": "object"
+      },
+      "IPerfDeleteRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/IPerfDeleteRequest.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "ids": {
+            "description": "Result IDs",
+            "items": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "maxItems": 1000,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "ids"
+        ],
+        "type": "object"
+      },
+      "IPerfGroup": {
+        "additionalProperties": false,
+        "properties": {
+          "cells": {
+            "description": "One per direction and protocol seen, in a fixed order",
+            "items": {
+              "$ref": "#/components/schemas/IPerfCell"
+            },
+            "type": "array"
+          },
+          "failed": {
+            "description": "Tests that aborted or failed; they are left out of the cells",
+            "format": "int64",
+            "type": "integer"
+          },
+          "first": {
+            "description": "RFC 3339 time of the oldest test",
+            "type": "string"
+          },
+          "key": {
+            "description": "The UE's IMSI, the setup key, or empty for tests whose UE is unknown",
+            "type": "string"
+          },
+          "label": {
+            "description": "IMSI with the MSISDN and device name for a UE; the setup line for a setup",
+            "type": "string"
+          },
+          "last": {
+            "description": "RFC 3339 time of the newest test",
+            "type": "string"
+          },
+          "tests": {
+            "description": "All tests of the group, finished or not",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "tests",
+          "failed",
+          "cells",
+          "first",
+          "last"
+        ],
+        "type": "object"
+      },
+      "IPerfInstanceState": {
+        "additionalProperties": false,
+        "properties": {
+          "message": {
+            "description": "Why it is waiting, when known",
+            "type": "string"
+          },
+          "server_addr": {
+            "type": "string"
+          },
+          "server_port": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "since": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "state": {
+            "description": "listening: ready for a test; busy: serving one; waiting: its address does not exist yet or it is restarting; stopped: the supervisor is shutting down",
+            "enum": [
+              "listening",
+              "busy",
+              "waiting",
+              "stopped"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "server_addr",
+          "server_port",
+          "state",
+          "since"
+        ],
+        "type": "object"
+      },
+      "IPerfInterval": {
+        "additionalProperties": false,
+        "properties": {
+          "cwnd_bytes": {
+            "description": "TCP congestion window in bytes, averaged over the streams the server sends on (same condition as rtt_us)",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "down_bps": {
+            "description": "Bits per second the server sent to the phone; absent in an upload test",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "end": {
+            "description": "Seconds since the test started, at the end of the interval",
+            "format": "double",
+            "type": "number"
+          },
+          "jitter_ms": {
+            "description": "UDP jitter the server measured on the phone's stream (upload and bidirectional tests)",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "lost_packets": {
+            "description": "UDP packets lost in the interval on the phone's stream",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "lost_percent": {
+            "description": "UDP loss in the interval, percent",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "omitted": {
+            "description": "The interval belongs to the omitted start-up seconds (client -O) and is not in the totals",
+            "type": "boolean"
+          },
+          "retransmits": {
+            "description": "TCP segments the server retransmitted in the interval (it sends in download and bidirectional tests)",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "rtt_us": {
+            "description": "TCP round-trip time in microseconds, averaged over the streams the server sends on (TCP download and bidirectional only; iperf3 reports it on the sending side)",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "seconds": {
+            "description": "Length of the interval",
+            "format": "double",
+            "type": "number"
+          },
+          "up_bps": {
+            "description": "Bits per second the phone sent, as the server received them; absent in a download test",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "end",
+          "seconds"
+        ],
+        "type": "object"
+      },
+      "IPerfList": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/IPerfList.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "items": {
+            "description": "Newest first, without the raw JSON",
+            "items": {
+              "$ref": "#/components/schemas/IPerfResult"
+            },
+            "type": "array"
+          },
+          "limit": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "offset": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "total": {
+            "description": "Tests that match the filter",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "offset",
+          "limit"
+        ],
+        "type": "object"
+      },
+      "IPerfLive": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/IPerfLive.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "instances": {
+            "description": "Every server instance the iperf3 service reported lately: its address and port, and whether it is waiting for a test or serving one. Empty while the service is off or not reporting",
+            "items": {
+              "$ref": "#/components/schemas/IPerfInstanceState"
+            },
+            "type": "array"
+          },
+          "now": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "running": {
+            "description": "Tests running now, newest first",
+            "items": {
+              "$ref": "#/components/schemas/IPerfRunning"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "running",
+          "instances",
+          "now"
+        ],
+        "type": "object"
+      },
+      "IPerfResult": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/IPerfResult.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "block_size": {
+            "description": "Bytes per read or write (-l)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "client_ip": {
+            "description": "The phone's address",
+            "type": "string"
+          },
+          "client_port": {
+            "description": "The phone's control-connection port",
+            "format": "int64",
+            "type": "integer"
+          },
+          "congestion": {
+            "description": "TCP congestion-control algorithm iperf3 reported, such as cubic",
+            "type": "string"
+          },
+          "cpu_client_pct": {
+            "description": "CPU the phone's iperf3 used, percent, when iperf3 reports it to the server (null when it does not)",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "cpu_server_pct": {
+            "description": "CPU the iperf3 server process used during the test, percent of one core (host_total in iperf3's report)",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "cwnd_max_bytes": {
+            "description": "Largest TCP congestion window seen, in bytes",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "direction": {
+            "description": "From the phone's view: upload (the phone sends, the default), download (iperf3 -R: the server sends) or bidir (--bidir: both)",
+            "enum": [
+              "upload",
+              "download",
+              "bidir"
+            ],
+            "type": "string"
+          },
+          "down_bps": {
+            "description": "Average bits per second the server sent to the phone (null in an upload test)",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "down_bytes": {
+            "description": "Bytes the server sent to the phone",
+            "format": "int64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "duration_s": {
+            "description": "The time the phone asked for (-t); 0 when it asked for a byte or block count",
+            "format": "double",
+            "type": "number"
+          },
+          "elapsed_s": {
+            "description": "How long the test really ran",
+            "format": "double",
+            "type": "number"
+          },
+          "id": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "instance": {
+            "description": "The server instance (1 is the base port) that served the test",
+            "format": "int64",
+            "type": "integer"
+          },
+          "intervals": {
+            "description": "Per-interval throughput and TCP/UDP details, for charts; thinned to at most 3600 points",
+            "items": {
+              "$ref": "#/components/schemas/IPerfInterval"
+            },
+            "type": "array"
+          },
+          "intervals_thinned": {
+            "description": "The test had more intervals than are kept, so they were thinned evenly",
+            "type": "boolean"
+          },
+          "iperf_version": {
+            "description": "The server's iperf3 version",
+            "type": "string"
+          },
+          "jitter_ms": {
+            "description": "UDP jitter measured by the server on the phone's stream (upload and bidirectional tests; the receiver measures it, so a UDP download shows it on the phone only)",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "lost_packets": {
+            "description": "UDP packets the server did not receive from the phone",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "lost_percent": {
+            "description": "UDP loss, percent",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "omit_s": {
+            "description": "Seconds omitted from the totals at the start (-O)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "out_of_order": {
+            "description": "UDP packets that arrived out of order",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "packets": {
+            "description": "UDP packets the phone sent, as the server counted them",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "protocol": {
+            "description": "TCP or UDP",
+            "enum": [
+              "tcp",
+              "udp"
+            ],
+            "type": "string"
+          },
+          "rat_end": {
+            "description": "The access of the session when the test finished. Different from rat_start when the phone moved between 4G and 5G during the test",
+            "enum": [
+              "4g",
+              "5g",
+              "wifi",
+              ""
+            ],
+            "type": "string"
+          },
+          "rat_start": {
+            "description": "The access (RAT) of the UE's session when the test started, from the same client-address lookup; empty when the UE was not found",
+            "enum": [
+              "4g",
+              "5g",
+              "wifi",
+              ""
+            ],
+            "type": "string"
+          },
+          "raw_json": {
+            "description": "The iperf3 server's JSON events of the test, one per line, capped at 256 KiB (only in the single-result view)",
+            "type": "string"
+          },
+          "reason": {
+            "description": "iperf3's error text or why the test ended early; empty when ok",
+            "type": "string"
+          },
+          "retransmits": {
+            "description": "TCP retransmitted segments of the server's sending side (download and bidirectional tests); the phone's own sending side is not visible to the server",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "rtt_max_us": {
+            "description": "Largest TCP round-trip time seen",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "rtt_mean_us": {
+            "description": "Mean TCP round-trip time in microseconds, over the streams the server sends on",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "rtt_min_us": {
+            "description": "Smallest TCP round-trip time seen",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "server_addr": {
+            "description": "The gateway address the phone connected to",
+            "type": "string"
+          },
+          "server_port": {
+            "description": "The instance's port",
+            "format": "int64",
+            "type": "integer"
+          },
+          "status": {
+            "description": "ok: finished; aborted: the phone or the path ended it early; failed: iperf3 reported an error",
+            "enum": [
+              "ok",
+              "aborted",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "streams": {
+            "description": "Parallel streams (-P)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "target_bps": {
+            "description": "The bit rate the phone asked for (-b); 0: unlimited (TCP) or iperf3's 1 Mbit/s default is shown as given",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "time": {
+            "description": "When the test started (UTC)",
+            "format": "date-time",
+            "type": "string"
+          },
+          "ue": {
+            "$ref": "#/components/schemas/SpeedTestUE"
+          },
+          "up_bps": {
+            "description": "Average bits per second the phone sent, as the server received them (null in a download test)",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "up_bytes": {
+            "description": "Bytes the server received from the phone",
+            "format": "int64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "user_plane": {
+            "$ref": "#/components/schemas/SpeedTestUserPlane"
+          }
+        },
+        "required": [
+          "id",
+          "rat_start",
+          "rat_end",
+          "ue",
+          "user_plane",
+          "time",
+          "instance",
+          "client_ip",
+          "client_port",
+          "server_addr",
+          "server_port",
+          "protocol",
+          "direction",
+          "streams",
+          "duration_s",
+          "elapsed_s",
+          "block_size",
+          "target_bps",
+          "omit_s",
+          "status",
+          "reason",
+          "up_bps",
+          "up_bytes",
+          "down_bps",
+          "down_bytes",
+          "retransmits",
+          "rtt_mean_us",
+          "rtt_min_us",
+          "rtt_max_us",
+          "cwnd_max_bytes",
+          "jitter_ms",
+          "lost_packets",
+          "packets",
+          "lost_percent",
+          "out_of_order",
+          "cpu_server_pct",
+          "cpu_client_pct",
+          "congestion",
+          "iperf_version",
+          "intervals"
+        ],
+        "type": "object"
+      },
+      "IPerfRunning": {
+        "additionalProperties": false,
+        "properties": {
+          "client_ip": {
+            "type": "string"
+          },
+          "client_port": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "direction": {
+            "enum": [
+              "upload",
+              "download",
+              "bidir"
+            ],
+            "type": "string"
+          },
+          "duration_s": {
+            "description": "The time the phone asked for; 0 when it asked for bytes or blocks",
+            "format": "double",
+            "type": "number"
+          },
+          "elapsed_s": {
+            "description": "Seconds into the test at the latest interval",
+            "format": "double",
+            "type": "number"
+          },
+          "history": {
+            "description": "The intervals so far (the newest 300), for the live chart",
+            "items": {
+              "$ref": "#/components/schemas/IPerfInterval"
+            },
+            "type": "array"
+          },
+          "instance": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "last": {
+            "$ref": "#/components/schemas/IPerfInterval",
+            "description": "The latest interval; absent before the first"
+          },
+          "protocol": {
+            "enum": [
+              "tcp",
+              "udp"
+            ],
+            "type": "string"
+          },
+          "rat_start": {
+            "description": "The access when the test started, once the UE was found",
+            "type": "string"
+          },
+          "server_addr": {
+            "type": "string"
+          },
+          "server_port": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "started_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "streams": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "ue": {
+            "$ref": "#/components/schemas/SpeedTestUE",
+            "description": "The UE that holds the phone's address now"
+          },
+          "updated": {
+            "description": "When the server last reported on the test",
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "instance",
+          "server_addr",
+          "server_port",
+          "client_ip",
+          "client_port",
+          "protocol",
+          "direction",
+          "streams",
+          "duration_s",
+          "started_at",
+          "elapsed_s",
+          "history",
+          "rat_start",
+          "ue",
+          "updated"
+        ],
+        "type": "object"
+      },
+      "IPerfServerView": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/IPerfServerView.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "base_port": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "bitrate_limit": {
+            "description": "Per-instance bit rate limit in Mbit/s; 0: none",
+            "format": "int64",
+            "type": "integer"
+          },
+          "deployed": {
+            "description": "The core has been deployed (there is a plan in force)",
+            "type": "boolean"
+          },
+          "draft_differs": {
+            "description": "The draft's iperf3 settings differ from the plan in force: deploy to apply them",
+            "type": "boolean"
+          },
+          "draft_enabled": {
+            "description": "The draft turns it on; false while the draft turns it off",
+            "type": "boolean"
+          },
+          "enabled": {
+            "description": "The plan in force runs the iperf3 server",
+            "type": "boolean"
+          },
+          "endpoints": {
+            "description": "Per data network: the gateway address phones connect to and the instance ports",
+            "items": {
+              "$ref": "#/components/schemas/CoreIPerfEndpoint"
+            },
+            "type": "array"
+          },
+          "instances": {
+            "description": "Server instances per address, so tests that can run at once",
+            "format": "int64",
+            "type": "integer"
+          },
+          "max_duration": {
+            "description": "Longest test the server accepts, seconds; 0: no limit",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "deployed",
+          "enabled",
+          "draft_enabled",
+          "draft_differs",
+          "endpoints",
+          "instances",
+          "base_port",
+          "max_duration",
+          "bitrate_limit"
+        ],
+        "type": "object"
+      },
+      "IPerfSettings": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/IPerfSettings.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "max_age_days": {
+            "description": "Delete results older than this many days; 0: no limit by age",
+            "examples": [
+              90
+            ],
+            "format": "int64",
+            "maximum": 3650,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "max_results": {
+            "description": "Keep at most this many results, oldest deleted first; 0: no limit by count",
+            "examples": [
+              10000
+            ],
+            "format": "int64",
+            "maximum": 1000000,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "max_results",
+          "max_age_days"
+        ],
+        "type": "object"
+      },
+      "IPerfStat": {
+        "additionalProperties": false,
+        "properties": {
+          "best": {
+            "description": "The highest value",
+            "format": "double",
+            "type": "number"
+          },
+          "count": {
+            "description": "Tests that have the measure",
+            "format": "int64",
+            "type": "integer"
+          },
+          "median": {
+            "format": "double",
+            "type": "number"
+          },
+          "p10": {
+            "description": "10th percentile: nine tests in ten did at least this well",
+            "format": "double",
+            "type": "number"
+          },
+          "p90": {
+            "description": "90th percentile",
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "count",
+          "median",
+          "p10",
+          "p90",
+          "best"
+        ],
+        "type": "object"
+      },
+      "IPerfSummaryView": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/IPerfSummaryView.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "by_rat": {
+            "description": "One group per access label: 4G LTE, 5G NR, Wi-Fi, or a change such as 4G → 5G; tests whose UE was not found are 'Unknown RAT'",
+            "items": {
+              "$ref": "#/components/schemas/IPerfGroup"
+            },
+            "type": "array"
+          },
+          "by_setup": {
+            "items": {
+              "$ref": "#/components/schemas/IPerfGroup"
+            },
+            "type": "array"
+          },
+          "by_ue": {
+            "items": {
+              "$ref": "#/components/schemas/IPerfGroup"
+            },
+            "type": "array"
+          },
+          "considered": {
+            "description": "Results the summary is made of",
+            "format": "int64",
+            "type": "integer"
+          },
+          "total": {
+            "$ref": "#/components/schemas/IPerfGroup"
+          },
+          "truncated": {
+            "description": "More results match than were summarised (the newest are used)",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "considered",
+          "truncated",
+          "total",
+          "by_ue",
+          "by_setup",
+          "by_rat"
         ],
         "type": "object"
       },
@@ -25300,6 +26389,818 @@
         ],
         "x-permission": "",
         "x-permission-conditional": "config.advanced config.write network.write system.write users.manage"
+      }
+    },
+    "/iperf": {
+      "get": {
+        "description": "Every test a phone ran against the built-in iperf3 server, finished, aborted or failed. Each carries the UE that held the phone's address (ue.known false: none did), the user-plane setup in force and the per-interval points. Filters combine.",
+        "operationId": "listIPerfTests",
+        "parameters": [
+          {
+            "description": "Only tests at or after this time (RFC 3339)",
+            "explode": false,
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "description": "Only tests at or after this time (RFC 3339)",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only tests at or before this time (RFC 3339)",
+            "explode": false,
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "description": "Only tests at or before this time (RFC 3339)",
+              "type": "string"
+            }
+          },
+          {
+            "description": "IMSI prefix",
+            "explode": false,
+            "in": "query",
+            "name": "imsi",
+            "schema": {
+              "description": "IMSI prefix",
+              "pattern": "^[0-9]{0,15}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Part of one of the UE's numbers",
+            "explode": false,
+            "in": "query",
+            "name": "msisdn",
+            "schema": {
+              "description": "Part of one of the UE's numbers",
+              "pattern": "^[0-9+]{0,20}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Access; unknown: tests whose UE was not found",
+            "explode": false,
+            "in": "query",
+            "name": "rat",
+            "schema": {
+              "description": "Access; unknown: tests whose UE was not found",
+              "enum": [
+                "",
+                "4g",
+                "5g",
+                "wifi",
+                "unknown"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Data network (APN) name",
+            "explode": false,
+            "in": "query",
+            "name": "dnn",
+            "schema": {
+              "description": "Data network (APN) name",
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "description": "A user-plane setup key, as in a result's user_plane.key",
+            "explode": false,
+            "in": "query",
+            "name": "setup",
+            "schema": {
+              "description": "A user-plane setup key, as in a result's user_plane.key",
+              "maxLength": 255,
+              "type": "string"
+            }
+          },
+          {
+            "description": "The phone's address",
+            "explode": false,
+            "in": "query",
+            "name": "client_ip",
+            "schema": {
+              "description": "The phone's address",
+              "maxLength": 45,
+              "type": "string"
+            }
+          },
+          {
+            "description": "TCP or UDP",
+            "explode": false,
+            "in": "query",
+            "name": "protocol",
+            "schema": {
+              "description": "TCP or UDP",
+              "enum": [
+                "",
+                "tcp",
+                "udp"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "From the phone's view",
+            "explode": false,
+            "in": "query",
+            "name": "direction",
+            "schema": {
+              "description": "From the phone's view",
+              "enum": [
+                "",
+                "upload",
+                "download",
+                "bidir"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Finished, ended early, or failed",
+            "explode": false,
+            "in": "query",
+            "name": "status",
+            "schema": {
+              "description": "Finished, ended early, or failed",
+              "enum": [
+                "",
+                "ok",
+                "aborted",
+                "failed"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 100,
+              "format": "int64",
+              "maximum": 1000,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "default": 0,
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IPerfList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The iperf3 tests, newest first, with the UE and user-plane setup of each",
+        "tags": [
+          "iperf"
+        ],
+        "x-permission": "iperf.read"
+      }
+    },
+    "/iperf/delete": {
+      "post": {
+        "operationId": "deleteIPerfTests",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IPerfDeleteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteIPerfTestsResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Delete several tests",
+        "tags": [
+          "iperf"
+        ],
+        "x-permission": "iperf.write"
+      }
+    },
+    "/iperf/export": {
+      "get": {
+        "description": "One row per test, times in UTC, with the UE, the radio and the user-plane setup (the per-interval points and raw JSON are not included).",
+        "operationId": "exportIPerfTests",
+        "parameters": [
+          {
+            "description": "Only tests at or after this time (RFC 3339)",
+            "explode": false,
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "description": "Only tests at or after this time (RFC 3339)",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only tests at or before this time (RFC 3339)",
+            "explode": false,
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "description": "Only tests at or before this time (RFC 3339)",
+              "type": "string"
+            }
+          },
+          {
+            "description": "IMSI prefix",
+            "explode": false,
+            "in": "query",
+            "name": "imsi",
+            "schema": {
+              "description": "IMSI prefix",
+              "pattern": "^[0-9]{0,15}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Part of one of the UE's numbers",
+            "explode": false,
+            "in": "query",
+            "name": "msisdn",
+            "schema": {
+              "description": "Part of one of the UE's numbers",
+              "pattern": "^[0-9+]{0,20}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Access; unknown: tests whose UE was not found",
+            "explode": false,
+            "in": "query",
+            "name": "rat",
+            "schema": {
+              "description": "Access; unknown: tests whose UE was not found",
+              "enum": [
+                "",
+                "4g",
+                "5g",
+                "wifi",
+                "unknown"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Data network (APN) name",
+            "explode": false,
+            "in": "query",
+            "name": "dnn",
+            "schema": {
+              "description": "Data network (APN) name",
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "description": "A user-plane setup key, as in a result's user_plane.key",
+            "explode": false,
+            "in": "query",
+            "name": "setup",
+            "schema": {
+              "description": "A user-plane setup key, as in a result's user_plane.key",
+              "maxLength": 255,
+              "type": "string"
+            }
+          },
+          {
+            "description": "The phone's address",
+            "explode": false,
+            "in": "query",
+            "name": "client_ip",
+            "schema": {
+              "description": "The phone's address",
+              "maxLength": 45,
+              "type": "string"
+            }
+          },
+          {
+            "description": "TCP or UDP",
+            "explode": false,
+            "in": "query",
+            "name": "protocol",
+            "schema": {
+              "description": "TCP or UDP",
+              "enum": [
+                "",
+                "tcp",
+                "udp"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "From the phone's view",
+            "explode": false,
+            "in": "query",
+            "name": "direction",
+            "schema": {
+              "description": "From the phone's view",
+              "enum": [
+                "",
+                "upload",
+                "download",
+                "bidir"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Finished, ended early, or failed",
+            "explode": false,
+            "in": "query",
+            "name": "status",
+            "schema": {
+              "description": "Finished, ended early, or failed",
+              "enum": [
+                "",
+                "ok",
+                "aborted",
+                "failed"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Most results, newest first",
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 100000,
+              "description": "Most results, newest first",
+              "format": "int64",
+              "maximum": 1000000,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Download the matching tests as CSV",
+        "tags": [
+          "iperf"
+        ],
+        "x-permission": "iperf.read"
+      }
+    },
+    "/iperf/live": {
+      "get": {
+        "description": "The live state lives in memory: the iperf3 service reports every interval of a running test (about once a second) and every instance's state (every 10 seconds). A test not reported for 15 seconds is dropped; an instance not reported for 45 seconds is unknown.",
+        "operationId": "getIPerfLive",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IPerfLive"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Tests running now with their latest interval, and the server instances",
+        "tags": [
+          "iperf"
+        ],
+        "x-permission": "iperf.read"
+      }
+    },
+    "/iperf/server": {
+      "get": {
+        "description": "The server's settings are the core plan's iperf block (GET and PUT /core/site, deployed with POST /core/deploy); this is the part of the plan in force that tells phones where to connect, and whether the draft differs.",
+        "operationId": "getIPerfServer",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IPerfServerView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "What the plan in force serves: the addresses and ports phones connect to",
+        "tags": [
+          "iperf"
+        ],
+        "x-permission": "iperf.read"
+      }
+    },
+    "/iperf/settings": {
+      "get": {
+        "operationId": "getIPerfSettings",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IPerfSettings"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "How many results and how long they are kept",
+        "tags": [
+          "iperf"
+        ],
+        "x-permission": "iperf.read"
+      },
+      "put": {
+        "description": "Results beyond either limit are deleted at once and then hourly; 0 turns a limit off.",
+        "operationId": "changeIPerfSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IPerfSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IPerfSettings"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Set the retention limits of the iperf3 results",
+        "tags": [
+          "iperf"
+        ],
+        "x-permission": "iperf.write"
+      }
+    },
+    "/iperf/summary": {
+      "get": {
+        "description": "Computed from the finished tests the filter selects (the newest 20000 at most; truncated says so); aborted and failed tests are only counted. A setup is the UPF and SGW-U backend, workers and batch sizes plus the core build, so tests of an A/B comparison group themselves.",
+        "operationId": "getIPerfSummary",
+        "parameters": [
+          {
+            "description": "Only tests at or after this time (RFC 3339)",
+            "explode": false,
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "description": "Only tests at or after this time (RFC 3339)",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only tests at or before this time (RFC 3339)",
+            "explode": false,
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "description": "Only tests at or before this time (RFC 3339)",
+              "type": "string"
+            }
+          },
+          {
+            "description": "IMSI prefix",
+            "explode": false,
+            "in": "query",
+            "name": "imsi",
+            "schema": {
+              "description": "IMSI prefix",
+              "pattern": "^[0-9]{0,15}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Part of one of the UE's numbers",
+            "explode": false,
+            "in": "query",
+            "name": "msisdn",
+            "schema": {
+              "description": "Part of one of the UE's numbers",
+              "pattern": "^[0-9+]{0,20}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Access; unknown: tests whose UE was not found",
+            "explode": false,
+            "in": "query",
+            "name": "rat",
+            "schema": {
+              "description": "Access; unknown: tests whose UE was not found",
+              "enum": [
+                "",
+                "4g",
+                "5g",
+                "wifi",
+                "unknown"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Data network (APN) name",
+            "explode": false,
+            "in": "query",
+            "name": "dnn",
+            "schema": {
+              "description": "Data network (APN) name",
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "description": "A user-plane setup key, as in a result's user_plane.key",
+            "explode": false,
+            "in": "query",
+            "name": "setup",
+            "schema": {
+              "description": "A user-plane setup key, as in a result's user_plane.key",
+              "maxLength": 255,
+              "type": "string"
+            }
+          },
+          {
+            "description": "The phone's address",
+            "explode": false,
+            "in": "query",
+            "name": "client_ip",
+            "schema": {
+              "description": "The phone's address",
+              "maxLength": 45,
+              "type": "string"
+            }
+          },
+          {
+            "description": "TCP or UDP",
+            "explode": false,
+            "in": "query",
+            "name": "protocol",
+            "schema": {
+              "description": "TCP or UDP",
+              "enum": [
+                "",
+                "tcp",
+                "udp"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "From the phone's view",
+            "explode": false,
+            "in": "query",
+            "name": "direction",
+            "schema": {
+              "description": "From the phone's view",
+              "enum": [
+                "",
+                "upload",
+                "download",
+                "bidir"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Finished, ended early, or failed",
+            "explode": false,
+            "in": "query",
+            "name": "status",
+            "schema": {
+              "description": "Finished, ended early, or failed",
+              "enum": [
+                "",
+                "ok",
+                "aborted",
+                "failed"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IPerfSummaryView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Median, 10th and 90th percentile and best throughput per UE and per user-plane setup, by direction and protocol",
+        "tags": [
+          "iperf"
+        ],
+        "x-permission": "iperf.read"
+      }
+    },
+    "/iperf/{id}": {
+      "delete": {
+        "operationId": "deleteIPerfTest",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Delete one test",
+        "tags": [
+          "iperf"
+        ],
+        "x-permission": "iperf.write"
+      },
+      "get": {
+        "operationId": "getIPerfTest",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IPerfResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "One test, with its raw iperf3 JSON",
+        "tags": [
+          "iperf"
+        ],
+        "x-permission": "iperf.read"
       }
     },
     "/jobs": {

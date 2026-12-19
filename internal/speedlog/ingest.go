@@ -88,6 +88,13 @@ func IngestHandler(svc *Service) http.Handler {
 // DynamicUser changes with each start; what it forwards is validated (UE
 // pools only, rate limited) either way.
 func ServeIngest(ctx context.Context, path string, svc *Service) error {
+	return ServeHandler(ctx, path, IngestHandler(svc))
+}
+
+// ServeHandler serves h on the Unix socket at path (world-writable, see
+// ServeIngest) until ctx ends: the same listener for the other services that
+// report to the API, such as the iperf3 server.
+func ServeHandler(ctx context.Context, path string, h http.Handler) error {
 	_ = os.Remove(path)
 	ln, err := net.Listen("unix", path)
 	if err != nil {
@@ -97,7 +104,7 @@ func ServeIngest(ctx context.Context, path string, svc *Service) error {
 		_ = ln.Close()
 		return err
 	}
-	srv := &http.Server{Handler: IngestHandler(svc), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second,
+	srv := &http.Server{Handler: h, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second,
 		MaxHeaderBytes: 8 << 10}
 	go func() {
 		<-ctx.Done()
@@ -110,6 +117,32 @@ func ServeIngest(ctx context.Context, path string, svc *Service) error {
 		return nil
 	}
 	return err
+}
+
+// PostJSON posts body as JSON to urlPath on the API's Unix socket and returns
+// the status and the (size-limited) answer.
+func PostJSON(ctx context.Context, socket, urlPath string, body any, timeout time.Duration) (int, []byte, error) {
+	b, err := json.Marshal(body)
+	if err != nil {
+		return 0, nil, err
+	}
+	hc := &http.Client{Timeout: timeout, Transport: &http.Transport{
+		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+			var d net.Dialer
+			return d.DialContext(ctx, "unix", socket)
+		}, DisableKeepAlives: true}}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://ingest"+urlPath, bytes.NewReader(b))
+	if err != nil {
+		return 0, nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := hc.Do(req)
+	if err != nil {
+		return 0, nil, err
+	}
+	defer resp.Body.Close()
+	out, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+	return resp.StatusCode, out, nil
 }
 
 // Client status errors.

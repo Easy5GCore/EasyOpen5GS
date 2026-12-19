@@ -28,6 +28,7 @@ import (
 	"github.com/Easy5GCore/EasyOpen5GS/internal/auth"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/configengine"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/db"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/iperflog"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/jobs"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/logging"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/logs"
@@ -233,6 +234,15 @@ func run(cfgPath string) error {
 		}()
 	}
 	bgSpeed()
+	// iperf3 tests: the iperf3 service posts live state and results on its
+	// own local socket; retention runs hourly.
+	deps.IPerfLog = api.NewIPerfLog(deps)
+	go deps.IPerfLog.RunRetention(ctx)
+	go func() {
+		if err := iperflog.ServeIngest(ctx, iperflog.IngestSocket, deps.IPerfLog); err != nil {
+			log.Warn("iperf3 result socket", "path", iperflog.IngestSocket, "err", err)
+		}
+	}()
 	// MongoDB's metrics for Prometheus (job mongodb), on loopback only.
 	if err := observability.ServeMongoMetrics(ctx, observability.MongoMetricsAddr, &observability.MongoMetrics{
 		Source: observability.MongoURISource(open5gs.DefaultURI, open5gs.Connect), Log: log}); err != nil {

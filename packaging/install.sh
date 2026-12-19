@@ -170,7 +170,9 @@ run install -m 0644 "$HERE/packaging/etc/apt-easyopen5gs-os-updates" /etc/apt/ap
 export DEBIAN_FRONTEND=noninteractive
 APT=(apt-get -y -q -o DPkg::Lock::Timeout=900 -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold --no-install-recommends)
 # sqlite3: full backups copy Grafana's database with SQLite's online backup (ADR-0032).
-HOST_PKGS=(mariadb-server chrony nftables iproute2 ca-certificates curl gnupg tcpdump software-properties-common sqlite3)
+# iperf3: the built-in iperf3 server runs the Ubuntu package's binary (3.20 on 26.04, with --json-stream)
+# from the agent's own unit, so the package's daemon stays off (see below).
+HOST_PKGS=(mariadb-server chrony nftables iproute2 ca-certificates curl gnupg tcpdump software-properties-common sqlite3 iperf3)
 
 # Installed, held or not: a rerun holds the Open5GS packages ("hold ok
 # installed"), and must not take them for a first install.
@@ -178,8 +180,14 @@ installed() { dpkg-query -W -f='${Status}' "$1" 2>/dev/null | grep -Eq '^(instal
 
 step "Installing host services (MariaDB, chrony, nftables)"
 run apt-get -q -o DPkg::Lock::Timeout=900 update
+# The iperf3 package asks whether to start its own daemon: no. EasyOpen5GS runs
+# its iperf3 servers itself (easyopen5gs-iperf3.service), only on the UE pools'
+# gateway addresses, when the iperf3 server is turned on in the core plan.
+run sh -c "echo 'iperf3 iperf3/start_daemon boolean false' | debconf-set-selections"
 run "${APT[@]}" install "${HOST_PKGS[@]}"
 run systemctl enable --now mariadb.service chrony.service
+# The package's own unit (a wildcard listener) must never run, whatever the install did.
+systemctl disable --now iperf3.service >>"$LOG" 2>&1 || true
 
 # Crashes: systemd-coredump records each one in the journal and keeps the
 # cores compressed, within size caps.
@@ -266,6 +274,12 @@ run systemctl restart easyopen5gs-api.service
 # serving the replaced build.
 if systemctl is-active --quiet easyopen5gs-speedtest.service; then
 	run systemctl restart easyopen5gs-speedtest.service
+fi
+
+# The iperf3 servers run the agent binary too (supervising iperf3 processes):
+# restart them if they run, or they keep serving the replaced build.
+if systemctl is-active --quiet easyopen5gs-iperf3.service; then
+	run systemctl restart easyopen5gs-iperf3.service
 fi
 
 # ------------------------------------------------------------------- finish

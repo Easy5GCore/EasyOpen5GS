@@ -59,6 +59,10 @@ Next to the address, the page shows which RAT the phone is on: **4G (LTE)** or *
 - It runs as an unprivileged throwaway user that can only bind a low port, with a read-only file system.
 - Each finished test is saved with the UE that ran it: see [Speed test results](/docs/packet-core/speed-test-results). Only results from the core's own UE pools are accepted, and the speed-test service itself has no database access: it hands the result to the management service on a local socket, and asks the same socket which RAT and cell an address is on (never who the subscriber is).
 
+## See also
+
+For TCP and UDP, several streams, a fixed UDP rate and live per-second charts, the core also has a built-in [iperf3 server](/docs/packet-core/iperf) on the same gateway addresses.
+
 ## Notes
 
 - Download and upload use many parallel streams and send random data, so the numbers show what the path can carry. A UE pool with NAT off still reaches its gateway: the gateway is the core itself.

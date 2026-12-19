@@ -256,8 +256,8 @@ func OrderRestart(units []string) []string {
 // agent are replaced by install.sh), or drops routes or the host's network.
 func NeverBatch(unit string) string {
 	switch {
-	case strings.HasPrefix(unit, "easyopen5gs-speedtest"):
-		// The UE speed test only serves test pages: safe to restart with the rest.
+	case strings.HasPrefix(unit, "easyopen5gs-speedtest"), strings.HasPrefix(unit, "easyopen5gs-iperf3"):
+		// The UE speed test and the iperf3 server only serve test traffic: safe to restart with the rest.
 		return ""
 	case strings.HasPrefix(unit, "easyopen5gs"):
 		return "EasyOpen5GS restarts its own services when it is upgraded"

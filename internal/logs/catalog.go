@@ -41,6 +41,9 @@ var hostFunctions = []Function{
 	// under frr.service.
 	{ID: "routing", Title: "Dynamic routing", Group: "host", Units: []string{"frr.service"}},
 	{ID: "firewall", Title: "Firewall", Group: "host", Kernel: true},
+	// The iperf3 server: its supervisor logs every test it saw and every
+	// instance restart under this unit.
+	{ID: "iperf3", Title: "iperf3 server", Group: "data", Units: []string{"easyopen5gs-iperf3.service"}},
 	{ID: "easyopen5gs", Title: "EasyOpen5GS", Group: "management",
 		Units: []string{"easyopen5gs-api.service", "easyopen5gs-agent.service", "easyopen5gs-net-guard.service", "easyopen5gs-firewall.service"}},
 }

@@ -17,6 +17,7 @@ import (
 	"github.com/Easy5GCore/EasyOpen5GS/internal/agent"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/appconfig"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/backup"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/iperfsrv"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/logging"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/speedtest"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/version"
@@ -41,6 +42,13 @@ func main() {
 		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 		defer stop()
 		exitOn(speedtest.Command(ctx, flag.Args()[1:]))
+		return
+	case "iperf3":
+		// The iperf3 servers (easyopen5gs-iperf3.service): a supervisor of
+		// iperf3 processes, as an unprivileged user.
+		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+		defer stop()
+		exitOn(iperfsrv.Command(ctx, flag.Args()[1:]))
 		return
 	}
 	if *showVersion {

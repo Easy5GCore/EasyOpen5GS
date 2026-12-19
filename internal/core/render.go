@@ -277,6 +277,9 @@ func Render(s Site) ([]File, error) {
 	if s.SpeedTest.On() {
 		out = append(out, File{Path: SpeedTestUnitPath, Content: renderSpeedTestUnit(s), Mode: 0o644, Units: []string{SpeedTestUnit}})
 	}
+	if s.IPerf.Enabled {
+		out = append(out, File{Path: IPerfUnitPath, Content: renderIPerfUnit(s), Mode: 0o644, Units: []string{IPerfUnit}})
+	}
 	if slices.Contains(EnabledNFs(s.CoreType), "upf") {
 		out = append(out, File{Path: UPFDropInPath, Content: renderUPFDropIn(s), Mode: 0o644, Units: []string{Unit("upf")}})
 	}

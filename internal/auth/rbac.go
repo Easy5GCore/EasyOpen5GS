@@ -37,6 +37,10 @@ const (
 	// deletes them and sets their retention.
 	PermSpeedTestsRead  Permission = "speedtests.read"
 	PermSpeedTestsWrite Permission = "speedtests.write"
+	// PermIPerfRead views and exports the iperf3 test results and the live
+	// view; write deletes them and sets their retention.
+	PermIPerfRead  Permission = "iperf.read"
+	PermIPerfWrite Permission = "iperf.write"
 )
 
 // Link scopes: held only by the EasyIMS link's service principal (role
@@ -98,6 +102,8 @@ var AllPermissions = []struct {
 	{PermLinkManage, "Pair this core with EasyIMS, approve or reject link changes, override and unlink"},
 	{PermSpeedTestsRead, "View and export the speed-test results"},
 	{PermSpeedTestsWrite, "Delete speed-test results and set how long they are kept"},
+	{PermIPerfRead, "View and export the iperf3 test results and the live view"},
+	{PermIPerfWrite, "Delete iperf3 test results and set how long they are kept"},
 	{PermBackupFull, "Create, download, schedule and restore full backups (they hold every secret: the encryption key, SUCI private keys, subscriber keys)"},
 }
 
@@ -122,7 +128,7 @@ var BuiltinRoles = []BuiltinRole{
 			PermSystemRead, PermAuditRead, PermServicesRead, PermServicesControl, PermLogsRead,
 			PermConfigRead, PermConfigWrite, PermSubscribersRead, PermSubscribersWrite,
 			PermNetworkRead, PermNetworkWrite, PermJobsRead, PermSUCIKeys, PermSubscribersKeys,
-			PermSpeedTestsRead, PermSpeedTestsWrite,
+			PermSpeedTestsRead, PermSpeedTestsWrite, PermIPerfRead, PermIPerfWrite,
 		},
 	},
 	{
@@ -130,7 +136,7 @@ var BuiltinRoles = []BuiltinRole{
 		Description: "Read-only access",
 		Permissions: []Permission{
 			PermSystemRead, PermServicesRead, PermLogsRead, PermConfigRead,
-			PermSubscribersRead, PermNetworkRead, PermJobsRead, PermSpeedTestsRead,
+			PermSubscribersRead, PermNetworkRead, PermJobsRead, PermSpeedTestsRead, PermIPerfRead,
 		},
 	},
 }

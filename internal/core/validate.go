@@ -128,6 +128,7 @@ func Validate(s Site, h HostFacts) []Problem {
 	validateSGWU(&p, s, h)
 	validateDNS(&p, s)
 	validateSpeedTest(&p, s)
+	validateIPerf(&p, s)
 	return p
 }
 

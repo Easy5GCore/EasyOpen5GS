@@ -160,6 +160,12 @@ func Units(s Site) (enable []string, disable []string) {
 	} else {
 		disable = append(disable, SpeedTestUnit)
 	}
+	// The iperf3 server is off until an administrator turns it on.
+	if s.IPerf.Enabled {
+		enable = append(enable, IPerfUnit)
+	} else {
+		disable = append(disable, IPerfUnit)
+	}
 	return RestartOrder(enable), disable
 }
 

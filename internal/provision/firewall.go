@@ -88,6 +88,14 @@ func Bindings(s core.Site) []network.Binding {
 			out = append(out, network.Binding{Address: host, UsedBy: "Speed test (LibreSpeed, UEs)", Proto: "tcp", Ports: port, From: network.FromUE})
 		}
 	}
+	// The iperf3 server answers the UE pools only, on the gateway addresses:
+	// TCP for the control connection and TCP tests, UDP for UDP tests, on
+	// every instance's port.
+	for _, a := range core.IPerfAddresses(s) {
+		for _, proto := range []string{"tcp", "udp"} {
+			out = append(out, network.Binding{Address: a, UsedBy: "iperf3 (UEs)", Proto: proto, Ports: core.IPerfPorts(s), From: network.FromUE})
+		}
+	}
 	return out
 }
 
