@@ -39,11 +39,11 @@ LTE data crosses two GTP-U hops: the eNodeB sends it to the SGW-U (S1-U), and th
 | Backend | What it does |
 |---|---|
 | **Socket** (default) | One thread relays every packet. |
-| **Native** | Relay worker threads, each with its own GTP-U socket on the SGW-U's S1-U address, so the eNodeBs and the UPF still see one endpoint. The kernel spreads the bearers' flows over the workers and keeps each flow on one. A worker swaps the tunnel header and sends the packet on; it never reads the phone's packet. Anything else stays on the SGW-U's own thread: idle phones (their downlink is buffered while they are paged), End Markers, handover forwarding tunnels and GTP-U signalling. Part of the Globex5GS core that EasyOpen5GS builds. |
+| **Native** | Relay worker threads, each with its own GTP-U socket on the SGW-U's S1-U address, so the eNodeBs and the UPF still see one endpoint. The kernel keeps each bearer on one worker, so its packets leave in the order they arrived, and spreads the bearers of different phones over the workers. Some eNodeBs lose much of their throughput when one bearer's packets arrive interleaved from several CPUs. A worker swaps the tunnel header and sends the packet on; it never reads the phone's packet. Anything else stays on the SGW-U's own thread: idle phones (their downlink is buffered while they are paged), End Markers, handover forwarding tunnels and GTP-U signalling. Part of the Globex5GS core that EasyOpen5GS builds. |
 
 | Field (native only) | Meaning |
 |---|---|
-| **Workers** | Relay threads, 1–32. 0: one per CPU in **Worker CPUs**, or up to four that the SGW-U picks when that list is empty. One or two workers carry an LTE cell. |
+| **Workers** | Relay threads, 1–32. 0: one per CPU in **Worker CPUs**, or up to four that the SGW-U picks when that list is empty. One or two workers carry an LTE cell. Each bearer uses one worker, so more workers help when many phones are busy at once. |
 | **Worker CPUs** | CPU numbers, one per worker; each worker then runs only on its CPU. Keep them off the UPF's worker CPUs: LTE traffic crosses both, and a shared CPU makes them wait for each other. A host with 8 CPUs and UPF workers on CPUs 4–7 might give the SGW-U CPUs 2 and 3. Empty: the workers run on any CPU. |
 | **Receive batch** / **Transmit batch** | Packets read or sent per system call, 1–32. 0: 16. |
 
