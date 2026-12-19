@@ -90,6 +90,8 @@ var columns = []col{
 	{"elapsed_s", func(r *Result, _ *scratch) any { return &r.ElapsedS }, func(r Result) any { return r.ElapsedS }},
 	{"block_size", func(r *Result, _ *scratch) any { return &r.BlockSize }, func(r Result) any { return r.BlockSize }},
 	{"target_bps", func(r *Result, x *scratch) any { return &x.target }, func(r Result) any { return r.TargetBps }},
+	{"initiated_by", func(r *Result, _ *scratch) any { return &r.InitiatedBy }, func(r Result) any { return r.initiator() }},
+	{"started_by", func(r *Result, _ *scratch) any { return &r.StartedBy }, func(r Result) any { return r.StartedBy }},
 	{"omit_s", func(r *Result, _ *scratch) any { return &r.OmitS }, func(r Result) any { return r.OmitS }},
 	{"status", func(r *Result, _ *scratch) any { return &r.Status }, func(r Result) any { return r.Status }},
 	{"reason", func(r *Result, _ *scratch) any { return &r.Reason }, func(r Result) any { return r.Reason }},
@@ -184,7 +186,7 @@ func where(f Filter) (string, []any) {
 		c, a = append(c, "(rat_start = ? OR rat_end = ?)"), append(a, f.RAT, f.RAT)
 	}
 	for _, e := range []struct{ col, v string }{{"dnn", f.DNN}, {"setup_key", f.Setup}, {"client_ip", f.ClientIP},
-		{"protocol", f.Protocol}, {"direction", f.Direction}, {"status", f.Status}} {
+		{"protocol", f.Protocol}, {"direction", f.Direction}, {"status", f.Status}, {"initiated_by", f.Initiator}} {
 		if e.v != "" {
 			c, a = append(c, e.col+" = ?"), append(a, e.v)
 		}

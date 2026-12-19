@@ -136,3 +136,14 @@ test("phone commands carry the address and port", () => {
   assert.ok(c.includes("iperf3 -c 10.45.0.1 -p 5201 -t 10 -u -b 50M"));
   assert.ok(c.includes("iperf3 -c 10.45.0.1 -p 5201 -t 10 -P 4"));
 });
+
+test("initiator: phone by default, core with who and the rate asked; filter and tab", () => {
+  assert.equal(resultRow(result()).initiator, "Phone");
+  const row = resultRow(result({ initiated_by: "core", started_by: "alice", target_bps: 2_000_000 } as Partial<IPerfResult>));
+  assert.equal(row.initiator, "Core");
+  assert.equal(row.startedBy, "alice");
+  assert.equal(row.asked, fmtBps(2_000_000));
+  assert.equal(filterQuery({ ...EMPTY_FILTER, initiated: "core" }).initiated_by, "core");
+  assert.equal(filterActive({ ...EMPTY_FILTER, initiated: "phone" }), true);
+  assert.deepEqual(validateIPerfSearch({ tab: "run" }), { tab: "run" });
+});

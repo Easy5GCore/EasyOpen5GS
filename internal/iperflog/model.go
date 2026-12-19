@@ -33,6 +33,14 @@ const (
 	MaxRaw = 256 << 10
 )
 
+// Who started a test.
+const (
+	// InitiatedPhone: a phone ran its iperf3 client against the core's server (the default).
+	InitiatedPhone = "phone"
+	// InitiatedCore: the core ran an iperf3 client against an iperf3 server on the phone (the Run test card).
+	InitiatedCore = "core"
+)
+
 // Test statuses.
 const (
 	StatusOK      = "ok"
@@ -101,6 +109,8 @@ type Test struct {
 	CPUClientPct *float64   `json:"cpu_client_pct" nullable:"true" doc:"CPU the phone's iperf3 used, percent, when iperf3 reports it to the server (null when it does not)"`
 	Congestion   string     `json:"congestion" doc:"TCP congestion-control algorithm iperf3 reported, such as cubic"`
 	IPerfVersion string     `json:"iperf_version" doc:"The server's iperf3 version"`
+	InitiatedBy  string     `json:"initiated_by" enum:"phone,core" doc:"phone: the phone's iperf3 client ran against the core's server. core: the core's iperf3 client (Run test) ran against an iperf3 server on the phone; then client_ip and client_port are the phone's address and the port its server listened on, server_addr is the core's gateway address the client bound, and target_bps is the rate the core asked for (-b)"`
+	StartedBy    string     `json:"started_by" doc:"The EasyOpen5GS user who started a core-initiated test; empty for a phone-initiated one"`
 	Intervals    []Interval `json:"intervals" doc:"Per-interval throughput and TCP/UDP details, for charts; thinned to at most 3600 points"`
 	Truncated    bool       `json:"intervals_thinned,omitempty" required:"false" doc:"The test had more intervals than are kept, so they were thinned evenly"`
 }
@@ -135,6 +145,7 @@ type Filter struct {
 	Protocol  string // tcp or udp
 	Direction string // upload, download or bidir
 	Status    string // ok, aborted or failed
+	Initiator string // phone or core
 }
 
 // Match reports whether r passes the filter.
@@ -188,7 +199,19 @@ func (f Filter) Match(r Result) bool {
 	if f.Status != "" && r.Status != f.Status {
 		return false
 	}
+	if f.Initiator != "" && r.initiator() != f.Initiator {
+		return false
+	}
 	return true
+}
+
+// initiator is who started the result's test; results stored before the
+// field existed are phone-initiated.
+func (r Result) initiator() string {
+	if r.InitiatedBy == "" {
+		return InitiatedPhone
+	}
+	return r.InitiatedBy
 }
 
 // Settings are the retention limits.
@@ -202,22 +225,25 @@ func DefaultSettings() Settings { return Settings{MaxResults: 10000, MaxAgeDays:
 
 // Running is a test in progress, as the live view shows it.
 type Running struct {
-	Instance   int         `json:"instance"`
-	ServerAddr string      `json:"server_addr"`
-	ServerPort int         `json:"server_port"`
-	ClientIP   string      `json:"client_ip"`
-	ClientPort int         `json:"client_port"`
-	Protocol   string      `json:"protocol" enum:"tcp,udp"`
-	Direction  string      `json:"direction" enum:"upload,download,bidir"`
-	Streams    int         `json:"streams"`
-	DurationS  float64     `json:"duration_s" doc:"The time the phone asked for; 0 when it asked for bytes or blocks"`
-	StartedAt  time.Time   `json:"started_at"`
-	ElapsedS   float64     `json:"elapsed_s" doc:"Seconds into the test at the latest interval"`
-	Last       *Interval   `json:"last,omitempty" required:"false" doc:"The latest interval; absent before the first"`
-	History    []Interval  `json:"history" doc:"The intervals so far (the newest 300), for the live chart"`
-	RATStart   string      `json:"rat_start" doc:"The access when the test started, once the UE was found"`
-	UE         speedlog.UE `json:"ue" doc:"The UE that holds the phone's address now"`
-	Updated    time.Time   `json:"updated" doc:"When the server last reported on the test"`
+	Instance    int         `json:"instance"`
+	ServerAddr  string      `json:"server_addr"`
+	ServerPort  int         `json:"server_port"`
+	ClientIP    string      `json:"client_ip"`
+	ClientPort  int         `json:"client_port"`
+	Protocol    string      `json:"protocol" enum:"tcp,udp"`
+	Direction   string      `json:"direction" enum:"upload,download,bidir"`
+	Streams     int         `json:"streams"`
+	DurationS   float64     `json:"duration_s" doc:"The time the phone asked for; 0 when it asked for bytes or blocks"`
+	RunID       string      `json:"run_id,omitempty" required:"false" doc:"Set for a test the core started (Run test): the run's ID, which Stop takes"`
+	InitiatedBy string      `json:"initiated_by" enum:"phone,core" doc:"Who started the test"`
+	TargetBps   uint64      `json:"target_bps" doc:"The rate asked for (-b); 0: none"`
+	StartedAt   time.Time   `json:"started_at"`
+	ElapsedS    float64     `json:"elapsed_s" doc:"Seconds into the test at the latest interval"`
+	Last        *Interval   `json:"last,omitempty" required:"false" doc:"The latest interval; absent before the first"`
+	History     []Interval  `json:"history" doc:"The intervals so far (the newest 300), for the live chart"`
+	RATStart    string      `json:"rat_start" doc:"The access when the test started, once the UE was found"`
+	UE          speedlog.UE `json:"ue" doc:"The UE that holds the phone's address now"`
+	Updated     time.Time   `json:"updated" doc:"When the server last reported on the test"`
 }
 
 // InstanceState is one server instance's state, as the supervisor reports it.

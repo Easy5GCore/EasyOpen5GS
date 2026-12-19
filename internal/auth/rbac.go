@@ -41,6 +41,9 @@ const (
 	// view; write deletes them and sets their retention.
 	PermIPerfRead  Permission = "iperf.read"
 	PermIPerfWrite Permission = "iperf.write"
+	// PermIPerfRun starts and stops iperf3 tests from the core toward a
+	// phone (admin and operator only).
+	PermIPerfRun Permission = "iperf.run"
 )
 
 // Link scopes: held only by the EasyIMS link's service principal (role
@@ -104,6 +107,7 @@ var AllPermissions = []struct {
 	{PermSpeedTestsWrite, "Delete speed-test results and set how long they are kept"},
 	{PermIPerfRead, "View and export the iperf3 test results and the live view"},
 	{PermIPerfWrite, "Delete iperf3 test results and set how long they are kept"},
+	{PermIPerfRun, "Start and stop iperf3 tests from the core toward a connected phone (the core sends traffic through the user plane)"},
 	{PermBackupFull, "Create, download, schedule and restore full backups (they hold every secret: the encryption key, SUCI private keys, subscriber keys)"},
 }
 
@@ -128,7 +132,7 @@ var BuiltinRoles = []BuiltinRole{
 			PermSystemRead, PermAuditRead, PermServicesRead, PermServicesControl, PermLogsRead,
 			PermConfigRead, PermConfigWrite, PermSubscribersRead, PermSubscribersWrite,
 			PermNetworkRead, PermNetworkWrite, PermJobsRead, PermSUCIKeys, PermSubscribersKeys,
-			PermSpeedTestsRead, PermSpeedTestsWrite, PermIPerfRead, PermIPerfWrite,
+			PermSpeedTestsRead, PermSpeedTestsWrite, PermIPerfRead, PermIPerfWrite, PermIPerfRun,
 		},
 	},
 	{

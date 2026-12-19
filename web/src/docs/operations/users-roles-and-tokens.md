@@ -38,6 +38,7 @@ Everyone who uses EasyOpen5GS signs in with their own account, and what they may
 | `speedtests.write` | Delete speed-test results and set how long they are kept |
 | `iperf.read` | View and export the iperf3 test results and the live view |
 | `iperf.write` | Delete iperf3 test results and set how long they are kept |
+| `iperf.run` | Start and stop iperf3 tests from the core toward a connected phone (the core sends traffic through the user plane) |
 
 ## Roles
 

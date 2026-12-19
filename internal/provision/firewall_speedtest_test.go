@@ -95,3 +95,41 @@ func TestBindingsIPerf(t *testing.T) {
 		}
 	}
 }
+
+// The core's own iperf3 client (Run test) connects out from a gateway address
+// to a phone's server, in both modes: the firewall filters input only, and the
+// phone's replies are the connection's return traffic ("ct state
+// established,related accept" comes before every service rule), so no rule
+// is added for it, with the iperf3 server on or off. A phone-side port is
+// never opened inbound by a run.
+func TestCoreIPerfClientNeedsNoFirewallRule(t *testing.T) {
+	h := labHost()
+	s := siteL3(h)
+	core.Normalize(&s)
+	for _, on := range []bool{false, true} {
+		s.IPerf = core.IPerf{Enabled: on}
+		core.Normalize(&s)
+		var pools []string
+		for _, p := range CorePools(s) {
+			pools = append(pools, p.Subnet)
+		}
+		for _, mode := range []string{network.FirewallAppliance, network.FirewallScoped} {
+			f := network.DefaultFirewall()
+			f.Mode = mode
+			r := network.RenderFirewall(network.Model{Firewall: f}, Bindings(s), map[string][]string{"ue": pools})
+			est := strings.Index(r, "ct state established,related accept")
+			if est < 0 {
+				t.Fatalf("%s: no established rule:\n%s", mode, r)
+			}
+			if first := strings.Index(r, "dport"); first >= 0 && est > first {
+				t.Errorf("%s: established is not before the service rules", mode)
+			}
+			if strings.Contains(r, "hook output") {
+				t.Errorf("%s: the ruleset filters output; the client's connections would need a rule:\n%s", mode, r)
+			}
+			if strings.Contains(r, "dport 5201") != on {
+				t.Errorf("%s: the iperf3 server's ports are open = %v, want %v", mode, !on, on)
+			}
+		}
+	}
+}

@@ -25,6 +25,7 @@ import (
 	"github.com/Easy5GCore/EasyOpen5GS/internal/auth"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/configengine"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/iperflog"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/iperfrun"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/jobs"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/link"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/logs"
@@ -75,6 +76,8 @@ type Deps struct {
 	SpeedLog *speedlog.Service
 	// IPerfLog keeps the iperf3 server's tests (nil: /iperf answers 503).
 	IPerfLog *iperflog.Service
+	// IPerfRun runs the core's own iperf3 client toward a phone (nil: the run endpoints answer 503).
+	IPerfRun *iperfrun.Manager
 }
 
 // Server holds the router and dependencies.
@@ -251,6 +254,10 @@ func (s *Server) handler() http.Handler {
 			}
 			// The iperf3 tests: IPerfResult, IPerfTest, IPerfInterval...
 			if strings.HasSuffix(t.PkgPath(), "/internal/iperflog") && !strings.HasPrefix(name, "IPerf") {
+				return "IPerf" + name
+			}
+			// The core's iperf3 client: IPerfRunRequest...
+			if strings.HasSuffix(t.PkgPath(), "/internal/iperfrun") && !strings.HasPrefix(name, "IPerf") {
 				return "IPerf" + name
 			}
 			// Backups (ADR-0032/0034): BackupManifest, SshHostKeyInfo...

@@ -158,11 +158,20 @@ type Parser struct {
 	ServerPort int
 	// Now is the clock (nil: time.Now).
 	Now func() time.Time
+	// Client reads the stream of the core's own iperf3 client (Run test)
+	// instead of a server's: the phone is the iperf3 server at PeerIP:PeerPort,
+	// the client bound ServerAddr (the core's gateway address), and iperf3's
+	// reverse flag means the phone sends (upload). RunID names the run.
+	Client   bool
+	PeerIP   string
+	PeerPort int
+	RunID    string
 
 	cur *session
 }
 
 type session struct {
+	client bool
 	t      Test
 	run    Running
 	raw    []string
@@ -283,7 +292,12 @@ func (p *Parser) begin(d startData, line []byte) {
 		t.Time = p.now().UTC()
 	}
 	t.ClientIP, t.ClientPort = d.Accepted.Host, d.Accepted.Port
-	if len(d.Connected) > 0 {
+	t.InitiatedBy = InitiatedPhone
+	if p.Client {
+		t.InitiatedBy = InitiatedCore
+		t.ClientIP, t.ClientPort = p.PeerIP, p.PeerPort
+		t.ServerAddr, t.ServerPort = p.ServerAddr, 0
+	} else if len(d.Connected) > 0 {
 		c := d.Connected[0]
 		if t.ClientIP == "" {
 			t.ClientIP, t.ClientPort = c.RemoteHost, c.RemotePort
@@ -298,14 +312,14 @@ func (p *Parser) begin(d startData, line []byte) {
 	switch {
 	case bool(ts.Bidir):
 		t.Direction = DirBidir
-	case bool(ts.Reverse):
+	case bool(ts.Reverse) != p.Client: // the server sends (-R) is the phone's download; the core's client's -R is the phone's upload
 		t.Direction = DirDownload
 	default:
 		t.Direction = DirUpload
 	}
 	t.Status = StatusOK
-	s := &session{t: t}
-	s.run = Running{Instance: t.Instance, ServerAddr: t.ServerAddr, ServerPort: t.ServerPort, ClientIP: t.ClientIP, ClientPort: t.ClientPort,
+	s := &session{t: t, client: p.Client}
+	s.run = Running{RunID: p.RunID, InitiatedBy: t.InitiatedBy, TargetBps: t.TargetBps, Instance: t.Instance, ServerAddr: t.ServerAddr, ServerPort: t.ServerPort, ClientIP: t.ClientIP, ClientPort: t.ClientPort,
 		Protocol: t.Protocol, Direction: t.Direction, Streams: t.Streams, DurationS: t.DurationS, StartedAt: t.Time, History: []Interval{}}
 	p.cur = s
 	p.addRaw(line, true)
@@ -414,7 +428,7 @@ func (s *session) totals(d *endData) {
 		switch {
 		case up:
 			return d.SumReceived, true
-		case t.Direction == DirBidir:
+		case t.Direction == DirBidir && !s.client:
 			return d.SentRev, true
 		default:
 			return d.SumSent, true
@@ -444,6 +458,12 @@ func (s *session) totals(d *endData) {
 		} else if s.downBytes > 0 && s.lastIv > 0 {
 			t.DownBps, t.DownBytes = fptr(float64(s.downBytes)*8/s.lastIv), uptr(s.downBytes)
 		}
+	}
+	// The phone receives (the core's client sent): jitter and loss are the
+	// phone's, as its server reported them in the final report.
+	if s.client && d != nil && t.Direction == DirDownload && t.Protocol == "udp" && d.SumReceived != nil {
+		sum := d.SumReceived
+		t.JitterMs, t.LostPackets, t.Packets, t.LostPercent = sum.JitterMs, sum.LostPackets, sum.Packets, sum.LostPercent
 	}
 	if t.Retransmits == nil {
 		var n int

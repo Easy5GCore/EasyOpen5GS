@@ -238,6 +238,9 @@ func run(cfgPath string) error {
 	// own local socket; retention runs hourly.
 	deps.IPerfLog = api.NewIPerfLog(deps)
 	go deps.IPerfLog.RunRetention(ctx)
+	// The core's own iperf3 client (Run test) toward a phone's iperf3 server.
+	deps.IPerfRun = api.NewIPerfRun(deps)
+	defer deps.IPerfRun.StopAll()
 	go func() {
 		if err := iperflog.ServeIngest(ctx, iperflog.IngestSocket, deps.IPerfLog); err != nil {
 			log.Warn("iperf3 result socket", "path", iperflog.IngestSocket, "err", err)

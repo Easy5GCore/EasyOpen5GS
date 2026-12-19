@@ -44,11 +44,12 @@ type IPerfFilter struct {
 	Protocol  string `query:"protocol" enum:",tcp,udp" doc:"TCP or UDP"`
 	Direction string `query:"direction" enum:",upload,download,bidir" doc:"From the phone's view"`
 	Status    string `query:"status" enum:",ok,aborted,failed" doc:"Finished, ended early, or failed"`
+	Initiator string `query:"initiated_by" enum:",phone,core" doc:"phone: the phone's client ran against the core's server; core: the core's client (Run test) ran against the phone's server"`
 }
 
 func (f IPerfFilter) parse() (iperflog.Filter, error) {
 	out := iperflog.Filter{IMSI: f.IMSI, MSISDN: f.MSISDN, RAT: f.RAT, DNN: f.DNN, Setup: f.Setup, ClientIP: f.ClientIP,
-		Protocol: f.Protocol, Direction: f.Direction, Status: f.Status}
+		Protocol: f.Protocol, Direction: f.Direction, Status: f.Status, Initiator: f.Initiator}
 	var err error
 	if f.From != "" {
 		if out.From, err = time.Parse(time.RFC3339, f.From); err != nil {
@@ -123,6 +124,7 @@ func iperfKey(s core.Site) string {
 }
 
 func (s *Server) registerIPerf() {
+	s.registerIPerfRun()
 	tags := []string{"iperf"}
 	svc := func() (*iperflog.Service, error) {
 		if s.d.IPerfLog == nil {

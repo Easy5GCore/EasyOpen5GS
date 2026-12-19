@@ -7082,6 +7082,14 @@
             "minimum": 0,
             "type": "integer"
           },
+          "initiated_by": {
+            "description": "phone: the phone's iperf3 client ran against the core's server. core: the core's iperf3 client (Run test) ran against an iperf3 server on the phone; then client_ip and client_port are the phone's address and the port its server listened on, server_addr is the core's gateway address the client bound, and target_bps is the rate the core asked for (-b)",
+            "enum": [
+              "phone",
+              "core"
+            ],
+            "type": "string"
+          },
           "instance": {
             "description": "The server instance (1 is the base port) that served the test",
             "format": "int64",
@@ -7224,6 +7232,10 @@
             "format": "int64",
             "type": "integer"
           },
+          "started_by": {
+            "description": "The EasyOpen5GS user who started a core-initiated test; empty for a phone-initiated one",
+            "type": "string"
+          },
           "status": {
             "description": "ok: finished; aborted: the phone or the path ended it early; failed: iperf3 reported an error",
             "enum": [
@@ -7313,7 +7325,288 @@
           "cpu_client_pct",
           "congestion",
           "iperf_version",
+          "initiated_by",
+          "started_by",
           "intervals"
+        ],
+        "type": "object"
+      },
+      "IPerfRun": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/IPerfRun.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "command": {
+            "description": "The iperf3 command line that runs (no shell is involved)",
+            "type": "string"
+          },
+          "direction": {
+            "enum": [
+              "download",
+              "upload"
+            ],
+            "type": "string"
+          },
+          "dnn": {
+            "type": "string"
+          },
+          "duration_s": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "gateway": {
+            "description": "The core's address the client bound (-B)",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "ip": {
+            "type": "string"
+          },
+          "length": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "port": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "protocol": {
+            "type": "string"
+          },
+          "rate_mbit": {
+            "format": "double",
+            "type": "number"
+          },
+          "reason": {
+            "description": "Why a run did not finish",
+            "type": "string"
+          },
+          "result_id": {
+            "description": "The stored result's ID once the run is done; 0 before, or when storing failed",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "started_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "started_by": {
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "running",
+              "stopping",
+              "done"
+            ],
+            "type": "string"
+          },
+          "status": {
+            "description": "ok, aborted or failed once done",
+            "type": "string"
+          },
+          "stopped": {
+            "description": "A user stopped it",
+            "type": "boolean"
+          },
+          "streams": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "ue": {
+            "$ref": "#/components/schemas/SpeedTestUE"
+          }
+        },
+        "required": [
+          "id",
+          "state",
+          "started_at",
+          "started_by",
+          "ip",
+          "port",
+          "dnn",
+          "gateway",
+          "protocol",
+          "direction",
+          "rate_mbit",
+          "duration_s",
+          "streams",
+          "length",
+          "command",
+          "result_id",
+          "status",
+          "reason",
+          "stopped",
+          "ue"
+        ],
+        "type": "object"
+      },
+      "IPerfRunLimits": {
+        "additionalProperties": false,
+        "properties": {
+          "max_concurrent": {
+            "description": "Most tests the core runs at once, over all UEs",
+            "format": "int64",
+            "type": "integer"
+          },
+          "max_duration_s": {
+            "description": "Longest test, seconds",
+            "format": "int64",
+            "type": "integer"
+          },
+          "max_rate_mbit": {
+            "description": "Highest rate that may be asked for, Mbit/s",
+            "format": "int64",
+            "type": "integer"
+          },
+          "max_streams": {
+            "description": "Most parallel streams",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "max_duration_s",
+          "max_rate_mbit",
+          "max_streams",
+          "max_concurrent"
+        ],
+        "type": "object"
+      },
+      "IPerfRunRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/IPerfRunRequest.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "direction": {
+            "description": "download: the core sends and the phone receives (iperf3 default). upload: the phone's server sends at the rate asked for (iperf3 -R)",
+            "enum": [
+              "download",
+              "upload"
+            ],
+            "type": "string"
+          },
+          "duration_s": {
+            "description": "Test length in seconds (-t); 0: 10",
+            "format": "int64",
+            "maximum": 3600,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "ip": {
+            "description": "The UE's IPv4 address, from the live sessions; it must be in a UE pool and held by a live session",
+            "maxLength": 45,
+            "type": "string"
+          },
+          "length": {
+            "description": "Bytes per read or write (-l); 0: iperf3's default (128 KiB TCP, 1460 UDP)",
+            "format": "int64",
+            "maximum": 1048576,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "port": {
+            "description": "The port the phone's iperf3 server listens on; 0: 5201",
+            "format": "int64",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "protocol": {
+            "description": "TCP or UDP (-u)",
+            "enum": [
+              "tcp",
+              "udp"
+            ],
+            "type": "string"
+          },
+          "rate_mbit": {
+            "description": "Rate in Mbit/s (-b), the rate the sender holds: the core's when downloading, the phone's when uploading. Required for UDP; 0 for TCP: as fast as possible",
+            "format": "double",
+            "maximum": 10000,
+            "minimum": 0,
+            "type": "number"
+          },
+          "streams": {
+            "description": "Parallel streams (-P); 0: 1. The rate is per stream with several streams",
+            "format": "int64",
+            "maximum": 32,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ip",
+          "protocol",
+          "direction"
+        ],
+        "type": "object"
+      },
+      "IPerfRunTargets": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/IPerfRunTargets.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "available": {
+            "description": "iperf3 is installed on this host",
+            "type": "boolean"
+          },
+          "defaults": {
+            "additionalProperties": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "description": "Values the form starts with: port, duration_s, streams",
+            "type": "object"
+          },
+          "limits": {
+            "$ref": "#/components/schemas/IPerfRunLimits"
+          },
+          "runs": {
+            "description": "Running tests and the last finished ones, newest first",
+            "items": {
+              "$ref": "#/components/schemas/IPerfRun"
+            },
+            "type": "array"
+          },
+          "targets": {
+            "description": "Sessions whose IPv4 address is in a UE pool of the plan in force",
+            "items": {
+              "$ref": "#/components/schemas/IPerfTarget"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "available",
+          "limits",
+          "targets",
+          "runs",
+          "defaults"
         ],
         "type": "object"
       },
@@ -7352,6 +7645,14 @@
             },
             "type": "array"
           },
+          "initiated_by": {
+            "description": "Who started the test",
+            "enum": [
+              "phone",
+              "core"
+            ],
+            "type": "string"
+          },
           "instance": {
             "format": "int64",
             "type": "integer"
@@ -7371,6 +7672,10 @@
             "description": "The access when the test started, once the UE was found",
             "type": "string"
           },
+          "run_id": {
+            "description": "Set for a test the core started (Run test): the run's ID, which Stop takes",
+            "type": "string"
+          },
           "server_addr": {
             "type": "string"
           },
@@ -7384,6 +7689,12 @@
           },
           "streams": {
             "format": "int64",
+            "type": "integer"
+          },
+          "target_bps": {
+            "description": "The rate asked for (-b); 0: none",
+            "format": "int64",
+            "minimum": 0,
             "type": "integer"
           },
           "ue": {
@@ -7406,6 +7717,8 @@
           "direction",
           "streams",
           "duration_s",
+          "initiated_by",
+          "target_bps",
           "started_at",
           "elapsed_s",
           "history",
@@ -7571,6 +7884,13 @@
             "readOnly": true,
             "type": "string"
           },
+          "by_initiator": {
+            "description": "Two groups at most: tests the phone started (key phone) and tests the core started with Run test (key core)",
+            "items": {
+              "$ref": "#/components/schemas/IPerfGroup"
+            },
+            "type": "array"
+          },
           "by_rat": {
             "description": "One group per access label: 4G LTE, 5G NR, Wi-Fi, or a change such as 4G → 5G; tests whose UE was not found are 'Unknown RAT'",
             "items": {
@@ -7609,7 +7929,65 @@
           "total",
           "by_ue",
           "by_setup",
+          "by_initiator",
           "by_rat"
+        ],
+        "type": "object"
+      },
+      "IPerfTarget": {
+        "additionalProperties": false,
+        "properties": {
+          "busy": {
+            "description": "A test to this UE is running",
+            "type": "boolean"
+          },
+          "device_name": {
+            "description": "The phone's name as EasyIMS reported it over the link; empty when unknown",
+            "type": "string"
+          },
+          "dnn": {
+            "type": "string"
+          },
+          "gateway": {
+            "description": "The core's address the client binds for this data network",
+            "type": "string"
+          },
+          "imsi": {
+            "type": "string"
+          },
+          "ip": {
+            "description": "The session's IPv4 address, the test's target",
+            "type": "string"
+          },
+          "msisdn": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "rat": {
+            "enum": [
+              "4g",
+              "5g",
+              "wifi"
+            ],
+            "type": "string"
+          },
+          "state": {
+            "description": "The session's user-plane state at the SMF: active, inactive (the phone is idle; the first packets page it) or unknown",
+            "type": "string"
+          }
+        },
+        "required": [
+          "imsi",
+          "msisdn",
+          "device_name",
+          "dnn",
+          "ip",
+          "rat",
+          "state",
+          "gateway",
+          "busy"
         ],
         "type": "object"
       },
@@ -26536,6 +26914,21 @@
             }
           },
           {
+            "description": "phone: the phone's client ran against the core's server; core: the core's client (Run test) ran against the phone's server",
+            "explode": false,
+            "in": "query",
+            "name": "initiated_by",
+            "schema": {
+              "description": "phone: the phone's client ran against the core's server; core: the core's client (Run test) ran against the phone's server",
+              "enum": [
+                "",
+                "phone",
+                "core"
+              ],
+              "type": "string"
+            }
+          },
+          {
             "explode": false,
             "in": "query",
             "name": "limit",
@@ -26775,6 +27168,21 @@
             }
           },
           {
+            "description": "phone: the phone's client ran against the core's server; core: the core's client (Run test) ran against the phone's server",
+            "explode": false,
+            "in": "query",
+            "name": "initiated_by",
+            "schema": {
+              "description": "phone: the phone's client ran against the core's server; core: the core's client (Run test) ran against the phone's server",
+              "enum": [
+                "",
+                "phone",
+                "core"
+              ],
+              "type": "string"
+            }
+          },
+          {
             "description": "Most results, newest first",
             "explode": false,
             "in": "query",
@@ -26842,6 +27250,169 @@
           "iperf"
         ],
         "x-permission": "iperf.read"
+      }
+    },
+    "/iperf/run": {
+      "post": {
+        "description": "Runs iperf3 -c \u003cUE address\u003e bound to the gateway address of the UE's data network. download: the core sends at the rate (-b); upload: the phone's server sends at the rate (-R). The target must be an IPv4 address inside a UE pool that a live session holds; one test per UE at a time and a cap on tests at once. Follow it with GET /iperf/live (it carries run_id); the result is stored with initiated_by core.",
+        "operationId": "startIPerfRun",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IPerfRunRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IPerfRun"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Run an iperf3 test from the core toward a connected phone's iperf3 server",
+        "tags": [
+          "iperf"
+        ],
+        "x-permission": "iperf.run"
+      }
+    },
+    "/iperf/run/targets": {
+      "get": {
+        "description": "The phone must run an iperf3 server app (several Android apps have a server mode) on the port given to Run test. Limits are the iperf3 plan's longest test and bit rate limit when set, else the built-in bounds.",
+        "operationId": "getIPerfRunTargets",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IPerfRunTargets"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Connected UEs the core can run an iperf3 test toward, the limits, and the tests running now",
+        "tags": [
+          "iperf"
+        ],
+        "x-permission": "iperf.read"
+      }
+    },
+    "/iperf/run/{id}": {
+      "get": {
+        "operationId": "getIPerfRun",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{12}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IPerfRun"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "One run: its state, and the stored result's ID once it is done",
+        "tags": [
+          "iperf"
+        ],
+        "x-permission": "iperf.read"
+      }
+    },
+    "/iperf/run/{id}/stop": {
+      "post": {
+        "description": "iperf3 gets an interrupt and the test is stored as aborted (stopped by the user).",
+        "operationId": "stopIPerfRun",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{12}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IPerfRun"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Stop a test the core is running",
+        "tags": [
+          "iperf"
+        ],
+        "x-permission": "iperf.run"
       }
     },
     "/iperf/server": {
@@ -27090,6 +27661,21 @@
                 "ok",
                 "aborted",
                 "failed"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "phone: the phone's client ran against the core's server; core: the core's client (Run test) ran against the phone's server",
+            "explode": false,
+            "in": "query",
+            "name": "initiated_by",
+            "schema": {
+              "description": "phone: the phone's client ran against the core's server; core: the core's client (Run test) ran against the phone's server",
+              "enum": [
+                "",
+                "phone",
+                "core"
               ],
               "type": "string"
             }

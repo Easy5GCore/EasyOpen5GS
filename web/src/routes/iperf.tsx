@@ -33,7 +33,9 @@ import {
   Td,
   Th,
 } from "@/components/ui";
-import { Sparkline } from "@/components/overview/parts";
+import { RatBadge, SeriesChart } from "@/components/iperf/parts";
+import { PhoneCommandBuilder } from "@/components/iperf/PhoneCommandBuilder";
+import { RunTest } from "@/components/iperf/RunTest";
 import { IPerfCard } from "@/components/core/IPerfCard";
 import { DeployStep, draftProblemsTitle, ProblemList, ReviewStep } from "@/components/core/CoreDeploy";
 import { useCoreDraft } from "@/components/core/useCoreDraft";
@@ -54,7 +56,6 @@ import {
   fmtSeconds,
   liveRate,
   phoneCommands,
-  ratBadge,
   resultRow,
   summaryLines,
   validateIPerfSearch,
@@ -76,15 +77,6 @@ function download(href: string) {
   document.body.appendChild(a);
   a.click();
   a.remove();
-}
-
-function RatBadge({ start, end }: { start?: string; end?: string }) {
-  const b = ratBadge(start, end);
-  return (
-    <Badge tone={b.tone} title={b.changed ? "The phone changed RAT during the test" : undefined}>
-      {b.label}
-    </Badge>
-  );
 }
 
 /** The filters, shared by Results and Summary. */
@@ -162,6 +154,13 @@ function FilterBar({
             <option value="bidir">Both ways</option>
           </Select>
         </Field>
+        <Field label="Started by">
+          <Select aria-label="Started by" value={f.initiated} onChange={(e) => set({ initiated: e.target.value as IPerfFilter["initiated"] })}>
+            <option value="">Anyone</option>
+            <option value="phone">Phone (its client)</option>
+            <option value="core">Core (Run test)</option>
+          </Select>
+        </Field>
         <Field label="Outcome">
           <Select aria-label="Outcome" value={f.status} onChange={(e) => set({ status: e.target.value as IPerfFilter["status"] })}>
             <option value="">Any</option>
@@ -191,29 +190,6 @@ function FilterBar({
         )}
       </div>
     </Card>
-  );
-}
-
-/** A series drawn with the overview's Sparkline, with its range on top. */
-function SeriesChart({ label, unit, points }: { label: string; unit: string; points: { t: number; v: number }[] }) {
-  const max = Math.max(...points.map((p) => p.v));
-  const min = Math.min(...points.map((p) => p.v));
-  const from = points[0].t;
-  const to = points[points.length - 1].t;
-  return (
-    <div className="rounded-md border border-line p-3">
-      <div className="mb-1 flex items-baseline justify-between gap-3 text-xs">
-        <span className="font-medium">{label}</span>
-        <span className="text-fg-muted tabular-nums">
-          min {min.toFixed(max >= 100 ? 0 : 1)} · max {max.toFixed(max >= 100 ? 0 : 1)} {unit}
-        </span>
-      </div>
-      <Sparkline points={points} from={from} to={to > from ? to : from + 1} kind="rate" step={1} label={`${label}, ${unit}`} className="h-24" />
-      <div className="mt-1 flex justify-between text-[11px] text-fg-subtle">
-        <span>{from.toFixed(0)} s</span>
-        <span>{to.toFixed(0)} s</span>
-      </div>
-    </div>
   );
 }
 
@@ -372,6 +348,9 @@ function ResultsTab({ f, write, query }: { f: IPerfFilter; write: boolean; query
                     <div className="text-xs text-fg-muted">
                       {row.streams} stream{row.streams === 1 ? "" : "s"} · {row.elapsed}
                     </div>
+                    <div className="text-xs text-fg-muted" title={row.initiator === "Core" ? `Started from the core${row.startedBy ? ` by ${row.startedBy}` : ""}` : "The phone's client ran against the core's server"}>
+                      {row.initiator === "Core" ? `Core-initiated${row.asked ? ` at ${row.asked}` : ""}` : "Phone-initiated"}
+                    </div>
                   </Td>
                   <Td className="text-right whitespace-nowrap tabular-nums font-medium">
                     {row.rate}
@@ -429,7 +408,13 @@ function ResultsTab({ f, write, query }: { f: IPerfFilter; write: boolean; query
   );
 }
 
-function LiveTab() {
+function LiveTab({ canRun }: { canRun: boolean }) {
+  const qc = useQueryClient();
+  const stop = useMutation({
+    mutationFn: (id: string) => unwrap(api.POST("/iperf/run/{id}/stop", { params: { path: { id } } })),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ["iperf-live"] }),
+    onError: (e) => toast.error(errorMessage(e)),
+  });
   const q = useQuery({ queryKey: ["iperf-live"], queryFn: () => unwrap(api.GET("/iperf/live")), refetchInterval: 1500 });
   const live = q.data;
   const tone = (s: string) => (s === "busy" ? "warn" : s === "listening" ? "ok" : "neutral");
@@ -447,7 +432,7 @@ function LiveTab() {
       {live?.running.map((r) => {
         const series = chartSeries(r.history ?? []).filter((s) => s.key === "up" || s.key === "down");
         return (
-          <Card key={`${r.server_addr}:${r.server_port}`}>
+          <Card key={r.run_id || `${r.server_addr}:${r.server_port}`}>
             <CardHeader
               title={
                 <span className="flex flex-wrap items-center gap-2">
@@ -455,9 +440,15 @@ function LiveTab() {
                   <RatBadge start={r.rat_start} end={r.ue.rat} />
                   <Badge>{r.protocol.toUpperCase()}</Badge>
                   <Badge tone="info">{r.direction === "bidir" ? "both ways" : r.direction}</Badge>
+                  {r.initiated_by === "core" && <Badge tone="warn">core-initiated{r.target_bps ? ` at ${fmtBps(r.target_bps)}` : ""}</Badge>}
+                  {r.run_id && canRun && (
+                    <Button variant="outline" size="sm" onClick={() => stop.mutate(r.run_id!)}>
+                      Stop
+                    </Button>
+                  )}
                 </span>
               }
-              description={`${r.client_ip}:${r.client_port} to ${r.server_addr}:${r.server_port} · ${r.streams} stream${r.streams === 1 ? "" : "s"} · ${fmtSeconds(r.elapsed_s)}${r.duration_s ? ` of ${fmtSeconds(r.duration_s)}` : ""}`}
+              description={`${r.initiated_by === "core" ? `${r.server_addr} to the phone ${r.client_ip}:${r.client_port}` : `${r.client_ip}:${r.client_port} to ${r.server_addr}:${r.server_port}`} · ${r.streams} stream${r.streams === 1 ? "" : "s"} · ${fmtSeconds(r.elapsed_s)}${r.duration_s ? ` of ${fmtSeconds(r.duration_s)}` : ""}`}
             />
             <div className="space-y-3 p-4">
               <div className="text-2xl font-semibold tabular-nums">{liveRate(r)}</div>
@@ -578,6 +569,13 @@ function SummaryTab({ q, pickUE, pickSetup }: { q: ReturnType<typeof useSummary>
             description="4G LTE against 5G NR (and tests that moved between them, such as 4G → 5G). Throughput in Mbit/s of the finished tests; p10 and p90 are the 10th and 90th percentile."
             groups={s.by_rat}
           />
+          {s.by_initiator.length > 1 && (
+            <SummaryTable
+              title="By who started the test"
+              description="Tests the phone ran with its own client against the core's server, against tests the core ran toward the phone's iperf3 server (Run test). A core-started test holds the rate you set, so compare like with like."
+              groups={s.by_initiator}
+            />
+          )}
           <SummaryTable
             title="By user-plane setup"
             description="Tests of the same UPF and SGW-U backend, workers, batch sizes and core build, newest setup first, so an A/B comparison groups itself. The best median of each direction and protocol is marked."
@@ -775,6 +773,7 @@ function HelpTab() {
           Use the 3.x client of an iperf3 app (the app's own settings screen takes the same options). The core records the test, the UE and the RAT; a UDP download's loss and jitter are measured by the phone, so read them in the app.
         </div>
       </Card>
+      <PhoneCommandBuilder endpoints={v?.endpoints ?? []} maxDuration={v?.max_duration ?? 0} bitrateLimit={v?.bitrate_limit ?? 0} />
       {(v?.endpoints ?? []).map((e) => (
         <Card key={e.address}>
           <CardHeader title={`${e.dnn}: ${e.address}`} description={`Ports ${e.ports.join(", ")}: one per instance, so ${e.ports.length} phone${e.ports.length === 1 ? "" : "s"} can test at once on this network.`} />
@@ -853,6 +852,7 @@ export function IPerfPage() {
           options={[
             { value: "results", label: "Results" },
             { value: "live", label: "Live" },
+            { value: "run", label: "Run test" },
             { value: "summary", label: "Summary" },
             { value: "server", label: "Server" },
             { value: "help", label: "Help" },
@@ -861,7 +861,8 @@ export function IPerfPage() {
       </div>
       {(tab === "results" || tab === "summary") && <FilterBar f={f} set={set} setups={setups} />}
       {tab === "results" && <ResultsTab f={f} write={write} query={query} />}
-      {tab === "live" && <LiveTab />}
+      {tab === "live" && <LiveTab canRun={can("iperf.run")} />}
+      {tab === "run" && <RunTest onOpenResult={() => setTab("results")} />}
       {tab === "summary" && (
         <SummaryTab
           q={summary}

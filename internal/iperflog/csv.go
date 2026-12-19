@@ -13,7 +13,7 @@ var CSVHeader = []string{"time_utc", "status", "reason", "client_ip", "client_po
 	"direction", "streams", "duration_s", "elapsed_s", "block_size", "target_bps", "up_mbps", "up_bytes", "down_mbps", "down_bytes",
 	"retransmits", "rtt_mean_ms", "rtt_min_ms", "rtt_max_ms", "cwnd_max_bytes", "jitter_ms", "lost_packets", "packets", "lost_percent",
 	"out_of_order", "cpu_server_pct", "cpu_client_pct", "congestion", "iperf_version", "ue_known", "imsi", "msisdn", "device", "rat_start", "rat_end", "rat_change",
-	"dnn", "cell_id", "tac", "plmn", "radio", "core_version", "setup"}
+	"dnn", "cell_id", "tac", "plmn", "radio", "core_version", "setup", "initiated_by", "started_by"}
 
 // text guards a text cell against spreadsheet formula injection.
 func text(s string) string {
@@ -84,7 +84,7 @@ func WriteCSV(w io.Writer, rs []Result) error {
 			i(r.Retransmits), us(r.RTTMeanUs), us(r.RTTMinUs), us(r.RTTMaxUs), i(r.CwndMaxBytes), f(r.JitterMs, 1), i64(r.LostPackets),
 			i64(r.Packets), f(r.LostPercent, 1), i64(r.OutOfOrder), f(r.CPUServerPct, 1), f(r.CPUClientPct, 1), text(r.Congestion),
 			text(r.IPerfVersion), known, r.UE.IMSI, strings.Join(r.UE.MSISDN, ";"), text(r.UE.DeviceName), r.RATStart, r.RATEnd, RATLabel(r.RATStart, r.RATEnd), text(r.UE.DNN), cell, tac,
-			r.UE.PLMN, text(r.UE.RadioName), text(r.UserPlane.CoreVersion), text(r.UserPlane.Key)}); err != nil {
+			r.UE.PLMN, text(r.UE.RadioName), text(r.UserPlane.CoreVersion), text(r.UserPlane.Key), r.initiator(), text(r.StartedBy)}); err != nil {
 			return err
 		}
 	}

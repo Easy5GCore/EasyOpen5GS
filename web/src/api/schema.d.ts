@@ -1882,6 +1882,83 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/iperf/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run an iperf3 test from the core toward a connected phone's iperf3 server
+         * @description Runs iperf3 -c <UE address> bound to the gateway address of the UE's data network. download: the core sends at the rate (-b); upload: the phone's server sends at the rate (-R). The target must be an IPv4 address inside a UE pool that a live session holds; one test per UE at a time and a cap on tests at once. Follow it with GET /iperf/live (it carries run_id); the result is stored with initiated_by core.
+         */
+        post: operations["startIPerfRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/iperf/run/targets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Connected UEs the core can run an iperf3 test toward, the limits, and the tests running now
+         * @description The phone must run an iperf3 server app (several Android apps have a server mode) on the port given to Run test. Limits are the iperf3 plan's longest test and bit rate limit when set, else the built-in bounds.
+         */
+        get: operations["getIPerfRunTargets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/iperf/run/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One run: its state, and the stored result's ID once it is done */
+        get: operations["getIPerfRun"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/iperf/run/{id}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stop a test the core is running
+         * @description iperf3 gets an interrupt and the test is stored as aborted (stopped by the user).
+         */
+        post: operations["stopIPerfRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/iperf/server": {
         parameters: {
             query?: never;
@@ -6748,6 +6825,11 @@ export interface components {
             /** Format: int64 */
             id: number;
             /**
+             * @description phone: the phone's iperf3 client ran against the core's server. core: the core's iperf3 client (Run test) ran against an iperf3 server on the phone; then client_ip and client_port are the phone's address and the port its server listened on, server_addr is the core's gateway address the client bound, and target_bps is the rate the core asked for (-b)
+             * @enum {string}
+             */
+            initiated_by: "phone" | "core";
+            /**
              * Format: int64
              * @description The server instance (1 is the base port) that served the test
              */
@@ -6834,6 +6916,8 @@ export interface components {
              * @description The instance's port
              */
             server_port: number;
+            /** @description The EasyOpen5GS user who started a core-initiated test; empty for a phone-initiated one */
+            started_by: string;
             /**
              * @description ok: finished; aborted: the phone or the path ended it early; failed: iperf3 reported an error
              * @enum {string}
@@ -6867,6 +6951,137 @@ export interface components {
             up_bytes: number | null;
             user_plane: components["schemas"]["SpeedTestUserPlane"];
         };
+        IPerfRun: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/IPerfRun.json
+             */
+            readonly $schema?: string;
+            /** @description The iperf3 command line that runs (no shell is involved) */
+            command: string;
+            /** @enum {string} */
+            direction: "download" | "upload";
+            dnn: string;
+            /** Format: int64 */
+            duration_s: number;
+            /** @description The core's address the client bound (-B) */
+            gateway: string;
+            id: string;
+            ip: string;
+            /** Format: int64 */
+            length: number;
+            /** Format: int64 */
+            port: number;
+            protocol: string;
+            /** Format: double */
+            rate_mbit: number;
+            /** @description Why a run did not finish */
+            reason: string;
+            /**
+             * Format: int64
+             * @description The stored result's ID once the run is done; 0 before, or when storing failed
+             */
+            result_id: number;
+            /** Format: date-time */
+            started_at: string;
+            started_by: string;
+            /** @enum {string} */
+            state: "running" | "stopping" | "done";
+            /** @description ok, aborted or failed once done */
+            status: string;
+            /** @description A user stopped it */
+            stopped: boolean;
+            /** Format: int64 */
+            streams: number;
+            ue: components["schemas"]["SpeedTestUE"];
+        };
+        IPerfRunLimits: {
+            /**
+             * Format: int64
+             * @description Most tests the core runs at once, over all UEs
+             */
+            max_concurrent: number;
+            /**
+             * Format: int64
+             * @description Longest test, seconds
+             */
+            max_duration_s: number;
+            /**
+             * Format: int64
+             * @description Highest rate that may be asked for, Mbit/s
+             */
+            max_rate_mbit: number;
+            /**
+             * Format: int64
+             * @description Most parallel streams
+             */
+            max_streams: number;
+        };
+        IPerfRunRequest: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/IPerfRunRequest.json
+             */
+            readonly $schema?: string;
+            /**
+             * @description download: the core sends and the phone receives (iperf3 default). upload: the phone's server sends at the rate asked for (iperf3 -R)
+             * @enum {string}
+             */
+            direction: "download" | "upload";
+            /**
+             * Format: int64
+             * @description Test length in seconds (-t); 0: 10
+             */
+            duration_s?: number;
+            /** @description The UE's IPv4 address, from the live sessions; it must be in a UE pool and held by a live session */
+            ip: string;
+            /**
+             * Format: int64
+             * @description Bytes per read or write (-l); 0: iperf3's default (128 KiB TCP, 1460 UDP)
+             */
+            length?: number;
+            /**
+             * Format: int64
+             * @description The port the phone's iperf3 server listens on; 0: 5201
+             */
+            port?: number;
+            /**
+             * @description TCP or UDP (-u)
+             * @enum {string}
+             */
+            protocol: "tcp" | "udp";
+            /**
+             * Format: double
+             * @description Rate in Mbit/s (-b), the rate the sender holds: the core's when downloading, the phone's when uploading. Required for UDP; 0 for TCP: as fast as possible
+             */
+            rate_mbit?: number;
+            /**
+             * Format: int64
+             * @description Parallel streams (-P); 0: 1. The rate is per stream with several streams
+             */
+            streams?: number;
+        };
+        IPerfRunTargets: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/IPerfRunTargets.json
+             */
+            readonly $schema?: string;
+            /** @description iperf3 is installed on this host */
+            available: boolean;
+            /** @description Values the form starts with: port, duration_s, streams */
+            defaults: {
+                [key: string]: number;
+            };
+            limits: components["schemas"]["IPerfRunLimits"];
+            /** @description Running tests and the last finished ones, newest first */
+            runs: components["schemas"]["IPerfRun"][];
+            /** @description Sessions whose IPv4 address is in a UE pool of the plan in force */
+            targets: components["schemas"]["IPerfTarget"][];
+        };
         IPerfRunning: {
             client_ip: string;
             /** Format: int64 */
@@ -6885,6 +7100,11 @@ export interface components {
             elapsed_s: number;
             /** @description The intervals so far (the newest 300), for the live chart */
             history: components["schemas"]["IPerfInterval"][];
+            /**
+             * @description Who started the test
+             * @enum {string}
+             */
+            initiated_by: "phone" | "core";
             /** Format: int64 */
             instance: number;
             /** @description The latest interval; absent before the first */
@@ -6893,6 +7113,8 @@ export interface components {
             protocol: "tcp" | "udp";
             /** @description The access when the test started, once the UE was found */
             rat_start: string;
+            /** @description Set for a test the core started (Run test): the run's ID, which Stop takes */
+            run_id?: string;
             server_addr: string;
             /** Format: int64 */
             server_port: number;
@@ -6900,6 +7122,11 @@ export interface components {
             started_at: string;
             /** Format: int64 */
             streams: number;
+            /**
+             * Format: int64
+             * @description The rate asked for (-b); 0: none
+             */
+            target_bps: number;
             /** @description The UE that holds the phone's address now */
             ue: components["schemas"]["SpeedTestUE"];
             /**
@@ -6994,6 +7221,8 @@ export interface components {
              * @example /api/v1/schemas/IPerfSummaryView.json
              */
             readonly $schema?: string;
+            /** @description Two groups at most: tests the phone started (key phone) and tests the core started with Run test (key core) */
+            by_initiator: components["schemas"]["IPerfGroup"][];
             /** @description One group per access label: 4G LTE, 5G NR, Wi-Fi, or a change such as 4G → 5G; tests whose UE was not found are 'Unknown RAT' */
             by_rat: components["schemas"]["IPerfGroup"][];
             by_setup: components["schemas"]["IPerfGroup"][];
@@ -7006,6 +7235,23 @@ export interface components {
             total: components["schemas"]["IPerfGroup"];
             /** @description More results match than were summarised (the newest are used) */
             truncated: boolean;
+        };
+        IPerfTarget: {
+            /** @description A test to this UE is running */
+            busy: boolean;
+            /** @description The phone's name as EasyIMS reported it over the link; empty when unknown */
+            device_name: string;
+            dnn: string;
+            /** @description The core's address the client binds for this data network */
+            gateway: string;
+            imsi: string;
+            /** @description The session's IPv4 address, the test's target */
+            ip: string;
+            msisdn: string[];
+            /** @enum {string} */
+            rat: "4g" | "5g" | "wifi";
+            /** @description The session's user-plane state at the SMF: active, inactive (the phone is idle; the first packets page it) or unknown */
+            state: string;
         };
         ImportInBody: {
             /**
@@ -15865,6 +16111,8 @@ export interface operations {
                 direction?: "" | "upload" | "download" | "bidir";
                 /** @description Finished, ended early, or failed */
                 status?: "" | "ok" | "aborted" | "failed";
+                /** @description phone: the phone's client ran against the core's server; core: the core's client (Run test) ran against the phone's server */
+                initiated_by?: "" | "phone" | "core";
                 limit?: number;
                 offset?: number;
             };
@@ -15952,6 +16200,8 @@ export interface operations {
                 direction?: "" | "upload" | "download" | "bidir";
                 /** @description Finished, ended early, or failed */
                 status?: "" | "ok" | "aborted" | "failed";
+                /** @description phone: the phone's client ran against the core's server; core: the core's client (Run test) ran against the phone's server */
+                initiated_by?: "" | "phone" | "core";
                 /** @description Most results, newest first */
                 limit?: number;
             };
@@ -15995,6 +16245,130 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["IPerfLive"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    startIPerfRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IPerfRunRequest"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IPerfRun"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getIPerfRunTargets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IPerfRunTargets"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getIPerfRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IPerfRun"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    stopIPerfRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IPerfRun"];
                 };
             };
             /** @description Error */
@@ -16124,6 +16498,8 @@ export interface operations {
                 direction?: "" | "upload" | "download" | "bidir";
                 /** @description Finished, ended early, or failed */
                 status?: "" | "ok" | "aborted" | "failed";
+                /** @description phone: the phone's client ran against the core's server; core: the core's client (Run test) ran against the phone's server */
+                initiated_by?: "" | "phone" | "core";
             };
             header?: never;
             path?: never;

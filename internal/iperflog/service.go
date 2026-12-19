@@ -44,10 +44,21 @@ type Tracker struct {
 
 func key(addr string, port int) string { return addr + ":" + strconv.Itoa(port) }
 
+// RunKey is the live key of a core-initiated test (the server instances' keys
+// are "address:port").
+func RunKey(id string) string { return "run:" + id }
+
+func liveKey(r Running) string {
+	if r.RunID != "" {
+		return RunKey(r.RunID)
+	}
+	return key(r.ServerAddr, r.ServerPort)
+}
+
 // Apply folds a live message in; resolve is called (without the lock) to
 // find the UE of a client address when a test starts or while it is unknown.
 func (t *Tracker) Apply(ctx context.Context, r Running, now time.Time, resolve func(context.Context, netip.Addr) *speedlog.UE) {
-	k := key(r.ServerAddr, r.ServerPort)
+	k := liveKey(r)
 	t.mu.Lock()
 	if t.running == nil {
 		t.running, t.updates = map[string]*Running{}, map[string]int{}
@@ -101,18 +112,24 @@ func (t *Tracker) Apply(ctx context.Context, r Running, now time.Time, resolve f
 // StartRAT is the access the running test's UE had when it was first found
 // ("" when unknown).
 func (t *Tracker) StartRAT(addr string, port int, clientIP string) string {
+	return t.startRAT(key(addr, port), clientIP)
+}
+
+func (t *Tracker) startRAT(k, clientIP string) string {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if c := t.running[key(addr, port)]; c != nil && c.ClientIP == clientIP {
+	if c := t.running[k]; c != nil && c.ClientIP == clientIP {
 		return c.RATStart
 	}
 	return ""
 }
 
 // Finish drops a test from the running list.
-func (t *Tracker) Finish(addr string, port int) {
+func (t *Tracker) Finish(addr string, port int) { t.finish(key(addr, port)) }
+
+func (t *Tracker) finish(k string) {
 	t.mu.Lock()
-	delete(t.running, key(addr, port))
+	delete(t.running, k)
 	t.mu.Unlock()
 }
 
@@ -280,6 +297,43 @@ func (s *Service) Handle(ctx context.Context, m Message) (uint64, error) {
 
 // Ingest validates, correlates and stores one finished test.
 func (s *Service) Ingest(ctx context.Context, rep Report) (*Result, error) {
+	rep.InitiatedBy, rep.StartedBy = InitiatedPhone, ""
+	return s.ingest(ctx, rep, key(rep.ServerAddr, rep.ServerPort))
+}
+
+// IngestRun stores a finished core-initiated test (Run test); runID is the
+// run's live key's ID. The report's UE is looked up as for a phone's test.
+func (s *Service) IngestRun(ctx context.Context, runID string, rep Report) (*Result, error) {
+	rep.InitiatedBy = InitiatedCore
+	rep.StartedBy = clean(rep.StartedBy, 64)
+	return s.ingest(ctx, rep, RunKey(runID))
+}
+
+// ApplyLive folds the live state of a core-initiated test into the live view
+// (the UE is looked up as for a phone's test; the address must be in a pool).
+func (s *Service) ApplyLive(ctx context.Context, r Running) error {
+	ip, err := netip.ParseAddr(r.ClientIP)
+	if err != nil || !s.inPools(ctx, ip.Unmap()) {
+		return ErrNotAllowed
+	}
+	r.ClientIP = ip.Unmap().String()
+	r.UE = speedlog.UE{MSISDN: []string{}}
+	s.Live.Apply(ctx, r, s.now().UTC(), s.resolve)
+	return nil
+}
+
+// DropLive removes a core-initiated test from the live view.
+func (s *Service) DropLive(runID string) { s.Live.finish(RunKey(runID)) }
+
+// Resolve finds the UE that holds ip now (nil: none).
+func (s *Service) Resolve(ctx context.Context, ip netip.Addr) *speedlog.UE {
+	return s.resolveBudgeted(ctx, ip.Unmap())
+}
+
+// InPools reports whether ip is inside a UE pool of the plan in force.
+func (s *Service) InPools(ctx context.Context, ip netip.Addr) bool { return s.inPools(ctx, ip.Unmap()) }
+
+func (s *Service) ingest(ctx context.Context, rep Report, liveK string) (*Result, error) {
 	ip, err := netip.ParseAddr(strings.TrimSpace(rep.ClientIP))
 	if err != nil || ip.Zone() != "" {
 		return nil, ErrInvalid
@@ -318,7 +372,7 @@ func (s *Service) Ingest(ctx context.Context, rep Report) (*Result, error) {
 		r.UE = *ue
 	}
 	r.RATEnd = r.UE.RAT
-	r.RATStart = s.Live.StartRAT(t.ServerAddr, t.ServerPort, t.ClientIP)
+	r.RATStart = s.Live.startRAT(liveK, t.ClientIP)
 	if r.RATStart == "" {
 		r.RATStart = r.RATEnd
 	}
@@ -336,7 +390,7 @@ func (s *Service) Ingest(ctx context.Context, rep Report) (*Result, error) {
 	}
 	r.ID = id
 	r.Raw = ""
-	s.Live.Finish(t.ServerAddr, t.ServerPort)
+	s.Live.finish(liveK)
 	s.mu.Lock()
 	s.inserts++
 	due := s.inserts%retainEvery == 0

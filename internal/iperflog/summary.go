@@ -41,10 +41,11 @@ type Group struct {
 
 // Summary is the per-UE and per-setup view of a set of results.
 type Summary struct {
-	Total   Group   `json:"total"`
-	ByUE    []Group `json:"by_ue"`
-	BySetup []Group `json:"by_setup"`
-	ByRAT   []Group `json:"by_rat" doc:"One group per access label: 4G LTE, 5G NR, Wi-Fi, or a change such as 4G → 5G; tests whose UE was not found are 'Unknown RAT'"`
+	Total       Group   `json:"total"`
+	ByUE        []Group `json:"by_ue"`
+	BySetup     []Group `json:"by_setup"`
+	ByInitiator []Group `json:"by_initiator" doc:"Two groups at most: tests the phone started (key phone) and tests the core started with Run test (key core)"`
+	ByRAT       []Group `json:"by_rat" doc:"One group per access label: 4G LTE, 5G NR, Wi-Fi, or a change such as 4G → 5G; tests whose UE was not found are 'Unknown RAT'"`
 }
 
 // RATLabel names the access of a test: "4G LTE", "5G NR", "Wi-Fi", or
@@ -200,7 +201,7 @@ func ueLabel(r Result) string {
 // Summarize groups results by UE and by user-plane setup.
 func Summarize(rs []Result) Summary {
 	total := newAcc("", "All results")
-	ues, setups, rats := map[string]*acc{}, map[string]*acc{}, map[string]*acc{}
+	ues, setups, rats, inits := map[string]*acc{}, map[string]*acc{}, map[string]*acc{}, map[string]*acc{}
 	var ueOrder, setupOrder, ratOrder []string
 	for _, r := range rs {
 		total.add(r)
@@ -215,6 +216,13 @@ func Summarize(rs []Result) Summary {
 			ueOrder = append(ueOrder, uk)
 		}
 		a.add(r)
+		ik := r.initiator()
+		ia := inits[ik]
+		if ia == nil {
+			ia = newAcc(ik, map[string]string{InitiatedPhone: "Phone-initiated", InitiatedCore: "Core-initiated"}[ik])
+			inits[ik] = ia
+		}
+		ia.add(r)
 		rk := RATLabel(r.RATStart, r.RATEnd)
 		c := rats[rk]
 		if c == nil {
@@ -236,7 +244,12 @@ func Summarize(rs []Result) Summary {
 		}
 		b.add(r)
 	}
-	out := Summary{Total: total.done(), ByUE: []Group{}, BySetup: []Group{}, ByRAT: []Group{}}
+	out := Summary{Total: total.done(), ByUE: []Group{}, BySetup: []Group{}, ByRAT: []Group{}, ByInitiator: []Group{}}
+	for _, k := range []string{InitiatedPhone, InitiatedCore} {
+		if a := inits[k]; a != nil {
+			out.ByInitiator = append(out.ByInitiator, a.done())
+		}
+	}
 	for _, k := range ueOrder {
 		out.ByUE = append(out.ByUE, ues[k].done())
 	}

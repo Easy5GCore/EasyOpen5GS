@@ -70,10 +70,12 @@ export interface IPerfFilter {
   protocol: '' | 'tcp' | 'udp'
   direction: '' | 'upload' | 'download' | 'bidir'
   status: '' | 'ok' | 'aborted' | 'failed'
+  /** who started the test: the phone (its client) or the core (Run test) */
+  initiated: '' | 'phone' | 'core'
 }
 
 export const EMPTY_FILTER: IPerfFilter = {
-  range: '', from: '', to: '', imsi: '', msisdn: '', rat: '', dnn: '', setup: '', protocol: '', direction: '', status: '',
+  range: '', from: '', to: '', imsi: '', msisdn: '', rat: '', dnn: '', setup: '', protocol: '', direction: '', status: '', initiated: '',
 }
 
 /** filterQuery is the API query of a filter: only the fields that are set. `now` is for tests. */
@@ -96,6 +98,7 @@ export function filterQuery(f: IPerfFilter, now: Date = new Date()): Record<stri
   if (f.protocol) q.protocol = f.protocol
   if (f.direction) q.direction = f.direction
   if (f.status) q.status = f.status
+  if (f.initiated) q.initiated_by = f.initiated
   return q
 }
 
@@ -109,12 +112,12 @@ export function exportURL(f: IPerfFilter, now: Date = new Date()): string {
   return '/api/v1/iperf/export' + (s ? '?' + s : '')
 }
 
-export type IPerfTab = 'results' | 'live' | 'summary' | 'server' | 'help'
+export type IPerfTab = 'results' | 'live' | 'run' | 'summary' | 'server' | 'help'
 
 /** validateIPerfSearch keeps the tab and a UE filter in the URL (/iperf?imsi=...), so the subscriber page can link to it. */
 export function validateIPerfSearch(s: Record<string, unknown>): { tab?: Exclude<IPerfTab, 'results'>; imsi?: string; setup?: string } {
   const out: { tab?: Exclude<IPerfTab, 'results'>; imsi?: string; setup?: string } = {}
-  if (s.tab === 'live' || s.tab === 'summary' || s.tab === 'server' || s.tab === 'help') out.tab = s.tab
+  if (s.tab === 'live' || s.tab === 'run' || s.tab === 'summary' || s.tab === 'server' || s.tab === 'help') out.tab = s.tab
   if (typeof s.imsi === 'string' && /^[0-9]{1,15}$/.test(s.imsi)) out.imsi = s.imsi
   if (typeof s.setup === 'string' && s.setup.length > 0 && s.setup.length <= 255) out.setup = s.setup
   return out
@@ -216,6 +219,11 @@ export interface IPerfRow {
   statusTone: 'ok' | 'warn' | 'err'
   reason: string
   elapsed: string
+  /** Phone: the phone's client ran against the core's server. Core: the core's client (Run test) ran against the phone's server. */
+  initiator: 'Phone' | 'Core'
+  startedBy: string
+  /** the rate asked for (-b) of a core-started test, else empty */
+  asked: string
 }
 
 export function resultRow(r: IPerfResult, timeZone?: string): IPerfRow {
@@ -246,6 +254,9 @@ export function resultRow(r: IPerfResult, timeZone?: string): IPerfRow {
     statusTone: r.status === 'ok' ? 'ok' : r.status === 'aborted' ? 'warn' : 'err',
     reason: r.reason,
     elapsed: fmtSeconds(r.elapsed_s),
+    initiator: r.initiated_by === 'core' ? 'Core' : 'Phone',
+    startedBy: r.started_by ?? '',
+    asked: r.initiated_by === 'core' && r.target_bps > 0 ? fmtBps(r.target_bps) : '',
   }
 }
 
