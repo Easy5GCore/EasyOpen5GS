@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/csv"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -105,6 +106,14 @@ func TestWhois(t *testing.T) {
 	w, err := svc.Whois(ctx, "192.0.2.5")
 	if err != nil || !w.Known || w.RAT != "5g" || w.Label != "5G (NR)" || w.CellID != 4660 || w.RadioName != "gnb-1" {
 		t.Fatalf("whois %+v %v", w, err)
+	}
+	// Everything else the core knows is carried; the subscriber never is.
+	if w.RadioID != 123456 || w.RadioAddr != "198.51.100.7" || w.RadioGTP != "198.51.100.8" || w.TAC != 7 || w.PLMN != "00101" ||
+		w.DNN != "internet" || w.SST != 1 || w.SD != "000001" || w.QoS != 9 || w.AMBRUL != 1e9 || w.AMBRDL != 2e9 || !w.Connected {
+		t.Errorf("whois detail %+v", w)
+	}
+	if b, _ := json.Marshal(w); strings.Contains(string(b), "0010100") || strings.Contains(string(b), "15555550101") {
+		t.Errorf("whois leaked identity: %s", b)
 	}
 	if w, err = svc.Whois(ctx, "192.0.2.77"); err != nil || w.Known {
 		t.Errorf("pool address without a session: %+v %v", w, err)

@@ -283,10 +283,18 @@ func (s *Server) rat(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if who == nil || !who.Known {
-		_, _ = io.WriteString(w, `{"known":false}`)
+		_ = json.NewEncoder(w).Encode(ratAnswer{Whois: speedlog.Whois{}, IP: host})
 		return
 	}
-	_ = json.NewEncoder(w).Encode(who)
+	_ = json.NewEncoder(w).Encode(ratAnswer{Whois: *who, IP: host})
+}
+
+// ratAnswer is the body of backend/rat: what the core knows about the
+// client's session, plus the address the server saw it connect from (the
+// phone's IP, which the page shows whether or not the core knows it).
+type ratAnswer struct {
+	speedlog.Whois
+	IP string `json:"ip"`
 }
 
 // clientHost is the request's client address without port or zone.

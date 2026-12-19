@@ -92,6 +92,15 @@ export function radioLabel(r: Pick<RANRadio, 'name' | 'id' | 'rat'>): string {
   return `${r.rat === '5g' ? 'gNB' : 'eNB'} ${r.id}`
 }
 
+/** radioName is the RAN node's own name (an eNodeB's from its S1 Setup, a
+ * gNodeB's from its NG Setup), or null when it sent none. The same rule for
+ * 4G and 5G: the name column never shows a made-up name. */
+export const radioName = (r: Pick<RANRadio, 'name'>): string | null => r.name?.trim() || null
+
+/** radioIDTag is the node ID as radios print it, "eNB 0x32 / 50" or
+ * "gNB 0x1e240 / 123456": the kind, hex, then decimal; the same for both. */
+export const radioIDTag = (r: Pick<RANRadio, 'id' | 'rat'>) => `${r.rat === '5g' ? 'gNB' : 'eNB'} 0x${r.id.toString(16)} / ${r.id}`
+
 /** radioIDHex is the radio ID as radios print it. */
 export const radioIDHex = (id: number) => `0x${id.toString(16)}`
 

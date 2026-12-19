@@ -187,7 +187,7 @@ export function Switch({
 /* ---------- Display ---------- */
 
 type Tone = "neutral" | "ok" | "warn" | "err" | "info" | "accent" | "violet";
-const tones: Record<Tone, string> = {
+const tones: Record<Tone | "pink", string> = {
   neutral: "bg-neutral-soft text-fg-muted",
   ok: "bg-ok-soft text-ok",
   warn: "bg-warn-soft text-warn",
@@ -195,6 +195,7 @@ const tones: Record<Tone, string> = {
   info: "bg-info-soft text-info",
   accent: "bg-accent-soft text-accent",
   violet: "bg-violet-soft text-violet",
+  pink: "bg-pink-soft text-pink",
 };
 
 export function Badge({
@@ -202,7 +203,7 @@ export function Badge({
   className,
   children,
   ...rest
-}: React.HTMLAttributes<HTMLSpanElement> & { tone?: Tone }) {
+}: React.HTMLAttributes<HTMLSpanElement> & { tone?: Tone | "pink" }) {
   return (
     <span
       className={cn(

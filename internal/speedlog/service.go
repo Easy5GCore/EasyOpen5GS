@@ -143,7 +143,10 @@ func (s *Service) Whois(ctx context.Context, ipText string) (Whois, error) {
 		return Whois{}, nil
 	}
 	rat := validRAT(ue.RAT)
-	return Whois{Known: true, RAT: rat, Label: RATLabel(rat), CellID: ue.CellID, RadioName: truncate(clean(ue.RadioName), 128)}, nil
+	return Whois{Known: true, RAT: rat, Label: RATLabel(rat), CellID: ue.CellID, RadioName: truncate(clean(ue.RadioName), 128),
+		RadioID: ue.RadioID, RadioAddr: truncate(clean(ue.RadioAddr), 64), RadioGTP: truncate(clean(ue.RadioGTP), 64),
+		TAC: ue.TAC, PLMN: truncate(clean(ue.PLMN), 8), DNN: truncate(clean(ue.DNN), 64), SST: ue.SST,
+		SD: truncate(clean(ue.SD), 8), QoS: ue.QoS, AMBRUL: ue.AMBRUL, AMBRDL: ue.AMBRDL, Connected: ue.Connected}, nil
 }
 
 // allowWhois applies the lookup limits: a burst per address that refills

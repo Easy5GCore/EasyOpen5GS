@@ -304,9 +304,16 @@ func TestPageShowsRAT(t *testing.T) {
 	r, _ := http.Get(ts.URL + "/")
 	b, _ := io.ReadAll(r.Body)
 	r.Body.Close()
-	for _, want := range []string{`id="rat"`, `backend/rat`, `I("rat").textContent=t`} {
+	for _, want := range []string{`id="rat"`, `backend/rat`, `id="connBody"`, `Your connection`, `radio_address`, `radio_id`, `cell_id`, `tac`, `plmn`, `sst`, `qos`, `ambr_dl`,
+		`eo5gs-theme`, `data-theme="dark"`, `backdrop-filter`, `LICENSE.librespeed-LGPL-3.0`, `//EASYOPEN5GS_PARAMS`, `id="startStopBtn"`} {
 		if !bytes.Contains(b, []byte(want)) {
 			t.Errorf("the page lost %q: the access would not be shown", want)
+		}
+	}
+	// Nothing is fetched from outside, and the page writes network-supplied text with textContent only.
+	for _, bad := range []string{"http://", "https://", "innerhtml", "@import", "fonts.googleapis"} {
+		if bytes.Contains(bytes.ToLower(b), []byte(bad)) {
+			t.Errorf("the page contains %q", bad)
 		}
 	}
 	for _, bad := range []string{"imsi", "msisdn"} {
@@ -324,7 +331,8 @@ func TestRATLookupAtStartAndEnd(t *testing.T) {
 		if ip != "10.45.0.7" {
 			return speedlog.Whois{}, speedlog.ErrNotAllowed
 		}
-		return speedlog.Whois{Known: true, RAT: "4g", Label: "4G (LTE)", CellID: 12800, RadioName: "enb-1"}, nil
+		return speedlog.Whois{Known: true, RAT: "4g", Label: "4G (LTE)", CellID: 12800, RadioName: "enb-1",
+			RadioID: 50, RadioAddr: "198.51.100.7", TAC: 1, PLMN: "00101", DNN: "internet", QoS: 9, AMBRUL: 1e9, AMBRDL: 2e9}, nil
 	}
 	var rep speedlog.Report
 	s.Report = func(_ context.Context, r speedlog.Report) (uint64, error) { rep = r; return 3, nil }
@@ -342,6 +350,9 @@ func TestRATLookupAtStartAndEnd(t *testing.T) {
 	rec := do("GET", "/backend/rat?r=1", nil, "")
 	body := rec.Body.String()
 	if calls != 1 || !strings.Contains(body, `"label":"4G (LTE)"`) || !strings.Contains(body, `"cell_id":12800`) ||
+		!strings.Contains(body, `"radio_address":"198.51.100.7"`) || !strings.Contains(body, `"radio_id":50`) || !strings.Contains(body, `"tac":1`) ||
+		!strings.Contains(body, `"dnn":"internet"`) || !strings.Contains(body, `"qos":9`) || !strings.Contains(body, `"ambr_dl":2000000000`) ||
+		!strings.Contains(body, `"ip":"10.45.0.7"`) ||
 		strings.Contains(strings.ToLower(body), "imsi") {
 		t.Errorf("rat = %q after %d lookups (the start lookup is reused)", body, calls)
 	}
@@ -362,7 +373,7 @@ func TestRATLookupAtStartAndEnd(t *testing.T) {
 	req.RemoteAddr = "172.30.0.9:1"
 	rec = httptest.NewRecorder()
 	s.ServeHTTP(rec, req)
-	if rec.Body.String() != `{"known":false}` {
+	if strings.Contains(rec.Body.String(), `"known":true`) || !strings.Contains(rec.Body.String(), `"ip":"172.30.0.9"`) || strings.Contains(rec.Body.String(), "radio_address") {
 		t.Errorf("rat after a failed lookup = %q", rec.Body.String())
 	}
 }

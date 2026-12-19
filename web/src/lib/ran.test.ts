@@ -10,7 +10,9 @@ import {
   nullCiphering,
   plmnLabel,
   poolSize,
+  radioIDTag,
   radioLabel,
+  radioName,
   radioUEs,
   sinceTip,
   sliceLabel,
@@ -143,3 +145,11 @@ test("liveSessions lists one line per session without repeats", () => {
   const c = ue({ rat: "wifi", sessions: [s("IMS", "192.0.2.11"), s("ims", "")] });
   assert.equal(liveSessions([a, c]).length, 2);
 });
+
+test('radio name and ID tag follow one rule for 4G and 5G', () => {
+  assert.equal(radioName({ name: '' }), null)
+  assert.equal(radioName({ name: '  ' }), null)
+  assert.equal(radioName({ name: 'gnb-1' }), 'gnb-1')
+  assert.equal(radioIDTag({ id: 50, rat: '4g' }), 'eNB 0x32 / 50')
+  assert.equal(radioIDTag({ id: 123456, rat: '5g' }), 'gNB 0x1e240 / 123456')
+})

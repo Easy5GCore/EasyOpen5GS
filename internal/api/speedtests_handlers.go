@@ -44,7 +44,9 @@ func (r speedUEs) Resolve(ctx context.Context, ip netip.Addr) (*speedlog.UE, err
 		return nil, err
 	}
 	ue := &speedlog.UE{IMSI: l.IMSI, MSISDN: append([]string{}, l.MSISDN...), DNN: l.DNN, RAT: l.RAT, SessionID: l.SessionID,
-		CellID: l.CellID, TAC: l.TAC, PLMN: l.PLMN, RadioName: l.RadioName, PEI: l.PEI}
+		CellID: l.CellID, TAC: l.TAC, PLMN: l.PLMN, RadioName: l.RadioName, PEI: l.PEI,
+		RadioID: l.RadioID, RadioAddr: l.Radio, RadioGTP: l.RadioGTP, Connected: l.Connected, SST: l.SST, SD: l.SD, QoS: l.QoS,
+		AMBRUL: l.AMBRUL, AMBRDL: l.AMBRDL}
 	if r.msisdn != nil {
 		if m := r.msisdn(ctx, l.IMSI); len(m) > 0 {
 			ue.MSISDN = m

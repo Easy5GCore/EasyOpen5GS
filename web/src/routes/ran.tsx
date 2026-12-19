@@ -10,7 +10,9 @@ import { useCan } from "@/lib/auth";
 import {
   RAT,
   plmnLabel,
+  radioIDTag,
   radioLabel,
+  radioName,
   radioUEs,
   ratOf,
   sinceTip,
@@ -31,7 +33,7 @@ import { cn, fmtRelative } from "@/lib/utils";
 import { Page } from "@/components/layout/AppShell";
 import { Badge, Button, Callout, Card, CardHeader, Dot, Empty, ErrorBox, PageHeader, Segmented, Spinner, Table, Td, Th, Tip } from "@/components/ui";
 import { KpiCard, N } from "@/components/overview/parts";
-import { LiveState, RatBadge, useRAN } from "@/components/ran/parts";
+import { LiveState, RatBadge, Tag, useRAN } from "@/components/ran/parts";
 import { RanBlockBanner } from "@/components/ran/RanBlock";
 import { RanCard } from "@/routes/health";
 
@@ -90,8 +92,8 @@ export function RadioAccessPage() {
         />
       </div>
 
-      {tab === "radios" && d && <RadiosTab d={d} ct={ct} />}
-      {tab === "phones" && d && <PhonesTab d={d} />}
+      {tab === "radios" && (d ? <RadiosTab d={d} ct={ct} /> : <TabLoading />)}
+      {tab === "phones" && (d ? <PhonesTab d={d} /> : <TabLoading />)}
       {tab === "connect" && (
         <div className="space-y-4">
           {status.data ? <RanCard s={status.data} /> : <ErrorBox error={status.error} />}
@@ -99,6 +101,16 @@ export function RadioAccessPage() {
         </div>
       )}
     </Page>
+  );
+}
+
+function TabLoading() {
+  return (
+    <Card>
+      <div className="flex items-center justify-center gap-2 py-12 text-sm text-fg-muted">
+        <Spinner /> Reading the MME, AMF and SMF…
+      </div>
+    </Card>
   );
 }
 
@@ -198,9 +210,75 @@ function Kpis({ d, ct }: { d: RANState; ct: string }) {
   );
 }
 
+const ROW_GRID = "md:grid md:grid-cols-[1.25rem_minmax(0,1.5fr)_minmax(0,1.35fr)_minmax(0,1.6fr)_8.5rem_3.5rem] md:items-center md:gap-x-4";
+
+/** RadioRow is one radio (or the ePDG) as a row that stacks on a phone. */
+function RadioRow({
+  open,
+  onToggle,
+  name,
+  tags,
+  link,
+  areas,
+  status,
+  phones,
+  children,
+}: {
+  open: boolean;
+  onToggle: () => void;
+  name: React.ReactNode;
+  tags: React.ReactNode;
+  link: React.ReactNode;
+  areas: React.ReactNode;
+  status: React.ReactNode;
+  phones: number;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className={cn("border-b border-line last:border-b-0", open && "bg-surface-2/40")}>
+      <div
+        role="button"
+        tabIndex={0}
+        aria-expanded={open}
+        onClick={onToggle}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            onToggle();
+          }
+        }}
+        className={cn(ROW_GRID, "relative cursor-pointer space-y-2.5 px-4 py-3 transition-colors hover:bg-surface-2/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus md:space-y-0")}
+      >
+        <span className="absolute top-3.5 right-4 text-fg-subtle md:static">{open ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}</span>
+        <div className="min-w-0 space-y-1.5 pr-6 md:order-none md:col-start-2 md:pr-0">
+          {name}
+          <div className="flex flex-wrap gap-1.5">{tags}</div>
+        </div>
+        <div className="min-w-0 space-y-1.5">{link}</div>
+        <div className="min-w-0 space-y-1.5">{areas}</div>
+        <div className="flex items-center justify-between gap-2 md:flex-col md:items-start md:justify-center md:gap-1">
+          {status}
+        </div>
+        <div className="flex items-baseline gap-1.5 md:block md:text-right">
+          <span className="text-lg font-semibold tabular-nums md:text-base">{phones}</span>
+          <span className="text-[12px] text-fg-subtle md:hidden">{phones === 1 ? "phone" : "phones"}</span>
+        </div>
+      </div>
+      {open && <div className="border-t border-line bg-surface-2/40 px-4 py-3 md:pl-[3.25rem]">{children}</div>}
+    </div>
+  );
+}
+
 function RadiosTab({ d, ct }: { d: RANState; ct: string }) {
   const [open, setOpen] = useState<Set<string>>(new Set());
   const key = (r: RANRadio) => `${r.rat}/${r.id}/${r.address}`;
+  const toggle = (k: string) =>
+    setOpen((cur) => {
+      const n = new Set(cur);
+      if (n.has(k)) n.delete(k);
+      else n.add(k);
+      return n;
+    });
   const wifi = wifiUEs(d.ues);
   const epdg = wifiEPDG(d.ues);
   if (d.radios.length === 0 && wifi.length === 0) {
@@ -217,166 +295,158 @@ function RadiosTab({ d, ct }: { d: RANState; ct: string }) {
       </Card>
     );
   }
+  const radios = [...d.radios].sort((a, b) => (a.rat === b.rat ? a.id - b.id : a.rat === "4g" ? -1 : 1));
   return (
-    <Card>
+    <Card className="overflow-hidden">
       <CardHeader
         title="Connected radios"
         description="Each radio's identity from its S1/NG Setup, where it connects from, the tracking areas and slices it serves, and the phones on it now. Open a row to list its phones."
+        actions={
+          <>
+            <Badge>
+              <N>{radios.length}</N> {radios.length === 1 ? "radio" : "radios"}
+            </Badge>
+            {wifi.length > 0 && <Badge tone="violet">ePDG</Badge>}
+          </>
+        }
       />
-      <Table>
-        <thead>
-          <tr>
-            <Th className="w-8 pr-0" />
-            <Th>Access</Th>
-            <Th>Radio</Th>
-            <Th>Address</Th>
-            <Th>Tracking areas</Th>
-            <Th>Setup</Th>
-            <Th className="text-right">Phones</Th>
-            <Th className="hidden md:table-cell">Connected</Th>
-          </tr>
-        </thead>
-        <tbody>
-          {d.radios.map((r) => {
-            const k = key(r);
-            const isOpen = open.has(k);
-            const rr = RAT[ratOf(r.rat)];
-            const mine = radioUEs(r, d.ues);
-            return (
-              <Fragment key={k}>
-                <tr
-                  className="cursor-pointer hover:bg-surface-2/60"
-                  onClick={() =>
-                    setOpen((cur) => {
-                      const n = new Set(cur);
-                      if (n.has(k)) n.delete(k);
-                      else n.add(k);
-                      return n;
-                    })
+      <div className={cn(ROW_GRID, "hidden border-b border-line bg-surface-2 px-4 py-2")}>
+        <span />
+        <span className="label-caps">Radio</span>
+        <span className="label-caps">Connection</span>
+        <span className="label-caps">Tracking areas</span>
+        <span className="label-caps">Status</span>
+        <span className="label-caps text-right">Phones</span>
+      </div>
+      {radios.map((r) => {
+        const k = key(r);
+        const rt = ratOf(r.rat);
+        const rr = RAT[rt];
+        const nf = r.rat === "5g" ? "NG" : "S1";
+        const mine = radioUEs(r, d.ues);
+        const name = radioName(r);
+        return (
+          <RadioRow
+            key={k}
+            open={open.has(k)}
+            onToggle={() => toggle(k)}
+            phones={r.ues}
+            name={
+              <p className="truncate text-[14px] font-semibold">
+                <Tip content={name ? `The name this ${rr.radio} sent in its ${nf} Setup Request.` : `This ${rr.radio} sent no name in its ${nf} Setup Request.`}>
+                  <span className={cn("cursor-default", !name && "font-normal text-fg-subtle italic")}>{name ?? "unnamed"}</span>
+                </Tip>
+              </p>
+            }
+            tags={
+              <>
+                <RatBadge rat={r.rat} />
+                <Tag kind="id" value={radioIDTag(r)} tip={`The ${rr.radio} ID from its Global ${r.rat === "5g" ? "gNB" : "eNB"} ID: hex, then decimal.`} />
+                <Tag kind="plmn" label="PLMN" value={plmnLabel(r.plmn)} tip="PLMN (MCC-MNC) of the Global RAN node ID." />
+              </>
+            }
+            link={
+              <>
+                <p className="mono text-[12.5px]">
+                  {r.address}
+                  <span className="text-fg-subtle">:{r.port || "—"}</span>
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  <Tag kind="streams" label="SCTP" value={`${r.streams} streams`} tip="SCTP outbound streams the association negotiated." />
+                  {r.core && <Tag kind="core" label={rr.core} value={r.core} tip={`The ${rr.core} name the core gave in its ${nf} Setup Response.`} />}
+                </div>
+              </>
+            }
+            areas={
+              r.tas.length === 0 ? (
+                <span className="text-[12.5px] text-fg-subtle">none sent</span>
+              ) : (
+                r.tas.map((t) => (
+                  <div key={t.tac} className="flex flex-wrap gap-1.5">
+                    <Tag kind="tac" label="TAC" value={tacLabel(t.tac, rt)} tip="Tracking area code the radio serves, decimal and hex." />
+                    {t.plmns.map((p) => (
+                      <Fragment key={p.plmn}>
+                        {p.plmn !== r.plmn && <Tag kind="plmn" label="PLMN" value={plmnLabel(p.plmn)} tip="A PLMN broadcast in this tracking area." />}
+                        {p.slices.map((x) => (
+                          <Tag key={`${x.sst}/${x.sd}`} kind="slice" label="Slice" value={sliceLabel(x.sst, x.sd)} tip="S-NSSAI the radio supports here: SST (slice type), then SD (differentiator) when set." />
+                        ))}
+                      </Fragment>
+                    ))}
+                  </div>
+                ))
+              )
+            }
+            status={
+              <>
+                <Tip
+                  content={
+                    r.setup_ok
+                      ? `The ${rr.radio}'s ${nf} Setup succeeded: the ${rr.core} accepted its PLMN and tracking areas.`
+                      : `The SCTP association is up but the ${nf} Setup didn't succeed: usually a PLMN or TAC the ${rr.core} doesn't serve (compare with How radios connect), or the setup is still running.`
                   }
                 >
-                  <Td className="pr-0 text-fg-subtle">{isOpen ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}</Td>
-                  <Td>
-                    <RatBadge rat={r.rat} />
-                  </Td>
-                  <Td>
-                    <p className="text-[13px] font-medium">{radioLabel(r)}</p>
-                    <Tip content={`The ${rr.radio} ID from its Global ${rr.radio === "eNodeB" ? "eNB" : "gNB"} ID, decimal and hex, with that ID's PLMN (MCC-MNC).`}>
-                      <p className="mono cursor-default text-[11.5px] text-fg-subtle">
-                        ID {r.id} (0x{r.id.toString(16)}) · PLMN {plmnLabel(r.plmn)}
-                      </p>
-                    </Tip>
-                  </Td>
-                  <Td className="mono text-[12.5px]">
-                    {r.address}
-                    <span className="text-fg-subtle">:{r.port || "—"}</span>
-                    <p className="text-[11.5px] text-fg-subtle">
-                      SCTP · {r.streams} streams{r.core ? ` · to ${r.core}` : ""}
-                    </p>
-                  </Td>
-                  <Td className="text-[12.5px]">
-                    {r.tas.length === 0 && <span className="text-fg-subtle">none sent</span>}
-                    {r.tas.map((t) => (
-                      <div key={t.tac} className="mono">
-                        TAC {tacLabel(t.tac, ratOf(r.rat))}
-                        <span className="text-fg-subtle">
-                          {" "}
-                          · {t.plmns.map((p) => plmnLabel(p.plmn) + (p.slices.length ? ` [${p.slices.map((x) => sliceLabel(x.sst, x.sd)).join(", ")}]` : "")).join(", ")}
-                        </span>
-                      </div>
-                    ))}
-                  </Td>
-                  <Td>
-                    <Tip
-                      content={
-                        r.setup_ok
-                          ? `The ${rr.radio}'s ${r.rat === "5g" ? "NG" : "S1"} Setup succeeded: the ${rr.core} accepted its PLMN and tracking areas.`
-                          : `The SCTP association is up but the ${r.rat === "5g" ? "NG" : "S1"} Setup didn't succeed: usually a PLMN or TAC the ${rr.core} doesn't serve (compare with How radios connect), or the setup is still running.`
-                      }
-                    >
-                      <span className="cursor-default">
-                        <Badge tone={r.setup_ok ? "ok" : "warn"}>{r.setup_ok ? "set up" : "not set up"}</Badge>
-                      </span>
-                    </Tip>
-                  </Td>
-                  <Td className="text-right tabular-nums">{r.ues}</Td>
-                  <Td className="hidden text-[12.5px] text-fg-muted md:table-cell">
-                    <Tip content={r.since ? `${new Date(r.since).toLocaleString()}. ${sinceTip(r.since_source, "radio", rr.core)}` : sinceTip("", "radio", rr.core)}>
-                      <span className="cursor-default">
-                        {r.since ? fmtRelative(r.since) : "—"}
-                        {r.since_source === "nf_start" && " (at most)"}
-                      </span>
-                    </Tip>
-                  </Td>
-                </tr>
-                {isOpen && (
-                  <tr>
-                    <Td colSpan={8} className="bg-surface-2/40 px-6 py-2">
-                      {d.ues_hidden ? (
-                        <p className="text-[12.5px] text-fg-subtle">Listing phones needs the subscribers.read permission.</p>
-                      ) : mine.length === 0 ? (
-                        <p className="text-[12.5px] text-fg-subtle">
-                          No phone has this {rr.radio} as its last radio. Idle phones keep the radio they last used.
-                        </p>
-                      ) : (
-                        <UETable ues={mine} compact />
-                      )}
-                    </Td>
-                  </tr>
-                )}
-              </Fragment>
-            );
-          })}
-          {wifi.length > 0 && (
-            <Fragment>
-              <tr
-                className="cursor-pointer hover:bg-surface-2/60"
-                onClick={() =>
-                  setOpen((cur) => {
-                    const n = new Set(cur);
-                    if (n.has("wifi")) n.delete("wifi");
-                    else n.add("wifi");
-                    return n;
-                  })
-                }
-              >
-                <Td className="pr-0 text-fg-subtle">{open.has("wifi") ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}</Td>
-                <Td>
-                  <RatBadge rat="wifi" epdg={epdg} />
-                </Td>
-                <Td>
-                  <p className="text-[13px] font-medium">ePDG{epdg ? ` ${epdg}` : ""}</p>
-                  <Tip content="Not a radio: the evolved packet data gateway Wi-Fi Calling phones reach the core through (IPsec on SWu from the phone, GTP-C on S2b to the SMF). Its phones have no eNodeB or gNodeB.">
-                    <p className="cursor-default text-[11.5px] text-fg-subtle">Wi-Fi Calling · no radio</p>
-                  </Tip>
-                </Td>
-                <Td className="text-[12.5px] text-fg-muted">
-                  <Tip content="Where the sessions come from: the ePDG opens them to the SMF over S2b (GTP-C), so there is no SCTP association to the MME or AMF.">
-                    <span className="cursor-default">S2b to the SMF</span>
-                  </Tip>
-                </Td>
-                <Td className="text-[12.5px] text-fg-subtle">—</Td>
-                <Td>
-                  <Tip content="There is no S1/NG Setup for the ePDG; the phones' sessions at the SMF are what show it is in use.">
-                    <span className="cursor-default">
-                      <Badge tone="violet">in use</Badge>
-                    </span>
-                  </Tip>
-                </Td>
-                <Td className="text-right tabular-nums">{wifi.length}</Td>
-                <Td className="hidden text-[12.5px] text-fg-subtle md:table-cell">—</Td>
-              </tr>
-              {open.has("wifi") && (
-                <tr>
-                  <Td colSpan={8} className="bg-surface-2/40 px-6 py-2">
-                    {d.ues_hidden ? <p className="text-[12.5px] text-fg-subtle">Listing phones needs the subscribers.read permission.</p> : <UETable ues={wifi} compact />}
-                  </Td>
-                </tr>
-              )}
-            </Fragment>
-          )}
-        </tbody>
-      </Table>
+                  <span className="cursor-default">
+                    <Badge tone={r.setup_ok ? "ok" : "warn"}>
+                      <Dot tone={r.setup_ok ? "ok" : "warn"} /> {r.setup_ok ? "set up" : "not set up"}
+                    </Badge>
+                  </span>
+                </Tip>
+                <Tip content={r.since ? `${new Date(r.since).toLocaleString()}. ${sinceTip(r.since_source, "radio", rr.core)}` : sinceTip("", "radio", rr.core)}>
+                  <span className="cursor-default text-[12px] text-fg-muted">
+                    {r.since ? fmtRelative(r.since) : "—"}
+                    {r.since_source === "nf_start" && " (at most)"}
+                  </span>
+                </Tip>
+              </>
+            }
+          >
+            {d.ues_hidden ? (
+              <p className="text-[12.5px] text-fg-subtle">Listing phones needs the subscribers.read permission.</p>
+            ) : mine.length === 0 ? (
+              <p className="text-[12.5px] text-fg-subtle">No phone has this {rr.radio} as its last radio. Idle phones keep the radio they last used.</p>
+            ) : (
+              <UETable ues={mine} compact />
+            )}
+          </RadioRow>
+        );
+      })}
+      {wifi.length > 0 && (
+        <RadioRow
+          open={open.has("wifi")}
+          onToggle={() => toggle("wifi")}
+          phones={wifi.length}
+          name={
+            <p className="truncate text-[14px] font-semibold">
+              <Tip content="Not a radio: the evolved packet data gateway Wi-Fi Calling phones reach the core through (IPsec on SWu from the phone, GTP-C on S2b to the SMF). Its phones have no eNodeB or gNodeB.">
+                <span className="cursor-default">ePDG</span>
+              </Tip>
+            </p>
+          }
+          tags={
+            <>
+              <RatBadge rat="wifi" epdg={epdg} />
+              {epdg && <Tag kind="addr" value={epdg} tip="The ePDG's address from the core plan." />}
+            </>
+          }
+          link={
+            <Tip content="Where the sessions come from: the ePDG opens them to the SMF over S2b (GTP-C), so there is no SCTP association to the MME or AMF.">
+              <span className="cursor-default text-[12.5px] text-fg-muted">S2b to the SMF · no radio</span>
+            </Tip>
+          }
+          areas={<span className="text-[12.5px] text-fg-subtle">—</span>}
+          status={
+            <Tip content="There is no S1/NG Setup for the ePDG; the phones' sessions at the SMF are what show it is in use.">
+              <span className="cursor-default">
+                <Badge tone="violet">
+                  <Dot tone="violet" /> in use
+                </Badge>
+              </span>
+            </Tip>
+          }
+        >
+          {d.ues_hidden ? <p className="text-[12.5px] text-fg-subtle">Listing phones needs the subscribers.read permission.</p> : <UETable ues={wifi} compact />}
+        </RadioRow>
+      )}
     </Card>
   );
 }

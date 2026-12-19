@@ -36,6 +36,17 @@ type UE struct {
 	PLMN       string   `json:"plmn"`
 	RadioName  string   `json:"radio_name" doc:"The serving eNodeB or gNodeB's name"`
 	PEI        string   `json:"pei" doc:"The phone's IMEI/IMEISV when the AMF learned it"`
+	// What the core also knows about the serving radio and the session; the
+	// speed-test page shows these (Whois), results keep them.
+	RadioID   uint32 `json:"radio_id,omitempty" required:"false" doc:"eNB/gNB ID of the serving radio; 0 when unknown"`
+	RadioAddr string `json:"radio_address,omitempty" required:"false" doc:"The serving radio's SCTP address"`
+	RadioGTP  string `json:"radio_gtp,omitempty" required:"false" doc:"The serving radio's N3 GTP-U address (5G)"`
+	Connected bool   `json:"connected,omitempty" required:"false" doc:"The UE has a signalling connection now"`
+	SST       int    `json:"sst,omitempty" required:"false" doc:"Slice (5G)"`
+	SD        string `json:"sd,omitempty" required:"false" doc:"Slice differentiator (5G)"`
+	QoS       int    `json:"qos,omitempty" required:"false" doc:"5QI (5G) or QCI (4G) of the default flow or bearer"`
+	AMBRUL    uint64 `json:"ambr_ul,omitempty" required:"false" doc:"UE-AMBR uplink in bit/s"`
+	AMBRDL    uint64 `json:"ambr_dl,omitempty" required:"false" doc:"UE-AMBR downlink in bit/s"`
 }
 
 // Plane is one user-plane element's data-plane settings.
@@ -141,6 +152,20 @@ type Whois struct {
 	Label     string `json:"label" doc:"The access as shown on the page, such as 5G (NR)"`
 	CellID    uint64 `json:"cell_id" doc:"Cell the UE was last located in; 0 when unknown"`
 	RadioName string `json:"radio_name" doc:"The serving eNodeB or gNodeB's name"`
+	// The rest is what the core knows about the radio and the session; each
+	// field is left out when the core does not report it.
+	RadioID   uint32 `json:"radio_id,omitempty" required:"false" doc:"eNB/gNB ID of the serving radio"`
+	RadioAddr string `json:"radio_address,omitempty" required:"false" doc:"The serving radio's SCTP address"`
+	RadioGTP  string `json:"radio_gtp,omitempty" required:"false" doc:"The serving radio's N3 GTP-U address (5G)"`
+	TAC       uint32 `json:"tac,omitempty" required:"false" doc:"Tracking area code of the last location"`
+	PLMN      string `json:"plmn,omitempty" required:"false" doc:"PLMN of the last location (MCC then MNC)"`
+	DNN       string `json:"dnn,omitempty" required:"false" doc:"Data network (APN in 4G) of the session"`
+	SST       int    `json:"sst,omitempty" required:"false" doc:"Slice (5G)"`
+	SD        string `json:"sd,omitempty" required:"false" doc:"Slice differentiator (5G)"`
+	QoS       int    `json:"qos,omitempty" required:"false" doc:"5QI (5G) or QCI (4G) of the default flow or bearer"`
+	AMBRUL    uint64 `json:"ambr_ul,omitempty" required:"false" doc:"UE-AMBR uplink in bit/s"`
+	AMBRDL    uint64 `json:"ambr_dl,omitempty" required:"false" doc:"UE-AMBR downlink in bit/s"`
+	Connected bool   `json:"connected,omitempty" required:"false" doc:"The UE has a signalling connection now (false: idle)"`
 }
 
 // Report is what the speed-test service forwards for one finished test: the

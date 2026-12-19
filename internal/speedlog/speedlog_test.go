@@ -51,7 +51,8 @@ func nativeSetup() UserPlane {
 func newSvc(st Store) (*Service, *time.Time) {
 	now := t0
 	ue := UE{IMSI: "001010000000001", MSISDN: []string{"15555550101"}, DeviceName: "Pixel 9", DNN: "internet", RAT: "5g", SessionID: 1,
-		CellID: 4660, TAC: 7, PLMN: "00101", RadioName: "gnb-1"}
+		CellID: 4660, TAC: 7, PLMN: "00101", RadioName: "gnb-1",
+		RadioID: 123456, RadioAddr: "198.51.100.7", RadioGTP: "198.51.100.8", Connected: true, SST: 1, SD: "000001", QoS: 9, AMBRUL: 1e9, AMBRDL: 2e9}
 	return &Service{Store: st,
 		Resolver: fakeSessions{ues: map[netip.Addr]UE{netip.MustParseAddr("192.0.2.5"): ue}},
 		Snap:     fakeSnap{nativeSetup()},
