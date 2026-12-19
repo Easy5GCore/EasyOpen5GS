@@ -66,18 +66,21 @@ func ParsePerformance(nf, content string) (Performance, error) {
 }
 
 // ApplyPerformance sets the plan's UPF or SGW-U performance fields to the
-// file's. With the socket backend only the backend changes: the other
-// fields are kept in the plan for a later switch back.
+// file's. With the socket backend only the backend and the GTP-U buffers
+// change (the buffers apply to both backends): the other fields are kept in
+// the plan for a later switch back.
 func ApplyPerformance(s *Site, nf string, p Performance) {
 	switch nf {
 	case "upf":
 		s.UPF.Backend = p.Backend
+		s.UPF.ReceiveBuffer, s.UPF.TransmitBuffer = p.ReceiveBuffer, p.TransmitBuffer
 		if p.Native() {
 			s.UPF.Workers, s.UPF.CPUAffinity, s.UPF.N6Steering = p.Workers, slices.Clone(p.CPUAffinity), p.N6Steering
 			s.UPF.ReceiveBatch, s.UPF.TransmitBatch = p.ReceiveBatch, p.TransmitBatch
 		}
 	case "sgwu":
 		s.SGWU.Backend = p.Backend
+		s.SGWU.ReceiveBuffer, s.SGWU.TransmitBuffer = p.ReceiveBuffer, p.TransmitBuffer
 		if p.Native() {
 			s.SGWU.Workers, s.SGWU.CPUAffinity = p.Workers, slices.Clone(p.CPUAffinity)
 			s.SGWU.ReceiveBatch, s.SGWU.TransmitBatch = p.ReceiveBatch, p.TransmitBatch

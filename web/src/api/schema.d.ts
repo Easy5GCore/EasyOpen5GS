@@ -5641,9 +5641,21 @@ export interface components {
             receive_batch: number;
             /**
              * Format: int64
+             * @description GTP-U socket receive buffer in bytes, either backend, 0-16777216; 0: the kernel default. Linux caps the request at net.core.rmem_max, which the deploy raises when it is lower
+             * @example 4194304
+             */
+            receive_buffer: number;
+            /**
+             * Format: int64
              * @description Native: packets sent per call, 1-32; 0: 16
              */
             transmit_batch: number;
+            /**
+             * Format: int64
+             * @description GTP-U socket send buffer in bytes, either backend, 0-16777216; 0: the kernel default. Linux caps the request at net.core.wmem_max, which the deploy raises when it is lower
+             * @example 0
+             */
+            transmit_buffer: number;
             /**
              * Format: int64
              * @description Native: relay threads, 1-32; 0: one per CPU in cpu_affinity, else up to four the SGW-U picks
@@ -5959,9 +5971,21 @@ export interface components {
             receive_batch: number;
             /**
              * Format: int64
+             * @description GTP-U socket receive buffer in bytes, either backend, 0-16777216; 0: the kernel default. Linux caps the request at net.core.rmem_max, which the deploy raises when it is lower
+             * @example 4194304
+             */
+            receive_buffer: number;
+            /**
+             * Format: int64
              * @description Native: packets sent per call, 1-32; 0: 16
              */
             transmit_batch: number;
+            /**
+             * Format: int64
+             * @description GTP-U socket send buffer in bytes, either backend, 0-16777216; 0: the kernel default. Linux caps the request at net.core.wmem_max, which the deploy raises when it is lower
+             * @example 0
+             */
+            transmit_buffer: number;
             /**
              * Format: int64
              * @description Native: worker threads, 1-32; 0: one per CPU in cpu_affinity, else up to four the UPF picks

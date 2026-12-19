@@ -1524,6 +1524,38 @@ function SpeedTestCard({ site, set, problems }: Pick<StepProps, "site" | "set" |
   );
 }
 
+const MIB = 1048576;
+const bufferPresets = [0, 1, 2, 4, 8, 16].map((m) => m * MIB);
+
+/** "4 MiB", "512 KiB" or "1000 B": a buffer size as an operator reads it. */
+function bufferLabel(bytes: number): string {
+  if (bytes === 0) return "Kernel default";
+  if (bytes % MIB === 0) return `${bytes / MIB} MiB`;
+  if (bytes % 1024 === 0) return `${bytes / 1024} KiB`;
+  return `${bytes} B`;
+}
+
+/** One GTP-U socket buffer size: presets, plus the plan's own value when it is none of them. */
+function BufferSelect({ label, value, onChange, error }: { label: string; value: number; onChange: (v: number) => void; error?: string }) {
+  const options = bufferPresets.includes(value) ? bufferPresets : [...bufferPresets, value].sort((a, b) => a - b);
+  return (
+    <Field
+      label={label}
+      hint="Applies to every GTP-U socket; Linux reserves twice the size. A size above the host's limit also raises net.core.rmem_max / wmem_max."
+      error={error}
+    >
+      <Select value={String(value)} onChange={(e) => onChange(Number(e.target.value))}>
+        {options.map((b) => (
+          <option key={b} value={b}>
+            {bufferLabel(b)}
+            {b === 0 ? " (0)" : ""}
+          </option>
+        ))}
+      </Select>
+    </Field>
+  );
+}
+
 const upfDefaults: UPF = {
   backend: "socket",
   workers: 0,
@@ -1531,6 +1563,8 @@ const upfDefaults: UPF = {
   n6_steering: "fixed",
   receive_batch: 0,
   transmit_batch: 0,
+  receive_buffer: 0,
+  transmit_buffer: 0,
 };
 
 /** The UPF's data plane: the socket backend, or Globex5GS's native one (worker threads on a multi-queue TUN). */
@@ -1642,6 +1676,8 @@ function UpfCard({ site, set, problems, facts }: Pick<StepProps, "site" | "set" 
             </Field>
           </>
         )}
+        <BufferSelect label="GTP-U receive buffer" value={upf.receive_buffer ?? 0} error={err("upf.receive_buffer")} onChange={(n) => setUpf((x) => void (x.receive_buffer = n))} />
+        <BufferSelect label="GTP-U send buffer" value={upf.transmit_buffer ?? 0} error={err("upf.transmit_buffer")} onChange={(n) => setUpf((x) => void (x.transmit_buffer = n))} />
       </div>
     </Card>
   );
@@ -1676,6 +1712,8 @@ const sgwuDefaults: SGWU = {
   cpu_affinity: [],
   receive_batch: 0,
   transmit_batch: 0,
+  receive_buffer: 0,
+  transmit_buffer: 0,
 };
 
 /** The SGW-U's data plane (4G): the socket backend, or Globex5GS's native relay workers. */
@@ -1778,6 +1816,8 @@ function SgwuCard({ site, set, problems, facts }: Pick<StepProps, "site" | "set"
             </Field>
           </>
         )}
+        <BufferSelect label="GTP-U receive buffer" value={sgwu.receive_buffer ?? 0} error={err("sgwu.receive_buffer")} onChange={(n) => setSgwu((x) => void (x.receive_buffer = n))} />
+        <BufferSelect label="GTP-U send buffer" value={sgwu.transmit_buffer ?? 0} error={err("sgwu.transmit_buffer")} onChange={(n) => setSgwu((x) => void (x.transmit_buffer = n))} />
       </div>
     </Card>
   );

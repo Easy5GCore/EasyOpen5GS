@@ -62,6 +62,9 @@ type renderData struct {
 	// IMSFacing is the L2 IMS-facing address ("" none): the PCRF and the
 	// SCP (5G) also listen there for EasyIMS.
 	IMSFacing string
+	// RmemMax and WmemMax are the net.core limits the sysctl drop-in sets
+	// for the GTP-U socket buffers (0: it sets none).
+	RmemMax, WmemMax int
 }
 
 // mapping is one template and where it goes.
@@ -100,7 +103,7 @@ func layout(s Site) []mapping {
 	m = append(m,
 		mapping{src: "networkd/99-open5gs.netdev.tmpl", dst: NetdevPath, units: tun},
 		mapping{src: "networkd/99-open5gs.network.tmpl", dst: NetworkPath, units: tun},
-		mapping{src: "sysctl/90-easyopen5gs.conf", dst: SysctlPath, units: []string{"systemd-sysctl.service"}},
+		mapping{src: "sysctl/90-easyopen5gs.conf.tmpl", dst: SysctlPath, units: []string{"systemd-sysctl.service"}},
 		mapping{src: "nftables/ue-nat.nft.tmpl", dst: NATPath, units: []string{NATUnit}},
 		mapping{src: "systemd/" + NATUnit, dst: NATUnitPath, units: []string{NATUnit}},
 	)
@@ -187,6 +190,7 @@ func newRenderData(s Site) renderData {
 		ExtDir: Build.FDExtDir, NATExempt: natExempt(s), VoNR: imsOn(s) && s.IMS.N5 && has5G(s.CoreType),
 		IMSFacing: IMSFacingAddress(s),
 	}
+	d.RmemMax, d.WmemMax = sysctlBufferLimits(s)
 	for _, dn := range s.DNNs {
 		for _, a := range dn.DNS {
 			if !slices.Contains(d.DNS, a) {
@@ -297,4 +301,30 @@ func renderUPFDropIn(s Site) string {
 			"[Service]\nAmbientCapabilities=CAP_BPF\n"
 	}
 	return "# Managed by EasyOpen5GS: the UPF's socket data plane (core plan, UPF) needs no extra capability.\n[Service]\n"
+}
+
+// minSysctlBuffer is the least net.core.rmem_max / wmem_max the drop-in
+// sets once a GTP-U buffer is configured.
+const minSysctlBuffer = 4194304
+
+// sysctlBufferLimits are the net.core.rmem_max and wmem_max the plan's
+// GTP-U buffers need: the larger of 4 MiB and the largest configured size
+// of the enabled UPF and SGW-U, or 0 when none of them sets that buffer.
+func sysctlBufferLimits(s Site) (rmem, wmem int) {
+	var rx, tx int
+	for _, nf := range EnabledNFs(s.CoreType) {
+		switch nf {
+		case "upf":
+			rx, tx = max(rx, s.UPF.ReceiveBuffer), max(tx, s.UPF.TransmitBuffer)
+		case "sgwu":
+			rx, tx = max(rx, s.SGWU.ReceiveBuffer), max(tx, s.SGWU.TransmitBuffer)
+		}
+	}
+	if rx > 0 {
+		rmem = max(minSysctlBuffer, rx)
+	}
+	if tx > 0 {
+		wmem = max(minSysctlBuffer, tx)
+	}
+	return rmem, wmem
 }

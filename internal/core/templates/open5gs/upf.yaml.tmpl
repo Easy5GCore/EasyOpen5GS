@@ -2,9 +2,10 @@
 [[ template "logger" "upf" ]]
 
 upf:
-[[- with .Site.UPF ]][[ if .Native ]]
+[[- with .Site.UPF ]][[ if or .Native .HasBuffers ]]
   performance:
-    backend: native
+    backend: [[ if .Native ]]native[[ else ]]socket[[ end ]]
+[[- if .Native ]]
 [[- if .Workers ]]
     workers: [[ .Workers ]]
 [[- end ]]
@@ -17,6 +18,13 @@ upf:
 [[- end ]]
 [[- if .TransmitBatch ]]
     transmit_batch: [[ .TransmitBatch ]]
+[[- end ]]
+[[- end ]]
+[[- if .ReceiveBuffer ]]
+    receive_buffer: [[ .ReceiveBuffer ]]
+[[- end ]]
+[[- if .TransmitBuffer ]]
+    transmit_buffer: [[ .TransmitBuffer ]]
 [[- end ]]
 [[- end ]][[ end ]]
   pfcp:

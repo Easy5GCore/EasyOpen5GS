@@ -243,6 +243,8 @@ var goldenCases = []fixture{
 // the default mode for a new plan is L3.
 func defaultsL2(h HostFacts) Site {
 	s := Defaults(h)
+	// The golden files predate the GTP-U buffers: they stay the kernel default here.
+	s.UPF.ReceiveBuffer, s.SGWU.ReceiveBuffer = 0, 0
 	s.Network.Mode = ModeL2
 	return s
 }

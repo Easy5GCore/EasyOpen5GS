@@ -4078,10 +4078,30 @@
             "minimum": 0,
             "type": "integer"
           },
+          "receive_buffer": {
+            "description": "GTP-U socket receive buffer in bytes, either backend, 0-16777216; 0: the kernel default. Linux caps the request at net.core.rmem_max, which the deploy raises when it is lower",
+            "examples": [
+              4194304
+            ],
+            "format": "int64",
+            "maximum": 16777216,
+            "minimum": 0,
+            "type": "integer"
+          },
           "transmit_batch": {
             "description": "Native: packets sent per call, 1-32; 0: 16",
             "format": "int64",
             "maximum": 32,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "transmit_buffer": {
+            "description": "GTP-U socket send buffer in bytes, either backend, 0-16777216; 0: the kernel default. Linux caps the request at net.core.wmem_max, which the deploy raises when it is lower",
+            "examples": [
+              0
+            ],
+            "format": "int64",
+            "maximum": 16777216,
             "minimum": 0,
             "type": "integer"
           },
@@ -4100,7 +4120,9 @@
           "backend",
           "workers",
           "receive_batch",
-          "transmit_batch"
+          "transmit_batch",
+          "receive_buffer",
+          "transmit_buffer"
         ],
         "type": "object"
       },
@@ -4834,10 +4856,30 @@
             "minimum": 0,
             "type": "integer"
           },
+          "receive_buffer": {
+            "description": "GTP-U socket receive buffer in bytes, either backend, 0-16777216; 0: the kernel default. Linux caps the request at net.core.rmem_max, which the deploy raises when it is lower",
+            "examples": [
+              4194304
+            ],
+            "format": "int64",
+            "maximum": 16777216,
+            "minimum": 0,
+            "type": "integer"
+          },
           "transmit_batch": {
             "description": "Native: packets sent per call, 1-32; 0: 16",
             "format": "int64",
             "maximum": 32,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "transmit_buffer": {
+            "description": "GTP-U socket send buffer in bytes, either backend, 0-16777216; 0: the kernel default. Linux caps the request at net.core.wmem_max, which the deploy raises when it is lower",
+            "examples": [
+              0
+            ],
+            "format": "int64",
+            "maximum": 16777216,
             "minimum": 0,
             "type": "integer"
           },
@@ -4857,7 +4899,9 @@
           "workers",
           "n6_steering",
           "receive_batch",
-          "transmit_batch"
+          "transmit_batch",
+          "receive_buffer",
+          "transmit_buffer"
         ],
         "type": "object"
       },

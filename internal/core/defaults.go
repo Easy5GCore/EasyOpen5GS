@@ -59,7 +59,9 @@ func Defaults(h HostFacts) Site {
 			Name: DefaultDNN, Subnet: DefaultUEPool, Gateway: "10.45.0.1",
 			DNS: slices.Clone(DefaultDNS), MTU: DefaultMTU, NAT: true,
 		}},
-		IMS: IMS{DNN: DefaultIMSDNN, PCSCF: []string{}, Networks: []string{}, PCSCFPort: DefaultPCSCFPort},
+		UPF:  UPF{Backend: UPFSocket, N6Steering: N6Fixed, ReceiveBuffer: DefaultGTPUReceiveBuffer},
+		SGWU: SGWU{Backend: UPFSocket, ReceiveBuffer: DefaultGTPUReceiveBuffer},
+		IMS:  IMS{DNN: DefaultIMSDNN, PCSCF: []string{}, Networks: []string{}, PCSCFPort: DefaultPCSCFPort},
 	}
 	// N3 can't share S1-U's address: a second host address, when there is
 	// exactly one, is N3's.

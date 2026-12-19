@@ -3,7 +3,7 @@ title: UPF data plane
 summary: The UPF's two forwarding backends, socket and native (worker threads on a multi-queue TUN), the SGW-U's (native relay workers for 4G), every field of the UPF and SGW-U data plane cards, and what a switch does.
 order: 6
 routes: [/core]
-tags: [UPF, SGW-U, data plane, backend, socket, native, workers, relay workers, CPU affinity, pinning, N6 steering, receive batch, transmit batch, multi-queue, ogstun, CAP_BPF, throughput, LTE, 4G]
+tags: [UPF, SGW-U, data plane, backend, socket, native, workers, relay workers, CPU affinity, pinning, N6 steering, receive batch, transmit batch, GTP-U buffer, receive buffer, send buffer, rmem_max, wmem_max, multi-queue, ogstun, CAP_BPF, throughput, LTE, 4G]
 ---
 
 The UPF forwards every packet of every phone: uplink from the radios (GTP-U on S1-U/N3) to the data networks (the **ogstun** interface), and downlink back. The **UPF data plane** card at the bottom of the **Data networks** step of [Core settings](/core) chooses how it does that.
@@ -23,6 +23,12 @@ The UPF forwards every packet of every phone: uplink from the radios (GTP-U on S
 | **Worker CPUs** | CPU numbers, one per worker; each worker then runs only on its CPU. Leave some CPUs for the other functions. A host with 8 CPUs might give the UPF CPUs 4–7. Empty: the workers run on any CPU. Each listed CPU must exist on this host. |
 | **N6 steering** | **Fixed** (default) keeps each downlink flow on one worker, so its packets stay in order. **Kernel** uses Linux's own spread: it is for diagnostics and can reorder a flow. |
 | **Receive batch** / **Transmit batch** | Packets read or sent per system call, 1–32. 0: 16. |
+
+## GTP-U socket buffers (both backends)
+
+**GTP-U receive buffer** and **GTP-U send buffer** set the kernel buffer of every GTP-U socket the UPF opens (each native worker's socket too): `receive_buffer` and `transmit_buffer` in the `performance:` block of `upf.yaml`, in bytes, 0–16777216. The choices are **Kernel default** (0, the key is left out), 1, 2, 4, 8 and 16 MiB; a size the plan holds that is not one of them is listed too. Unlike the fields above they apply to the socket backend as well, so a socket-backend UPF with a buffer gets `backend: socket` plus the buffer keys.
+
+A bigger buffer absorbs bursts (a radio sending a whole window at once) that would otherwise be dropped before the UPF reads them. Linux reserves twice the size you ask for, and caps the request at `net.core.rmem_max` (receive) or `net.core.wmem_max` (send). So when any UPF or SGW-U buffer is set, the deployment also writes `/etc/sysctl.d/90-easyopen5gs.conf` with `net.core.rmem_max` (and `wmem_max` for send buffers) at the larger of 4 MiB and the biggest size configured, and applies it before it restarts the UPF and SGW-U. If the kernel still caps a buffer, the function logs `Kernel limited GTP-U ... buffer, see net.core.rmem_max`. A new plan starts with a 4 MiB receive buffer on the UPF and the SGW-U and the default send buffer; a plan stored earlier keeps the kernel default until you change it.
 
 ## What a deployment does
 
@@ -47,6 +53,8 @@ LTE data crosses two GTP-U hops: the eNodeB sends it to the SGW-U (S1-U), and th
 | **Worker CPUs** | CPU numbers, one per worker; each worker then runs only on its CPU. Keep them off the UPF's worker CPUs: LTE traffic crosses both, and a shared CPU makes them wait for each other. A host with 8 CPUs and UPF workers on CPUs 4–7 might give the SGW-U CPUs 2 and 3. Empty: the workers run on any CPU. |
 | **Receive batch** / **Transmit batch** | Packets read or sent per system call, 1–32. 0: 16. |
 
+The SGW-U card also has **GTP-U receive buffer** and **GTP-U send buffer**, which work for both backends exactly as described under [GTP-U socket buffers](#gtp-u-socket-buffers-both-backends).
+
 A deployment writes `sgwu.performance` into `sgwu.yaml` and restarts the SGW-U; 4G data stops for those seconds. The SGW-U needs no extra capability. It logs `SGW-U native relay backend` with its worker count when it starts natively, and each worker's relayed packets, bytes and drops when it stops. Check them in [Logs](/logs) for the SGW-U.
 
 The native UPF also forwards LTE default bearers on its workers; a PDN connection with a dedicated bearer, such as a VoLTE call, stays on the UPF's own thread for as long as that bearer exists.
@@ -64,4 +72,4 @@ With the **Socket** backend the SGW-U or UPF runs one thread, so workers and CPU
 The SGW-U and UPF files (`sgwu.yaml`, `upf.yaml`) have a `performance:` block. Two things connect it to the plan:
 
 - **Review applies the plan's rules.** Reviewing a draft of either file checks its `performance:` block with the same rules as the Core page: the same errors (a CPU that doesn't exist, a CPU listed twice, workers and CPUs that don't match) and warnings (a CPU shared with the other function). An error blocks Apply. With backend `socket`, a note says that `workers` and `cpu_affinity` are ignored and offers **Remove workers and cpu_affinity**, which puts the corrected text into the draft.
-- **The plan follows the file.** When the block changes through the file page (an apply or a rollback) or by a hand edit that EasyOpen5GS detects, the plan's SGW-U or UPF fields, both the draft and the plan in force, are set to match. The Core page then shows what runs, and the next core deployment neither fights the file nor renders it again. Only the data-plane fields (backend, workers, CPUs, N6 steering, batches) follow the file; with the socket backend only the backend changes.
+- **The plan follows the file.** When the block changes through the file page (an apply or a rollback) or by a hand edit that EasyOpen5GS detects, the plan's SGW-U or UPF fields, both the draft and the plan in force, are set to match. The Core page then shows what runs, and the next core deployment neither fights the file nor renders it again. Only the data-plane fields (backend, workers, CPUs, N6 steering, batches, GTP-U buffers) follow the file; with the socket backend only the backend and the buffers change, because the buffers apply to both backends. A `receive_buffer` added to the file by hand is therefore read back into the plan.

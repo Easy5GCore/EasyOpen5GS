@@ -141,6 +141,7 @@ func validateUPF(p *problems, s Site, h HostFacts) {
 		p.err("upf.backend", "The UPF backend must be socket or native.")
 		return
 	}
+	validateGTPUBuffers(p, "upf", u.ReceiveBuffer, u.TransmitBuffer)
 	if !u.Native() {
 		return
 	}
@@ -195,7 +196,11 @@ func validateSGWU(p *problems, s Site, h HostFacts) {
 		p.err("sgwu.backend", "The SGW-U backend must be socket or native.")
 		return
 	}
-	if !g.Native() || !has4G(s.CoreType) {
+	if !has4G(s.CoreType) {
+		return
+	}
+	validateGTPUBuffers(p, "sgwu", g.ReceiveBuffer, g.TransmitBuffer)
+	if !g.Native() {
 		return
 	}
 	if g.Workers < 0 || g.Workers > 32 {
@@ -1038,6 +1043,19 @@ func validateIMS(p *problems, s Site) {
 			if _, ok := parseV4(n); !ok {
 				p.err(fmt.Sprintf("%snetworks[%d]", f, k), "EasyIMS network %q is not an IPv4 prefix or address.", n)
 			}
+		}
+	}
+}
+
+// validateGTPUBuffers checks the GTP-U socket buffer sizes of the UPF or
+// SGW-U (nf is "upf" or "sgwu"); they apply to both backends.
+func validateGTPUBuffers(p *problems, nf string, rx, tx int) {
+	for _, b := range []struct {
+		field string
+		v     int
+	}{{nf + ".receive_buffer", rx}, {nf + ".transmit_buffer", tx}} {
+		if b.v < 0 || b.v > MaxGTPUBuffer {
+			p.err(b.field, "A GTP-U buffer is 0 to %d bytes (0: the kernel default).", MaxGTPUBuffer)
 		}
 	}
 }

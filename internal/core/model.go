@@ -83,15 +83,28 @@ const (
 // backend runs worker threads on a multi-queue TUN: EasyOpen5GS then makes
 // ogstun multi-queue and gives the UPF CAP_BPF (fixed N6 steering with
 // several workers loads a socket-steering program). The other fields only
-// apply to the native backend and are kept while the socket one is chosen.
+// apply to the native backend and are kept while the socket one is chosen
+// (the two buffer sizes apply to both backends).
 type UPF struct {
-	Backend       string `json:"backend" enum:",socket,native" example:"native" doc:"socket (default): the UPF moves packets in one thread; native: worker threads on a multi-queue TUN, for more throughput (Globex5GS)"`
-	Workers       int    `json:"workers" minimum:"0" maximum:"32" example:"4" doc:"Native: worker threads, 1-32; 0: one per CPU in cpu_affinity, else up to four the UPF picks"`
-	CPUAffinity   []int  `json:"cpu_affinity" required:"false" nullable:"true" example:"[4,5,6,7]" doc:"Native: distinct CPU numbers, one per worker (each worker is pinned to one); empty: the workers run on any CPU"`
-	N6Steering    string `json:"n6_steering" enum:",fixed,kernel" example:"fixed" doc:"Native: fixed (default) keeps each downlink flow on one queue; kernel uses Linux's own mapping (for diagnostics; it can reorder a flow)"`
-	ReceiveBatch  int    `json:"receive_batch" minimum:"0" maximum:"32" doc:"Native: packets read per call, 1-32; 0: 16"`
-	TransmitBatch int    `json:"transmit_batch" minimum:"0" maximum:"32" doc:"Native: packets sent per call, 1-32; 0: 16"`
+	Backend        string `json:"backend" enum:",socket,native" example:"native" doc:"socket (default): the UPF moves packets in one thread; native: worker threads on a multi-queue TUN, for more throughput (Globex5GS)"`
+	Workers        int    `json:"workers" minimum:"0" maximum:"32" example:"4" doc:"Native: worker threads, 1-32; 0: one per CPU in cpu_affinity, else up to four the UPF picks"`
+	CPUAffinity    []int  `json:"cpu_affinity" required:"false" nullable:"true" example:"[4,5,6,7]" doc:"Native: distinct CPU numbers, one per worker (each worker is pinned to one); empty: the workers run on any CPU"`
+	N6Steering     string `json:"n6_steering" enum:",fixed,kernel" example:"fixed" doc:"Native: fixed (default) keeps each downlink flow on one queue; kernel uses Linux's own mapping (for diagnostics; it can reorder a flow)"`
+	ReceiveBatch   int    `json:"receive_batch" minimum:"0" maximum:"32" doc:"Native: packets read per call, 1-32; 0: 16"`
+	TransmitBatch  int    `json:"transmit_batch" minimum:"0" maximum:"32" doc:"Native: packets sent per call, 1-32; 0: 16"`
+	ReceiveBuffer  int    `json:"receive_buffer" minimum:"0" maximum:"16777216" example:"4194304" doc:"GTP-U socket receive buffer in bytes, either backend, 0-16777216; 0: the kernel default. Linux caps the request at net.core.rmem_max, which the deploy raises when it is lower"`
+	TransmitBuffer int    `json:"transmit_buffer" minimum:"0" maximum:"16777216" example:"0" doc:"GTP-U socket send buffer in bytes, either backend, 0-16777216; 0: the kernel default. Linux caps the request at net.core.wmem_max, which the deploy raises when it is lower"`
 }
+
+// Limits and default of the GTP-U socket buffers (Globex5GS receive_buffer
+// and transmit_buffer, bytes).
+const (
+	MaxGTPUBuffer            = 16777216
+	DefaultGTPUReceiveBuffer = 4194304 // a new plan's UPF and SGW-U receive buffer
+)
+
+// HasBuffers reports whether a GTP-U socket buffer is set.
+func (u UPF) HasBuffers() bool { return u.ReceiveBuffer > 0 || u.TransmitBuffer > 0 }
 
 // Native reports whether the UPF uses the native backend.
 func (u UPF) Native() bool { return u.Backend == UPFNative }
@@ -102,14 +115,19 @@ func (u UPF) Native() bool { return u.Backend == UPFNative }
 // End Markers, indirect forwarding during a handover) stays on the SGW-U's
 // own thread. Socket and native take the same Backend values as the UPF's.
 // The other fields only apply to the native backend and are kept while the
-// socket one is chosen.
+// socket one is chosen (the two buffer sizes apply to both backends).
 type SGWU struct {
-	Backend       string `json:"backend" enum:",socket,native" example:"native" doc:"socket (default): the SGW-U relays 4G user data in one thread; native: relay worker threads, for more LTE throughput (Globex5GS)"`
-	Workers       int    `json:"workers" minimum:"0" maximum:"32" example:"2" doc:"Native: relay threads, 1-32; 0: one per CPU in cpu_affinity, else up to four the SGW-U picks"`
-	CPUAffinity   []int  `json:"cpu_affinity" required:"false" nullable:"true" example:"[2,3]" doc:"Native: distinct CPU numbers, one per worker (each worker is pinned to one); empty: the workers run on any CPU"`
-	ReceiveBatch  int    `json:"receive_batch" minimum:"0" maximum:"32" doc:"Native: packets read per call, 1-32; 0: 16"`
-	TransmitBatch int    `json:"transmit_batch" minimum:"0" maximum:"32" doc:"Native: packets sent per call, 1-32; 0: 16"`
+	Backend        string `json:"backend" enum:",socket,native" example:"native" doc:"socket (default): the SGW-U relays 4G user data in one thread; native: relay worker threads, for more LTE throughput (Globex5GS)"`
+	Workers        int    `json:"workers" minimum:"0" maximum:"32" example:"2" doc:"Native: relay threads, 1-32; 0: one per CPU in cpu_affinity, else up to four the SGW-U picks"`
+	CPUAffinity    []int  `json:"cpu_affinity" required:"false" nullable:"true" example:"[2,3]" doc:"Native: distinct CPU numbers, one per worker (each worker is pinned to one); empty: the workers run on any CPU"`
+	ReceiveBatch   int    `json:"receive_batch" minimum:"0" maximum:"32" doc:"Native: packets read per call, 1-32; 0: 16"`
+	TransmitBatch  int    `json:"transmit_batch" minimum:"0" maximum:"32" doc:"Native: packets sent per call, 1-32; 0: 16"`
+	ReceiveBuffer  int    `json:"receive_buffer" minimum:"0" maximum:"16777216" example:"4194304" doc:"GTP-U socket receive buffer in bytes, either backend, 0-16777216; 0: the kernel default. Linux caps the request at net.core.rmem_max, which the deploy raises when it is lower"`
+	TransmitBuffer int    `json:"transmit_buffer" minimum:"0" maximum:"16777216" example:"0" doc:"GTP-U socket send buffer in bytes, either backend, 0-16777216; 0: the kernel default. Linux caps the request at net.core.wmem_max, which the deploy raises when it is lower"`
 }
+
+// HasBuffers reports whether a GTP-U socket buffer is set.
+func (g SGWU) HasBuffers() bool { return g.ReceiveBuffer > 0 || g.TransmitBuffer > 0 }
 
 // Native reports whether the SGW-U uses the native backend.
 func (g SGWU) Native() bool { return g.Backend == UPFNative }
