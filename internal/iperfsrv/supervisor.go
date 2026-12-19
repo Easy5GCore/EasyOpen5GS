@@ -138,17 +138,23 @@ func (c *Config) defaults() {
 	}
 }
 
+// hostHasAddr reports whether addr is one of this host's addresses, by
+// binding a throwaway UDP socket to it: the kernel refuses a bind to an
+// address the host does not have (EADDRNOTAVAIL). It needs no netlink, which
+// the unit's sandbox (RestrictAddressFamilies) does not allow, so listing the
+// interface addresses would always fail there and the instance would wait for
+// ever.
 func hostHasAddr(addr string) bool {
-	as, err := net.InterfaceAddrs()
+	ip := net.ParseIP(addr)
+	if ip == nil {
+		return false
+	}
+	c, err := net.ListenUDP("udp", &net.UDPAddr{IP: ip})
 	if err != nil {
 		return false
 	}
-	for _, a := range as {
-		if ip, _, err := net.ParseCIDR(a.String()); err == nil && ip.String() == addr {
-			return true
-		}
-	}
-	return false
+	_ = c.Close()
+	return true
 }
 
 // Run supervises every instance until ctx ends.
