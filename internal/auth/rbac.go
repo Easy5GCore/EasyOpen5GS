@@ -7,8 +7,10 @@ type Permission string
 
 // Permissions. Keep in sync with the UI (web/src/lib/permissions.ts).
 const (
-	PermSystemRead       Permission = "system.read"
-	PermSystemWrite      Permission = "system.write"
+	PermSystemRead  Permission = "system.read"
+	PermSystemWrite Permission = "system.write"
+	// PermSystemPower reboots the host. Admin only.
+	PermSystemPower      Permission = "system.power"
 	PermUsersManage      Permission = "users.manage"
 	PermAuditRead        Permission = "audit.read"
 	PermServicesRead     Permission = "services.read"
@@ -86,6 +88,7 @@ var AllPermissions = []struct {
 }{
 	{PermSystemRead, "View system status and settings"},
 	{PermSystemWrite, "Change system settings"},
+	{PermSystemPower, "Reboot the host (every phone drops and every radio reconnects)"},
 	{PermUsersManage, "Manage users, roles and API tokens"},
 	{PermAuditRead, "Read the audit log"},
 	{PermServicesRead, "View service status"},

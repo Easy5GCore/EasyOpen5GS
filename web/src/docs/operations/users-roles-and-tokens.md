@@ -20,6 +20,7 @@ Everyone who uses EasyOpen5GS signs in with their own account, and what they may
 |---|---|
 | `system.read` | View system status and settings |
 | `system.write` | Change system settings (including time, TLS and log shipping) |
+| `system.power` | Reboot the host (admin only) |
 | `users.manage` | Manage users, roles and API tokens |
 | `audit.read` | Read the audit log |
 | `services.read` | View service status |
@@ -47,7 +48,7 @@ Three roles are built in; they are marked **built-in** and can't be changed or d
 | Role | For | Permissions |
 |---|---|---|
 | **admin** | Full control, including users and Advanced mode | All |
-| **operator** | Day-to-day operation: services, settings, subscribers, network | Everything except `system.write`, `users.manage`, `config.advanced` and `secrets.export` |
+| **operator** | Day-to-day operation: services, settings, subscribers, network | Everything except `system.write`, `system.power`, `users.manage`, `config.advanced` and `secrets.export` |
 | **viewer** | Read-only access | `system.read`, `services.read`, `logs.read`, `config.read`, `subscribers.read`, `network.read`, `jobs.read`, `speedtests.read`, `iperf.read` |
 
 Note that the **viewer** role can read logs, which contain subscriber identities, but not the audit log.

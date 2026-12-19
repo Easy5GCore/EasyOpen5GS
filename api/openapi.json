@@ -6511,6 +6511,62 @@
         ],
         "type": "object"
       },
+      "HostRebootInput": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/HostRebootInput.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "acknowledge": {
+            "description": "Must be true: confirms you know every phone loses its data sessions and calls, every eNB and gNB reconnects, and the web UI is unavailable until the host is back.",
+            "type": "boolean"
+          },
+          "reason": {
+            "description": "Recorded in the audit log.",
+            "maxLength": 200,
+            "type": "string"
+          }
+        },
+        "required": [
+          "acknowledge"
+        ],
+        "type": "object"
+      },
+      "HostRebootResult": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/HostRebootResult.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "reboot_in_seconds": {
+            "description": "The host goes down this many seconds after the request.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "scheduled_at": {
+            "description": "When the reboot was scheduled (UTC).",
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "scheduled_at",
+          "reboot_in_seconds"
+        ],
+        "type": "object"
+      },
       "HostSettingsResult": {
         "additionalProperties": false,
         "properties": {
@@ -33355,6 +33411,49 @@
           "system"
         ],
         "x-permission": "services.control"
+      }
+    },
+    "/system/reboot": {
+      "post": {
+        "description": "Schedules a reboot of the whole host with a transient systemd unit (easyopen5gs-reboot) that runs `systemctl reboot` five seconds later, so the audit entry and this answer are written first. Every phone loses its data sessions and calls, every eNB and gNB reconnects, and the web UI is unavailable until the host is back, usually one to two minutes. acknowledge must be true. A second request while one is pending is answered with success and schedules nothing more. Audited as os.reboot with the reason and whether a reboot was pending. Needs system.power (admin role only).",
+        "operationId": "rebootHost",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HostRebootInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HostRebootResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Reboot the host (scheduled five seconds out)",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.power"
       }
     },
     "/system/time": {

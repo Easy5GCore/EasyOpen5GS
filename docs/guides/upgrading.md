@@ -78,8 +78,16 @@ the host network and firewall units and EasyOpen5GS's own services are listed bu
 yourself on Services when dropping OSPF is acceptable; `install.sh` restarts the API and agent. Services
 EasyOpen5GS does not manage (dbus, logind) pick up their updates at the next reboot.
 
-EasyOpen5GS has no reboot button. A pending reboot (for example a new kernel) is shown with its reason;
-reboot from the console or your hypervisor in your own maintenance window. A scheduled maintenance window
-and alerts for a pending restart are not built yet.
+**Reboot host** sits in the same card (and beside the pending-reboot notice when a reboot is pending). It needs
+the `system.power` permission, which only the admin role holds; without it the button is hidden. The dialog
+says why a reboot is pending (or that none is), shows the connected UEs, the active sessions and the connected
+eNBs and gNBs, and enables **Reboot now** only after you type `reboot`; a reason is optional. Every UE loses its
+data sessions and calls, every eNB and gNB reconnects, and the web UI is unavailable until the host is back,
+usually one to two minutes. The API writes the audit entry `os.reboot` (reason and whether a reboot was
+pending) and answers first: the root agent then schedules the reboot five seconds out with a transient systemd
+unit (`systemd-run --unit=easyopen5gs-reboot --on-active=5s /usr/bin/systemctl reboot`). A second request while
+that unit is pending schedules nothing more. The page shows a "Rebooting the host" overlay that polls
+`/healthz` every 3 seconds until the host has gone down and come back, then reloads. The host never reboots
+by itself. A scheduled maintenance window and alerts for a pending restart are not built yet.
 
 Re-running `install.sh` for an upgrade restarts only the EasyOpen5GS API and agent, never the core's services.

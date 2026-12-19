@@ -3802,6 +3802,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/system/reboot": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reboot the host (scheduled five seconds out)
+         * @description Schedules a reboot of the whole host with a transient systemd unit (easyopen5gs-reboot) that runs `systemctl reboot` five seconds later, so the audit entry and this answer are written first. Every phone loses its data sessions and calls, every eNB and gNB reconnects, and the web UI is unavailable until the host is back, usually one to two minutes. acknowledge must be true. A second request while one is pending is answered with success and schedules nothing more. Audited as os.reboot with the reason and whether a reboot was pending. Needs system.power (admin role only).
+         */
+        post: operations["rebootHost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/system/time": {
         parameters: {
             query?: never;
@@ -6547,6 +6567,36 @@ export interface components {
             mtu: number;
             name: string;
             up: boolean;
+        };
+        HostRebootInput: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/HostRebootInput.json
+             */
+            readonly $schema?: string;
+            /** @description Must be true: confirms you know every phone loses its data sessions and calls, every eNB and gNB reconnects, and the web UI is unavailable until the host is back. */
+            acknowledge: boolean;
+            /** @description Recorded in the audit log. */
+            reason?: string;
+        };
+        HostRebootResult: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/HostRebootResult.json
+             */
+            readonly $schema?: string;
+            /**
+             * Format: int64
+             * @description The host goes down this many seconds after the request.
+             */
+            reboot_in_seconds: number;
+            /**
+             * Format: date-time
+             * @description When the reboot was scheduled (UTC).
+             */
+            scheduled_at: string;
         };
         HostSettingsResult: {
             /**
@@ -20201,6 +20251,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["JobOutBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    rebootHost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HostRebootInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HostRebootResult"];
                 };
             };
             /** @description Error */

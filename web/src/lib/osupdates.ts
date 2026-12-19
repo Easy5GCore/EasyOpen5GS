@@ -57,3 +57,8 @@ export function rebootReason(s: OSUpdateStatus): string {
   if (s.microcode_pending) why.push("a CPU microcode update is waiting");
   return why.join("; ");
 }
+
+/** True when a reboot is pending: the flag file, a newer kernel installed, or CPU microcode waiting. */
+export function rebootPending(s: OSUpdateStatus): boolean {
+  return s.reboot_required || s.kernel_state === "version-update" || s.kernel_state === "abi-update" || s.microcode_pending;
+}

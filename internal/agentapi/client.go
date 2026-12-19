@@ -274,3 +274,10 @@ func (c *Client) DiameterCert(ctx context.Context, nf, identity string) (*Diamet
 	err := c.do(ctx, http.MethodPost, "/v1/core/diameter-cert", DiameterCertRequest{NF: nf, Identity: identity}, &out)
 	return &out, err
 }
+
+// Reboot schedules a host reboot five seconds from now (a transient systemd
+// unit) and returns at once, so the caller can answer and audit first.
+func (c *Client) Reboot(ctx context.Context, req RebootRequest) (*RebootResult, error) {
+	var out RebootResult
+	return &out, c.do(ctx, "POST", "/v1/host/reboot", req, &out)
+}

@@ -1,16 +1,28 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { PackageCheck, RefreshCw } from "lucide-react";
+import { PackageCheck, Power, RefreshCw } from "lucide-react";
 import { api, unwrap } from "@/lib/api";
 import { useCan } from "@/lib/auth";
+import { useCoreOverview } from "@/components/overview/data";
 import {
   osPolicyWarning,
   osUpdatePending,
   osUpdateSummary,
+  rebootPending,
   rebootReason,
   restartableCount,
 } from "@/lib/osupdates";
+import {
+  POLL_INTERVAL_MS,
+  countText,
+  nextWatch,
+  rebootConfirmed,
+  rebootImpact,
+  startWatch,
+  watchMessage,
+  type RebootWatch,
+} from "@/lib/reboot";
 import {
   Badge,
   Button,
@@ -19,6 +31,8 @@ import {
   CardHeader,
   Confirm,
   ErrorBox,
+  Field,
+  Input,
   Spinner,
   Table,
   Td,
@@ -42,6 +56,7 @@ export function useOSUpdates() {
  * has nothing pending.
  */
 export function OSUpdatesBanner() {
+  const can = useCan();
   const q = useOSUpdates();
   if (!q.data) return null;
   const warn = osPolicyWarning(q.data);
@@ -54,6 +69,15 @@ export function OSUpdatesBanner() {
           hour: {osUpdateSummary(q.data)}.{" "}
           <Link to="/system" className="text-accent hover:underline">
             Choose when on System
+          </Link>
+          .
+        </p>
+      )}
+      {rebootPending(q.data) && can("system.power") && (
+        <p>
+          A reboot is pending.{" "}
+          <Link to="/system" className="text-accent hover:underline">
+            Reboot the host from System, Operating system updates
           </Link>
           .
         </p>
@@ -87,8 +111,12 @@ export function OSUpdatesCard() {
       void qc.invalidateQueries({ queryKey: ["services"] });
     },
   });
+  const [rebootOpen, setRebootOpen] = useState(false);
+  const [rebootAt, setRebootAt] = useState<number>();
   const d = q.data;
   const canRestart = can("services.control");
+  const canReboot = can("system.power");
+  const pendingReboot = d ? rebootPending(d) : false;
   const n = d ? restartableCount(d) : 0;
   const warn = d ? osPolicyWarning(d) : "";
   return (
@@ -152,10 +180,17 @@ export function OSUpdatesCard() {
                 </tbody>
               </Table>
             )}
-            {(d.reboot_required || d.kernel_state === "version-update" || d.kernel_state === "abi-update" || d.microcode_pending) && (
+            {pendingReboot && (
               <Callout tone="info" title="A reboot is pending">
-                {rebootReason(d)}. Reboot from the console or your hypervisor when it suits you: EasyOpen5GS has no
-                reboot button, and the host never reboots by itself. Every phone drops during a reboot.
+                {rebootReason(d)}. The host never reboots by itself: every phone drops during a reboot, so choose
+                when.{" "}
+                {canReboot ? (
+                  <Button variant="danger" className="mt-2" onClick={() => setRebootOpen(true)}>
+                    <Power className="size-3.5" /> Reboot host
+                  </Button>
+                ) : (
+                  "Rebooting needs the system.power permission."
+                )}
               </Callout>
             )}
             {n > 0 && (
@@ -184,6 +219,14 @@ export function OSUpdatesCard() {
               </p>
             )}
             <ErrorBox error={restart.error} />
+            {canReboot && !pendingReboot && (
+              <div className="flex flex-wrap items-center gap-3">
+                <Button variant="danger" onClick={() => setRebootOpen(true)}>
+                  <Power className="size-3.5" /> Reboot host
+                </Button>
+                <span className="text-fg-muted">No reboot is pending. Every phone drops during a reboot.</span>
+              </div>
+            )}
             <p className="text-xs text-fg-muted">
               The policy lives in /etc/needrestart/conf.d/50-easyopen5gs.conf and
               /etc/apt/apt.conf.d/52easyopen5gs-os-updates; install.sh restores them. Services EasyOpen5GS does not
@@ -208,6 +251,137 @@ export function OSUpdatesCard() {
           Every attached phone loses its session and must re-attach. Calls and data sessions drop.
         </p>
       </Confirm>
+      {canReboot && (
+        <RebootDialog
+          open={rebootOpen}
+          onOpenChange={setRebootOpen}
+          status={d}
+          onScheduled={() => {
+            setRebootOpen(false);
+            setRebootAt(Date.now());
+          }}
+        />
+      )}
+      {rebootAt !== undefined && <RebootOverlay startedAt={rebootAt} />}
     </Card>
+  );
+}
+
+/**
+ * RebootDialog asks the operator to confirm a host reboot: why one is pending,
+ * what it drops (read from the core's live status), an optional reason, and the
+ * word "reboot" typed in before "Reboot now" is enabled.
+ */
+function RebootDialog({
+  open,
+  onOpenChange,
+  status,
+  onScheduled,
+}: {
+  open: boolean;
+  onOpenChange: (v: boolean) => void;
+  status: ReturnType<typeof useOSUpdates>["data"];
+  onScheduled: () => void;
+}) {
+  const can = useCan();
+  const [typed, setTyped] = useState("");
+  const [reason, setReason] = useState("");
+  const overview = useCoreOverview(open && can("config.read"));
+  const impact = rebootImpact(overview.data?.status.ran);
+  const reboot = useMutation({
+    mutationFn: () =>
+      unwrap(api.POST("/system/reboot", { body: { acknowledge: true, reason: reason.trim() || undefined } })),
+    onSuccess: onScheduled,
+  });
+  useEffect(() => {
+    if (!open) {
+      setTyped("");
+      setReason("");
+      reboot.reset();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+  return (
+    <Confirm
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Reboot the host?"
+      confirmLabel="Reboot now"
+      danger
+      loading={reboot.isPending}
+      confirmDisabled={!rebootConfirmed(typed)}
+      onConfirm={() => reboot.mutate()}
+    >
+      <p>{status && rebootPending(status) ? `A reboot is pending: ${rebootReason(status)}.` : "No reboot is pending."}</p>
+      <ul className="mt-2 list-disc pl-5">
+        <li>Connected UEs: {countText(impact.ues)}</li>
+        <li>Active sessions: {countText(impact.sessions)}</li>
+        <li>Connected radios (eNBs and gNBs): {countText(impact.radios)}</li>
+      </ul>
+      <p className="mt-2 font-medium text-warn">
+        Every UE loses its data sessions and calls, and every eNB and gNB reconnects. The web UI is unavailable until
+        the host is back, usually one to two minutes.
+      </p>
+      <div className="mt-3 space-y-3">
+        <Field label="Reason (optional)" hint="Recorded in the audit log.">
+          <Input value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} />
+        </Field>
+        <Field label="Type reboot to confirm">
+          <Input value={typed} autoComplete="off" onChange={(e) => setTyped(e.target.value)} />
+        </Field>
+      </div>
+      <ErrorBox error={reboot.error} className="mt-3" />
+    </Confirm>
+  );
+}
+
+/**
+ * RebootOverlay covers the page while the host reboots. It polls /healthz (the
+ * unauthenticated liveness endpoint) every 3 s: first until it fails, then
+ * until it answers again, then reloads the page.
+ */
+function RebootOverlay({ startedAt }: { startedAt: number }) {
+  const [watch, setWatch] = useState<RebootWatch>(startWatch);
+  const state = useRef<RebootWatch>(startWatch);
+  useEffect(() => {
+    let stop = false;
+    const tick = async () => {
+      let ok = false;
+      try {
+        const c = new AbortController();
+        const t = setTimeout(() => c.abort(), 2_500);
+        const r = await fetch("/healthz", { cache: "no-store", signal: c.signal });
+        clearTimeout(t);
+        ok = r.ok;
+      } catch {
+        ok = false;
+      }
+      if (stop) return;
+      state.current = nextWatch(state.current, ok, Date.now() - startedAt);
+      setWatch(state.current);
+      if (state.current.phase === "back") {
+        setTimeout(() => window.location.reload(), 1_500);
+      } else if (state.current.phase !== "gave_up") {
+        timer = setTimeout(() => void tick(), POLL_INTERVAL_MS);
+      }
+    };
+    let timer = setTimeout(() => void tick(), POLL_INTERVAL_MS);
+    return () => {
+      stop = true;
+      clearTimeout(timer);
+    };
+  }, [startedAt]);
+  return (
+    <div
+      role="alertdialog"
+      aria-live="polite"
+      className="fixed inset-0 z-[100] flex flex-col items-center justify-center gap-3 bg-[rgb(2_6_23/0.85)] text-center text-fg"
+    >
+      <h2 className="text-lg font-semibold">Rebooting the host…</h2>
+      <p className="flex items-center gap-2 text-sm text-fg-muted">
+        {watch.phase !== "gave_up" && watch.phase !== "back" && <Spinner />}
+        {watchMessage(watch)}
+      </p>
+    </div>
   );
 }

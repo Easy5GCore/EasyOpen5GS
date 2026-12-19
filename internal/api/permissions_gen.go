@@ -204,6 +204,7 @@ var operationAuth = map[string]opAuth{
 	"putLinkSettings":              {Permissions: []string{"link.manage"}},
 	"queryLogs":                    {Permissions: []string{"logs.read"}},
 	"rebaseDraft":                  {Permissions: []string{"config.write"}},
+	"rebootHost":                   {Permissions: []string{"system.power"}},
 	"refreshBGPNeighbor":           {Permissions: []string{"network.write"}},
 	"reinstateSUCIKey":             {Permissions: []string{"suci.keys"}},
 	"rejectLinkChange":             {Permissions: []string{"link.manage"}},

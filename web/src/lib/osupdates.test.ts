@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { osPolicyWarning, osUpdatePending, osUpdateSummary, rebootReason, restartableCount, type OSUpdateStatus } from "./osupdates.ts";
+import { osPolicyWarning, osUpdatePending, osUpdateSummary, rebootPending, rebootReason, restartableCount, type OSUpdateStatus } from "./osupdates.ts";
 
 const base: OSUpdateStatus = {
   services: [],
@@ -37,4 +37,12 @@ test("a changed policy warns", () => {
   const w = osPolicyWarning({ ...base, policy_ok: false, policy_problems: ["/etc/x is missing"] });
   assert.match(w, /not switched off/);
   assert.match(w, /\/etc\/x is missing/);
+});
+
+test("a reboot is pending for the flag, a newer kernel or microcode", () => {
+  assert.equal(rebootPending(base), false);
+  assert.equal(rebootPending({ ...base, reboot_required: true }), true);
+  assert.equal(rebootPending({ ...base, kernel_state: "abi-update" }), true);
+  assert.equal(rebootPending({ ...base, kernel_state: "version-update" }), true);
+  assert.equal(rebootPending({ ...base, microcode_pending: true }), true);
 });

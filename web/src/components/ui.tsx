@@ -611,6 +611,7 @@ export function Confirm({
   danger,
   onConfirm,
   loading,
+  confirmDisabled,
 }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
@@ -620,6 +621,7 @@ export function Confirm({
   danger?: boolean;
   onConfirm: () => void;
   loading?: boolean;
+  confirmDisabled?: boolean;
 }) {
   return (
     <Dialog
@@ -633,6 +635,7 @@ export function Confirm({
             variant={danger ? "danger" : "primary"}
             onClick={onConfirm}
             loading={loading}
+            disabled={confirmDisabled}
           >
             {confirmLabel}
           </Button>
