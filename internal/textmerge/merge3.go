@@ -64,14 +64,14 @@ func Merge3Detail(base, ours, theirs string, pick []Side) (string, []Conflict) {
 		switch {
 		case equal(ro, rb):
 			out = append(out, rt...)
-		case equal(rt, rb), equal(ro, rt):
+		case equal(rt, rb), same(ro, rt):
 			out = append(out, ro...)
 		case len(ro) == len(rb) && len(rt) == len(rb):
 			for i := range rb {
 				switch {
 				case ro[i] == rb[i]:
 					out = append(out, rt[i])
-				case rt[i] == rb[i], ro[i] == rt[i]:
+				case rt[i] == rb[i], sameLine(ro[i], rt[i]):
 					out = append(out, ro[i])
 				default:
 					out = append(out, choose(baseLine+i, ro[i:i+1], rt[i:i+1])...)
@@ -119,6 +119,63 @@ func splitKeep(s string) []string {
 		return nil
 	}
 	return strings.SplitAfter(s, "\n")
+}
+
+// same reports whether both sides made the same change: line for line
+// equal, or differing only in a trailing comment one of them added (sameLine).
+// The merge then keeps ours, so an admin's comment survives a rendering that
+// now writes the same setting.
+func same(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if !sameLine(a[i], b[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+// sameLine reports whether two lines are equal once a trailing comment
+// ("# ..." after the content and whitespace) and trailing
+// whitespace are dropped. Comment-only and blank lines must match exactly,
+// so two different comments never count as the same line.
+func sameLine(a, b string) bool {
+	if a == b {
+		return true
+	}
+	ca, cb := uncommented(a), uncommented(b)
+	return ca != "" && ca == cb
+}
+
+// uncommented is the line without its trailing comment and trailing
+// whitespace, or "" for a blank or comment-only line. A '#' counts as a
+// comment only after whitespace and outside single or double quotes.
+func uncommented(l string) string {
+	t := strings.TrimRight(l, " \t\r\n")
+	var quote byte
+	for i := 0; i < len(t); i++ {
+		c := t[i]
+		switch {
+		case quote != 0:
+			if c == quote {
+				quote = 0
+			}
+		case c == '"' || c == '\'':
+			quote = c
+		case c == '#' && (i == 0 || t[i-1] == ' ' || t[i-1] == '\t'):
+			t = strings.TrimRight(t[:i], " \t")
+			if strings.TrimSpace(t) == "" {
+				return ""
+			}
+			return t
+		}
+	}
+	if strings.TrimSpace(t) == "" {
+		return ""
+	}
+	return t
 }
 
 func equal(a, b []string) bool {
