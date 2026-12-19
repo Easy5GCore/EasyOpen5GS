@@ -77,9 +77,9 @@ export function exportURL(f: SpeedFilter, now: Date = new Date()): string {
 }
 
 /** validateSpeedSearch keeps a UE filter in the URL (/speedtests?imsi=...), so the subscriber page can link to it. */
-export function validateSpeedSearch(s: Record<string, unknown>): { tab?: 'summary' | 'settings'; imsi?: string; setup?: string } {
-  const out: { tab?: 'summary' | 'settings'; imsi?: string; setup?: string } = {}
-  if (s.tab === 'summary' || s.tab === 'settings') out.tab = s.tab
+export function validateSpeedSearch(s: Record<string, unknown>): { tab?: 'summary' | 'server' | 'settings'; imsi?: string; setup?: string } {
+  const out: { tab?: 'summary' | 'server' | 'settings'; imsi?: string; setup?: string } = {}
+  if (s.tab === 'summary' || s.tab === 'server' || s.tab === 'settings') out.tab = s.tab
   if (typeof s.imsi === 'string' && /^[0-9]{1,15}$/.test(s.imsi)) out.imsi = s.imsi
   if (typeof s.setup === 'string' && s.setup.length > 0 && s.setup.length <= 255) out.setup = s.setup
   return out

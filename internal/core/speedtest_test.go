@@ -149,3 +149,72 @@ func TestSpeedTestOnByDefault(t *testing.T) {
 		t.Error("the unit is not enabled by default")
 	}
 }
+
+// Test parameters at LibreSpeed's defaults add nothing to the unit (an
+// untouched plan keeps its unit); any other value becomes a -set pair in the
+// page's own parameter name, before the listen addresses.
+func TestSpeedTestParams(t *testing.T) {
+	if got := SpeedTestParams(SpeedTest{}); len(got) != 0 {
+		t.Errorf("empty plan: %v", got)
+	}
+	def := SpeedTest{DownloadSeconds: 15, UploadSeconds: 15, DownloadStreams: 6, UploadStreams: 3, PingCount: 10, ChunkMiB: 100, Overhead: 1.06}
+	if got := SpeedTestParams(def); len(got) != 0 {
+		t.Errorf("defaults spelled out: %v", got)
+	}
+	st := SpeedTest{DownloadSeconds: 20, UploadSeconds: 8, DownloadStreams: 4, UploadStreams: 2, PingCount: 30, ChunkMiB: 25, Overhead: 1.1, LogDisabled: true}
+	want := []string{"time_dl_max=20", "time_ul_max=8", "xhr_dlMultistream=4", "xhr_ulMultistream=2", "count_ping=30",
+		"garbagePhp_chunkSize=25", "overheadCompensationFactor=1.1", "telemetry_level=0"}
+	if got := SpeedTestParams(st); !slices.Equal(got, want) {
+		t.Errorf("got %v want %v", got, want)
+	}
+	s := speedSite(t, st)
+	unit := renderSpeedTestUnit(s)
+	if !strings.Contains(unit, "speedtest -set time_dl_max=20 -set time_ul_max=8 ") || !strings.Contains(unit, "-set telemetry_level=0 10.") {
+		t.Errorf("unit:\n%s", unit)
+	}
+	// Only the speed-test unit follows from a parameter change.
+	files, err := Render(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	base, _ := Render(speedSite(t, SpeedTest{}))
+	changed := 0
+	for _, f := range files {
+		for _, b := range base {
+			if b.Path == f.Path && b.Content != f.Content {
+				changed++
+				if f.Path != SpeedTestUnitPath {
+					t.Errorf("%s changed with a speed-test parameter", f.Path)
+				}
+			}
+		}
+	}
+	if changed != 1 {
+		t.Errorf("%d files changed, want only the unit", changed)
+	}
+}
+
+func TestSpeedTestParamValidation(t *testing.T) {
+	_, h := siteL3EasyIMSFull()
+	bad := func(st SpeedTest, field string) {
+		t.Helper()
+		for _, p := range Validate(speedSite(t, st), h) {
+			if p.Field == field && p.Severity == SeverityError {
+				return
+			}
+		}
+		t.Errorf("%+v: no error on %s", st, field)
+	}
+	bad(SpeedTest{DownloadSeconds: 301}, "speedtest.download_seconds")
+	bad(SpeedTest{UploadSeconds: -1}, "speedtest.upload_seconds")
+	bad(SpeedTest{DownloadStreams: 33}, "speedtest.download_streams")
+	bad(SpeedTest{UploadStreams: 33}, "speedtest.upload_streams")
+	bad(SpeedTest{PingCount: 101}, "speedtest.ping_count")
+	bad(SpeedTest{ChunkMiB: 1025}, "speedtest.chunk_mib")
+	bad(SpeedTest{Overhead: 0.5}, "speedtest.overhead_compensation")
+	bad(SpeedTest{Overhead: 2.5}, "speedtest.overhead_compensation")
+	ok := SpeedTest{DownloadSeconds: 300, UploadSeconds: 1, DownloadStreams: 32, PingCount: 100, ChunkMiB: 1024, Overhead: 2}
+	if HasErrors(Validate(speedSite(t, ok), h)) {
+		t.Errorf("limits rejected: %v", Validate(speedSite(t, ok), h))
+	}
+}

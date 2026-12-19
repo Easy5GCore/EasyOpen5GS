@@ -238,3 +238,62 @@ func TestResultsErrors(t *testing.T) {
 		t.Errorf("no sink: %d", r.StatusCode)
 	}
 }
+
+func TestPageParams(t *testing.T) {
+	s, err := New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetParams([]string{"time_dl_max=20", "overheadCompensationFactor=1.1", "xhr_dlMultistream=4"}); err != nil {
+		t.Fatal(err)
+	}
+	ts := httptest.NewServer(s)
+	defer ts.Close()
+	for _, p := range []string{"/", "/index.html"} {
+		r, err := http.Get(ts.URL + p)
+		if err != nil || r.StatusCode != 200 {
+			t.Fatalf("%s: %v %v", p, err, r)
+		}
+		b, _ := io.ReadAll(r.Body)
+		r.Body.Close()
+		for _, want := range []string{`s.setParameter("time_dl_max",20);`, `s.setParameter("overheadCompensationFactor",1.1);`, `s.setParameter("xhr_dlMultistream",4);`, `"telemetry_level","full"`} {
+			if !strings.Contains(string(b), want) {
+				t.Errorf("%s lacks %s", p, want)
+			}
+		}
+		if strings.Contains(string(b), paramMarker) {
+			t.Errorf("%s keeps the marker", p)
+		}
+	}
+}
+
+// Free text never reaches the page, and turning the log off both stops the
+// page posting and makes the endpoint refuse a post from a stale page.
+func TestPageParamsRefusedAndLogOff(t *testing.T) {
+	s, _ := New()
+	for _, bad := range []string{"nope=1", "time_dl_max=1);alert(1", "time_dl_max", "overheadCompensationFactor=x", "xhr_dlMultistream=1.5"} {
+		if err := s.SetParams([]string{bad}); err == nil {
+			t.Errorf("%q accepted", bad)
+		}
+	}
+	s, _ = New()
+	s.Report = func(context.Context, speedlog.Report) (uint64, error) {
+		t.Error("result forwarded while the log is off")
+		return 1, nil
+	}
+	if err := s.SetParams([]string{"telemetry_level=0"}); err != nil {
+		t.Fatal(err)
+	}
+	ts := httptest.NewServer(s)
+	defer ts.Close()
+	r, _ := http.Get(ts.URL + "/")
+	b, _ := io.ReadAll(r.Body)
+	r.Body.Close()
+	if !strings.Contains(string(b), `s.setParameter("telemetry_level",0);`) || strings.Contains(string(b), `"telemetry_level","full"`) {
+		t.Errorf("page still logs:\n%s", b)
+	}
+	resp, err := http.Post(ts.URL+"/backend/results", "application/x-www-form-urlencoded", strings.NewReader("dl=1"))
+	if err != nil || resp.StatusCode != http.StatusServiceUnavailable {
+		t.Errorf("results with the log off: %v %v", err, resp)
+	}
+}

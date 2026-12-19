@@ -53,6 +53,8 @@ type Server struct {
 	sinks   sync.Pool
 	static  http.Handler
 	times   timings
+	index   []byte // index.html with the plan's test parameters injected
+	logOff  bool   // results are not kept (the plan's log_disabled)
 	// Report forwards a finished test to the API (nil: results are not kept)
 	// and returns the new result's ID.
 	Report func(ctx context.Context, rep speedlog.Report) (uint64, error)
@@ -68,7 +70,11 @@ func New() (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Server{garbage: g, static: http.FileServer(http.FS(sub))}
+	page, err := fs.ReadFile(sub, "index.html")
+	if err != nil {
+		return nil, err
+	}
+	s := &Server{garbage: g, static: http.FileServer(http.FS(sub)), index: page}
 	s.sinks.New = func() any { b := make([]byte, sinkBuf); return &b }
 	return s, nil
 }
@@ -111,8 +117,65 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "results":
 		s.results(w, r)
 	default:
+		if p := r.URL.Path; p == "/" || p == "/index.html" {
+			s.page(w)
+			return
+		}
 		s.static.ServeHTTP(w, r)
 	}
+}
+
+// page serves index.html with the plan's test parameters (SetParams).
+func (s *Server) page(w http.ResponseWriter) {
+	noStore(w.Header())
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	_, _ = w.Write(s.index)
+}
+
+// paramMarker is where index.html takes the plan's test parameters.
+const paramMarker = "//EASYOPEN5GS_PARAMS"
+
+// paramKinds are the LibreSpeed parameters the plan sets (core.SpeedTestParams)
+// and whether each is an integer or a number.
+var paramKinds = map[string]bool{
+	"time_dl_max": true, "time_ul_max": true, "xhr_dlMultistream": true, "xhr_ulMultistream": true,
+	"count_ping": true, "garbagePhp_chunkSize": true, "overheadCompensationFactor": false, "telemetry_level": true,
+}
+
+// SetParams injects "name=value" test parameters into the page as
+// setParameter calls (before the page's own telemetry settings, so the plan's
+// telemetry_level=0 wins). Unknown names and non-numeric values are errors:
+// the page is never built from free text.
+func (s *Server) SetParams(pairs []string) error {
+	var js strings.Builder
+	for _, kv := range pairs {
+		k, v, ok := strings.Cut(kv, "=")
+		isInt, known := paramKinds[k]
+		if !ok || !known {
+			return fmt.Errorf("speedtest: unknown parameter %q", kv)
+		}
+		if isInt {
+			if _, err := strconv.Atoi(v); err != nil {
+				return fmt.Errorf("speedtest: parameter %s: %q is not an integer", k, v)
+			}
+		} else if _, err := strconv.ParseFloat(v, 64); err != nil {
+			return fmt.Errorf("speedtest: parameter %s: %q is not a number", k, v)
+		}
+		if k == "telemetry_level" && v == "0" {
+			s.logOff = true
+			continue // handled below: the page's own telemetry lines are replaced
+		}
+		fmt.Fprintf(&js, "s.setParameter(%q,%s);\n", k, v)
+	}
+	page := string(s.index)
+	if s.logOff {
+		page = strings.Replace(page, `s.setParameter("telemetry_level","full");`, `s.setParameter("telemetry_level",0);`, 1)
+	}
+	if !strings.Contains(page, paramMarker) {
+		return errors.New("speedtest: index.html has no parameter marker")
+	}
+	s.index = []byte(strings.Replace(page, paramMarker, js.String(), 1))
+	return nil
 }
 
 // empty is the upload sink and the ping target: it reads and drops the body
@@ -202,7 +265,7 @@ func (s *Server) results(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "POST only", http.StatusMethodNotAllowed)
 		return
 	}
-	if s.Report == nil {
+	if s.Report == nil || s.logOff {
 		http.Error(w, "results are not kept", http.StatusServiceUnavailable)
 		return
 	}
@@ -294,10 +357,18 @@ func Serve(ctx context.Context, s *Server, addrs []string) error {
 	}
 }
 
-// Command runs the service: args are the listen addresses (ip:port).
+// Command runs the service: args are "-set name=value" test parameters (any
+// number, first) and then the listen addresses (ip:port).
 func Command(ctx context.Context, args []string) error {
 	s, err := New()
 	if err != nil {
+		return err
+	}
+	var params []string
+	for len(args) >= 2 && args[0] == "-set" {
+		params, args = append(params, args[1]), args[2:]
+	}
+	if err := s.SetParams(params); err != nil {
 		return err
 	}
 	sock := os.Getenv("EASYOPEN5GS_SPEEDTEST_INGEST")

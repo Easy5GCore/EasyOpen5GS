@@ -44,6 +44,10 @@ The **Summary** tab shows the median, minimum and maximum download and upload an
 
 Click a row to see its results. The **Speed tests** button on a subscriber's page opens the page filtered to that UE.
 
+## Server
+
+The **Server** tab holds the speed test server's own settings (port, data networks, the test duration, streams and other page parameters, and **Log results**, which turns saving off): see [Speed test](/docs/packet-core/speed-test). It edits the core draft and has its own **Save draft** and **Review & deploy** bar; the History button at the top right shows the core's change history.
+
 ## Settings
 
 Results are kept until a limit is reached, then the oldest are deleted: **Results to keep** (default 10000) and **Days to keep** (default 90). 0 turns a limit off. Saving applies the limits at once; they are applied again every hour.

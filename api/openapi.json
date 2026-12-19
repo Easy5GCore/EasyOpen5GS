@@ -4468,6 +4468,16 @@
       "CoreSpeedTest": {
         "additionalProperties": false,
         "properties": {
+          "chunk_mib": {
+            "description": "Size in MiB of each download request (garbagePhp_chunkSize); 0 or empty: 100. The phone stops a request when the phase time is up",
+            "examples": [
+              100
+            ],
+            "format": "int64",
+            "maximum": 1024,
+            "minimum": 0,
+            "type": "integer"
+          },
           "disabled": {
             "description": "Turn the speed-test page (LibreSpeed on the UE pools' gateway addresses: phones open http://\u003cgateway\u003e to measure download, upload, ping and jitter through the core) off. The page is on by default, so a plan without this field has it on",
             "type": "boolean"
@@ -4482,6 +4492,50 @@
               "null"
             ]
           },
+          "download_seconds": {
+            "description": "Longest the download phase runs, in seconds (LibreSpeed time_dl_max); 0 or empty: 15. The test may end sooner on a fast path",
+            "examples": [
+              15
+            ],
+            "format": "int64",
+            "maximum": 300,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "download_streams": {
+            "description": "Parallel download streams (xhr_dlMultistream); 0 or empty: 6. More streams fill a fast path but need more phone memory",
+            "examples": [
+              6
+            ],
+            "format": "int64",
+            "maximum": 32,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "log_disabled": {
+            "description": "Do not save finished tests (the page does not post them, and the speed-test service would drop them). Default off: every result is saved on the Speed tests page",
+            "type": "boolean"
+          },
+          "overhead_compensation": {
+            "description": "Factor the measured speed is multiplied by to account for TCP, IP and GTP-U headers (overheadCompensationFactor), 1 to 2; 0 or empty: 1.06",
+            "examples": [
+              1.06
+            ],
+            "format": "double",
+            "maximum": 2,
+            "minimum": 0,
+            "type": "number"
+          },
+          "ping_count": {
+            "description": "Ping requests the latency and jitter figures are taken from (count_ping); 0 or empty: 10",
+            "examples": [
+              10
+            ],
+            "format": "int64",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "integer"
+          },
           "port": {
             "description": "TCP port, 1-65535; 0 or empty: 80, so phones need type no port. Reachable from the UE pools only",
             "examples": [
@@ -4489,6 +4543,26 @@
             ],
             "format": "int64",
             "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "upload_seconds": {
+            "description": "Longest the upload phase runs, in seconds (time_ul_max); 0 or empty: 15",
+            "examples": [
+              15
+            ],
+            "format": "int64",
+            "maximum": 300,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "upload_streams": {
+            "description": "Parallel upload streams (xhr_ulMultistream); 0 or empty: 3",
+            "examples": [
+              3
+            ],
+            "format": "int64",
+            "maximum": 32,
             "minimum": 0,
             "type": "integer"
           }

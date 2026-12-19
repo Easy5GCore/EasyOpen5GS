@@ -5558,16 +5558,60 @@ export interface components {
             sst: number;
         };
         CoreSpeedTest: {
+            /**
+             * Format: int64
+             * @description Size in MiB of each download request (garbagePhp_chunkSize); 0 or empty: 100. The phone stops a request when the phase time is up
+             * @example 100
+             */
+            chunk_mib?: number;
             /** @description Turn the speed-test page (LibreSpeed on the UE pools' gateway addresses: phones open http://<gateway> to measure download, upload, ping and jitter through the core) off. The page is on by default, so a plan without this field has it on */
             disabled?: boolean;
             /** @description The data networks whose gateway address serves the page, by name. Empty: the first data network that is not for IMS or XCAP (the internet one) */
             dnns?: string[] | null;
             /**
              * Format: int64
+             * @description Longest the download phase runs, in seconds (LibreSpeed time_dl_max); 0 or empty: 15. The test may end sooner on a fast path
+             * @example 15
+             */
+            download_seconds?: number;
+            /**
+             * Format: int64
+             * @description Parallel download streams (xhr_dlMultistream); 0 or empty: 6. More streams fill a fast path but need more phone memory
+             * @example 6
+             */
+            download_streams?: number;
+            /** @description Do not save finished tests (the page does not post them, and the speed-test service would drop them). Default off: every result is saved on the Speed tests page */
+            log_disabled?: boolean;
+            /**
+             * Format: double
+             * @description Factor the measured speed is multiplied by to account for TCP, IP and GTP-U headers (overheadCompensationFactor), 1 to 2; 0 or empty: 1.06
+             * @example 1.06
+             */
+            overhead_compensation?: number;
+            /**
+             * Format: int64
+             * @description Ping requests the latency and jitter figures are taken from (count_ping); 0 or empty: 10
+             * @example 10
+             */
+            ping_count?: number;
+            /**
+             * Format: int64
              * @description TCP port, 1-65535; 0 or empty: 80, so phones need type no port. Reachable from the UE pools only
              * @example 80
              */
             port: number;
+            /**
+             * Format: int64
+             * @description Longest the upload phase runs, in seconds (time_ul_max); 0 or empty: 15
+             * @example 15
+             */
+            upload_seconds?: number;
+            /**
+             * Format: int64
+             * @description Parallel upload streams (xhr_ulMultistream); 0 or empty: 3
+             * @example 3
+             */
+            upload_streams?: number;
         };
         CoreState: {
             /**

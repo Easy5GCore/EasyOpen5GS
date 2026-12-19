@@ -6,6 +6,8 @@ import { toast } from "sonner";
 import { api, errorMessage, unwrap } from "@/lib/api";
 import { useCan } from "@/lib/auth";
 import { Page } from "@/components/layout/AppShell";
+import { HistoryButton } from "@/components/history/SettingsHistory";
+import { SpeedServerTab } from "@/components/core/SpeedServer";
 import {
   Badge,
   Button,
@@ -52,7 +54,7 @@ import {
 
 export { validateSpeedSearch };
 
-type Tab = "results" | "summary" | "settings";
+type Tab = "results" | "summary" | "server" | "settings";
 const PAGE = 50;
 
 function download(href: string) {
@@ -614,6 +616,7 @@ export function SpeedTestsPage() {
         description="Every test a phone runs on the core's speed test page, with the UE that ran it and the user-plane setup in force, so tests compare themselves."
         actions={
           <>
+            {tab === "server" && <HistoryButton kind="core" />}
             <Button
               variant="outline"
               size="sm"
@@ -637,11 +640,12 @@ export function SpeedTestsPage() {
           options={[
             { value: "results", label: "Results" },
             { value: "summary", label: "Summary" },
+            { value: "server", label: "Server", disabled: !can("config.read"), title: can("config.read") ? undefined : "Needs the config.read permission" },
             { value: "settings", label: "Settings" },
           ]}
         />
       </div>
-      {tab !== "settings" && <FilterBar f={f} set={set} setups={setups} />}
+      {(tab === "results" || tab === "summary") && <FilterBar f={f} set={set} setups={setups} />}
       {tab === "results" && <ResultsTab f={f} write={write} query={query} />}
       {tab === "summary" && (
         <SummaryTab
@@ -657,6 +661,7 @@ export function SpeedTestsPage() {
           }}
         />
       )}
+      {tab === "server" && <SpeedServerTab />}
       {tab === "settings" && <SettingsTab write={write} />}
     </Page>
   );

@@ -123,6 +123,8 @@ export function planSentence(units: PreviewUnit[]): string {
     notes.push(
       "data sessions through a restarted gateway drop and are set up again",
     );
+  if (restarted.some((u) => u.unit === "easyopen5gs-speedtest.service"))
+    notes.push("a speed test running on a phone is cut short (the core itself is not touched)");
   return `It ${parts.join(", ")}; every other service keeps running.${
     notes.length ? ` While it runs, ${notes.join(", and ")}.` : ""
   }`;

@@ -11,6 +11,7 @@
 var s=new Speedtest(); //create speedtest object
 //EasyOpen5GS: keep every finished test (see backend/results in server.go)
 s.setParameter("telemetry_level","full");
+//EASYOPEN5GS_PARAMS
 s.setParameter("url_telemetry","backend/results");
 s.onupdate=function(data){ //callback to update data in UI
     I("ip").textContent=data.clientIp;

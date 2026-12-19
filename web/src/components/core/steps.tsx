@@ -50,6 +50,7 @@ import {
   type CoreType,
   type RanIf,
 } from "@/lib/core";
+import { speedTestURLs } from "@/lib/speedserver";
 import { cn } from "@/lib/utils";
 import {
   Badge,
@@ -1434,14 +1435,6 @@ function CoreDnsCard({ site, set, problems }: Pick<StepProps, "site" | "set" | "
 
 const speedDefaults: SpeedTest = { disabled: false, dnns: [], port: 80 };
 
-/** The effective data networks of the speed test: the named ones, else the first plain (non-IMS, non-XCAP) one. */
-function speedTestNetworks(site: Site, st: SpeedTest) {
-  const named = (st.dnns ?? []).map((n) => site.dnns.find((d) => d.name.toLowerCase() === n.toLowerCase())).filter((d) => !!d);
-  if (named.length) return named;
-  const first = site.dnns.find((d) => !d.purpose);
-  return first ? [first] : [];
-}
-
 /** The speed test: a LibreSpeed page on the UE pools' gateway addresses, for phones to measure their path through the core. */
 function SpeedTestCard({ site, set, problems }: Pick<StepProps, "site" | "set" | "problems">) {
   const err = (f: string) => fieldError(problems, f);
@@ -1453,11 +1446,7 @@ function SpeedTestCard({ site, set, problems }: Pick<StepProps, "site" | "set" |
       fn(x);
       s.speedtest = x;
     });
-  const port = st.port || 80;
-  const urls = speedTestNetworks(site, st).map((d) => {
-    const gw = d.gateway || (d.subnet ? firstHost(d.subnet) : "");
-    return gw ? `http://${gw}${port === 80 ? "" : `:${port}`}` : "";
-  });
+    const urls = speedTestURLs(site, st).map((u) => u.url);
   const named = st.dnns ?? [];
   return (
     <Card>
@@ -1469,7 +1458,7 @@ function SpeedTestCard({ site, set, problems }: Pick<StepProps, "site" | "set" |
             {!st.disabled && <Badge tone="info">on</Badge>}
           </span>
         }
-        description="A LibreSpeed page served on the data networks' gateway addresses (on ogstun): a phone opens it in its browser and measures download, upload, ping and jitter through the radio, the UPF and the core. Every finished test is saved on the Speed tests page, with the UE that ran it."
+        description="A LibreSpeed page served on the data networks' gateway addresses (on ogstun): a phone opens it in its browser and measures download, upload, ping and jitter through the radio, the UPF and the core. Every finished test is saved on the Speed tests page, with the UE that ran it. The test duration, streams and other page parameters are on that page, Server tab (same plan, same draft)."
       />
       <div className="grid gap-4 p-4 sm:grid-cols-3">
         <Field

@@ -213,7 +213,7 @@ The core's own traffic toward the routed network leaves from the **SCP** address
 
 ![Core setup: data networks](../images/screenshots/core-setup-dnns.png)
 
-Below the cards, **Speed test** serves a LibreSpeed page on the data networks' gateway addresses (for example `http://10.45.0.1`); a phone opens it to measure download, upload, ping and jitter through the radio, the UPF and the core. Every finished test is saved automatically and tied to the UE that ran it (IMSI, MSISDN, data network, 4G or 5G, cell) and to the user-plane setup in force; the **Speed tests** page under **Packet core** lists, filters, summarises and exports them as CSV, and **Settings** there sets how many results and how many days are kept (10000 and 90 by default). See *Speed test results* in the built-in documentation.
+Below the cards, **Speed test** serves a LibreSpeed page on the data networks' gateway addresses (for example `http://10.45.0.1`); a phone opens it to measure download, upload, ping and jitter through the radio, the UPF and the core. Every finished test is saved automatically and tied to the UE that ran it (IMSI, MSISDN, data network, 4G or 5G, cell) and to the user-plane setup in force; the **Speed tests** page under **Packet core** lists, filters, summarises and exports them as CSV, **Server** there sets the port, the data networks and the test parameters (duration, streams, overhead) without the wizard, and **Settings** sets how many results and how many days are kept (10000 and 90 by default). See *Speed test results* in the built-in documentation.
 
 ![Core settings: the Speed test card](../images/screenshots/speed-test.png)
 
