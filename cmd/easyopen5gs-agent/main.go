@@ -50,6 +50,13 @@ func main() {
 		defer stop()
 		exitOn(iperfsrv.Command(ctx, flag.Args()[1:]))
 		return
+	case "ha":
+		// The high-availability controller (easyopen5gs-ha.service): root,
+		// on a node of a pair; exits at once on a single node.
+		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+		defer stop()
+		exitOn(haCommand(ctx, flag.Args()[1:]))
+		return
 	}
 	if *showVersion {
 		fmt.Println(version.Version, version.Commit)
