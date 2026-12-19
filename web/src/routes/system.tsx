@@ -7,6 +7,7 @@ import { useCan } from "@/lib/auth";
 import { fmtBytes, fmtDuration, fmtTime } from "@/lib/utils";
 import { Page } from "@/components/layout/AppShell";
 import { OSUpdatesCard } from "@/components/system/OSUpdates";
+import { HighAvailabilityTab, useHARole } from "@/components/ha/HighAvailability";
 import { BackupTab } from "@/components/backup/FullBackups";
 import { PageDrafts, useDraftSection } from "@/components/layout/PageDrafts";
 import { AuditHistoryButton } from "@/components/history/AuditHistory";
@@ -415,8 +416,11 @@ export function SystemPage() {
   }, [moved, navigate]);
   // Backup & restore needs backup.full (admin only).
   const backups = can("backup.full");
+  // High availability shows only on a node that is part of a pair.
+  const paired = useHARole().data?.paired === true && can("ha.read");
   const tab: Tab =
-    search.tab && search.tab !== "time" && (search.tab !== "backup" || backups)
+    search.tab && search.tab !== "time" && (search.tab !== "backup" || backups) &&
+    (search.tab !== "ha" || paired)
       ? search.tab
       : "host";
   const setTab = (t: Tab) =>
@@ -451,6 +455,7 @@ export function SystemPage() {
             ...(backups
               ? [{ value: "backup" as const, label: "Backup & restore" }]
               : []),
+            ...(paired ? [{ value: "ha" as const, label: "High availability" }] : []),
             { value: "about", label: "About" },
           ]}
         />
@@ -466,6 +471,7 @@ export function SystemPage() {
           <BackupTab />
         </PageDrafts>
       )}
+      {tab === "ha" && <HighAvailabilityTab />}
       {tab === "about" && <AboutTab />}
     </Page>
   );

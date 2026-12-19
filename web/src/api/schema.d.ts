@@ -1731,6 +1731,106 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/ha/fence-test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Test that this node can fence its peer
+         * @description The controller reads the peer VM's state through the hypervisor and checks it may stop it; nothing is stopped. Audited as ha.fence_test. Needs ha.write (admin role only).
+         */
+        post: operations["testHAFencing"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ha/maintenance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Turn maintenance mode on or off
+         * @description In maintenance mode the controller makes no automatic failover decisions (the pair is being upgraded). Audited as ha.maintenance. Needs ha.write (admin role only).
+         */
+        post: operations["setHAMaintenance"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ha/role": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * This node's role in its high-availability pair (public)
+         * @description Needs no sign-in. A single node answers paired=false. On a pair the answer comes from the controller's published status; a missing or stale status reads as role unknown (not active). The standby's web UI and API clients that store both node addresses use it to find the active node.
+         */
+        get: operations["getHARole"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ha/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * This node's high-availability status, with its view of the peer
+         * @description Role, term, OSPF adjacency, health and failing units, heartbeats per path, replication position, the peer VM's state, maintenance mode and the last transition with its reason. The standby serves the same answer read-only without a sign-in (it holds no secrets). Needs ha.read.
+         */
+        get: operations["getHAStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ha/switchover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Switch the pair over to the other node
+         * @description Asks the controller for a planned switchover: this active node demotes and the standby takes over, once its data is current. Every UE re-attaches. Audited as ha.switchover. Needs ha.write (admin role only).
+         */
+        post: operations["switchoverHA"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/history/{kind}": {
         parameters: {
             query?: never;
@@ -6371,6 +6471,128 @@ export interface components {
             error?: string;
             up: boolean;
             version?: string;
+        };
+        HAFenceTestResult: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/HAFenceTestResult.json
+             */
+            readonly $schema?: string;
+            /** @description What the test found. */
+            detail: string;
+            /** @description True when the controller can read the peer VM and has the right to stop it. */
+            ok: boolean;
+        };
+        HAHealth: {
+            detail?: string;
+            failing?: string[];
+            ok: boolean;
+        };
+        HAMaintenanceInput: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/HAMaintenanceInput.json
+             */
+            readonly $schema?: string;
+            /** @description True: no automatic failover and no promotion while you work on the pair (upgrades). False: back to normal. */
+            on: boolean;
+        };
+        HAOSPF: {
+            full: boolean;
+            peer_stubs_gone: boolean;
+        };
+        HAPeerView: {
+            bad_mac: boolean;
+            health: components["schemas"]["HAHealth"];
+            management: string;
+            node: string;
+            ospf: components["schemas"]["HAOSPF"];
+            position: components["schemas"]["HAPosition"];
+            role: string;
+            /** Format: date-time */
+            seen_link: string;
+            /** Format: date-time */
+            seen_mgmt: string;
+            /** Format: int64 */
+            term: number;
+            vm_state?: string;
+        };
+        HAPosition: {
+            mariadb: string;
+            /** Format: date-time */
+            mongo: string;
+        };
+        HARoleInfo: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/HARoleInfo.json
+             */
+            readonly $schema?: string;
+            /** @description This node's id in the pair: a or b. */
+            node: string;
+            /** @description True when this host is one node of a high-availability pair (it has a node identity). A single node answers false and the rest is empty. */
+            paired: boolean;
+            /** @description The other node's management address (its web UI and API), where the active node is when this one is standby. */
+            peer_management: string;
+            /** @description active, standby, promoting, demoting or fault; unknown when the controller's status is missing or older than five seconds (a node in that state is treated as not active). */
+            role: string;
+            /**
+             * Format: int64
+             * @description The pair's term: raised by every promotion.
+             */
+            term: number;
+        };
+        HAStatus: {
+            health: components["schemas"]["HAHealth"];
+            last_transition: components["schemas"]["HATransition"];
+            maintenance: boolean;
+            node: string;
+            ospf: components["schemas"]["HAOSPF"];
+            peer: components["schemas"]["HAPeerView"];
+            position: components["schemas"]["HAPosition"];
+            role: string;
+            /** Format: int64 */
+            term: number;
+            /** Format: date-time */
+            updated: string;
+        };
+        HAStatusBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/HAStatusBody.json
+             */
+            readonly $schema?: string;
+            /** @description Why the status is missing or stale. */
+            detail?: string;
+            /** @description False on a single node: there is no status. */
+            paired: boolean;
+            /** @description True when the controller did not answer and the status is the last one it published (or none): the figures may be old. */
+            stale: boolean;
+            /** @description This node's own view, including what it last heard from its peer. */
+            status: components["schemas"]["HAStatus"];
+        };
+        HASwitchoverResult: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/HASwitchoverResult.json
+             */
+            readonly $schema?: string;
+            /** @description True when the controller started the switchover. The standby takes over within seconds; follow it on GET /ha/status. */
+            accepted: boolean;
+            /** @description Why a switchover was refused (peer not caught up, maintenance, not active...), or a note when accepted. */
+            reason: string;
+        };
+        HATransition: {
+            /** Format: date-time */
+            at: string;
+            from: string;
+            reason: string;
+            to: string;
         };
         HistoryCheck: {
             command: string;
@@ -16016,6 +16238,155 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UELookup"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    testHAFencing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HAFenceTestResult"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    setHAMaintenance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HAMaintenanceInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HAStatusBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getHARole: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HARoleInfo"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getHAStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HAStatusBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    switchoverHA: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HASwitchoverResult"];
                 };
             };
             /** @description Error */

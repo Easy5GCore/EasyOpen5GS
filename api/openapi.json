@@ -5920,6 +5920,347 @@
         ],
         "type": "object"
       },
+      "HAFenceTestResult": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/HAFenceTestResult.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "detail": {
+            "description": "What the test found.",
+            "type": "string"
+          },
+          "ok": {
+            "description": "True when the controller can read the peer VM and has the right to stop it.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok",
+          "detail"
+        ],
+        "type": "object"
+      },
+      "HAHealth": {
+        "additionalProperties": false,
+        "properties": {
+          "detail": {
+            "type": "string"
+          },
+          "failing": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "ok": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "type": "object"
+      },
+      "HAMaintenanceInput": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/HAMaintenanceInput.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "on": {
+            "description": "True: no automatic failover and no promotion while you work on the pair (upgrades). False: back to normal.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "on"
+        ],
+        "type": "object"
+      },
+      "HAOSPF": {
+        "additionalProperties": false,
+        "properties": {
+          "full": {
+            "type": "boolean"
+          },
+          "peer_stubs_gone": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "full",
+          "peer_stubs_gone"
+        ],
+        "type": "object"
+      },
+      "HAPeerView": {
+        "additionalProperties": false,
+        "properties": {
+          "bad_mac": {
+            "type": "boolean"
+          },
+          "health": {
+            "$ref": "#/components/schemas/HAHealth"
+          },
+          "management": {
+            "type": "string"
+          },
+          "node": {
+            "type": "string"
+          },
+          "ospf": {
+            "$ref": "#/components/schemas/HAOSPF"
+          },
+          "position": {
+            "$ref": "#/components/schemas/HAPosition"
+          },
+          "role": {
+            "type": "string"
+          },
+          "seen_link": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "seen_mgmt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "term": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "vm_state": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "node",
+          "role",
+          "term",
+          "management",
+          "seen_link",
+          "seen_mgmt",
+          "bad_mac",
+          "position",
+          "ospf",
+          "health"
+        ],
+        "type": "object"
+      },
+      "HAPosition": {
+        "additionalProperties": false,
+        "properties": {
+          "mariadb": {
+            "type": "string"
+          },
+          "mongo": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mariadb",
+          "mongo"
+        ],
+        "type": "object"
+      },
+      "HARoleInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/HARoleInfo.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "node": {
+            "description": "This node's id in the pair: a or b.",
+            "type": "string"
+          },
+          "paired": {
+            "description": "True when this host is one node of a high-availability pair (it has a node identity). A single node answers false and the rest is empty.",
+            "type": "boolean"
+          },
+          "peer_management": {
+            "description": "The other node's management address (its web UI and API), where the active node is when this one is standby.",
+            "type": "string"
+          },
+          "role": {
+            "description": "active, standby, promoting, demoting or fault; unknown when the controller's status is missing or older than five seconds (a node in that state is treated as not active).",
+            "type": "string"
+          },
+          "term": {
+            "description": "The pair's term: raised by every promotion.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "paired",
+          "node",
+          "role",
+          "term",
+          "peer_management"
+        ],
+        "type": "object"
+      },
+      "HAStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "health": {
+            "$ref": "#/components/schemas/HAHealth"
+          },
+          "last_transition": {
+            "$ref": "#/components/schemas/HATransition"
+          },
+          "maintenance": {
+            "type": "boolean"
+          },
+          "node": {
+            "type": "string"
+          },
+          "ospf": {
+            "$ref": "#/components/schemas/HAOSPF"
+          },
+          "peer": {
+            "$ref": "#/components/schemas/HAPeerView"
+          },
+          "position": {
+            "$ref": "#/components/schemas/HAPosition"
+          },
+          "role": {
+            "type": "string"
+          },
+          "term": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "updated": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "node",
+          "role",
+          "term",
+          "maintenance",
+          "updated",
+          "ospf",
+          "health",
+          "position",
+          "peer",
+          "last_transition"
+        ],
+        "type": "object"
+      },
+      "HAStatusBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/HAStatusBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "detail": {
+            "description": "Why the status is missing or stale.",
+            "type": "string"
+          },
+          "paired": {
+            "description": "False on a single node: there is no status.",
+            "type": "boolean"
+          },
+          "stale": {
+            "description": "True when the controller did not answer and the status is the last one it published (or none): the figures may be old.",
+            "type": "boolean"
+          },
+          "status": {
+            "$ref": "#/components/schemas/HAStatus",
+            "description": "This node's own view, including what it last heard from its peer."
+          }
+        },
+        "required": [
+          "paired",
+          "stale",
+          "status"
+        ],
+        "type": "object"
+      },
+      "HASwitchoverResult": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/HASwitchoverResult.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "accepted": {
+            "description": "True when the controller started the switchover. The standby takes over within seconds; follow it on GET /ha/status.",
+            "type": "boolean"
+          },
+          "reason": {
+            "description": "Why a switchover was refused (peer not caught up, maintenance, not active...), or a note when accepted.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "accepted",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "HATransition": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "from": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "at",
+          "reason"
+        ],
+        "type": "object"
+      },
       "HistoryCheck": {
         "additionalProperties": false,
         "properties": {
@@ -26629,6 +26970,181 @@
           "core"
         ],
         "x-permission": "subscribers.read"
+      }
+    },
+    "/ha/fence-test": {
+      "post": {
+        "description": "The controller reads the peer VM's state through the hypervisor and checks it may stop it; nothing is stopped. Audited as ha.fence_test. Needs ha.write (admin role only).",
+        "operationId": "testHAFencing",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HAFenceTestResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Test that this node can fence its peer",
+        "tags": [
+          "high-availability"
+        ],
+        "x-permission": "ha.write"
+      }
+    },
+    "/ha/maintenance": {
+      "post": {
+        "description": "In maintenance mode the controller makes no automatic failover decisions (the pair is being upgraded). Audited as ha.maintenance. Needs ha.write (admin role only).",
+        "operationId": "setHAMaintenance",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HAMaintenanceInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HAStatusBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Turn maintenance mode on or off",
+        "tags": [
+          "high-availability"
+        ],
+        "x-permission": "ha.write"
+      }
+    },
+    "/ha/role": {
+      "get": {
+        "description": "Needs no sign-in. A single node answers paired=false. On a pair the answer comes from the controller's published status; a missing or stale status reads as role unknown (not active). The standby's web UI and API clients that store both node addresses use it to find the active node.",
+        "operationId": "getHARole",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HARoleInfo"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "This node's role in its high-availability pair (public)",
+        "tags": [
+          "high-availability"
+        ],
+        "x-public": true
+      }
+    },
+    "/ha/status": {
+      "get": {
+        "description": "Role, term, OSPF adjacency, health and failing units, heartbeats per path, replication position, the peer VM's state, maintenance mode and the last transition with its reason. The standby serves the same answer read-only without a sign-in (it holds no secrets). Needs ha.read.",
+        "operationId": "getHAStatus",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HAStatusBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "This node's high-availability status, with its view of the peer",
+        "tags": [
+          "high-availability"
+        ],
+        "x-permission": "ha.read"
+      }
+    },
+    "/ha/switchover": {
+      "post": {
+        "description": "Asks the controller for a planned switchover: this active node demotes and the standby takes over, once its data is current. Every UE re-attaches. Audited as ha.switchover. Needs ha.write (admin role only).",
+        "operationId": "switchoverHA",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HASwitchoverResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Switch the pair over to the other node",
+        "tags": [
+          "high-availability"
+        ],
+        "x-permission": "ha.write"
       }
     },
     "/history/{kind}": {

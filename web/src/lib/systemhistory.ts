@@ -18,6 +18,7 @@ export const systemHistoryGroups: AuditGroup[] = [
     label: "Backup & restore",
     actions: ["backup.schedule", "backup.age_key", "backup.settings", "backup.target.", "backup.restore"],
   },
+  { key: "ha", label: "High availability", actions: ["ha."] },
 ];
 
 /** The audit record fields the history reads. */
@@ -104,6 +105,12 @@ export function describeSystemChange(r: AuditEntry): { what: string; detail: str
       return { what: "Made a new SSH key for a target", detail: target };
     case "backup.restore":
       return { what: "Started a restore from a full backup", detail: "" };
+    case "ha.switchover":
+      return { what: "Switched the pair over", detail: str(d.reason) };
+    case "ha.maintenance":
+      return { what: d.on === true ? "Turned maintenance mode on" : "Turned maintenance mode off", detail: "" };
+    case "ha.fence_test":
+      return { what: "Tested fencing", detail: str(d.detail) };
     default:
       return { what: r.action, detail: str(r.target_id) };
   }
