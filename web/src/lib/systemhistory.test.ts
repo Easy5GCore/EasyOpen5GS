@@ -6,7 +6,7 @@ import { describeSystemChange, schedule, systemHistoryGroups } from "./systemhis
 test("every group reads at least one audit action", () => {
   assert.deepEqual(
     systemHistoryGroups.map((g) => g.key),
-    ["host", "tls", "backup"],
+    ["host", "tls", "backup", "ha"],
   );
   for (const g of systemHistoryGroups) assert.ok(g.actions.length > 0, g.key);
 });

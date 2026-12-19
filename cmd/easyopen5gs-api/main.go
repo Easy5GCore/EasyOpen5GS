@@ -18,6 +18,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -28,6 +29,7 @@ import (
 	"github.com/Easy5GCore/EasyOpen5GS/internal/auth"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/configengine"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/db"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/hactl"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/iperflog"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/jobs"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/logging"
@@ -44,6 +46,13 @@ import (
 	"github.com/Easy5GCore/EasyOpen5GS/internal/version"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/ws"
 )
+
+// exitModeChange is the exit status of an API that stops because its HA mode
+// changed (standby to active or back): the unit restarts it on that status
+// (RestartForceExitStatus) without counting a failure (SuccessExitStatus).
+const exitModeChange = 75
+
+var errModeChange = errors.New("high-availability role changed; restarting in the other mode")
 
 // frrExporterPort is prometheus-frr-exporter's port (L3 mode).
 const frrExporterPort = 9342
@@ -67,6 +76,10 @@ func main() {
 		return
 	}
 	if err := run(*cfgPath); err != nil {
+		if errors.Is(err, errModeChange) {
+			fmt.Fprintln(os.Stderr, "easyopen5gs-api:", err)
+			os.Exit(exitModeChange)
+		}
 		fmt.Fprintln(os.Stderr, "easyopen5gs-api:", err)
 		os.Exit(1)
 	}
@@ -83,6 +96,29 @@ func run(cfgPath string) error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
+
+	// High availability: a paired node whose controller does not publish the
+	// role "active" runs as the standby (no database access at all: its
+	// MariaDB is a read-only replica). A single node (no node.yaml) is
+	// unchanged.
+	ctl := hactl.Control{}
+	mode, err := ctl.Mode()
+	if err != nil {
+		return fmt.Errorf("high availability: %w", err)
+	}
+	if mode.Standby() {
+		return runStandby(ctx, cfg, log, ctl)
+	}
+	var modeChanged atomic.Bool
+	if mode.Paired {
+		go func() {
+			if ctl.Watch(ctx, true) {
+				log.Warn("this node is no longer active: restarting as the standby")
+				modeChanged.Store(true)
+				stop()
+			}
+		}()
+	}
 
 	kek, err := secrets.LoadKEK(cfg.Secrets.KEKCredential, cfg.Secrets.KEKFile)
 	if err != nil {
@@ -167,58 +203,15 @@ func run(cfgPath string) error {
 		return err
 	}
 
-	// The UI certificate: created self-signed on first start, then replaced
-	// from the GUI (appliance CA or upload) without a restart.
-	var tlsStore *tlsutil.Store
-	if !cfg.HTTP.Insecure {
-		host, _, _ := net.SplitHostPort(cfg.HTTP.Listen)
-		var ips []net.IP
-		if ip := net.ParseIP(host); ip != nil && !ip.IsLoopback() && !ip.IsUnspecified() {
-			ips = append(ips, ip)
-		}
-		created, err := tlsutil.EnsureSelfSigned(cfg.HTTP.TLSCert, cfg.HTTP.TLSKey, ips)
-		if err != nil {
-			return fmt.Errorf("tls: %w", err)
-		}
-		if tlsStore, err = tlsutil.NewStore(cfg.HTTP.TLSCert, cfg.HTTP.TLSKey); err != nil {
-			return fmt.Errorf("tls: %w", err)
-		}
-		if created {
-			// A fresh install: serve a certificate from the appliance CA right
-			// away, so trusting the downloadable CA once is enough.
-			if _, err := tlsStore.Issue(tlsutil.HostNames(), append(ips, net.IPv4(127, 0, 0, 1))); err != nil {
-				log.Warn("issuing the first UI certificate from the appliance CA failed; serving a self-signed one", "err", err)
-			} else {
-				log.Info("issued the UI certificate from the appliance CA", "cert", cfg.HTTP.TLSCert)
-			}
-		}
-		if renewed, err := tlsStore.RenewIfDue(); err != nil {
-			log.Warn("renewing the UI certificate failed", "err", err)
-		} else if renewed {
-			log.Info("renewed the UI certificate from the appliance CA")
-		}
-		go func() {
-			t := time.NewTicker(24 * time.Hour)
-			defer t.Stop()
-			for {
-				select {
-				case <-ctx.Done():
-					return
-				case <-t.C:
-					if renewed, err := tlsStore.RenewIfDue(); err != nil {
-						log.Warn("renewing the UI certificate failed", "err", err)
-					} else if renewed {
-						log.Info("renewed the UI certificate from the appliance CA")
-					}
-				}
-			}
-		}()
+	tlsStore, err := setupTLS(ctx, cfg, log)
+	if err != nil {
+		return err
 	}
 
 	deps := api.Deps{
 		Config: cfg, DB: database, Auth: authSvc, Audit: auditLog, Agent: agent, Jobs: runner, Hub: hub, Network: netSvc, TLS: tlsStore,
 		Config2: engine, Secrets: store, Log: log, SetupToken: setup.get, SetupDone: setup.done, Logs: logSvc,
-		Core: prov,
+		Core: prov, HA: ctl,
 	}
 	deps.SubsStatus = api.NewSubsStatus("", agent, netSvc, prov)
 	deps.Link = api.NewLink(deps) // the EasyIMS link (/link/*)
@@ -361,6 +354,70 @@ func run(cfgPath string) error {
 	_ = srv.Shutdown(shCtx)
 	bg.Wait()
 	runner.Wait()
+	if modeChanged.Load() {
+		return errModeChange
+	}
+	return nil
+}
+
+// runStandby serves the standby node's API (see api.StandbyHandler): no
+// migrations, no role seeding, no database connection and no background
+// writer; only the UI, /healthz and the HA role and status. It returns
+// errModeChange when this node becomes active.
+func runStandby(ctx context.Context, cfg appconfig.Config, log *slog.Logger, ctl hactl.Control) error {
+	log.Info("high availability: this node is not active; serving the standby page only")
+	ctx, stop := context.WithCancel(ctx)
+	defer stop()
+	tlsStore, err := setupTLS(ctx, cfg, log)
+	if err != nil {
+		return err
+	}
+	handler := api.NewServer(api.Deps{Config: cfg, Log: log, HA: ctl}).StandbyHandler()
+	srv := &http.Server{
+		Addr:              cfg.HTTP.Listen,
+		Handler:           handler,
+		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       120 * time.Second,
+		ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelWarn),
+	}
+	ln, err := net.Listen("tcp", cfg.HTTP.Listen)
+	if err != nil {
+		return err
+	}
+	var changed atomic.Bool
+	go func() {
+		if ctl.Watch(ctx, false) {
+			log.Info("this node is now active: restarting in normal mode")
+			changed.Store(true)
+			stop()
+		}
+	}()
+	errCh := make(chan error, 1)
+	go func() {
+		if cfg.HTTP.Insecure {
+			errCh <- srv.Serve(ln)
+			return
+		}
+		if tlsStore == nil {
+			errCh <- errors.New("tls: no certificate store")
+			return
+		}
+		srv.TLSConfig = &tls.Config{MinVersion: tls.VersionTLS12, GetCertificate: tlsStore.GetCertificate}
+		errCh <- srv.ServeTLS(ln, "", "")
+	}()
+	select {
+	case <-ctx.Done():
+	case err := <-errCh:
+		if !errors.Is(err, http.ErrServerClosed) {
+			return err
+		}
+	}
+	shCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	_ = srv.Shutdown(shCtx)
+	if changed.Load() {
+		return errModeChange
+	}
 	return nil
 }
 
@@ -424,4 +481,55 @@ func (s *setupToken) done() {
 	if err := os.Remove(s.path); err != nil && !errors.Is(err, os.ErrNotExist) {
 		s.log.Warn("remove setup token", "err", err)
 	}
+}
+
+// setupTLS creates (first start), renews and serves the UI certificate; nil
+// when the API serves plain HTTP (development).
+func setupTLS(ctx context.Context, cfg appconfig.Config, log *slog.Logger) (*tlsutil.Store, error) {
+	var tlsStore *tlsutil.Store
+	if !cfg.HTTP.Insecure {
+		host, _, _ := net.SplitHostPort(cfg.HTTP.Listen)
+		var ips []net.IP
+		if ip := net.ParseIP(host); ip != nil && !ip.IsLoopback() && !ip.IsUnspecified() {
+			ips = append(ips, ip)
+		}
+		created, err := tlsutil.EnsureSelfSigned(cfg.HTTP.TLSCert, cfg.HTTP.TLSKey, ips)
+		if err != nil {
+			return nil, fmt.Errorf("tls: %w", err)
+		}
+		if tlsStore, err = tlsutil.NewStore(cfg.HTTP.TLSCert, cfg.HTTP.TLSKey); err != nil {
+			return nil, fmt.Errorf("tls: %w", err)
+		}
+		if created {
+			// A fresh install: serve a certificate from the appliance CA right
+			// away, so trusting the downloadable CA once is enough.
+			if _, err := tlsStore.Issue(tlsutil.HostNames(), append(ips, net.IPv4(127, 0, 0, 1))); err != nil {
+				log.Warn("issuing the first UI certificate from the appliance CA failed; serving a self-signed one", "err", err)
+			} else {
+				log.Info("issued the UI certificate from the appliance CA", "cert", cfg.HTTP.TLSCert)
+			}
+		}
+		if renewed, err := tlsStore.RenewIfDue(); err != nil {
+			log.Warn("renewing the UI certificate failed", "err", err)
+		} else if renewed {
+			log.Info("renewed the UI certificate from the appliance CA")
+		}
+		go func() {
+			t := time.NewTicker(24 * time.Hour)
+			defer t.Stop()
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case <-t.C:
+					if renewed, err := tlsStore.RenewIfDue(); err != nil {
+						log.Warn("renewing the UI certificate failed", "err", err)
+					} else if renewed {
+						log.Info("renewed the UI certificate from the appliance CA")
+					}
+				}
+			}
+		}()
+	}
+	return tlsStore, nil
 }

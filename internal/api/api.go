@@ -24,6 +24,7 @@ import (
 	"github.com/Easy5GCore/EasyOpen5GS/internal/audit"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/auth"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/configengine"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/hactl"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/iperflog"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/iperfrun"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/jobs"
@@ -78,6 +79,9 @@ type Deps struct {
 	IPerfLog *iperflog.Service
 	// IPerfRun runs the core's own iperf3 client toward a phone (nil: the run endpoints answer 503).
 	IPerfRun *iperfrun.Manager
+	// HA reaches this node's high-availability controller (the zero value
+	// uses the default paths; a single node has none and answers paired=false).
+	HA hactl.Control
 }
 
 // Server holds the router and dependencies.
@@ -260,6 +264,10 @@ func (s *Server) handler() http.Handler {
 			if strings.HasSuffix(t.PkgPath(), "/internal/iperfrun") && !strings.HasPrefix(name, "IPerf") {
 				return "IPerf" + name
 			}
+			// The high-availability pair: HAStatus, HAHealth, HAOSPF...
+			if strings.HasSuffix(t.PkgPath(), "/internal/ha") && !strings.HasPrefix(name, "HA") {
+				return "HA" + name
+			}
 			// Backups (ADR-0032/0034): BackupManifest, SshHostKeyInfo...
 			if strings.HasSuffix(t.PkgPath(), "/internal/sshkeys") {
 				return "Ssh" + name
@@ -299,6 +307,7 @@ func (s *Server) handler() http.Handler {
 		s.registerSpeedTests()
 		s.registerIPerf()
 		s.registerServiceAccounts()
+		s.registerHA()
 	})
 
 	// Grafana: the EasyOpen5GS session, no CSRF token (Grafana's frontend
