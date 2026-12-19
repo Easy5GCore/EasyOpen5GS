@@ -174,9 +174,18 @@ export function makeRouter(qc: QueryClient) {
       }),
       createRoute({
         getParentRoute: () => app,
-        path: "/iperf",
+        path: "/speedtests/iperf",
         component: () => <IPerfPage />,
         validateSearch: validateIPerfSearch,
+      }),
+      // iperf3 lives under Speed tests; the old address still works.
+      createRoute({
+        getParentRoute: () => app,
+        path: "/iperf",
+        validateSearch: validateIPerfSearch,
+        beforeLoad: ({ search }) => {
+          throw redirect({ to: "/speedtests/iperf", search, replace: true });
+        },
       }),
       createRoute({
         getParentRoute: () => app,

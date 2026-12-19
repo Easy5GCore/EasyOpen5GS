@@ -114,7 +114,7 @@ export function exportURL(f: IPerfFilter, now: Date = new Date()): string {
 
 export type IPerfTab = 'results' | 'live' | 'run' | 'summary' | 'server' | 'help'
 
-/** validateIPerfSearch keeps the tab and a UE filter in the URL (/iperf?imsi=...), so the subscriber page can link to it. */
+/** validateIPerfSearch keeps the tab and a UE filter in the URL (/speedtests/iperf?imsi=...), so the subscriber page can link to it. */
 export function validateIPerfSearch(s: Record<string, unknown>): { tab?: Exclude<IPerfTab, 'results'>; imsi?: string; setup?: string } {
   const out: { tab?: Exclude<IPerfTab, 'results'>; imsi?: string; setup?: string } = {}
   if (s.tab === 'live' || s.tab === 'run' || s.tab === 'summary' || s.tab === 'server' || s.tab === 'help') out.tab = s.tab

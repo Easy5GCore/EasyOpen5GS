@@ -3,6 +3,7 @@
 // RAT (4G or 5G, at the start and the end) and the user-plane setup. Results,
 // Live, Summary, Server (the core plan's iperf block, deployed like the rest
 // of the plan) and Help (the phone commands).
+import { SpeedToolSwitch } from "@/components/speedtests/ToolSwitch";
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
@@ -330,7 +331,7 @@ function ResultsTab({ f, write, query }: { f: IPerfFilter; write: boolean; query
                   <Td>
                     <div className={row.known ? "font-medium" : "font-medium text-fg-muted"}>
                       {row.known ? (
-                        <Link to="/iperf" search={{ imsi: row.imsi }} className="hover:underline" title="All tests of this UE">
+                        <Link to="/speedtests/iperf" search={{ imsi: row.imsi }} className="hover:underline" title="All tests of this UE">
                           {row.ueName}
                         </Link>
                       ) : (
@@ -818,14 +819,14 @@ export function IPerfPage() {
   const summary = useSummary(query);
   const all = useSummary({});
   const setups = (all.data?.by_setup ?? []).filter((g) => g.key).map((g) => ({ key: g.key, label: g.label }));
-  const setTab = (t: IPerfTab) => void navigate({ to: "/iperf", search: t === "results" ? {} : { tab: t }, replace: true });
+  const setTab = (t: IPerfTab) => void navigate({ to: "/speedtests/iperf", search: t === "results" ? {} : { tab: t }, replace: true });
   const qc = useQueryClient();
   return (
     <Page wide>
       <PageHeader
         icon={<Activity className="size-4.5" />}
-        title="iperf3"
-        description="A built-in iperf3 server on the UE pools' gateway addresses. Every test a phone runs is logged with its statistics, the UE that ran it, its RAT (4G or 5G) and the user-plane setup in force."
+        title="Speed tests"
+        description="iperf3: a built-in iperf3 server on the UE pools' gateway addresses. Every test a phone runs is logged with its statistics, the UE that ran it, its RAT (4G or 5G) and the user-plane setup in force."
         actions={
           <>
             <Button
@@ -845,6 +846,7 @@ export function IPerfPage() {
           </>
         }
       />
+      <SpeedToolSwitch value="iperf" />
       <div className="mb-4 flex justify-center">
         <Segmented
           value={tab}

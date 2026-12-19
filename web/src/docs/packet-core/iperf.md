@@ -2,11 +2,11 @@
 title: iperf3 server
 summary: A built-in iperf3 server on the UE pools' gateway addresses, a phone command builder, and Run test (the core's own iperf3 client toward a phone's iperf3 server, with the rate under your control in both directions); every test is logged with full statistics, the UE that ran it, its RAT (4G or 5G) and the user-plane setup, with live view, summary and history; every setting, column and field explained.
 order: 9
-routes: [/iperf]
+routes: [/speedtests/iperf]
 tags: [iperf, run test, command builder, bitrate, rate, -b, core-initiated, iperf3, throughput, UDP, TCP, bidir, reverse, retransmits, RTT, cwnd, jitter, loss, RAT, 4G, 5G, LTE, NR, live, instances, ports, 5201, firewall, gateway, ogstun, UE pool, speed test]
 ---
 
-The **iperf3** page (under **Packet core**, after **Speed tests**) is a built-in [iperf3](https://iperf.fr) server for phones. A phone with a data session runs any iperf3 client app against the core's gateway address (for the default internet pool, `10.45.0.1`) and measures what the radio, the UPF and the core carry. Unlike the [speed test](/docs/packet-core/speed-test) page it gives you the full iperf3 toolbox: TCP and UDP, upload, download and both ways at once, several streams, a fixed UDP rate. **Every test is logged** with its statistics, the UE that ran it and the RAT it ran on, so results compare themselves.
+The **iperf3** tool of **Speed tests** (under **Packet core**; pick **iperf3** at the top of the page, next to **Browser test**) is a built-in [iperf3](https://iperf.fr) server for phones. A phone with a data session runs any iperf3 client app against the core's gateway address (for the default internet pool, `10.45.0.1`) and measures what the radio, the UPF and the core carry. Unlike the [speed test](/docs/packet-core/speed-test) page it gives you the full iperf3 toolbox: TCP and UDP, upload, download and both ways at once, several streams, a fixed UDP rate. **Every test is logged** with its statistics, the UE that ran it and the RAT it ran on, so results compare themselves.
 
 The server is **off until you turn it on**. Everything about it is part of the core plan, so it is set in **Data networks** (the **iperf3 server** card) or on the page's **Server** tab: both edit the same settings. Applying them restarts only the iperf3 service and opens or closes its firewall ports; the Open5GS functions are never touched.
 

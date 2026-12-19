@@ -160,7 +160,7 @@ function EditSubscriber({ imsi }: { imsi: string }) {
                 variant="outline"
                 size="sm"
                 title="Every iperf3 test this phone ran, with its RAT and summary"
-                onClick={() => void navigate({ to: "/iperf", search: { imsi } })}
+                onClick={() => void navigate({ to: "/speedtests/iperf", search: { imsi } })}
               >
                 <Activity className="size-3.5" /> iperf3
               </Button>

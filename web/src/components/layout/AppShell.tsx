@@ -166,7 +166,7 @@ const navSections: { key: string; title?: string; items: string[] }[] = [
   {
     key: "core",
     title: "Packet core",
-    items: ["/core", "/subscribers", "/ran", "/dnn", "/ims", "/speedtests", "/iperf", "/suci"],
+    items: ["/core", "/subscribers", "/ran", "/dnn", "/ims", "/speedtests", "/suci"],
   },
   {
     key: "system",
@@ -467,12 +467,6 @@ export function AppShell({ children }: { children: ReactNode }) {
       label: "Speed tests",
       icon: <Zap className="size-4" />,
       perm: "speedtests.read",
-    },
-    {
-      to: "/iperf",
-      label: "iperf3",
-      icon: <Activity className="size-4" />,
-      perm: "iperf.read",
     },
     {
       to: "/suci",

@@ -1,3 +1,4 @@
+import { SpeedToolSwitch } from "@/components/speedtests/ToolSwitch";
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
@@ -663,6 +664,7 @@ export function SpeedTestsPage() {
           </>
         }
       />
+      <SpeedToolSwitch value="browser" />
       <div className="mb-4 flex justify-center">
         <Segmented
           value={tab}
