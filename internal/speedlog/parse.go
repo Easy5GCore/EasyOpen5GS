@@ -31,6 +31,7 @@ func parseMetric(s string, limit float64) (*float64, error) {
 // whether the test was aborted.
 func phases(log string) (dl, ul, ping *int, aborted bool) {
 	for _, line := range strings.Split(log, "\n") {
+		line = strings.TrimSpace(line)
 		if strings.Contains(line, "manually aborted") {
 			aborted = true
 		}

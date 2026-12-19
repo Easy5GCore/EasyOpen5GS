@@ -17891,15 +17891,16 @@
         "additionalProperties": false,
         "properties": {
           "backend": {
-            "description": "socket or native",
+            "description": "socket or native, as the live performance: block of the NF's file says (unknown: the file could not be read)",
             "enum": [
               "socket",
-              "native"
+              "native",
+              "unknown"
             ],
             "type": "string"
           },
           "cpu_affinity": {
-            "description": "CPUs the workers are pinned to; empty: none",
+            "description": "CPUs the workers are pinned to; empty: none. Native backend only",
             "items": {
               "format": "int64",
               "type": "integer"
@@ -17911,23 +17912,29 @@
             "format": "int64",
             "type": "integer"
           },
+          "receive_buffer": {
+            "description": "GTP-U socket receive buffer in bytes, when the live file sets it (either backend)",
+            "format": "int64",
+            "type": "integer"
+          },
           "transmit_batch": {
             "description": "Packets sent per call; 0: the default (16)",
             "format": "int64",
             "type": "integer"
           },
+          "transmit_buffer": {
+            "description": "GTP-U socket send buffer in bytes, when the live file sets it (either backend)",
+            "format": "int64",
+            "type": "integer"
+          },
           "workers": {
-            "description": "Worker threads; 0: automatic",
+            "description": "Worker threads; 0: automatic. Native backend only",
             "format": "int64",
             "type": "integer"
           }
         },
         "required": [
-          "backend",
-          "workers",
-          "cpu_affinity",
-          "receive_batch",
-          "transmit_batch"
+          "backend"
         ],
         "type": "object"
       },

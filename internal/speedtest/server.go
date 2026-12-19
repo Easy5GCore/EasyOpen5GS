@@ -52,6 +52,7 @@ type Server struct {
 	garbage []byte
 	sinks   sync.Pool
 	static  http.Handler
+	times   timings
 	// Report forwards a finished test to the API (nil: results are not kept)
 	// and returns the new result's ID.
 	Report func(ctx context.Context, rep speedlog.Report) (uint64, error)
@@ -118,6 +119,9 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // (any method) and answers with nothing.
 func (s *Server) empty(w http.ResponseWriter, r *http.Request) {
 	noStore(w.Header())
+	start := s.times.clock()
+	ip := clientHost(r)
+	defer func(p phase) { s.times.record(ip, p, start) }(requestPhase(r))
 	if r.Body != nil {
 		bp := s.sinks.Get().(*[]byte)
 		_, _ = io.CopyBuffer(io.Discard, struct{ io.Reader }{r.Body}, *bp)
@@ -141,6 +145,8 @@ func ChunkMiB(q string) int {
 // it: no sleeps, big writes from the shared block.
 func (s *Server) download(w http.ResponseWriter, r *http.Request) {
 	n := ChunkMiB(r.URL.Query().Get("ckSize"))
+	start, ip := s.times.clock(), clientHost(r)
+	defer func() { s.times.record(ip, phaseDown, start) }()
 	h := w.Header()
 	noStore(h)
 	h.Set("Content-Description", "File Transfer")
@@ -165,6 +171,13 @@ func (s *Server) download(w http.ResponseWriter, r *http.Request) {
 func (s *Server) getIP(w http.ResponseWriter, r *http.Request) {
 	noStore(w.Header())
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	host := clientHost(r)
+	s.times.restart(host) // the page asks first: a new test begins
+	_, _ = io.WriteString(w, host)
+}
+
+// clientHost is the request's client address without port or zone.
+func clientHost(r *http.Request) string {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
 		host = r.RemoteAddr
@@ -172,7 +185,7 @@ func (s *Server) getIP(w http.ResponseWriter, r *http.Request) {
 	if i := strings.IndexByte(host, '%'); i >= 0 {
 		host = host[:i]
 	}
-	_, _ = io.WriteString(w, host)
+	return host
 }
 
 // maxReportBytes caps a telemetry post (the page's log is a few KiB).
@@ -204,20 +217,16 @@ func (s *Server) results(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		host = r.RemoteAddr
-	}
-	if i := strings.IndexByte(host, '%'); i >= 0 {
-		host = host[:i]
-	}
+	host := clientHost(r)
 	server := ""
 	if a, ok := r.Context().Value(http.LocalAddrContextKey).(net.Addr); ok {
 		server = a.String()
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 	defer cancel()
+	dl, ul, ping := s.times.take(host)
 	id, err := s.Report(ctx, speedlog.Report{ClientIP: host, ServerAddr: server, UserAgent: r.UserAgent(),
+		DownPhaseMs: dl, UpPhaseMs: ul, PingPhaseMs: ping,
 		Down: r.FormValue("dl"), Up: r.FormValue("ul"), Ping: r.FormValue("ping"), Jitter: r.FormValue("jitter"), Log: r.FormValue("log")})
 	switch {
 	case err == nil:

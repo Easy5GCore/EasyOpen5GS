@@ -56,26 +56,44 @@ func (r speedUEs) Resolve(ctx context.Context, ip netip.Addr) (*speedlog.UE, err
 	return ue, nil
 }
 
-// speedPlane reads the user-plane setup from the core plan in force and the
-// installed core build.
+// speedPlane reads the user-plane setup from what runs: the performance
+// block of the live /etc/open5gs/upf.yaml and sgwu.yaml (a hand edit wins
+// over the core plan, so the plan may differ), and the installed core build.
 type speedPlane struct {
-	applied  func() (*core.Site, bool)
+	readFile func(ctx context.Context, path string) (string, bool)
 	stateDir string
 }
 
-func plane(backend string, workers int, aff []int, rb, tb int) speedlog.Plane {
-	if backend == "" {
-		backend = core.UPFSocket
+// livePlane is one NF's data-plane settings from its live file's content. A
+// missing performance block is the socket backend. The native-only fields
+// (workers, CPU affinity) are reported for the native backend only; the
+// batch sizes are kept when the file sets them.
+func livePlane(nf, content string) speedlog.Plane {
+	perf, err := core.ParsePerformance(nf, content)
+	if err != nil {
+		return speedlog.Plane{Backend: "unknown"}
 	}
-	return speedlog.Plane{Backend: backend, Workers: workers, CPUAffinity: append([]int{}, aff...), ReceiveBatch: rb, TransmitBatch: tb}
+	p := speedlog.Plane{Backend: perf.Backend, ReceiveBatch: perf.ReceiveBatch, TransmitBatch: perf.TransmitBatch,
+		ReceiveBuffer: perf.ReceiveBuffer, TransmitBuffer: perf.TransmitBuffer}
+	if perf.Native() {
+		p.Workers, p.CPUAffinity = perf.Workers, append([]int{}, perf.CPUAffinity...)
+	} else {
+		p.Backend = core.UPFSocket
+		if nf != "upf" { // the SGW-U's batches are not reported for socket
+			p.ReceiveBatch, p.TransmitBatch = 0, 0
+		}
+	}
+	return p
 }
 
-func (p speedPlane) UserPlane(context.Context) speedlog.UserPlane {
-	var u speedlog.UserPlane
-	if p.applied != nil {
-		if site, ok := p.applied(); ok && site != nil {
-			u.UPF = plane(site.UPF.Backend, site.UPF.Workers, site.UPF.CPUAffinity, site.UPF.ReceiveBatch, site.UPF.TransmitBatch)
-			u.SGWU = plane(site.SGWU.Backend, site.SGWU.Workers, site.SGWU.CPUAffinity, site.SGWU.ReceiveBatch, site.SGWU.TransmitBatch)
+func (p speedPlane) UserPlane(ctx context.Context) speedlog.UserPlane {
+	u := speedlog.UserPlane{UPF: speedlog.Plane{Backend: "unknown"}, SGWU: speedlog.Plane{Backend: "unknown"}}
+	if p.readFile != nil {
+		if c, ok := p.readFile(ctx, "/etc/open5gs/upf.yaml"); ok {
+			u.UPF = livePlane("upf", c)
+		}
+		if c, ok := p.readFile(ctx, "/etc/open5gs/sgwu.yaml"); ok {
+			u.SGWU = livePlane("sgwu", c)
 		}
 	}
 	if b, err := os.ReadFile(filepath.Join(p.stateDir, "open5gs-version")); err == nil {
@@ -118,8 +136,18 @@ func NewSpeedLog(d Deps) *speedlog.Service {
 		svc.Resolver = ues
 	}
 	sp := speedPlane{stateDir: d.Config.StateDir}
+	if d.Agent != nil {
+		sp.readFile = func(ctx context.Context, path string) (string, bool) {
+			rc, cancel := context.WithTimeout(ctx, 3*time.Second)
+			defer cancel()
+			fi, err := d.Agent.ReadFile(rc, path)
+			if err != nil || fi == nil || !fi.Exists {
+				return "", false
+			}
+			return fi.Content, true
+		}
+	}
 	if d.Core != nil {
-		sp.applied = d.Core.Applied
 		svc.Pools = func(ctx context.Context) []netip.Prefix {
 			var out []netip.Prefix
 			for _, s := range d.Core.FirewallUEPools(ctx) {

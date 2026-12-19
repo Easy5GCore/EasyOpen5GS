@@ -16,24 +16,28 @@ import (
 
 // Performance is the performance: block of an NF's file.
 type Performance struct {
-	Backend       string
-	Workers       int
-	CPUAffinity   []int
-	N6Steering    string // upf only
-	ReceiveBatch  int
-	TransmitBatch int
+	Backend        string
+	Workers        int
+	CPUAffinity    []int
+	N6Steering     string // upf only
+	ReceiveBatch   int
+	TransmitBatch  int
+	ReceiveBuffer  int // GTP-U socket buffer in bytes; 0: the kernel default
+	TransmitBuffer int
 }
 
 // Native reports whether the block selects the native backend.
 func (p Performance) Native() bool { return p.Backend == UPFNative }
 
 type perfDoc struct {
-	Backend       string `yaml:"backend"`
-	Workers       int    `yaml:"workers"`
-	CPUAffinity   []int  `yaml:"cpu_affinity"`
-	N6Steering    string `yaml:"n6_steering"`
-	ReceiveBatch  int    `yaml:"receive_batch"`
-	TransmitBatch int    `yaml:"transmit_batch"`
+	Backend        string `yaml:"backend"`
+	Workers        int    `yaml:"workers"`
+	CPUAffinity    []int  `yaml:"cpu_affinity"`
+	N6Steering     string `yaml:"n6_steering"`
+	ReceiveBatch   int    `yaml:"receive_batch"`
+	TransmitBatch  int    `yaml:"transmit_batch"`
+	ReceiveBuffer  int    `yaml:"receive_buffer"`
+	TransmitBuffer int    `yaml:"transmit_buffer"`
 }
 
 // ParsePerformance reads the performance block of the "sgwu" or "upf" file
@@ -51,7 +55,7 @@ func ParsePerformance(nf, content string) (Performance, error) {
 		return Performance{Backend: UPFSocket, N6Steering: N6Fixed}, nil
 	}
 	p := Performance{Backend: pd.Backend, Workers: pd.Workers, CPUAffinity: pd.CPUAffinity, N6Steering: pd.N6Steering,
-		ReceiveBatch: pd.ReceiveBatch, TransmitBatch: pd.TransmitBatch}
+		ReceiveBatch: pd.ReceiveBatch, TransmitBatch: pd.TransmitBatch, ReceiveBuffer: pd.ReceiveBuffer, TransmitBuffer: pd.TransmitBuffer}
 	if p.Backend == "" {
 		p.Backend = UPFSocket
 	}

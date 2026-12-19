@@ -19,7 +19,8 @@ const settingsName = "speedtest.results"
 const cols = `id, tested_at, client_ip, server_addr, user_agent, down_mbps, up_mbps, ping_ms, jitter_ms, duration_ms,
  down_phase_ms, up_phase_ms, ping_phase_ms, %s ue_known, imsi, msisdn, device_name, dnn, rat, session_id, cell_id, tac, plmn,
  radio_name, pei, upf_backend, upf_workers, upf_cpu_affinity, upf_recv_batch, upf_xmit_batch, sgwu_backend, sgwu_workers,
- sgwu_cpu_affinity, sgwu_recv_batch, sgwu_xmit_batch, core_version, setup_key`
+ sgwu_cpu_affinity, sgwu_recv_batch, sgwu_xmit_batch, upf_recv_buffer, upf_xmit_buffer, sgwu_recv_buffer, sgwu_xmit_buffer,
+ core_version, setup_key`
 
 func joinInts(v []int) string {
 	s := make([]string, len(v))
@@ -57,15 +58,17 @@ func (s SQLStore) Insert(ctx context.Context, r Result) (uint64, error) {
 	res, err := s.DB.ExecContext(ctx, `INSERT INTO speedtest_results (tested_at, client_ip, server_addr, user_agent, down_mbps, up_mbps,
  ping_ms, jitter_ms, duration_ms, down_phase_ms, up_phase_ms, ping_phase_ms, raw_log, ue_known, imsi, msisdn, device_name, dnn, rat,
  session_id, cell_id, tac, plmn, radio_name, pei, upf_backend, upf_workers, upf_cpu_affinity, upf_recv_batch, upf_xmit_batch,
- sgwu_backend, sgwu_workers, sgwu_cpu_affinity, sgwu_recv_batch, sgwu_xmit_batch, core_version, setup_key)
- VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+ sgwu_backend, sgwu_workers, sgwu_cpu_affinity, sgwu_recv_batch, sgwu_xmit_batch, upf_recv_buffer, upf_xmit_buffer,
+ sgwu_recv_buffer, sgwu_xmit_buffer, core_version, setup_key)
+ VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		r.Time.UTC(), r.ClientIP, r.ServerAddr, r.UserAgent, nullFloat(r.DownMbps), nullFloat(r.UpMbps), nullFloat(r.PingMs),
 		nullFloat(r.JitterMs), r.DurationMs, nullInt(r.DownPhase), nullInt(r.UpPhase), nullInt(r.PingPhase), r.RawLog,
 		r.UE.Known, r.UE.IMSI, strings.Join(r.UE.MSISDN, ","), r.UE.DeviceName, r.UE.DNN, r.UE.RAT, r.UE.SessionID, r.UE.CellID,
 		r.UE.TAC, r.UE.PLMN, r.UE.RadioName, r.UE.PEI,
 		r.UserPlane.UPF.Backend, r.UserPlane.UPF.Workers, joinInts(r.UserPlane.UPF.CPUAffinity), r.UserPlane.UPF.ReceiveBatch,
 		r.UserPlane.UPF.TransmitBatch, r.UserPlane.SGWU.Backend, r.UserPlane.SGWU.Workers, joinInts(r.UserPlane.SGWU.CPUAffinity),
-		r.UserPlane.SGWU.ReceiveBatch, r.UserPlane.SGWU.TransmitBatch, r.UserPlane.CoreVersion, r.UserPlane.Key)
+		r.UserPlane.SGWU.ReceiveBatch, r.UserPlane.SGWU.TransmitBatch, r.UserPlane.UPF.ReceiveBuffer, r.UserPlane.UPF.TransmitBuffer,
+		r.UserPlane.SGWU.ReceiveBuffer, r.UserPlane.SGWU.TransmitBuffer, r.UserPlane.CoreVersion, r.UserPlane.Key)
 	if err != nil {
 		return 0, err
 	}
@@ -131,7 +134,8 @@ func scanResult(sc scanner, withLog bool) (Result, error) {
 	dst = append(dst, &r.UE.Known, &r.UE.IMSI, &msisdn, &r.UE.DeviceName, &r.UE.DNN, &r.UE.RAT, &r.UE.SessionID, &r.UE.CellID,
 		&r.UE.TAC, &r.UE.PLMN, &r.UE.RadioName, &r.UE.PEI, &r.UserPlane.UPF.Backend, &r.UserPlane.UPF.Workers, &upfAff,
 		&r.UserPlane.UPF.ReceiveBatch, &r.UserPlane.UPF.TransmitBatch, &r.UserPlane.SGWU.Backend, &r.UserPlane.SGWU.Workers,
-		&sgwAff, &r.UserPlane.SGWU.ReceiveBatch, &r.UserPlane.SGWU.TransmitBatch, &r.UserPlane.CoreVersion, &r.UserPlane.Key)
+		&sgwAff, &r.UserPlane.SGWU.ReceiveBatch, &r.UserPlane.SGWU.TransmitBatch, &r.UserPlane.UPF.ReceiveBuffer,
+		&r.UserPlane.UPF.TransmitBuffer, &r.UserPlane.SGWU.ReceiveBuffer, &r.UserPlane.SGWU.TransmitBuffer, &r.UserPlane.CoreVersion, &r.UserPlane.Key)
 	if err := sc.Scan(dst...); err != nil {
 		return r, err
 	}

@@ -206,7 +206,9 @@ function ResultDialog({ id, onClose }: { id: number; onClose: () => void }) {
               {row("Ping / jitter", `${fmtMs(r.ping_ms)} / ${fmtMs(r.jitter_ms)}`)}
               {row(
                 "Duration",
-                `${fmtDuration(r.duration_ms)} (download ${fmtDuration(r.down_phase_ms ?? 0)}, upload ${fmtDuration(r.up_phase_ms ?? 0)}, ping ${fmtDuration(r.ping_phase_ms ?? 0)})`,
+                r.duration_ms > 0
+                  ? `${fmtDuration(r.duration_ms)} (download ${fmtDuration(r.down_phase_ms ?? 0)}, upload ${fmtDuration(r.up_phase_ms ?? 0)}, ping ${fmtDuration(r.ping_phase_ms ?? 0)})`
+                  : dash,
               )}
               {row("Browser", r.user_agent || dash)}
               {row(
@@ -218,10 +220,10 @@ function ResultDialog({ id, onClose }: { id: number; onClose: () => void }) {
               {r.ue.known &&
                 row("Session", `${r.ue.dnn || dash}, ${r.ue.rat ? r.ue.rat.toUpperCase() : dash}, ${cellLabel(r.ue)}${r.ue.radio_name ? `, ${r.ue.radio_name}` : ""}`)}
               {row("User-plane setup", r.user_plane.key || dash)}
-              {r.user_plane.upf.cpu_affinity?.length > 0 &&
-                row("UPF CPUs", r.user_plane.upf.cpu_affinity.join(", "))}
-              {r.user_plane.sgwu.cpu_affinity?.length > 0 &&
-                row("SGW-U CPUs", r.user_plane.sgwu.cpu_affinity.join(", "))}
+              {(r.user_plane.upf.cpu_affinity?.length ?? 0) > 0 &&
+                row("UPF CPUs", (r.user_plane.upf.cpu_affinity ?? []).join(", "))}
+              {(r.user_plane.sgwu.cpu_affinity?.length ?? 0) > 0 &&
+                row("SGW-U CPUs", (r.user_plane.sgwu.cpu_affinity ?? []).join(", "))}
             </tbody>
           </table>
           {r.raw_log && (

@@ -145,6 +145,13 @@ func (s *Service) Ingest(ctx context.Context, rep Report) (*Result, error) {
 	if aborted {
 		return nil, ErrAborted
 	}
+	// The server's own timing of the requests wins over the page's log.
+	for _, c := range []struct{ server, page **int }{{&rep.DownPhaseMs, &r.DownPhase}, {&rep.UpPhaseMs, &r.UpPhase}, {&rep.PingPhaseMs, &r.PingPhase}} {
+		if v := *c.server; v != nil && *v >= 0 && *v <= maxMillis {
+			n := *v
+			*c.page = &n
+		}
+	}
 	for _, p := range []*int{r.DownPhase, r.UpPhase, r.PingPhase} {
 		if p != nil {
 			r.DurationMs += *p

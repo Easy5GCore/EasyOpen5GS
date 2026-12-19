@@ -7,6 +7,7 @@ import {
   exportURL,
   filterActive,
   filterQuery,
+  fmtDuration,
   fmtLocal,
   fmtMbps,
   fmtMs,
@@ -197,3 +198,8 @@ test("the retention form is validated", () => {
   assert.match(validateRetention("10", "4000"), /Days to keep/);
   assert.match(validateRetention("10", ""), /Days to keep/);
 });
+
+test('fmtDuration shows a dash for unknown timings', () => {
+  assert.equal(fmtDuration(0), '—')
+  assert.equal(fmtDuration(15500), '15.5 s')
+})

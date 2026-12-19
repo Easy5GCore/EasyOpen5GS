@@ -10634,27 +10634,37 @@ export interface components {
         };
         SpeedTestPlane: {
             /**
-             * @description socket or native
+             * @description socket or native, as the live performance: block of the NF's file says (unknown: the file could not be read)
              * @enum {string}
              */
-            backend: "socket" | "native";
-            /** @description CPUs the workers are pinned to; empty: none */
-            cpu_affinity: number[];
+            backend: "socket" | "native" | "unknown";
+            /** @description CPUs the workers are pinned to; empty: none. Native backend only */
+            cpu_affinity?: number[];
             /**
              * Format: int64
              * @description Packets read per call; 0: the default (16)
              */
-            receive_batch: number;
+            receive_batch?: number;
+            /**
+             * Format: int64
+             * @description GTP-U socket receive buffer in bytes, when the live file sets it (either backend)
+             */
+            receive_buffer?: number;
             /**
              * Format: int64
              * @description Packets sent per call; 0: the default (16)
              */
-            transmit_batch: number;
+            transmit_batch?: number;
             /**
              * Format: int64
-             * @description Worker threads; 0: automatic
+             * @description GTP-U socket send buffer in bytes, when the live file sets it (either backend)
              */
-            workers: number;
+            transmit_buffer?: number;
+            /**
+             * Format: int64
+             * @description Worker threads; 0: automatic. Native backend only
+             */
+            workers?: number;
         };
         SpeedTestResult: {
             /**

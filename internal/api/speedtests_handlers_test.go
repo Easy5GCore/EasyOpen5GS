@@ -10,6 +10,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -19,7 +20,6 @@ import (
 
 	"github.com/Easy5GCore/EasyOpen5GS/internal/audit"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/auth"
-	"github.com/Easy5GCore/EasyOpen5GS/internal/core"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/nfstatus"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/speedlog"
 )
@@ -234,24 +234,60 @@ func TestSpeedPlaneSnapshot(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "open5gs-version"), []byte("2.7.6-test\nbuilt 2026-12-01\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	site := &core.Site{
-		UPF:  core.UPF{Backend: core.UPFNative, Workers: 4, CPUAffinity: []int{4, 5, 6, 7}, ReceiveBatch: 16, TransmitBatch: 8},
-		SGWU: core.SGWU{Backend: core.UPFSocket},
+	files := map[string]string{
+		"/etc/open5gs/upf.yaml":  "upf:\n  performance:\n    backend: native\n    workers: 4\n    cpu_affinity: [8, 9, 10, 11]\n    n6_steering: fixed\n    receive_batch: 16\n    transmit_batch: 16\n",
+		"/etc/open5gs/sgwu.yaml": "sgwu:\n  performance:\n    backend: socket\n    workers: 4\n    cpu_affinity: [8, 9]\n",
 	}
-	u := speedPlane{applied: func() (*core.Site, bool) { return site, true }, stateDir: dir}.UserPlane(context.Background())
-	if u.UPF.Backend != "native" || u.UPF.Workers != 4 || len(u.UPF.CPUAffinity) != 4 || u.UPF.ReceiveBatch != 16 || u.UPF.TransmitBatch != 8 ||
-		u.SGWU.Backend != "socket" || u.CoreVersion != "2.7.6-test" {
+	read := func(_ context.Context, p string) (string, bool) { c, ok := files[p]; return c, ok }
+	u := speedPlane{readFile: read, stateDir: dir}.UserPlane(context.Background())
+	if u.UPF.Backend != "native" || u.UPF.Workers != 4 || len(u.UPF.CPUAffinity) != 4 || u.UPF.ReceiveBatch != 16 || u.UPF.TransmitBatch != 16 ||
+		u.CoreVersion != "2.7.6-test" {
+		t.Errorf("upf %+v", u)
+	}
+	// The socket backend reports no native-only fields, whatever the file's leftovers or the plan say.
+	if !reflect.DeepEqual(u.SGWU, speedlog.Plane{Backend: "socket", CPUAffinity: nil}) {
+		t.Errorf("sgwu %+v", u.SGWU)
+	}
+	u.MakeKey()
+	if u.Key != "UPF native w4 b16/16, SGW-U socket, core 2.7.6-test" {
+		t.Errorf("key %q", u.Key)
+	}
+
+	// A missing performance block is socket; a UPF socket keeps the batches its file sets.
+	files["/etc/open5gs/sgwu.yaml"] = "sgwu:\n  pfcp:\n    server:\n      - address: 192.0.2.1\n"
+	files["/etc/open5gs/upf.yaml"] = "upf:\n  performance: {backend: socket, receive_batch: 32, transmit_batch: 8}\n"
+	u = speedPlane{readFile: read, stateDir: t.TempDir()}.UserPlane(context.Background())
+	if !reflect.DeepEqual(u.SGWU, speedlog.Plane{Backend: "socket", CPUAffinity: nil}) || !reflect.DeepEqual(u.UPF, speedlog.Plane{Backend: "socket", ReceiveBatch: 32, TransmitBatch: 8}) ||
+		u.CoreVersion != "" {
 		t.Errorf("%+v", u)
 	}
-	// The zero value of a plan is the socket backend; no plan or version file leaves the fields empty.
-	site = &core.Site{}
-	u = speedPlane{applied: func() (*core.Site, bool) { return site, true }, stateDir: t.TempDir()}.UserPlane(context.Background())
-	if u.UPF.Backend != "socket" || u.SGWU.Backend != "socket" || u.CoreVersion != "" {
-		t.Errorf("%+v", u)
+
+	// Both native.
+	files["/etc/open5gs/sgwu.yaml"] = "sgwu:\n  performance: {backend: native, workers: 4, receive_batch: 16, transmit_batch: 16}\n"
+	files["/etc/open5gs/upf.yaml"] = files["/etc/open5gs/sgwu.yaml"][:0] + "upf:\n  performance: {backend: native, workers: 4, receive_batch: 16, transmit_batch: 16}\n"
+	u = speedPlane{readFile: read, stateDir: t.TempDir()}.UserPlane(context.Background())
+	u.MakeKey()
+	if u.Key != "UPF native w4 b16/16, SGW-U native w4 b16/16" {
+		t.Errorf("key %q", u.Key)
 	}
-	u = speedPlane{applied: func() (*core.Site, bool) { return nil, false }, stateDir: t.TempDir()}.UserPlane(context.Background())
-	if u.UPF.Backend != "" || u.CoreVersion != "" {
-		t.Errorf("%+v", u)
+
+	// GTP-U socket buffers: reported only when set, on either backend, and part of the key.
+	files["/etc/open5gs/sgwu.yaml"] = "sgwu:\n  performance: {backend: socket, receive_buffer: 4194304}\n"
+	files["/etc/open5gs/upf.yaml"] = "upf:\n  performance: {backend: native, workers: 4, receive_batch: 16, transmit_batch: 16, receive_buffer: 524288, transmit_buffer: 1500000}\n"
+	u = speedPlane{readFile: read, stateDir: t.TempDir()}.UserPlane(context.Background())
+	u.MakeKey()
+	if !reflect.DeepEqual(u.SGWU, speedlog.Plane{Backend: "socket", ReceiveBuffer: 4194304}) || u.UPF.ReceiveBuffer != 524288 || u.UPF.TransmitBuffer != 1500000 {
+		t.Errorf("buffers %+v", u)
+	}
+	if u.Key != "UPF native w4 b16/16 rbuf 512K tbuf 1500000, SGW-U socket rbuf 4M" {
+		t.Errorf("key %q", u.Key)
+	}
+
+	// Unreadable files are reported as unknown, never guessed.
+	u = speedPlane{readFile: func(context.Context, string) (string, bool) { return "", false }, stateDir: t.TempDir()}.UserPlane(context.Background())
+	u.MakeKey()
+	if u.Key != "UPF unknown, SGW-U unknown" {
+		t.Errorf("key %q", u.Key)
 	}
 }
 

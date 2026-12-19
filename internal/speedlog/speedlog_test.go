@@ -481,3 +481,52 @@ func TestCSV(t *testing.T) {
 		t.Errorf("row %v", r)
 	}
 }
+
+// A log as the vendored worker writes it with telemetry_level "full" (one
+// "<epoch ms>: <phase>: <status>, took <n>ms" line per phase, CRLF-tolerant).
+const workerLog = "1766000000000: IP: 192.0.2.5 - private IPv4 access, took 41ms\n" +
+	"1766000001500: dlTest: 312.45, took 15021ms\n" +
+	"1766000017000: ulTest: 48.10, took 15034ms\r\n" +
+	"1766000033000: ping: 24.30 jitter: 3.10, took 1204ms\n"
+
+func TestPhasesWorkerLog(t *testing.T) {
+	dl, ul, ping, ab := phases(workerLog)
+	if dl == nil || ul == nil || ping == nil || *dl != 15021 || *ul != 15034 || *ping != 1204 || ab {
+		t.Errorf("%v %v %v %v", dl, ul, ping, ab)
+	}
+}
+
+func TestServerTimingWinsOverLog(t *testing.T) {
+	svc, _ := newSvc(&MemStore{})
+	d, u, p := 15100, 15200, 1300
+	// No log at all: the server's timing fills the phases.
+	r, err := svc.Ingest(context.Background(), Report{ClientIP: "192.0.2.9", Down: "10", Up: "5", Ping: "20",
+		DownPhaseMs: &d, UpPhaseMs: &u, PingPhaseMs: &p})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if *r.DownPhase != 15100 || *r.UpPhase != 15200 || *r.PingPhase != 1300 || r.DurationMs != 31600 {
+		t.Errorf("%+v", r)
+	}
+	// Both present: the server wins; a phase only the log has is kept.
+	r, err = svc.Ingest(context.Background(), Report{ClientIP: "192.0.2.10", Down: "10", Up: "5", Ping: "20", Log: workerLog, DownPhaseMs: &d})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if *r.DownPhase != 15100 || *r.UpPhase != 15034 || *r.PingPhase != 1204 {
+		t.Errorf("%+v", r)
+	}
+}
+
+func TestKeyBuffers(t *testing.T) {
+	u := UserPlane{UPF: Plane{Backend: "native", Workers: 4, ReceiveBatch: 16, TransmitBatch: 16}, SGWU: Plane{Backend: "socket", ReceiveBuffer: 4 << 20}, CoreVersion: "2.7.6-test"}
+	u.MakeKey()
+	if u.Key != "UPF native w4 b16/16, SGW-U socket rbuf 4M, core 2.7.6-test" {
+		t.Errorf("key %q", u.Key)
+	}
+	u.SGWU.ReceiveBuffer = 0
+	u.MakeKey()
+	if u.Key != "UPF native w4 b16/16, SGW-U socket, core 2.7.6-test" {
+		t.Errorf("no buffer: key %q", u.Key)
+	}
+}

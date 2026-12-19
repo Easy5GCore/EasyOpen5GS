@@ -40,11 +40,13 @@ type UE struct {
 
 // Plane is one user-plane element's data-plane settings.
 type Plane struct {
-	Backend       string `json:"backend" enum:"socket,native" doc:"socket or native"`
-	Workers       int    `json:"workers" doc:"Worker threads; 0: automatic"`
-	CPUAffinity   []int  `json:"cpu_affinity" doc:"CPUs the workers are pinned to; empty: none"`
-	ReceiveBatch  int    `json:"receive_batch" doc:"Packets read per call; 0: the default (16)"`
-	TransmitBatch int    `json:"transmit_batch" doc:"Packets sent per call; 0: the default (16)"`
+	Backend        string `json:"backend" enum:"socket,native,unknown" doc:"socket or native, as the live performance: block of the NF's file says (unknown: the file could not be read)"`
+	Workers        int    `json:"workers,omitempty" required:"false" doc:"Worker threads; 0: automatic. Native backend only"`
+	CPUAffinity    []int  `json:"cpu_affinity,omitempty" required:"false" doc:"CPUs the workers are pinned to; empty: none. Native backend only"`
+	ReceiveBatch   int    `json:"receive_batch,omitempty" required:"false" doc:"Packets read per call; 0: the default (16)"`
+	TransmitBatch  int    `json:"transmit_batch,omitempty" required:"false" doc:"Packets sent per call; 0: the default (16)"`
+	ReceiveBuffer  int    `json:"receive_buffer,omitempty" required:"false" doc:"GTP-U socket receive buffer in bytes, when the live file sets it (either backend)"`
+	TransmitBuffer int    `json:"transmit_buffer,omitempty" required:"false" doc:"GTP-U socket send buffer in bytes, when the live file sets it (either backend)"`
 }
 
 // UserPlane is the user-plane setup in force when the test ran.
@@ -56,14 +58,22 @@ type UserPlane struct {
 }
 
 func (p Plane) label(name string) string {
-	b := p.Backend
-	if b == "" {
-		b = "socket"
+	var l string
+	switch p.Backend {
+	case "native":
+		l = fmt.Sprintf("%s native w%d b%d/%d", name, p.Workers, p.ReceiveBatch, p.TransmitBatch)
+	case "", "unknown":
+		return name + " unknown"
+	default:
+		l = name + " socket"
 	}
-	if b != "native" {
-		return name + " socket"
+	if p.ReceiveBuffer > 0 {
+		l += " rbuf " + sizeLabel(p.ReceiveBuffer)
 	}
-	return fmt.Sprintf("%s native w%d b%d/%d", name, p.Workers, p.ReceiveBatch, p.TransmitBatch)
+	if p.TransmitBuffer > 0 {
+		l += " tbuf " + sizeLabel(p.TransmitBuffer)
+	}
+	return l
 }
 
 // MakeKey sets the setup's one-line key.
@@ -106,6 +116,11 @@ type Report struct {
 	Ping       string `json:"ping"`
 	Jitter     string `json:"jitter"`
 	Log        string `json:"log"`
+	// What the server timed itself (nil: the phase was not seen): the span of
+	// the phase's requests. It takes precedence over the page's log.
+	DownPhaseMs *int `json:"down_phase_ms,omitempty"`
+	UpPhaseMs   *int `json:"up_phase_ms,omitempty"`
+	PingPhaseMs *int `json:"ping_phase_ms,omitempty"`
 }
 
 // Filter selects results. The zero value selects all.
@@ -172,3 +187,15 @@ type Settings struct {
 
 // DefaultSettings keeps 10000 results for 90 days.
 func DefaultSettings() Settings { return Settings{MaxResults: 10000, MaxAgeDays: 90} }
+
+// sizeLabel is a byte count as compactly as it stays exact: 4194304 is "4M",
+// 524288 is "512K", 1500000 is "1500000".
+func sizeLabel(n int) string {
+	switch {
+	case n%(1<<20) == 0:
+		return fmt.Sprintf("%dM", n>>20)
+	case n%(1<<10) == 0:
+		return fmt.Sprintf("%dK", n>>10)
+	}
+	return fmt.Sprintf("%d", n)
+}
