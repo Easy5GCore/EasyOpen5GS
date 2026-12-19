@@ -12,6 +12,7 @@ import (
 	"context"
 	"crypto/rand"
 	"embed"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -58,6 +59,9 @@ type Server struct {
 	// Report forwards a finished test to the API (nil: results are not kept)
 	// and returns the new result's ID.
 	Report func(ctx context.Context, rep speedlog.Report) (uint64, error)
+	// Whois looks up a client address's access and cell through the API (nil:
+	// the page shows just the address). It never returns the subscriber.
+	Whois func(ctx context.Context, ip string) (speedlog.Whois, error)
 }
 
 // New returns a Server with its random block generated.
@@ -99,6 +103,8 @@ func endpoint(path string) string {
 		return "garbage"
 	case "getip":
 		return "getip"
+	case "rat":
+		return "rat"
 	case "results", "results/telemetry":
 		return "results"
 	}
@@ -114,6 +120,8 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.download(w, r)
 	case "getip":
 		s.getIP(w, r)
+	case "rat":
+		s.rat(w, r)
 	case "results":
 		s.results(w, r)
 	default:
@@ -236,7 +244,49 @@ func (s *Server) getIP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	host := clientHost(r)
 	s.times.restart(host) // the page asks first: a new test begins
+	// The access the phone is on as the test begins; the page shows it (rat)
+	// and the result keeps it next to the access when the test ends.
+	s.lookup(r.Context(), host)
 	_, _ = io.WriteString(w, host)
+}
+
+// lookupBudget bounds the access lookup: the page waits for its address.
+const lookupBudget = 2 * time.Second
+
+// lookup asks for the client's access and keeps the answer for the running
+// test. A failed lookup keeps nothing (the page shows just the address).
+func (s *Server) lookup(ctx context.Context, host string) (speedlog.Whois, bool) {
+	if s.Whois == nil {
+		return speedlog.Whois{}, false
+	}
+	ctx, cancel := context.WithTimeout(ctx, lookupBudget)
+	defer cancel()
+	w, err := s.Whois(ctx, host)
+	if err != nil {
+		return speedlog.Whois{}, false
+	}
+	s.times.setStart(host, w)
+	return w, true
+}
+
+// rat answers the page what is known about its own phone: the access and the
+// cell, as looked up when the test began (JSON, no subscriber identity). An
+// empty object when nothing is known.
+func (s *Server) rat(w http.ResponseWriter, r *http.Request) {
+	noStore(w.Header())
+	w.Header().Set("Content-Type", "application/json")
+	host := clientHost(r)
+	who := s.times.start(host)
+	if who == nil {
+		if l, ok := s.lookup(r.Context(), host); ok {
+			who = &l
+		}
+	}
+	if who == nil || !who.Known {
+		_, _ = io.WriteString(w, `{"known":false}`)
+		return
+	}
+	_ = json.NewEncoder(w).Encode(who)
 }
 
 // clientHost is the request's client address without port or zone.
@@ -287,9 +337,9 @@ func (s *Server) results(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 	defer cancel()
-	dl, ul, ping := s.times.take(host)
+	dl, ul, ping, startRAT := s.times.take(host)
 	id, err := s.Report(ctx, speedlog.Report{ClientIP: host, ServerAddr: server, UserAgent: r.UserAgent(),
-		DownPhaseMs: dl, UpPhaseMs: ul, PingPhaseMs: ping,
+		DownPhaseMs: dl, UpPhaseMs: ul, PingPhaseMs: ping, RATStart: startRAT,
 		Down: r.FormValue("dl"), Up: r.FormValue("ul"), Ping: r.FormValue("ping"), Jitter: r.FormValue("jitter"), Log: r.FormValue("log")})
 	switch {
 	case err == nil:
@@ -376,5 +426,6 @@ func Command(ctx context.Context, args []string) error {
 		sock = speedlog.IngestSocket
 	}
 	s.Report = func(ctx context.Context, rep speedlog.Report) (uint64, error) { return speedlog.Post(ctx, sock, rep) }
+	s.Whois = func(ctx context.Context, ip string) (speedlog.Whois, error) { return speedlog.Lookup(ctx, sock, ip) }
 	return Serve(ctx, s, args)
 }

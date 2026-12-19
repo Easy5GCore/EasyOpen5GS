@@ -15,8 +15,10 @@ type Stat struct {
 // Group is the summary of the results sharing one UE or one setup.
 type Group struct {
 	Key       string `json:"key" doc:"The UE's IMSI, the setup key, or empty for results whose UE is unknown"`
+	RAT       string `json:"rat" doc:"For a per-UE group: the access of its tests (4g, 5g, wifi, or 4g>5g for tests that changed access; empty when unknown). One IMSI has one group per access. Empty for other groups"`
 	Label     string `json:"label" doc:"IMSI with the MSISDN and device name for a UE; the setup line for a setup"`
 	Tests     int    `json:"tests"`
+	Mixed     int    `json:"mixed_tests" doc:"Tests whose access changed while they ran (such as 4G to 5G)"`
 	Down      Stat   `json:"down_mbps"`
 	Up        Stat   `json:"up_mbps"`
 	Ping      Stat   `json:"ping_ms"`
@@ -29,6 +31,7 @@ type Summary struct {
 	Total   Group   `json:"total"`
 	ByUE    []Group `json:"by_ue"`
 	BySetup []Group `json:"by_setup"`
+	ByRAT   []Group `json:"by_rat" doc:"One group per access (4G, 5G, Wi-Fi), per access change (such as 4G to 5G, flagged mixed) and one for tests whose access is unknown"`
 }
 
 func stat(v []float64) Stat {
@@ -52,6 +55,9 @@ type acc struct {
 
 func (a *acc) add(r Result) {
 	a.g.Tests++
+	if r.Mixed() {
+		a.g.Mixed++
+	}
 	if r.DownMbps != nil {
 		a.dl = append(a.dl, *r.DownMbps)
 	}
@@ -91,22 +97,63 @@ func ueLabel(r Result) string {
 	return l
 }
 
+// ratKey and ratGroupLabel name a result's access group: the access it ran on,
+// or "4g>5g" for one that changed during the test.
+func ratKey(r Result) string {
+	switch {
+	case r.Mixed():
+		return r.RATStart + ">" + r.UE.RAT
+	case r.UE.RAT != "":
+		return r.UE.RAT
+	}
+	return r.RATStart // the end lookup failed: the start still says
+}
+
+func ratGroupLabel(r Result) string {
+	switch {
+	case r.Mixed():
+		return RATShort(r.RATStart) + " → " + RATShort(r.UE.RAT) + " (mixed)"
+	case ratKey(r) == "":
+		return "Unknown access"
+	}
+	return RATLabel(ratKey(r))
+}
+
+// RATShort is "4G", "5G" or "Wi-Fi" for an access.
+func RATShort(rat string) string {
+	switch rat {
+	case "4g":
+		return "4G"
+	case "5g":
+		return "5G"
+	case "wifi":
+		return "Wi-Fi"
+	}
+	return "unknown"
+}
+
 // Summarize groups results by UE and by user-plane setup.
 func Summarize(rs []Result) Summary {
 	total := &acc{}
-	ues, setups := map[string]*acc{}, map[string]*acc{}
-	var ueOrder, setupOrder []string
+	ues, setups, rats := map[string]*acc{}, map[string]*acc{}, map[string]*acc{}
+	var ueOrder, setupOrder, ratOrder []string
 	for _, r := range rs {
 		total.add(r)
 		uk := ""
 		if r.UE.Known {
 			uk = r.UE.IMSI
 		}
-		a := ues[uk]
+		// One group per UE and access, so a phone's 4G and 5G results sit side by side.
+		gk := uk + "|" + ratKey(r)
+		a := ues[gk]
 		if a == nil {
-			a = &acc{g: Group{Key: uk, Label: ueLabel(r)}}
-			ues[uk] = a
-			ueOrder = append(ueOrder, uk)
+			lbl := ueLabel(r)
+			if ratKey(r) != "" {
+				lbl += " · " + ratGroupLabel(r)
+			}
+			a = &acc{g: Group{Key: uk, RAT: ratKey(r), Label: lbl}}
+			ues[gk] = a
+			ueOrder = append(ueOrder, gk)
 		}
 		a.add(r)
 		sk := r.UserPlane.Key
@@ -120,8 +167,16 @@ func Summarize(rs []Result) Summary {
 			setupOrder = append(setupOrder, sk)
 		}
 		b.add(r)
+		rk := ratKey(r)
+		c := rats[rk]
+		if c == nil {
+			c = &acc{g: Group{Key: rk, Label: ratGroupLabel(r)}}
+			rats[rk] = c
+			ratOrder = append(ratOrder, rk)
+		}
+		c.add(r)
 	}
-	out := Summary{Total: total.done(), ByUE: []Group{}, BySetup: []Group{}}
+	out := Summary{Total: total.done(), ByUE: []Group{}, BySetup: []Group{}, ByRAT: []Group{}}
 	out.Total.Label = "All results"
 	for _, k := range ueOrder {
 		out.ByUE = append(out.ByUE, ues[k].done())
@@ -129,6 +184,10 @@ func Summarize(rs []Result) Summary {
 	for _, k := range setupOrder {
 		out.BySetup = append(out.BySetup, setups[k].done())
 	}
+	for _, k := range ratOrder {
+		out.ByRAT = append(out.ByRAT, rats[k].done())
+	}
+	sort.SliceStable(out.ByRAT, func(i, j int) bool { return out.ByRAT[i].Tests > out.ByRAT[j].Tests })
 	sort.SliceStable(out.ByUE, func(i, j int) bool { return out.ByUE[i].Tests > out.ByUE[j].Tests })
 	sort.SliceStable(out.BySetup, func(i, j int) bool { return out.BySetup[i].LastSeen > out.BySetup[j].LastSeen })
 	return out

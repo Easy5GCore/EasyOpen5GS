@@ -10652,7 +10652,14 @@ export interface components {
             label: string;
             /** @description RFC 3339 time of the newest result */
             last: string;
+            /**
+             * Format: int64
+             * @description Tests whose access changed while they ran (such as 4G to 5G)
+             */
+            mixed_tests: number;
             ping_ms: components["schemas"]["SpeedTestStat"];
+            /** @description For a per-UE group: the access of its tests (4g, 5g, wifi, or 4g>5g for tests that changed access; empty when unknown). One IMSI has one group per access. Empty for other groups */
+            rat: string;
             /** Format: int64 */
             tests: number;
             up_mbps: components["schemas"]["SpeedTestStat"];
@@ -10741,6 +10748,11 @@ export interface components {
              * @description Time the ping phase took
              */
             ping_phase_ms: number | null;
+            /**
+             * @description Access of the UE when the test began (the speed-test page's first request); empty when it could not be looked up. The UE's rat is the access when the test ended
+             * @enum {string}
+             */
+            rat_start: "4g" | "5g" | "wifi" | "";
             /** @description The page's timing log (only in the single-result view) */
             raw_log?: string;
             /** @description The speed-test address the phone used */
@@ -10801,6 +10813,8 @@ export interface components {
              * @example /api/v1/schemas/SpeedTestSummaryView.json
              */
             readonly $schema?: string;
+            /** @description One group per access (4G, 5G, Wi-Fi), per access change (such as 4G to 5G, flagged mixed) and one for tests whose access is unknown */
+            by_rat: components["schemas"]["SpeedTestGroup"][];
             by_setup: components["schemas"]["SpeedTestGroup"][];
             by_ue: components["schemas"]["SpeedTestGroup"][];
             /**
@@ -17929,8 +17943,8 @@ export interface operations {
                 imsi?: string;
                 /** @description Part of one of the UE's numbers */
                 msisdn?: string;
-                /** @description Access; unknown: results whose UE was not found */
-                rat?: "" | "4g" | "5g" | "wifi" | "unknown";
+                /** @description RAT: tests that ran on it at the start or the end; mixed: tests whose RAT changed while they ran; unknown: results whose UE was not found */
+                rat?: "" | "4g" | "5g" | "wifi" | "mixed" | "unknown";
                 /** @description Data network (APN) name */
                 dnn?: string;
                 /** @description A user-plane setup key, as in a result's user_plane.key */
@@ -18010,8 +18024,8 @@ export interface operations {
                 imsi?: string;
                 /** @description Part of one of the UE's numbers */
                 msisdn?: string;
-                /** @description Access; unknown: results whose UE was not found */
-                rat?: "" | "4g" | "5g" | "wifi" | "unknown";
+                /** @description RAT: tests that ran on it at the start or the end; mixed: tests whose RAT changed while they ran; unknown: results whose UE was not found */
+                rat?: "" | "4g" | "5g" | "wifi" | "mixed" | "unknown";
                 /** @description Data network (APN) name */
                 dnn?: string;
                 /** @description A user-plane setup key, as in a result's user_plane.key */
@@ -18118,8 +18132,8 @@ export interface operations {
                 imsi?: string;
                 /** @description Part of one of the UE's numbers */
                 msisdn?: string;
-                /** @description Access; unknown: results whose UE was not found */
-                rat?: "" | "4g" | "5g" | "wifi" | "unknown";
+                /** @description RAT: tests that ran on it at the start or the end; mixed: tests whose RAT changed while they ran; unknown: results whose UE was not found */
+                rat?: "" | "4g" | "5g" | "wifi" | "mixed" | "unknown";
                 /** @description Data network (APN) name */
                 dnn?: string;
                 /** @description A user-plane setup key, as in a result's user_plane.key */

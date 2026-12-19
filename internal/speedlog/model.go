@@ -101,8 +101,46 @@ type Result struct {
 	UpPhase    *int      `json:"up_phase_ms" nullable:"true" doc:"Time the upload phase took"`
 	PingPhase  *int      `json:"ping_phase_ms" nullable:"true" doc:"Time the ping phase took"`
 	RawLog     string    `json:"raw_log,omitempty" required:"false" doc:"The page's timing log (only in the single-result view)"`
+	RATStart   string    `json:"rat_start" enum:"4g,5g,wifi," doc:"Access of the UE when the test began (the speed-test page's first request); empty when it could not be looked up. The UE's rat is the access when the test ended"`
 	UE         UE        `json:"ue"`
 	UserPlane  UserPlane `json:"user_plane"`
+}
+
+// Mixed reports whether the UE's access changed during the test (for example
+// 4G to 5G): both ends are known and differ.
+func (r Result) Mixed() bool { return r.RATStart != "" && r.UE.RAT != "" && r.RATStart != r.UE.RAT }
+
+// RATLabel is an access as people say it: "4G (LTE)", "5G (NR)", "Wi-Fi"; ""
+// for an unknown or empty one.
+func RATLabel(rat string) string {
+	switch rat {
+	case "4g":
+		return "4G (LTE)"
+	case "5g":
+		return "5G (NR)"
+	case "wifi":
+		return "Wi-Fi"
+	}
+	return ""
+}
+
+// validRAT keeps only the accesses the core reports.
+func validRAT(rat string) string {
+	if RATLabel(rat) != "" {
+		return rat
+	}
+	return ""
+}
+
+// Whois is what the speed-test page may learn about its own client address:
+// the access and where the phone is. It carries no subscriber identity (no
+// IMSI, no MSISDN).
+type Whois struct {
+	Known     bool   `json:"known" doc:"false: no session holds the address"`
+	RAT       string `json:"rat" doc:"4g, 5g or wifi; empty when unknown"`
+	Label     string `json:"label" doc:"The access as shown on the page, such as 5G (NR)"`
+	CellID    uint64 `json:"cell_id" doc:"Cell the UE was last located in; 0 when unknown"`
+	RadioName string `json:"radio_name" doc:"The serving eNodeB or gNodeB's name"`
 }
 
 // Report is what the speed-test service forwards for one finished test: the
@@ -121,6 +159,10 @@ type Report struct {
 	DownPhaseMs *int `json:"down_phase_ms,omitempty"`
 	UpPhaseMs   *int `json:"up_phase_ms,omitempty"`
 	PingPhaseMs *int `json:"ping_phase_ms,omitempty"`
+	// The UE's access when the test began, as the server looked it up on the
+	// page's first request (empty: not looked up). The end access is looked up
+	// when the result arrives.
+	RATStart string `json:"rat_start,omitempty"`
 }
 
 // Filter selects results. The zero value selects all.
@@ -128,7 +170,7 @@ type Filter struct {
 	From, To time.Time // zero: open
 	IMSI     string    // prefix
 	MSISDN   string    // substring of one of the UE's numbers
-	RAT      string    // 4g, 5g, wifi, or "unknown" (no UE found)
+	RAT      string    // 4g, 5g, wifi (at the start or the end), "mixed" (changed during the test) or "unknown" (no UE found)
 	DNN      string
 	Setup    string // exact setup key
 	ClientIP string
@@ -162,8 +204,13 @@ func (f Filter) Match(r Result) bool {
 		if r.UE.Known {
 			return false
 		}
+	case "mixed":
+		if !r.Mixed() {
+			return false
+		}
 	default:
-		if r.UE.RAT != f.RAT {
+		// A test that changed access belongs to both of its accesses.
+		if r.UE.RAT != f.RAT && r.RATStart != f.RAT {
 			return false
 		}
 	}

@@ -297,3 +297,72 @@ func TestPageParamsRefusedAndLogOff(t *testing.T) {
 		t.Errorf("results with the log off: %v %v", err, resp)
 	}
 }
+
+// The page shows the access next to the address, asked from backend/rat.
+func TestPageShowsRAT(t *testing.T) {
+	ts := newTestServer(t)
+	r, _ := http.Get(ts.URL + "/")
+	b, _ := io.ReadAll(r.Body)
+	r.Body.Close()
+	for _, want := range []string{`id="rat"`, `backend/rat`, `I("rat").textContent=t`} {
+		if !bytes.Contains(b, []byte(want)) {
+			t.Errorf("the page lost %q: the access would not be shown", want)
+		}
+	}
+	for _, bad := range []string{"imsi", "msisdn"} {
+		if bytes.Contains(bytes.ToLower(b), []byte(bad)) {
+			t.Errorf("the page mentions %q", bad)
+		}
+	}
+}
+
+func TestRATLookupAtStartAndEnd(t *testing.T) {
+	s, _ := New()
+	calls := 0
+	s.Whois = func(_ context.Context, ip string) (speedlog.Whois, error) {
+		calls++
+		if ip != "10.45.0.7" {
+			return speedlog.Whois{}, speedlog.ErrNotAllowed
+		}
+		return speedlog.Whois{Known: true, RAT: "4g", Label: "4G (LTE)", CellID: 12800, RadioName: "enb-1"}, nil
+	}
+	var rep speedlog.Report
+	s.Report = func(_ context.Context, r speedlog.Report) (uint64, error) { rep = r; return 3, nil }
+	do := func(method, path string, body io.Reader, ct string) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(method, path, body)
+		req.RemoteAddr = "10.45.0.7:4000"
+		if ct != "" {
+			req.Header.Set("Content-Type", ct)
+		}
+		s.ServeHTTP(rec, req)
+		return rec
+	}
+	do("GET", "/backend/getIP.php", nil, "")
+	rec := do("GET", "/backend/rat?r=1", nil, "")
+	body := rec.Body.String()
+	if calls != 1 || !strings.Contains(body, `"label":"4G (LTE)"`) || !strings.Contains(body, `"cell_id":12800`) ||
+		strings.Contains(strings.ToLower(body), "imsi") {
+		t.Errorf("rat = %q after %d lookups (the start lookup is reused)", body, calls)
+	}
+	form := neturl.Values{"dl": {"10"}, "ping": {"5"}}
+	do("POST", "/backend/results", strings.NewReader(form.Encode()), "application/x-www-form-urlencoded")
+	if rep.RATStart != "4g" {
+		t.Errorf("the report carries start access %q", rep.RATStart)
+	}
+	// A failed lookup: the page still gets its address and an empty answer.
+	req := httptest.NewRequest("GET", "/backend/getIP.php", nil)
+	req.RemoteAddr = "172.30.0.9:1"
+	rec = httptest.NewRecorder()
+	s.ServeHTTP(rec, req)
+	if rec.Body.String() != "172.30.0.9" {
+		t.Errorf("getIP = %q", rec.Body.String())
+	}
+	req = httptest.NewRequest("GET", "/backend/rat", nil)
+	req.RemoteAddr = "172.30.0.9:1"
+	rec = httptest.NewRecorder()
+	s.ServeHTTP(rec, req)
+	if rec.Body.String() != `{"known":false}` {
+		t.Errorf("rat after a failed lookup = %q", rec.Body.String())
+	}
+}

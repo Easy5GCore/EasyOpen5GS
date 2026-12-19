@@ -29,7 +29,7 @@ export interface SpeedFilter {
   to: string
   imsi: string
   msisdn: string
-  rat: '' | '4g' | '5g' | 'wifi' | 'unknown'
+  rat: '' | '4g' | '5g' | 'wifi' | 'mixed' | 'unknown'
   dnn: string
   setup: string
 }
@@ -120,6 +120,41 @@ export function fmtDuration(ms: number): string {
 
 export const RAT_WORD: Record<string, string> = { '4g': '4G', '5g': '5G', wifi: 'Wi-Fi' }
 
+/** The access names a badge shows: "4G LTE", "5G NR", "Wi-Fi". */
+export const RAT_BADGE: Record<string, string> = { '4g': '4G LTE', '5g': '5G NR', wifi: 'Wi-Fi' }
+
+/** How a test's RAT is shown: the badge text, whether the RAT changed during the test, and the badge tone. */
+export interface RatView {
+  text: string
+  mixed: boolean
+  tone: 'info' | 'violet' | 'accent' | 'neutral' | 'warn'
+  /** Spelled out for a tooltip or the detail view. */
+  detail: string
+}
+
+const RAT_TONE: Record<string, RatView['tone']> = { '4g': 'info', '5g': 'violet', wifi: 'accent' }
+
+/**
+ * ratView turns the access when the test began (rat_start) and when it ended
+ * (ue.rat) into one badge: "4G LTE", "5G NR", or "4G → 5G" when it changed.
+ * Only one end known shows that end; none shows a dash.
+ */
+export function ratView(start: string | undefined, end: string | undefined): RatView {
+  const s = start && RAT_BADGE[start] ? start : ''
+  const e = end && RAT_BADGE[end] ? end : ''
+  if (s && e && s !== e) {
+    return {
+      text: `${RAT_WORD[s]} → ${RAT_WORD[e]}`,
+      mixed: true,
+      tone: 'warn',
+      detail: `Started on ${RAT_BADGE[s]}, ended on ${RAT_BADGE[e]}: the phone changed access during the test`,
+    }
+  }
+  const one = e || s
+  if (!one) return { text: dash, mixed: false, tone: 'neutral', detail: 'The RAT is unknown: no session held the address' }
+  return { text: RAT_BADGE[one], mixed: false, tone: RAT_TONE[one], detail: `Ran on ${RAT_BADGE[one]}` }
+}
+
 export function ratWord(rat: string | undefined): string {
   return (rat && RAT_WORD[rat]) || dash
 }
@@ -142,6 +177,10 @@ export interface SpeedRow {
   imsi: string
   known: boolean
   rat: string
+  /** True when the RAT changed during the test (rat reads "4G → 5G"). */
+  ratMixed: boolean
+  ratTone: RatView['tone']
+  ratDetail: string
   dnn: string
   cell: string
   down: string
@@ -155,6 +194,7 @@ export interface SpeedRow {
 
 export function resultRow(r: SpeedResult, timeZone?: string): SpeedRow {
   const ue = r.ue
+  const rv = ratView(r.rat_start, ue.rat)
   const detail = [ue.msisdn?.length ? ue.msisdn.join(', ') : '', ue.imsi].filter(Boolean).join(' · ')
   return {
     id: r.id,
@@ -163,7 +203,10 @@ export function resultRow(r: SpeedResult, timeZone?: string): SpeedRow {
     ueDetail: ue.known ? detail : r.client_ip,
     imsi: ue.known ? ue.imsi : '',
     known: ue.known,
-    rat: ratWord(ue.rat),
+    rat: rv.text,
+    ratMixed: rv.mixed,
+    ratTone: rv.tone,
+    ratDetail: rv.detail,
     dnn: ue.dnn || dash,
     cell: cellLabel(ue),
     down: fmtMbps(r.down_mbps),
@@ -193,6 +236,8 @@ export function setupLabel(u: SpeedResult['user_plane']): string {
 /** One line of the summary tables. */
 export interface SummaryRow {
   key: string
+  /** Unique per row (a UE has one row per RAT). */
+  rowKey: string
   label: string
   tests: number
   down: string
@@ -203,6 +248,8 @@ export interface SummaryRow {
   upMax: string
   ping: string
   best: boolean
+  /** Tests in the group whose RAT changed while they ran. */
+  mixed: number
 }
 
 const num = (v: number | undefined, n: number) => (n > 0 && v !== undefined ? fmtNum(v) : dash)
@@ -219,6 +266,7 @@ export function summaryRows(groups: SpeedGroup[]): SummaryRow[] {
   })
   return groups.map((g, i) => ({
     key: g.key,
+    rowKey: g.key + '|' + (g.rat ?? ''),
     label: g.label,
     tests: g.tests,
     down: num(g.down_mbps.median, g.down_mbps.count),
@@ -229,6 +277,7 @@ export function summaryRows(groups: SpeedGroup[]): SummaryRow[] {
     upMax: num(g.up_mbps.max, g.up_mbps.count),
     ping: num(g.ping_ms.median, g.ping_ms.count),
     best: groups.length > 1 && i === best,
+    mixed: g.mixed_tests ?? 0,
   }))
 }
 

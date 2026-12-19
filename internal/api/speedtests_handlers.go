@@ -168,7 +168,7 @@ type SpeedFilter struct {
 	To       string `query:"to" doc:"Only results at or before this time (RFC 3339)"`
 	IMSI     string `query:"imsi" pattern:"^[0-9]{0,15}$" doc:"IMSI prefix"`
 	MSISDN   string `query:"msisdn" pattern:"^[0-9+]{0,20}$" doc:"Part of one of the UE's numbers"`
-	RAT      string `query:"rat" enum:",4g,5g,wifi,unknown" doc:"Access; unknown: results whose UE was not found"`
+	RAT      string `query:"rat" enum:",4g,5g,wifi,mixed,unknown" doc:"RAT: tests that ran on it at the start or the end; mixed: tests whose RAT changed while they ran; unknown: results whose UE was not found"`
 	DNN      string `query:"dnn" maxLength:"64" doc:"Data network (APN) name"`
 	Setup    string `query:"setup" maxLength:"255" doc:"A user-plane setup key, as in a result's user_plane.key"`
 	ClientIP string `query:"client_ip" maxLength:"45" doc:"The phone's address"`

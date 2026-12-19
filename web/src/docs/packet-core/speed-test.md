@@ -49,11 +49,15 @@ The service reads the non-default values as `-set name=value` arguments of its `
 
 A speed test could in principle listen on another address of the UE pool, but that is refused on purpose. The SMF hands out every address of a pool except the gateway to phones, so a second listen address would be given to a phone as its own address sooner or later and the two would collide. Making that address safe would mean adding it to **ogstun**, the interface the UPF and every UE pool depend on, which the speed test must never disturb. The gateway already is the core's own address on ogstun, so it needs no change to the interface.
 
+## RAT on the page
+
+Next to the address, the page shows which RAT the phone is on: **4G (LTE)** or **5G (NR)** (or Wi-Fi), with the cell and the radio's name when known, for example `5G (NR) · cell 4660 · gnb-1`. The phone asks for it right after it learns its address, at the start of every test, through `backend/rat` on the same speed test server; the server looks the address up through the management service's local socket (`GET /whois?ip=`, read-only, UE pool addresses only and rate-limited). The page never shows the IMSI or MSISDN, and the answer carries neither. If the lookup fails the page shows just the address. The RAT at that moment is also kept as the result's **RAT at the start**: see [Speed test results](/docs/packet-core/speed-test-results).
+
 ## Security
 
 - The page is open to the **UE pools only**: the firewall rule matches the gateway address as destination and the core's UE pools as source. The management network and every other interface get nothing, and no listener binds a management address.
 - It runs as an unprivileged throwaway user that can only bind a low port, with a read-only file system.
-- Each finished test is saved with the UE that ran it: see [Speed test results](/docs/packet-core/speed-test-results). Only results from the core's own UE pools are accepted, and the speed-test service itself has no database access: it hands the result to the management service on a local socket.
+- Each finished test is saved with the UE that ran it: see [Speed test results](/docs/packet-core/speed-test-results). Only results from the core's own UE pools are accepted, and the speed-test service itself has no database access: it hands the result to the management service on a local socket, and asks the same socket which RAT and cell an address is on (never who the subscriber is).
 
 ## Notes
 

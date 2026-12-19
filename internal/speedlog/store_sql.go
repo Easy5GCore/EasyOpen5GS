@@ -17,7 +17,7 @@ type SQLStore struct{ DB *sql.DB }
 const settingsName = "speedtest.results"
 
 const cols = `id, tested_at, client_ip, server_addr, user_agent, down_mbps, up_mbps, ping_ms, jitter_ms, duration_ms,
- down_phase_ms, up_phase_ms, ping_phase_ms, %s ue_known, imsi, msisdn, device_name, dnn, rat, session_id, cell_id, tac, plmn,
+ down_phase_ms, up_phase_ms, ping_phase_ms, %s ue_known, imsi, msisdn, device_name, dnn, rat, rat_start, session_id, cell_id, tac, plmn,
  radio_name, pei, upf_backend, upf_workers, upf_cpu_affinity, upf_recv_batch, upf_xmit_batch, sgwu_backend, sgwu_workers,
  sgwu_cpu_affinity, sgwu_recv_batch, sgwu_xmit_batch, upf_recv_buffer, upf_xmit_buffer, sgwu_recv_buffer, sgwu_xmit_buffer,
  core_version, setup_key`
@@ -56,14 +56,14 @@ func nullFloat(p *float64) any {
 
 func (s SQLStore) Insert(ctx context.Context, r Result) (uint64, error) {
 	res, err := s.DB.ExecContext(ctx, `INSERT INTO speedtest_results (tested_at, client_ip, server_addr, user_agent, down_mbps, up_mbps,
- ping_ms, jitter_ms, duration_ms, down_phase_ms, up_phase_ms, ping_phase_ms, raw_log, ue_known, imsi, msisdn, device_name, dnn, rat,
+ ping_ms, jitter_ms, duration_ms, down_phase_ms, up_phase_ms, ping_phase_ms, raw_log, ue_known, imsi, msisdn, device_name, dnn, rat, rat_start,
  session_id, cell_id, tac, plmn, radio_name, pei, upf_backend, upf_workers, upf_cpu_affinity, upf_recv_batch, upf_xmit_batch,
  sgwu_backend, sgwu_workers, sgwu_cpu_affinity, sgwu_recv_batch, sgwu_xmit_batch, upf_recv_buffer, upf_xmit_buffer,
  sgwu_recv_buffer, sgwu_xmit_buffer, core_version, setup_key)
- VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+ VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		r.Time.UTC(), r.ClientIP, r.ServerAddr, r.UserAgent, nullFloat(r.DownMbps), nullFloat(r.UpMbps), nullFloat(r.PingMs),
 		nullFloat(r.JitterMs), r.DurationMs, nullInt(r.DownPhase), nullInt(r.UpPhase), nullInt(r.PingPhase), r.RawLog,
-		r.UE.Known, r.UE.IMSI, strings.Join(r.UE.MSISDN, ","), r.UE.DeviceName, r.UE.DNN, r.UE.RAT, r.UE.SessionID, r.UE.CellID,
+		r.UE.Known, r.UE.IMSI, strings.Join(r.UE.MSISDN, ","), r.UE.DeviceName, r.UE.DNN, r.UE.RAT, r.RATStart, r.UE.SessionID, r.UE.CellID,
 		r.UE.TAC, r.UE.PLMN, r.UE.RadioName, r.UE.PEI,
 		r.UserPlane.UPF.Backend, r.UserPlane.UPF.Workers, joinInts(r.UserPlane.UPF.CPUAffinity), r.UserPlane.UPF.ReceiveBatch,
 		r.UserPlane.UPF.TransmitBatch, r.UserPlane.SGWU.Backend, r.UserPlane.SGWU.Workers, joinInts(r.UserPlane.SGWU.CPUAffinity),
@@ -96,8 +96,10 @@ func where(f Filter) (string, []any) {
 	case "":
 	case "unknown":
 		c = append(c, "ue_known = 0")
+	case "mixed":
+		c = append(c, "(rat_start <> '' AND rat <> '' AND rat_start <> rat)")
 	default:
-		c, a = append(c, "rat = ?"), append(a, f.RAT)
+		c, a = append(c, "(rat = ? OR rat_start = ?)"), append(a, f.RAT, f.RAT)
 	}
 	if f.DNN != "" {
 		c, a = append(c, "dnn = ?"), append(a, f.DNN)
@@ -131,7 +133,7 @@ func scanResult(sc scanner, withLog bool) (Result, error) {
 	if withLog {
 		dst = append(dst, &raw)
 	}
-	dst = append(dst, &r.UE.Known, &r.UE.IMSI, &msisdn, &r.UE.DeviceName, &r.UE.DNN, &r.UE.RAT, &r.UE.SessionID, &r.UE.CellID,
+	dst = append(dst, &r.UE.Known, &r.UE.IMSI, &msisdn, &r.UE.DeviceName, &r.UE.DNN, &r.UE.RAT, &r.RATStart, &r.UE.SessionID, &r.UE.CellID,
 		&r.UE.TAC, &r.UE.PLMN, &r.UE.RadioName, &r.UE.PEI, &r.UserPlane.UPF.Backend, &r.UserPlane.UPF.Workers, &upfAff,
 		&r.UserPlane.UPF.ReceiveBatch, &r.UserPlane.UPF.TransmitBatch, &r.UserPlane.SGWU.Backend, &r.UserPlane.SGWU.Workers,
 		&sgwAff, &r.UserPlane.SGWU.ReceiveBatch, &r.UserPlane.SGWU.TransmitBatch, &r.UserPlane.UPF.ReceiveBuffer,

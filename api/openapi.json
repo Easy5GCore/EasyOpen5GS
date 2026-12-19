@@ -17897,8 +17897,17 @@
             "description": "RFC 3339 time of the newest result",
             "type": "string"
           },
+          "mixed_tests": {
+            "description": "Tests whose access changed while they ran (such as 4G to 5G)",
+            "format": "int64",
+            "type": "integer"
+          },
           "ping_ms": {
             "$ref": "#/components/schemas/SpeedTestStat"
+          },
+          "rat": {
+            "description": "For a per-UE group: the access of its tests (4g, 5g, wifi, or 4g\u003e5g for tests that changed access; empty when unknown). One IMSI has one group per access. Empty for other groups",
+            "type": "string"
           },
           "tests": {
             "format": "int64",
@@ -17910,8 +17919,10 @@
         },
         "required": [
           "key",
+          "rat",
           "label",
           "tests",
+          "mixed_tests",
           "down_mbps",
           "up_mbps",
           "ping_ms",
@@ -18074,6 +18085,16 @@
               "null"
             ]
           },
+          "rat_start": {
+            "description": "Access of the UE when the test began (the speed-test page's first request); empty when it could not be looked up. The UE's rat is the access when the test ended",
+            "enum": [
+              "4g",
+              "5g",
+              "wifi",
+              ""
+            ],
+            "type": "string"
+          },
           "raw_log": {
             "description": "The page's timing log (only in the single-result view)",
             "type": "string"
@@ -18126,6 +18147,7 @@
           "down_phase_ms",
           "up_phase_ms",
           "ping_phase_ms",
+          "rat_start",
           "ue",
           "user_plane"
         ],
@@ -18211,6 +18233,13 @@
             "readOnly": true,
             "type": "string"
           },
+          "by_rat": {
+            "description": "One group per access (4G, 5G, Wi-Fi), per access change (such as 4G to 5G, flagged mixed) and one for tests whose access is unknown",
+            "items": {
+              "$ref": "#/components/schemas/SpeedTestGroup"
+            },
+            "type": "array"
+          },
           "by_setup": {
             "items": {
               "$ref": "#/components/schemas/SpeedTestGroup"
@@ -18241,7 +18270,8 @@
           "truncated",
           "total",
           "by_ue",
-          "by_setup"
+          "by_setup",
+          "by_rat"
         ],
         "type": "object"
       },
@@ -29488,17 +29518,18 @@
             }
           },
           {
-            "description": "Access; unknown: results whose UE was not found",
+            "description": "RAT: tests that ran on it at the start or the end; mixed: tests whose RAT changed while they ran; unknown: results whose UE was not found",
             "explode": false,
             "in": "query",
             "name": "rat",
             "schema": {
-              "description": "Access; unknown: results whose UE was not found",
+              "description": "RAT: tests that ran on it at the start or the end; mixed: tests whose RAT changed while they ran; unknown: results whose UE was not found",
               "enum": [
                 "",
                 "4g",
                 "5g",
                 "wifi",
+                "mixed",
                 "unknown"
               ],
               "type": "string"
@@ -29680,17 +29711,18 @@
             }
           },
           {
-            "description": "Access; unknown: results whose UE was not found",
+            "description": "RAT: tests that ran on it at the start or the end; mixed: tests whose RAT changed while they ran; unknown: results whose UE was not found",
             "explode": false,
             "in": "query",
             "name": "rat",
             "schema": {
-              "description": "Access; unknown: results whose UE was not found",
+              "description": "RAT: tests that ran on it at the start or the end; mixed: tests whose RAT changed while they ran; unknown: results whose UE was not found",
               "enum": [
                 "",
                 "4g",
                 "5g",
                 "wifi",
+                "mixed",
                 "unknown"
               ],
               "type": "string"
@@ -29887,17 +29919,18 @@
             }
           },
           {
-            "description": "Access; unknown: results whose UE was not found",
+            "description": "RAT: tests that ran on it at the start or the end; mixed: tests whose RAT changed while they ran; unknown: results whose UE was not found",
             "explode": false,
             "in": "query",
             "name": "rat",
             "schema": {
-              "description": "Access; unknown: results whose UE was not found",
+              "description": "RAT: tests that ran on it at the start or the end; mixed: tests whose RAT changed while they ran; unknown: results whose UE was not found",
               "enum": [
                 "",
                 "4g",
                 "5g",
                 "wifi",
+                "mixed",
                 "unknown"
               ],
               "type": "string"

@@ -271,3 +271,38 @@ func TestRANSince(t *testing.T) {
 		t.Errorf("after the AMF came back: %v (journal reads %d)", got["5g/192.0.2.20"], ag.asked)
 	}
 }
+
+// After a move the old access's context stays listed with the same addresses
+// (the MME keeps it until detach): the lookup picks the newer registration.
+func TestLookupIPAfterMovePicksTheCurrentAccess(t *testing.T) {
+	sess := []RANSession{{DNN: "internet", ID: 5, IPv4: "192.0.2.73", State: "active"}, {DNN: "ims", ID: 6, IPv4: "198.51.100.73", State: "active"}}
+	mk := func(rat, since string, cell uint64) RANUE {
+		return RANUE{IMSI: "001010000000001", RAT: rat, MMState: "registered", Connected: false, CellID: cell, Since: since, Sessions: sess}
+	}
+	for name, c := range map[string]struct {
+		ues  []RANUE
+		want string
+	}{
+		"4g to 5g, 4g listed first": {[]RANUE{mk("4g", "2026-12-19T03:34:46Z", 12800), mk("5g", "2026-12-19T03:59:19Z", 8193277962)}, "5g"},
+		"5g to 4g, 5g listed first": {[]RANUE{mk("4g", "2026-12-19T04:10:00Z", 12800), mk("5g", "2026-12-19T03:59:19Z", 8193277962)}, "4g"},
+		"5g to 4g, 4g listed last":  {[]RANUE{mk("5g", "2026-12-19T03:59:19Z", 8193277962), mk("4g", "2026-12-19T04:10:00Z", 12800)}, "4g"},
+	} {
+		for _, ip := range []string{"192.0.2.73", "198.51.100.73"} {
+			l, err := lookupIP(&RANState{UEs: c.ues}, netip.MustParseAddr(ip))
+			if err != nil || l.RAT != c.want {
+				t.Errorf("%s %s: %+v, %v; want %s", name, ip, l, err, c.want)
+			}
+		}
+	}
+	// Connected and a deregistered context win over the start time.
+	a, b := mk("4g", "2026-12-19T05:00:00Z", 1), mk("5g", "2026-12-19T03:00:00Z", 2)
+	a.MMState = "deregistered"
+	if l, _ := lookupIP(&RANState{UEs: []RANUE{a, b}}, netip.MustParseAddr("192.0.2.73")); l.RAT != "5g" {
+		t.Errorf("deregistered context chosen: %+v", l)
+	}
+	a.MMState, b.Connected = "registered", false
+	a.Connected = true
+	if l, _ := lookupIP(&RANState{UEs: []RANUE{b, a}}, netip.MustParseAddr("192.0.2.73")); l.RAT != "4g" {
+		t.Errorf("connected UE not chosen: %+v", l)
+	}
+}

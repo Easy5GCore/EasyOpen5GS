@@ -13,8 +13,26 @@ var s=new Speedtest(); //create speedtest object
 s.setParameter("telemetry_level","full");
 //EASYOPEN5GS_PARAMS
 s.setParameter("url_telemetry","backend/results");
+var ratAsked=false; //EasyOpen5GS: the access is asked once per test, when the address is known
+function showRat(){ //4G (LTE) or 5G (NR) with the cell, from backend/rat (no subscriber identity)
+    var x=new XMLHttpRequest();
+    x.open("GET","backend/rat?r="+Math.random());
+    x.onload=function(){
+        try{
+            var d=JSON.parse(x.responseText);
+            if(!d.known||!d.label){I("rat").textContent="";return;}
+            var t=d.label;
+            if(d.cell_id)t+=" \u00b7 cell "+d.cell_id;
+            if(d.radio_name)t+=" \u00b7 "+d.radio_name;
+            I("rat").textContent=t; //textContent only: the radio name comes from the network
+        }catch(e){I("rat").textContent="";}
+    };
+    x.onerror=function(){I("rat").textContent="";};
+    x.send();
+}
 s.onupdate=function(data){ //callback to update data in UI
     I("ip").textContent=data.clientIp;
+    if(data.clientIp&&!ratAsked){ratAsked=true;showRat();}
     I("dlText").textContent=(data.testState==1&&data.dlStatus==0)?"...":data.dlStatus;
     I("ulText").textContent=(data.testState==3&&data.ulStatus==0)?"...":data.ulStatus;
     I("pingText").textContent=data.pingStatus;
@@ -34,6 +52,8 @@ function startStop(){ //start/stop button pressed
 		s.abort();
 	}else{
 		//test is not running, begin
+		ratAsked=false;
+		I("rat").textContent="";
 		s.start();
 		I("startStopBtn").className="running";
 		I("startStopBtn").setAttribute("aria-label","Abort");
@@ -47,6 +67,8 @@ function initUI(){
 	I("pingText").textContent="";
 	I("jitText").textContent="";
 	I("ip").textContent="";
+	I("rat").textContent="";
+	ratAsked=false;
 }
 
 function I(id){return document.getElementById(id);}
@@ -188,7 +210,7 @@ function I(id){return document.getElementById(id);}
 		</div>
 	</div>
 	<div id="ipArea">
-		IP Address: <span id="ip"></span>
+		IP Address: <span id="ip"></span> <span id="rat"></span>
 	</div>
 </div>
 <a href="LICENSE.librespeed-LGPL-3.0">LibreSpeed (LGPL-3.0)</a>

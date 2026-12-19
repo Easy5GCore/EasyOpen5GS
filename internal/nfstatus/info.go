@@ -526,22 +526,69 @@ func lookupIP(st *RANState, ip netip.Addr) (*UELookup, error) {
 	for _, r := range st.Radios {
 		radios[r.RAT+"/"+strconv.FormatUint(uint64(r.ID), 10)] = r
 	}
-	for _, u := range st.UEs {
+	// After a move (4G to 5G or back) the old access's context can stay
+	// listed (the MME keeps it until detach) with the same addresses: pick
+	// the entry that holds the session now, not the first one listed.
+	var best *RANUE
+	var bestSess RANSession
+	for i := range st.UEs {
+		u := &st.UEs[i]
 		for _, x := range u.Sessions {
-			if !sessionHolds(x, ip) {
-				continue
+			if sessionHolds(x, ip) && (best == nil || holdsNow(u, x, best, bestSess)) {
+				best, bestSess = u, x
 			}
-			l := &UELookup{IP: ip.String(), IMSI: u.IMSI, MSISDN: append([]string{}, u.MSISDN...), RAT: u.RAT,
-				DNN: x.DNN, SessionID: x.ID, SST: x.SST, SD: x.SD, QoS: x.QoS, MMState: u.MMState,
-				Connected: u.Connected, RadioID: u.RadioID, CellID: u.CellID, PLMN: u.PLMN, TAC: u.TAC,
-				PEI: u.PEI, Since: u.Since, CheckedAt: st.CheckedAt}
-			if r, ok := radios[u.RAT+"/"+strconv.FormatUint(uint64(u.RadioID), 10)]; ok && u.RadioID != 0 {
-				l.RadioName, l.Radio = r.Name, r.Address
-			}
-			return l, nil
 		}
 	}
+	if best != nil {
+		u, x := best, bestSess
+		l := &UELookup{IP: ip.String(), IMSI: u.IMSI, MSISDN: append([]string{}, u.MSISDN...), RAT: u.RAT,
+			DNN: x.DNN, SessionID: x.ID, SST: x.SST, SD: x.SD, QoS: x.QoS, MMState: u.MMState,
+			Connected: u.Connected, RadioID: u.RadioID, CellID: u.CellID, PLMN: u.PLMN, TAC: u.TAC,
+			PEI: u.PEI, Since: u.Since, CheckedAt: st.CheckedAt}
+		if r, ok := radios[u.RAT+"/"+strconv.FormatUint(uint64(u.RadioID), 10)]; ok && u.RadioID != 0 {
+			l.RadioName, l.Radio = r.Name, r.Address
+		}
+		return l, nil
+	}
 	return nil, ErrNoUE
+}
+
+// holdsNow reports whether candidate (u, x) is more likely the access that
+// holds the address now than the current best (b, bx): an active session at
+// the SMF beats an inactive one, a UE with a registered context beats a
+// deregistered one, a connected UE beats an idle one, and the most recent
+// attach or registration beats an older one. A tie keeps the first.
+func holdsNow(u *RANUE, x RANSession, b *RANUE, bx RANSession) bool {
+	rank := func(u *RANUE, x RANSession) [3]int {
+		var r [3]int
+		if x.State == "active" {
+			r[0] = 1
+		}
+		if u.MMState == "registered" {
+			r[1] = 1
+		}
+		if u.Connected {
+			r[2] = 1
+		}
+		return r
+	}
+	a, c := rank(u, x), rank(b, bx)
+	if a != c {
+		for i := range a {
+			if a[i] != c[i] {
+				return a[i] > c[i]
+			}
+		}
+	}
+	ta, e1 := time.Parse(time.RFC3339, u.Since)
+	tb, e2 := time.Parse(time.RFC3339, b.Since)
+	switch {
+	case e1 == nil && e2 == nil:
+		return ta.After(tb)
+	case e1 == nil:
+		return true
+	}
+	return false
 }
 
 // sessionHolds reports whether a session's IPv4 address is ip, or its IPv6

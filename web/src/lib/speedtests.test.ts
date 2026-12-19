@@ -12,6 +12,7 @@ import {
   fmtMbps,
   fmtMs,
   pctChange,
+  ratView,
   resultRow,
   setupLabel,
   summaryRows,
@@ -41,6 +42,7 @@ const result = (x: Partial<SpeedResult> = {}): SpeedResult =>
     ping_ms: 31.2,
     jitter_ms: 4.1,
     duration_ms: 31600,
+    rat_start: "5g",
     down_phase_ms: 15000,
     up_phase_ms: 15100,
     ping_phase_ms: 1500,
@@ -72,7 +74,8 @@ test("the table row shows the UE, access, cell, speeds and setup", () => {
   assert.equal(r.time, "18 Dec 2026, 10:00:00");
   assert.equal(r.ueName, "Pixel 9");
   assert.equal(r.ueDetail, "15555550101 · 001010000000001");
-  assert.equal(r.rat, "5G");
+  assert.equal(r.rat, "5G NR");
+  assert.equal(r.ratMixed, false);
   assert.equal(r.dnn, "internet");
   assert.equal(r.cell, "TAC 7 · cell 4660");
   assert.equal(r.down, "95.1 Mbit/s");
@@ -92,6 +95,7 @@ test("times are shown in the viewer's zone", () => {
 test("an unknown UE names the client address; missing numbers are dashes", () => {
   const r = resultRow(
     result({
+      rat_start: "",
       down_mbps: 1234.5,
       up_mbps: null,
       ping_ms: null,
@@ -203,3 +207,36 @@ test('fmtDuration shows a dash for unknown timings', () => {
   assert.equal(fmtDuration(0), '—')
   assert.equal(fmtDuration(15500), '15.5 s')
 })
+
+test("the RAT badge: one access, or start and end when it changed", () => {
+  assert.deepEqual([ratView("4g", "4g").text, ratView("4g", "4g").mixed], ["4G LTE", false]);
+  assert.equal(ratView("5g", "5g").text, "5G NR");
+  const m = ratView("4g", "5g");
+  assert.deepEqual([m.text, m.mixed, m.tone], ["4G → 5G", true, "warn"]);
+  assert.match(m.detail, /Started on 4G LTE, ended on 5G NR/);
+  assert.equal(ratView("5g", "4g").text, "5G → 4G");
+  // Only one end known: that one is shown, not flagged.
+  assert.equal(ratView("", "5g").text, "5G NR");
+  assert.equal(ratView("4g", "").text, "4G LTE");
+  assert.equal(ratView("", "").text, "—");
+  assert.equal(ratView("wifi", "wifi").text, "Wi-Fi");
+});
+
+test("a result that changed access shows the change in its row", () => {
+  const r = resultRow(result({ rat_start: "4g" }), "UTC");
+  assert.equal(r.rat, "4G → 5G");
+  assert.equal(r.ratMixed, true);
+});
+
+test("a UE has one summary row per RAT, and mixed tests are counted", () => {
+  const g = (rat: string, label: string, mixed = 0) =>
+    ({ ...group("x", 100), key: "001010000000001", rat, label, mixed_tests: mixed }) as SpeedGroup;
+  const rows = summaryRows([g("4g", "UE · 4G (LTE)"), g("5g", "UE · 5G (NR)"), g("4g>5g", "UE · 4G → 5G (mixed)", 2)]);
+  assert.equal(new Set(rows.map((r) => r.rowKey)).size, 3);
+  assert.deepEqual(rows.map((r) => r.key), ["001010000000001", "001010000000001", "001010000000001"]);
+  assert.deepEqual(rows.map((r) => r.mixed), [0, 0, 2]);
+});
+
+test("the mixed filter goes to the API", () => {
+  assert.deepEqual(filterQuery({ ...EMPTY_FILTER, rat: "mixed" }), { rat: "mixed" });
+});

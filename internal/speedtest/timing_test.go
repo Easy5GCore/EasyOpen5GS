@@ -20,19 +20,19 @@ func TestTimingsSpanOfRequests(t *testing.T) {
 	tm.record(ip, phaseDown, at(0.3))
 	now = at(31)
 	tm.record(ip, phaseUp, at(16))
-	d, u, p := tm.take(ip)
+	d, u, p, _ := tm.take(ip)
 	if d == nil || *d != 15500 || u == nil || *u != 15000 || p != nil {
 		t.Errorf("%v %v %v", d, u, p)
 	}
 	// Taken once: a second report finds nothing.
-	if d, u, p = tm.take(ip); d != nil || u != nil || p != nil {
+	if d, u, p, _ = tm.take(ip); d != nil || u != nil || p != nil {
 		t.Errorf("%v %v %v", d, u, p)
 	}
 	// A stale entry is not used.
 	now = at(40)
 	tm.record(ip, phasePing, at(39))
 	now = at(40).Add(2 * timingTTL)
-	if d, u, p = tm.take(ip); d != nil || u != nil || p != nil {
+	if d, u, p, _ = tm.take(ip); d != nil || u != nil || p != nil {
 		t.Errorf("stale %v %v %v", d, u, p)
 	}
 }

@@ -32,6 +32,11 @@ const (
 	globalPerMin  = 120
 	resolveBudget = 6 * time.Second
 	retainEvery   = 20 // prune after this many inserts
+
+	whoisBurst        = 6
+	whoisEvery        = 5 * time.Second // one more lookup per address every 5 s
+	whoisGlobalPerMin = 600
+	whoisBudget       = 3 * time.Second
 )
 
 // Service ingests and serves results.
@@ -46,6 +51,9 @@ type Service struct {
 	buckets map[netip.Addr]*bucket
 	window  []time.Time
 	inserts int
+
+	whoisBuckets map[netip.Addr]*bucket
+	whoisWindow  []time.Time
 }
 
 type bucket struct {
@@ -94,6 +102,85 @@ func (s *Service) allow(ip netip.Addr) bool {
 	}
 	b.tokens--
 	s.window = append(s.window, now)
+	return true
+}
+
+// Whois answers what the speed-test page may show about its own client
+// address (the access and the cell). The address must be in a UE pool, and
+// lookups are rate-limited per address and overall; a failed lookup returns
+// an error (the page then shows just the address).
+func (s *Service) Whois(ctx context.Context, ipText string) (Whois, error) {
+	ip, err := netip.ParseAddr(strings.TrimSpace(ipText))
+	if err != nil || ip.Zone() != "" {
+		return Whois{}, ErrInvalid
+	}
+	ip = ip.Unmap()
+	allowed := false
+	if s.Pools != nil {
+		for _, p := range s.Pools(ctx) {
+			if p.Contains(ip) {
+				allowed = true
+				break
+			}
+		}
+	}
+	if !allowed {
+		return Whois{}, ErrNotAllowed
+	}
+	if !s.allowWhois(ip) {
+		return Whois{}, ErrRateLimited
+	}
+	if s.Resolver == nil {
+		return Whois{}, nil
+	}
+	rc, cancel := context.WithTimeout(ctx, whoisBudget)
+	defer cancel()
+	ue, err := s.Resolver.Resolve(rc, ip)
+	if err != nil {
+		return Whois{}, err
+	}
+	if ue == nil {
+		return Whois{}, nil
+	}
+	rat := validRAT(ue.RAT)
+	return Whois{Known: true, RAT: rat, Label: RATLabel(rat), CellID: ue.CellID, RadioName: truncate(clean(ue.RadioName), 128)}, nil
+}
+
+// allowWhois applies the lookup limits: a burst per address that refills
+// quickly (a test asks twice), and a global ceiling.
+func (s *Service) allowWhois(ip netip.Addr) bool {
+	now := s.now()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.whoisBuckets == nil {
+		s.whoisBuckets = map[netip.Addr]*bucket{}
+	}
+	cut := now.Add(-time.Minute)
+	for len(s.whoisWindow) > 0 && s.whoisWindow[0].Before(cut) {
+		s.whoisWindow = s.whoisWindow[1:]
+	}
+	if len(s.whoisWindow) >= whoisGlobalPerMin {
+		return false
+	}
+	b := s.whoisBuckets[ip]
+	if b == nil {
+		if len(s.whoisBuckets) > 4096 {
+			for k, v := range s.whoisBuckets {
+				if now.Sub(v.at) > time.Hour {
+					delete(s.whoisBuckets, k)
+				}
+			}
+		}
+		b = &bucket{tokens: whoisBurst, at: now}
+		s.whoisBuckets[ip] = b
+	}
+	b.tokens = min(whoisBurst, b.tokens+now.Sub(b.at).Seconds()/whoisEvery.Seconds())
+	b.at = now
+	if b.tokens < 1 {
+		return false
+	}
+	b.tokens--
+	s.whoisWindow = append(s.whoisWindow, now)
 	return true
 }
 
@@ -161,6 +248,7 @@ func (s *Service) Ingest(ctx context.Context, rep Report) (*Result, error) {
 
 	// The UE that holds the address now: the address may belong to another
 	// UE later, so it is copied into the record.
+	r.RATStart = validRAT(rep.RATStart)
 	r.UE = UE{MSISDN: []string{}}
 	if s.Resolver != nil {
 		rc, cancel := context.WithTimeout(ctx, resolveBudget)

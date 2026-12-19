@@ -9,6 +9,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"time"
 )
@@ -57,6 +58,28 @@ func IngestHandler(svc *Service) http.Handler {
 		w.WriteHeader(status)
 		_ = json.NewEncoder(w).Encode(map[string]uint64{"id": id})
 	})
+	// GET /whois?ip=: the access and cell of a UE pool address, for the
+	// speed-test page (no subscriber identity). Read-only.
+	mux.HandleFunc("GET /whois", func(w http.ResponseWriter, r *http.Request) {
+		who, err := svc.Whois(r.Context(), r.URL.Query().Get("ip"))
+		switch {
+		case err == nil:
+		case errors.Is(err, ErrInvalid):
+			http.Error(w, "invalid", http.StatusBadRequest)
+			return
+		case errors.Is(err, ErrNotAllowed):
+			http.Error(w, "not allowed", http.StatusForbidden)
+			return
+		case errors.Is(err, ErrRateLimited):
+			http.Error(w, "too many lookups", http.StatusTooManyRequests)
+			return
+		default:
+			http.Error(w, "lookup failed", http.StatusBadGateway)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(who)
+	})
 	return mux
 }
 
@@ -94,6 +117,43 @@ var (
 	ErrRejected = errors.New("speedlog: the API rejected the result")
 )
 
+func socketClient(socket string, timeout time.Duration) *http.Client {
+	return &http.Client{Timeout: timeout, Transport: &http.Transport{
+		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+			var d net.Dialer
+			return d.DialContext(ctx, "unix", socket)
+		}, DisableKeepAlives: true}}
+}
+
+// Lookup asks the API's socket for the access and cell of a client address.
+// A refusal returns ErrInvalid, ErrNotAllowed or ErrRateLimited.
+func Lookup(ctx context.Context, socket, ip string) (Whois, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://ingest/whois?ip="+url.QueryEscape(ip), nil)
+	if err != nil {
+		return Whois{}, err
+	}
+	resp, err := socketClient(socket, 5*time.Second).Do(req)
+	if err != nil {
+		return Whois{}, err
+	}
+	defer resp.Body.Close()
+	switch resp.StatusCode {
+	case http.StatusOK:
+		var w Whois
+		if err := json.NewDecoder(io.LimitReader(resp.Body, 4096)).Decode(&w); err != nil {
+			return Whois{}, err
+		}
+		return w, nil
+	case http.StatusBadRequest:
+		return Whois{}, ErrInvalid
+	case http.StatusForbidden:
+		return Whois{}, ErrNotAllowed
+	case http.StatusTooManyRequests:
+		return Whois{}, ErrRateLimited
+	}
+	return Whois{}, fmt.Errorf("%w: status %d", ErrRejected, resp.StatusCode)
+}
+
 // Post sends a report to the API's ingest socket and returns the new
 // result's ID (0: an aborted test, not stored). A rejection returns an error
 // that wraps the matching ErrInvalid, ErrNotAllowed or ErrRateLimited.
@@ -102,11 +162,7 @@ func Post(ctx context.Context, socket string, rep Report) (uint64, error) {
 	if err != nil {
 		return 0, err
 	}
-	hc := &http.Client{Timeout: 15 * time.Second, Transport: &http.Transport{
-		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-			var d net.Dialer
-			return d.DialContext(ctx, "unix", socket)
-		}, DisableKeepAlives: true}}
+	hc := socketClient(socket, 15*time.Second)
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://ingest/ingest", bytes.NewReader(body))
 	if err != nil {
 		return 0, err

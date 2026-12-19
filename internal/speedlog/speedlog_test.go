@@ -476,7 +476,7 @@ func TestCSV(t *testing.T) {
 		t.Errorf("formula guard: %q %q", rows[1][col["user_agent"]], rows[2][col["device"]])
 	}
 	r := rows[len(rows)-1] // the oldest: 192.0.2.5, socket setup
-	if r[col["imsi"]] != "001010000000001" || r[col["down_mbps"]] != "100" || r[col["rat"]] != "5g" || r[col["upf_backend"]] != "socket" ||
+	if r[col["imsi"]] != "001010000000001" || r[col["down_mbps"]] != "100" || r[col["rat_end"]] != "5g" || r[col["rat_start"]] != "" || r[col["rat_changed"]] != "no" || r[col["upf_backend"]] != "socket" ||
 		r[col["time_utc"]] != t0.Add(time.Hour).Format(time.RFC3339Nano) || r[col["ue_known"]] != "yes" {
 		t.Errorf("row %v", r)
 	}

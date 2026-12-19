@@ -38,6 +38,8 @@ import {
   filterActive,
   filterQuery,
   fmtDuration,
+  RAT_BADGE,
+  ratView,
   fmtLocal,
   fmtMbps,
   fmtMs,
@@ -131,16 +133,17 @@ function FilterBar({
             onChange={(e) => set({ msisdn: e.target.value.replace(/[^0-9+]/g, "") })}
           />
         </Field>
-        <Field label="Access">
+        <Field label="RAT">
           <Select
-            aria-label="Access"
+            aria-label="RAT"
             value={f.rat}
             onChange={(e) => set({ rat: e.target.value as SpeedFilter["rat"] })}
           >
             <option value="">Any</option>
-            <option value="4g">4G</option>
-            <option value="5g">5G</option>
+            <option value="4g">4G LTE</option>
+            <option value="5g">5G NR</option>
             <option value="wifi">Wi-Fi</option>
+            <option value="mixed">Changed during the test</option>
             <option value="unknown">UE not found</option>
           </Select>
         </Field>
@@ -219,8 +222,14 @@ function ResultDialog({ id, onClose }: { id: number; onClose: () => void }) {
                   ? [r.ue.device_name, r.ue.imsi, ...(r.ue.msisdn ?? [])].filter(Boolean).join(" · ")
                   : "Not found: no session held this address when the test finished",
               )}
+              {row("RAT at the start", r.rat_start ? (RAT_BADGE[r.rat_start] ?? dash) : "Not looked up")}
+              {row("RAT at the end", r.ue.rat ? (RAT_BADGE[r.ue.rat] ?? dash) : dash)}
+              {(() => {
+                const v = ratView(r.rat_start, r.ue.rat);
+                return row("RAT", <Badge tone={v.mixed ? "warn" : v.tone}>{v.text}</Badge>);
+              })()}
               {r.ue.known &&
-                row("Session", `${r.ue.dnn || dash}, ${r.ue.rat ? r.ue.rat.toUpperCase() : dash}, ${cellLabel(r.ue)}${r.ue.radio_name ? `, ${r.ue.radio_name}` : ""}`)}
+                row("Session", `${r.ue.dnn || dash}, ${cellLabel(r.ue)}${r.ue.radio_name ? `, ${r.ue.radio_name}` : ""}`)}
               {row("User-plane setup", r.user_plane.key || dash)}
               {(r.user_plane.upf.cpu_affinity?.length ?? 0) > 0 &&
                 row("UPF CPUs", (r.user_plane.upf.cpu_affinity ?? []).join(", "))}
@@ -299,7 +308,7 @@ function ResultsTab({
               <tr>
                 <Th>Time</Th>
                 <Th>UE</Th>
-                <Th>Access</Th>
+                <Th>RAT</Th>
                 <Th>Data network</Th>
                 <Th>Cell</Th>
                 <Th className="text-right">Down</Th>
@@ -330,7 +339,15 @@ function ResultsTab({
                     </div>
                     <div className="text-xs text-fg-muted">{row.ueDetail}</div>
                   </Td>
-                  <Td>{row.rat}</Td>
+                  <Td>
+                    {row.rat === dash ? (
+                      dash
+                    ) : (
+                      <Badge tone={row.ratMixed ? "warn" : row.ratTone} title={row.ratDetail}>
+                        {row.rat}
+                      </Badge>
+                    )}
+                  </Td>
                   <Td>{row.dnn}</Td>
                   <Td className="whitespace-nowrap">{row.cell}</Td>
                   <Td className="text-right whitespace-nowrap tabular-nums">{row.down}</Td>
@@ -391,7 +408,9 @@ function SummaryTable({
   groups,
   onPick,
   compare,
+  first,
 }: {
+  first?: string;
   title: string;
   description: string;
   groups: Parameters<typeof summaryRows>[0];
@@ -409,7 +428,7 @@ function SummaryTable({
         <Table>
           <thead>
             <tr>
-              <Th>{compare ? "Setup" : "UE"}</Th>
+              <Th>{first ?? (compare ? "Setup" : "UE")}</Th>
               <Th className="text-right">Tests</Th>
               <Th className="text-right">Down median</Th>
               <Th className="text-right">Down min</Th>
@@ -423,7 +442,7 @@ function SummaryTable({
           </thead>
           <tbody>
             {rows.map((r, i) => (
-              <tr key={r.key || "none"} className="hover:bg-surface-2">
+              <tr key={r.rowKey} className="hover:bg-surface-2">
                 <Td>
                   {onPick && r.key ? (
                     <button type="button" className="text-left text-accent hover:underline" onClick={() => onPick(r.key)}>
@@ -433,6 +452,11 @@ function SummaryTable({
                     r.label
                   )}{" "}
                   {r.best && <Badge tone="ok">fastest</Badge>}
+                  {r.mixed > 0 && (
+                    <Badge tone="warn" title="Tests whose RAT changed while they ran (such as 4G to 5G)">
+                      {r.mixed} mixed
+                    </Badge>
+                  )}
                 </Td>
                 <Td className="text-right tabular-nums">{r.tests}</Td>
                 <Td className="text-right tabular-nums font-medium">{r.down}</Td>
@@ -486,8 +510,14 @@ function SummaryTab({
             compare
           />
           <SummaryTable
-            title="By UE"
-            description="Median, minimum and maximum per phone, most tests first. Results whose UE was not found are grouped together."
+            title="By RAT"
+            first="RAT"
+            description="Results per access: 4G LTE, 5G NR, Wi-Fi, and the tests that changed access while they ran (such as 4G to 5G, flagged mixed). Tests whose RAT is unknown are grouped together."
+            groups={summary.by_rat}
+          />
+          <SummaryTable
+            title="By UE and RAT"
+            description="Median, minimum and maximum per phone and RAT, most tests first: a phone that ran on 4G and on 5G has one row for each. Results whose UE was not found are grouped together."
             groups={summary.by_ue}
             onPick={pickUE}
           />
