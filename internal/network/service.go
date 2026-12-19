@@ -69,6 +69,33 @@ type Service struct {
 	rt routingWatch
 	// corePools reads the core plan's UE pools (see SetCorePools).
 	corePools func(ctx context.Context) []CorePool
+	// haLoad reads this host's HA identity; nil means LoadHA (tests set it).
+	haLoad func() (*HA, error)
+}
+
+// ha is this host's HA view: nil on a single node.
+func (s *Service) ha() (*HA, error) {
+	if s.haLoad != nil {
+		return s.haLoad()
+	}
+	return LoadHA()
+}
+
+// haOrNil is ha for the callers that cannot fail: every path that applies
+// something has asked for the rendering before and has already failed on an
+// unusable node.yaml.
+func (s *Service) haOrNil() *HA {
+	h, _ := s.ha()
+	return h
+}
+
+// render is Render for this host (HA aware).
+func (s *Service) render(m Model) ([]Rendered, error) {
+	h, err := s.ha()
+	if err != nil {
+		return nil, err
+	}
+	return RenderHA(m, h), nil
 }
 
 // HistoryFunc records a confirmed model in the settings history. before is
@@ -191,6 +218,15 @@ func (s *Service) saved(ctx context.Context) (*Model, error) {
 		return nil, err
 	}
 	m.Normalize()
+	// On an HA node this node's own identity wins over what the replicated
+	// model says (it may come from the peer).
+	h, err := s.ha()
+	if err != nil {
+		return nil, err
+	}
+	if h != nil {
+		m = h.identity(m)
+	}
 	return &m, nil
 }
 
@@ -383,7 +419,10 @@ func (s *Service) preview(ctx context.Context, st *agentapi.NetState, m Model, a
 	if len(p.Problems) > 0 {
 		return p, nil, nil
 	}
-	files := Render(m)
+	files, err := s.render(m)
+	if err != nil {
+		return nil, nil, err
+	}
 	prev := map[string]string{}
 	for _, f := range st.ManagedFiles {
 		prev[f.Name] = f.Content
@@ -462,7 +501,7 @@ func (s *Service) firewallRuleset(ctx context.Context, m Model) *string {
 		return nil
 	}
 	svc := s.services(ctx)
-	r := RenderFirewall(m, svc.Bindings, s.auto(svc))
+	r := RenderFirewallHA(m, svc.Bindings, s.auto(svc), s.haOrNil())
 	return &r
 }
 
@@ -628,7 +667,11 @@ func (s *Service) Apply(ctx context.Context, req ApplyRequest) (*Tx, *Preview, e
 	}
 	req.Model.Normalize()
 	files := []agentapi.NetFile{}
-	for _, f := range Render(req.Model) {
+	rendered, err := s.render(req.Model)
+	if err != nil {
+		return nil, p, err
+	}
+	for _, f := range rendered {
 		files = append(files, agentapi.NetFile{Name: f.Name, Content: f.Content})
 	}
 	meta := txMeta{Model: req.Model, RollbackOf: req.RollbackOf, Actor: req.Actor.Name}
@@ -836,7 +879,11 @@ func (s *Service) RefreshFirewall(ctx context.Context, actor audit.Actor) (bool,
 		return false, nil
 	}
 	files := []agentapi.NetFile{}
-	for _, f := range Render(*m) {
+	rendered, err := s.render(*m)
+	if err != nil {
+		return false, err
+	}
+	for _, f := range rendered {
 		files = append(files, agentapi.NetFile{Name: f.Name, Content: f.Content})
 	}
 	meta, _ := json.Marshal(txMeta{Model: *m})

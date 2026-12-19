@@ -1,0 +1,388 @@
+package network
+
+import (
+	"net/netip"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/Easy5GCore/EasyOpen5GS/internal/ha"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/hanode"
+)
+
+// A pair of core nodes in documentation ranges: the replicated model comes
+// from node A; the tests render for node B.
+func haNodeB() hanode.Node {
+	a := netip.MustParseAddr
+	return hanode.Node{ID: hanode.B, Hostname: "core-b", Management: a("192.0.2.231"), Transit: a("198.51.100.231"), Loopback: a("203.0.113.30"), Link: a("203.0.113.31"),
+		Peer: hanode.Peer{ID: hanode.A, Hostname: "core-a", Management: a("192.0.2.229"), Transit: a("198.51.100.229"), Loopback: a("203.0.113.47"), Link: a("203.0.113.48"),
+			VMID: 124, WireGuardKey: "bnVtYmVyLW9uZS1wdWJsaWMta2V5LWZvci10ZXN0cy0xMjM="}}
+}
+
+// haModelA is the core's network model as node A saved it.
+func haModelA() Model {
+	dummy := func(name, addr string) Interface {
+		return Interface{Name: "dummy-" + name, Kind: KindDummy, Enabled: true, Addresses: []string{addr}}
+	}
+	m := Model{
+		Interfaces: []Interface{
+			{Name: "eth0", Kind: KindEthernet, Enabled: true, Addresses: []string{"192.0.2.229/24"}, Gateway4: "192.0.2.1"},
+			{Name: "ens19", Kind: KindEthernet, Enabled: true, Addresses: []string{"198.51.100.229/24"}},
+			dummy("amf", "192.0.2.32/32"), dummy("mme", "192.0.2.30/32"), dummy("scp", "192.0.2.35/32"), dummy("dns", "192.0.2.39/32"),
+			{Name: "dummy-bgp", Kind: KindDummy, Enabled: true, Description: "BGP loopback", Addresses: []string{"203.0.113.47/32"}},
+		},
+		Routing: &Routing{
+			RouterID:      "198.51.100.229",
+			Transits:      []Transit{{Interface: "ens19", OSPF: &OSPFLink{Area: "0.0.0.0", Network: "broadcast", Auth: AuthNone, Dead: 40}}},
+			OSPF:          &OSPF{},
+			BGP:           &BGP{ASN: 65030, Neighbors: []Neighbor{haBGP("203.0.113.100"), haBGP("203.0.113.101")}},
+			SourceAddress: "192.0.2.35",
+			Import:        ImportPolicy{Preset: ImportAll},
+			Advertise: []Advertised{
+				{Prefix: "192.0.2.32/32", Kind: AdvServiceAddress, Interface: "dummy-amf", Via: []string{ProtoOSPF}},
+				{Prefix: "192.0.2.30/32", Kind: AdvServiceAddress, Interface: "dummy-mme", Via: []string{ProtoOSPF}},
+				{Prefix: "192.0.2.35/32", Kind: AdvServiceAddress, Interface: "dummy-scp", Via: []string{ProtoOSPF}},
+				{Prefix: "192.0.2.39/32", Kind: AdvServiceAddress, Interface: "dummy-dns", Via: []string{ProtoOSPF}},
+				{Prefix: "203.0.113.47/32", Kind: AdvServiceAddress, Interface: "dummy-bgp", Via: []string{ProtoOSPF}},
+				{Prefix: "203.0.113.128/25", Kind: AdvCustom, Via: []string{ProtoBGP}},
+			},
+		},
+	}
+	m.Normalize()
+	return m
+}
+
+func haBGP(addr string) Neighbor {
+	n := neighbor(addr, 65010)
+	n.BFD, n.Multihop, n.UpdateSource, n.Keepalive, n.Hold = true, 2, "203.0.113.47", 3, 9
+	n.Import = &ImportPolicy{Preset: ImportNone}
+	return n
+}
+
+func named(files []Rendered) map[string]string {
+	out := map[string]string{}
+	for _, f := range files {
+		out[f.Name] = f.Content
+	}
+	return out
+}
+
+// Without a node.yaml (no HA) the renderings are the ones they always were.
+func TestHASingleNodeIsUnchanged(t *testing.T) {
+	m := haModelA()
+	if got, want := RenderHA(m, nil), Render(m); !slices.Equal(got, want) {
+		t.Fatal("RenderHA(nil) differs from Render")
+	}
+	// The persistent files keep the floating addresses.
+	if !strings.Contains(named(Render(m))[FilePrefix+"dummy-amf.network"], "Address=192.0.2.32/32\n") {
+		t.Fatal("a single node must keep the address in the persistent file")
+	}
+	a := RenderFRR(m, FRRInput{})
+	b := RenderFRR(m, FRRInput{HA: nil})
+	if a.Conf != b.Conf {
+		t.Fatal("RenderFRR changed")
+	}
+	if !strings.Contains(a.Conf, " set src 192.0.2.35\n") {
+		t.Fatal("a single node keeps the SCP address as the routes' source")
+	}
+	if strings.Contains(a.Conf, "ip ospf cost") {
+		t.Fatal("a single node renders no OSPF cost on the service interfaces")
+	}
+	if strings.Contains(RenderFirewall(firewallModel(m), nil, nil), "HA ") {
+		t.Fatal("a single node's firewall has no pair-link rules")
+	}
+}
+
+func firewallModel(m Model) Model {
+	m.Firewall = DefaultFirewall()
+	return m
+}
+
+func TestHARenderNetworkd(t *testing.T) {
+	m := haModelA()
+	h := &HA{Node: haNodeB(), Active: true, Cost: ha.CostPromoted}
+	files := named(RenderHA(m, h))
+	for _, f := range []string{"amf", "mme", "scp", "dns"} {
+		c := files[FilePrefix+"dummy-"+f+".network"]
+		if c == "" || strings.Contains(c, "Address=") {
+			t.Errorf("dummy-%s: the persistent file must exist and carry no Address=:\n%s", f, c)
+		}
+		if !strings.Contains(c, "ConfigureWithoutCarrier=yes") {
+			t.Errorf("dummy-%s must stay up without an address", f)
+		}
+		if files[FilePrefix+"dummy-"+f+".netdev"] == "" {
+			t.Errorf("dummy-%s: the netdev must still exist", f)
+		}
+	}
+	// This node's own identity replaces the peer's.
+	if c := files[FilePrefix+"dummy-bgp.network"]; !strings.Contains(c, "Address=203.0.113.30/32\n") || strings.Contains(c, "203.0.113.47") {
+		t.Errorf("the loopback is node B's, persistently:\n%s", c)
+	}
+	if c := files[FilePrefix+"ens19.network"]; !strings.Contains(c, "Address=198.51.100.231/24\n") || strings.Contains(c, ".229") {
+		t.Errorf("the transit address is node B's:\n%s", c)
+	}
+	for name, c := range files {
+		if strings.Contains(c, "192.0.2.3") && !strings.Contains(name, "eth0") {
+			t.Errorf("%s: a floating address is persistent:\n%s", name, c)
+		}
+	}
+	wantNetdev := header + `[NetDev]
+Name=ha0
+Kind=wireguard
+Description=EasyOpen5GS HA pair link (encrypted)
+
+[WireGuard]
+PrivateKeyFile=/etc/easyopen5gs/ha/wg.key
+ListenPort=51844
+
+[WireGuardPeer]
+PublicKey=bnVtYmVyLW9uZS1wdWJsaWMta2V5LWZvci10ZXN0cy0xMjM=
+Endpoint=198.51.100.229:51844
+AllowedIPs=203.0.113.48/32
+PersistentKeepalive=10
+`
+	if got := files[FilePrefix+"ha0.netdev"]; got != wantNetdev {
+		t.Errorf("ha0.netdev:\n%s\nwant:\n%s", got, wantNetdev)
+	}
+	wantNetwork := header + `[Match]
+Name=ha0
+
+[Link]
+RequiredForOnline=no
+
+[Network]
+Description=EasyOpen5GS HA pair link: heartbeat and database replication only; never announced
+DHCP=no
+LinkLocalAddressing=no
+IPv6AcceptRA=no
+Address=203.0.113.31/32
+
+[Route]
+Destination=203.0.113.48/32
+`
+	if got := files[FilePrefix+"ha0.network"]; got != wantNetwork {
+		t.Errorf("ha0.network:\n%s\nwant:\n%s", got, wantNetwork)
+	}
+	// The same on both roles: the persistent files never depend on the role.
+	h2 := *h
+	h2.Active = false
+	if !slices.Equal(RenderHA(m, h), RenderHA(m, &h2)) {
+		t.Error("the networkd files depend on the role")
+	}
+	// What the controller writes under /run.
+	ff := h.FloatingFiles(m)
+	if got := ff[FilePrefix+"dummy-amf.network"]; !slices.Equal(got, []string{"192.0.2.32/32"}) {
+		t.Errorf("floating files: %v", ff)
+	}
+	if _, ok := ff[FilePrefix+"dummy-bgp.network"]; ok {
+		t.Error("the node's loopback is not floating")
+	}
+	if len(ff) != 4 {
+		t.Errorf("want 4 floating files, got %v", ff)
+	}
+}
+
+// The node whose model it is gets it back as it was.
+func TestHAIdentityIsIdempotentAndOwn(t *testing.T) {
+	m := haModelA()
+	a := haNodeB()
+	a.ID, a.Transit, a.Loopback, a.Link = hanode.A, a.Peer.Transit, a.Peer.Loopback, a.Peer.Link
+	h := &HA{Node: a}
+	id := h.identity(m)
+	if got := named(RenderHA(id, h)); got[FilePrefix+"ens19.network"] != named(Render(m))[FilePrefix+"ens19.network"] {
+		t.Error("node A's own model changed")
+	}
+	if !slices.EqualFunc(h.identity(id).Interfaces, id.Interfaces, func(a, b Interface) bool { return a.Name == b.Name && slices.Equal(a.Addresses, b.Addresses) }) {
+		t.Error("identity is not idempotent")
+	}
+}
+
+func TestHALoopbackIsAddedWhenTheModelHasNone(t *testing.T) {
+	m := haModelA()
+	m.Interfaces = slices.DeleteFunc(m.Interfaces, func(f Interface) bool { return f.Name == "dummy-bgp" })
+	m.Routing.Advertise = slices.DeleteFunc(m.Routing.Advertise, func(a Advertised) bool { return a.Interface == "dummy-bgp" })
+	h := &HA{Node: haNodeB()}
+	files := named(RenderHA(m, h))
+	if c := files[FilePrefix+HALoopbackInterface+".network"]; !strings.Contains(c, "Address=203.0.113.30/32\n") {
+		t.Fatalf("no loopback interface:\n%v", files)
+	}
+	conf := RenderFRR(m, FRRInput{HA: h}).Conf
+	if !strings.Contains(conf, "interface "+HALoopbackInterface+"\n ip ospf area 0.0.0.0 203.0.113.30\n ip ospf passive 203.0.113.30\n") {
+		t.Fatalf("the loopback is not announced:\n%s", conf)
+	}
+}
+
+func lines(s string) []string { return strings.Split(strings.TrimSpace(s), "\n") }
+
+// diff returns the lines only in a and only in b.
+func diff(a, b string) (onlyA, onlyB []string) {
+	la, lb := lines(a), lines(b)
+	for _, l := range la {
+		if !slices.Contains(lb, l) {
+			onlyA = append(onlyA, l)
+		}
+	}
+	for _, l := range lb {
+		if !slices.Contains(la, l) {
+			onlyB = append(onlyB, l)
+		}
+	}
+	return
+}
+
+func TestHARenderFRRActiveVsStandby(t *testing.T) {
+	m := haModelA()
+	node := haNodeB()
+	active := RenderFRR(m, FRRInput{HA: &HA{Node: node, Active: true, Cost: ha.CostPromoted}}).Conf
+	standby := RenderFRR(m, FRRInput{HA: &HA{Node: node, Active: false, Cost: ha.CostPromoted}}).Conf // a standby never renders the promoted cost
+	normal := RenderFRR(m, FRRInput{HA: &HA{Node: node, Active: true, Cost: ha.CostNormal}}).Conf
+
+	// Identity: this node's router ID, source and BGP update source.
+	for name, conf := range map[string]string{"active": active, "standby": standby} {
+		for _, want := range []string{
+			" bgp router-id 198.51.100.231\n", " ospf router-id 198.51.100.231\n",
+			" set src 203.0.113.30\n",
+			" neighbor 203.0.113.100 update-source 203.0.113.30\n", " neighbor 203.0.113.101 update-source 203.0.113.30\n",
+			" neighbor 203.0.113.100 remote-as 65010\n", " neighbor 203.0.113.101 remote-as 65010\n",
+			// The per-address OSPF stubs of every floating /32 exist on both roles.
+			"interface dummy-amf\n",
+			" ip ospf area 0.0.0.0 192.0.2.32\n", " ip ospf passive 192.0.2.32\n",
+			" ip ospf area 0.0.0.0 192.0.2.39\n",
+			// The node's loopback is announced too, with no cost line.
+			" ip ospf area 0.0.0.0 203.0.113.30\n",
+		} {
+			if !strings.Contains(conf, want) {
+				t.Errorf("%s frr.conf lacks %q", name, want)
+			}
+		}
+		for _, bad := range []string{"198.51.100.229", "203.0.113.47", "set src 192.0.2.35"} {
+			if strings.Contains(conf, bad) {
+				t.Errorf("%s frr.conf carries %q (the peer's, or a floating address as source)", name, bad)
+			}
+		}
+		if strings.Contains(conf, "interface dummy-bgp\n ip ospf cost") {
+			t.Errorf("%s: the loopback has no cost", name)
+		}
+	}
+	onlyActive, onlyStandby := diff(active, standby)
+	wantActive := []string{"  network 203.0.113.128/25", " ip ospf cost 5"}
+	wantStandby := []string{" ip ospf cost 10"}
+	// Four floating interfaces, one cost line each, in the diff once.
+	uniq := func(ls []string) []string { slices.Sort(ls); return slices.Compact(ls) }
+	if got := uniq(onlyActive); !slices.Equal(got, wantActive) {
+		t.Errorf("only in active: %q, want %q", got, wantActive)
+	}
+	if got := uniq(onlyStandby); !slices.Equal(got, wantStandby) {
+		t.Errorf("only in standby: %q, want %q", got, wantStandby)
+	}
+	if n := strings.Count(active, " ip ospf cost 5\n"); n != 4 {
+		t.Errorf("want the promoted cost on the four floating interfaces, got %d", n)
+	}
+	if strings.Contains(standby, "\n  network ") {
+		t.Error("a standby announces no UE pool")
+	}
+	if !strings.Contains(standby, "ip prefix-list EASYOPEN5GS-EXPORT-V4 seq 5 permit 203.0.113.128/25") {
+		t.Error("the export filter exists on both roles")
+	}
+	if !strings.Contains(normal, " ip ospf cost 10\n") || strings.Contains(normal, "cost 5") {
+		t.Error("an active node back at the normal cost renders cost 10")
+	}
+	// The pair link is guarded from learned routes on both roles.
+	if !strings.Contains(standby, "permit 203.0.113.31/32 le 32") || !strings.Contains(standby, "permit 203.0.113.48/32 le 32") {
+		t.Error("the pair link's /32s are not guarded")
+	}
+	if strings.Contains(standby, "ospf cost 5") {
+		t.Error("a standby never renders the promoted cost")
+	}
+}
+
+func TestHAFirewallPairLinkRules(t *testing.T) {
+	m := firewallModel(haModelA())
+	h := &HA{Node: haNodeB()}
+	rs := RenderFirewallHA(m, nil, nil, h)
+	for _, want := range []string{
+		`ip saddr 198.51.100.229 udp dport 51844 accept comment "HA pair link (WireGuard)"`,
+		`iifname "ha0" ip saddr 203.0.113.48 udp dport 7843 accept comment "HA heartbeat"`,
+		`iifname "ha0" ip saddr 203.0.113.48 tcp dport 7843 accept comment "HA heartbeat"`,
+		`iifname "ha0" ip saddr 203.0.113.48 tcp dport 3306 accept comment "HA MariaDB replication"`,
+		`iifname "ha0" ip saddr 203.0.113.48 tcp dport 27017 accept comment "HA MongoDB replication"`,
+		`iifname "ha0" drop comment "HA pair link: nothing else"`,
+	} {
+		if !strings.Contains(rs, want) {
+			t.Errorf("firewall lacks %s\n%s", want, rs)
+		}
+	}
+	if strings.Contains(RenderFirewall(m, nil, nil), "ha0") {
+		t.Error("a single node's firewall mentions ha0")
+	}
+}
+
+func TestLoadHA(t *testing.T) {
+	dir := t.TempDir()
+	oldN, oldA := HANodePath, HAAppliedPath
+	t.Cleanup(func() { HANodePath, HAAppliedPath = oldN, oldA })
+	HANodePath, HAAppliedPath = filepath.Join(dir, "node.yaml"), filepath.Join(dir, "applied.json")
+	if h, err := LoadHA(); h != nil || err != nil {
+		t.Fatalf("no node.yaml is a single node: %v %v", h, err)
+	}
+	yaml := `id: b
+hostname: core-b
+management: 192.0.2.231
+transit: 198.51.100.231
+loopback: 203.0.113.30
+link: 203.0.113.31
+peer:
+  id: a
+  hostname: core-a
+  management: 192.0.2.229
+  transit: 198.51.100.229
+  loopback: 203.0.113.47
+  link: 203.0.113.48
+  vmid: 124
+`
+	if err := os.WriteFile(HANodePath, []byte(yaml), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadHA(); err == nil || !strings.Contains(err.Error(), "wireguard_public_key") {
+		t.Fatalf("a node without the peer's key must not render: %v", err)
+	}
+	if err := os.WriteFile(HANodePath, []byte(yaml+"  wireguard_public_key: a2V5\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	h, err := LoadHA()
+	if err != nil || h == nil || h.Active || h.Cost != ha.CostNormal {
+		t.Fatalf("a booted node is a standby: %+v %v", h, err)
+	}
+	if err := hanode.WriteApplied(HAAppliedPath, hanode.Applied{Active: true, Cost: ha.CostPromoted}); err != nil {
+		t.Fatal(err)
+	}
+	if h, _ := LoadHA(); !h.Active || h.Cost != ha.CostPromoted {
+		t.Fatalf("the applied role is read: %+v", h)
+	}
+	if err := os.WriteFile(HANodePath, []byte("id: c\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if h, err := LoadHA(); err == nil || h != nil {
+		t.Fatalf("an invalid node.yaml is an error, never a single node: %v %v", h, err)
+	}
+}
+
+func TestServiceRendersForTheHost(t *testing.T) {
+	s := &Service{}
+	m := haModelA()
+	got, err := s.render(m)
+	if err != nil || !slices.Equal(got, RenderHA(m, nil)) && !slices.Equal(got, Render(m)) {
+		t.Fatalf("no HA: %v", err)
+	}
+	h := &HA{Node: haNodeB()}
+	s.haLoad = func() (*HA, error) { return h, nil }
+	got, err = s.render(m)
+	if err != nil || named(got)[FilePrefix+"ha0.netdev"] == "" {
+		t.Fatalf("HA: %v", err)
+	}
+	if in := (&Service{haLoad: func() (*HA, error) { return h, nil }}).frrInput(t.Context(), m, Admin{}); in.HA != h {
+		t.Fatal("deployments render FRR for the node")
+	}
+}

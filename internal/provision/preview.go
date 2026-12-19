@@ -13,9 +13,25 @@ import (
 	"github.com/Easy5GCore/EasyOpen5GS/internal/agentapi"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/configengine"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/core"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/hanet"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/hanode"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/network"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/observability"
 )
+
+// haNodePath is where the HA node identity is read from (tests change it).
+var haNodePath = hanode.Path
+
+// haUnitFiles are the unit files an HA node needs for a site (none on a
+// single node).
+func haUnitFiles(s core.Site) ([]core.File, error) {
+	node, err := hanode.LoadOrNil(haNodePath)
+	if err != nil || node == nil {
+		return nil, err
+	}
+	enable, _ := core.Units(s)
+	return hanet.UnitFiles(enable), nil
+}
 
 // File statuses in a preview.
 const (
@@ -233,6 +249,14 @@ func (p *Provisioner) plan(ctx context.Context, s core.Site, st stored, admin ne
 	}
 	// Prometheus's list of the NFs' metrics endpoints follows the plan.
 	files = append(files, observability.CoreFiles(s)...)
+	// On a node of an HA pair the services run only while the node is
+	// active: the active target and the HA drop-in of every managed unit.
+	haf, err := haUnitFiles(s)
+	if err != nil {
+		pv.Problems = append(pv.Problems, core.Problem{Field: "", Message: err.Error(), Severity: core.SeverityError})
+		return pl, nil
+	}
+	files = append(files, haf...)
 	pl.files = files
 	pv.Listeners = nonNil(core.Listeners(s))
 
