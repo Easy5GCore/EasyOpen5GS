@@ -30,3 +30,20 @@ func TestTimeRoundTrip(t *testing.T) {
 		}
 	}
 }
+
+func TestSameZoneAndIsUTC(t *testing.T) {
+	for _, c := range []struct {
+		a, b string
+		same bool
+	}{
+		{"Etc/UTC", "UTC", true}, {"", "Etc/UTC", true}, {"Zulu", "UTC", true},
+		{"America/Chicago", "america/chicago", true}, {"America/Chicago", "America/New_York", false}, {"UTC", "Europe/Paris", false},
+	} {
+		if SameZone(c.a, c.b) != c.same {
+			t.Errorf("SameZone(%q,%q) != %v", c.a, c.b, c.same)
+		}
+	}
+	if !IsUTC("Etc/UTC") || IsUTC("America/Chicago") {
+		t.Error("IsUTC")
+	}
+}

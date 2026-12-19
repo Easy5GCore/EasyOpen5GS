@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"net"
 	"net/http"
 	"strings"
@@ -103,32 +104,7 @@ func (s *Server) registerHost() {
 			return &struct{ Body []string }{Body: tz}, nil
 		})
 
-	type hostIn struct {
-		Body struct {
-			Hostname string `json:"hostname,omitempty" required:"false"`
-			Timezone string `json:"timezone,omitempty" required:"false"`
-		}
-	}
-	huma.Register(s.api, huma.Operation{OperationID: "putHostSettings", Method: http.MethodPut, Path: "/system/host", Summary: "Change the hostname and/or timezone", Tags: tags},
-		func(ctx context.Context, in *hostIn) (*struct{ Body HostTime }, error) {
-			if _, err := require(ctx, auth.PermSystemWrite); err != nil {
-				return nil, err
-			}
-			if in.Body.Hostname == "" && in.Body.Timezone == "" {
-				return nil, huma.Error422UnprocessableEntity("nothing to change")
-			}
-			st, err := s.d.Agent.HostSettings(ctx, agentapi.HostSettingsRequest{Hostname: in.Body.Hostname, Timezone: in.Body.Timezone})
-			details := map[string]any{"hostname": in.Body.Hostname, "timezone": in.Body.Timezone}
-			if err != nil {
-				s.auditWrite(ctx, audit.Entry{Action: "host.settings", TargetType: "host", Result: audit.ResultFailure, Error: err.Error(), Details: details})
-				if agentapi.IsCode(err, "invalid") {
-					return nil, huma.Error422UnprocessableEntity(err.Error())
-				}
-				return nil, err
-			}
-			s.auditWrite(ctx, audit.Entry{Action: "host.settings", TargetType: "host", Result: audit.ResultSuccess, Details: details})
-			return &struct{ Body HostTime }{Body: HostTime{Settings: hostcfg.ParseTime(st.EasyOpen5GSSources, st.EasyOpen5GSConf, st.UbuntuPools), State: *st}}, nil
-		})
+	s.registerHostSettingsWith(lazyHostAgent{s})
 
 	timeOut := func(st *agentapi.TimeState) *struct{ Body HostTime } {
 		return &struct{ Body HostTime }{Body: HostTime{Settings: hostcfg.ParseTime(st.EasyOpen5GSSources, st.EasyOpen5GSConf, st.UbuntuPools), State: *st}}
@@ -386,4 +362,78 @@ func (s *Server) recordChrony(ctx context.Context, source string, actor audit.Ac
 	if err := s.d.Config2.RecordChange(ctx, chronyComponent, files, actor.Name, actor.ID, reason); err != nil {
 		s.d.Log.Warn("time settings: history", "err", err)
 	}
+}
+
+// hostSettingsAgent is the part of the agent the host-settings operation uses.
+type hostSettingsAgent interface {
+	TimeState(ctx context.Context) (*agentapi.TimeState, error)
+	HostSettings(ctx context.Context, req agentapi.HostSettingsRequest) (*agentapi.TimeState, error)
+}
+
+// lazyHostAgent reaches the agent when there is one (the OpenAPI spec is built without).
+type lazyHostAgent struct{ s *Server }
+
+func (l lazyHostAgent) TimeState(ctx context.Context) (*agentapi.TimeState, error) {
+	if l.s.d.Agent == nil {
+		return nil, errors.New("the agent is not configured")
+	}
+	return l.s.d.Agent.TimeState(ctx)
+}
+
+func (l lazyHostAgent) HostSettings(ctx context.Context, r agentapi.HostSettingsRequest) (*agentapi.TimeState, error) {
+	if l.s.d.Agent == nil {
+		return nil, errors.New("the agent is not configured")
+	}
+	return l.s.d.Agent.HostSettings(ctx, r)
+}
+
+// HostSettingsResult is the time page after a hostname/timezone change.
+type HostSettingsResult struct {
+	Settings hostcfg.TimeSettings `json:"settings"`
+	State    agentapi.TimeState   `json:"state"`
+	// MobilityRestartNeeded is true when this call changed the zone phones
+	// get from the network. The MME and AMF read the host's zone when they
+	// start, so phones only get the new one after POST /core/restart-mobility.
+	MobilityRestartNeeded bool `json:"mobility_restart_needed" doc:"True when the timezone really changed (a different UTC offset rule): the MME and AMF read the host's zone only when they start, so restart them (POST /core/restart-mobility) for phones to get the new zone at their next attach. False when only the hostname changed or the zone is the same."`
+}
+
+func (s *Server) registerHostSettingsWith(a hostSettingsAgent) {
+	tags := []string{"system"}
+	type hostIn struct {
+		Body struct {
+			Hostname string `json:"hostname,omitempty" required:"false"`
+			Timezone string `json:"timezone,omitempty" required:"false" doc:"IANA zone, e.g. America/Chicago. Phones take their clock's time zone from it (the MME and AMF send the host's zone in NITZ), after those two restart."`
+		}
+	}
+	huma.Register(s.api, huma.Operation{OperationID: "putHostSettings", Method: http.MethodPut, Path: "/system/host", Summary: "Change the hostname and/or timezone",
+		Description: "The timezone is the one phones show: the MME (4G) and AMF (5G) send the host's local zone to every phone that attaches. " +
+			"They read it when they start, so the answer's mobility_restart_needed says whether to restart them (POST /core/restart-mobility).", Tags: tags},
+		func(ctx context.Context, in *hostIn) (*struct{ Body HostSettingsResult }, error) {
+			if _, err := require(ctx, auth.PermSystemWrite); err != nil {
+				return nil, err
+			}
+			if in.Body.Hostname == "" && in.Body.Timezone == "" {
+				return nil, huma.Error422UnprocessableEntity("nothing to change")
+			}
+			var before string
+			if in.Body.Timezone != "" {
+				if cur, err := a.TimeState(ctx); err == nil {
+					before = cur.Timezone
+				}
+			}
+			st, err := a.HostSettings(ctx, agentapi.HostSettingsRequest{Hostname: in.Body.Hostname, Timezone: in.Body.Timezone})
+			details := map[string]any{"hostname": in.Body.Hostname, "timezone": in.Body.Timezone}
+			if err != nil {
+				s.auditWrite(ctx, audit.Entry{Action: "host.settings", TargetType: "host", Result: audit.ResultFailure, Error: err.Error(), Details: details})
+				if agentapi.IsCode(err, "invalid") {
+					return nil, huma.Error422UnprocessableEntity(err.Error())
+				}
+				return nil, err
+			}
+			changed := in.Body.Timezone != "" && !hostcfg.SameZone(before, st.Timezone)
+			details["restart_needed"] = changed
+			s.auditWrite(ctx, audit.Entry{Action: "host.settings", TargetType: "host", Result: audit.ResultSuccess, Details: details})
+			return &struct{ Body HostSettingsResult }{Body: HostSettingsResult{
+				Settings: hostcfg.ParseTime(st.EasyOpen5GSSources, st.EasyOpen5GSConf, st.UbuntuPools), State: *st, MobilityRestartNeeded: changed}}, nil
+		})
 }

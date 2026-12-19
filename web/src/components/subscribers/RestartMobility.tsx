@@ -14,7 +14,16 @@ export function RestartMobility({
   reason,
   onDismiss,
   className,
+  title,
+  intro,
+  after,
 }: {
+  /** Heading before the restart (default: about data networks). */
+  title?: string;
+  /** Why a restart is needed (default: the cached subscriber profile). */
+  intro?: React.ReactNode;
+  /** What happens to phones after the restart (default: new data networks). */
+  after?: string;
   /** Why, shown on the job ("data networks of 001010000000001 changed"). */
   reason: string;
   onDismiss?: () => void;
@@ -32,10 +41,10 @@ export function RestartMobility({
     },
   });
   return (
-    <Callout tone={job ? "info" : "warn"} title={job ? "The MME and AMF are restarting" : "Phones attached now keep the old data networks"} className={className}>
+    <Callout tone={job ? "info" : "warn"} title={job ? "The MME and AMF are restarting" : (title ?? "Phones attached now keep the old data networks")} className={className}>
       {job ? (
         <p>
-          Phones attached now are detached for a few seconds and attach again by themselves, with the new data networks.{" "}
+          Phones attached now are detached for a few seconds and attach again by themselves{after ?? ", with the new data networks"}.{" "}
           <Link to="/jobs/$id" params={{ id: String(job) }} className="text-accent hover:underline">
             Follow the job
           </Link>
@@ -43,11 +52,11 @@ export function RestartMobility({
         </p>
       ) : (
         <>
-          <p>
+          {intro ? <p>{intro}</p> : <p>
             The MME (4G) and the AMF (5G) keep a copy of each attached subscriber's profile, including its APNs/DNNs, and read it again only when the
             phone registers from scratch. Turning airplane mode on and off is not enough: the phone comes back with its old context. Restart the MME
             and AMF so every phone attaches again with the profile now stored.
-          </p>
+          </p>}
           <div className="mt-2 flex flex-wrap items-center gap-2">
             {can("config.write") ? (
               <Button size="sm" variant="primary" onClick={() => setAsk(true)}>

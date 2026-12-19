@@ -6135,6 +6135,7 @@
             "type": "string"
           },
           "timezone": {
+            "description": "IANA zone, e.g. America/Chicago. Phones take their clock's time zone from it (the MME and AMF send the host's zone in NITZ), after those two restart.",
             "type": "string"
           }
         },
@@ -6247,6 +6248,36 @@
           "loopback",
           "mtu",
           "addresses"
+        ],
+        "type": "object"
+      },
+      "HostSettingsResult": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/HostSettingsResult.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "mobility_restart_needed": {
+            "description": "True when the timezone really changed (a different UTC offset rule): the MME and AMF read the host's zone only when they start, so restart them (POST /core/restart-mobility) for phones to get the new zone at their next attach. False when only the hostname changed or the zone is the same.",
+            "type": "boolean"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/TimeSettings"
+          },
+          "state": {
+            "$ref": "#/components/schemas/TimeState"
+          }
+        },
+        "required": [
+          "settings",
+          "state",
+          "mobility_restart_needed"
         ],
         "type": "object"
       },
@@ -29441,6 +29472,7 @@
     },
     "/system/host": {
       "put": {
+        "description": "The timezone is the one phones show: the MME (4G) and AMF (5G) send the host's local zone to every phone that attaches. They read it when they start, so the answer's mobility_restart_needed says whether to restart them (POST /core/restart-mobility).",
         "operationId": "putHostSettings",
         "requestBody": {
           "content": {
@@ -29457,7 +29489,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HostTime"
+                  "$ref": "#/components/schemas/HostSettingsResult"
                 }
               }
             },

@@ -126,3 +126,18 @@ func ParseTime(sources, conf string, ubuntuPools bool) TimeSettings {
 	}
 	return t
 }
+
+// utcNames are the names the host uses for plain UTC.
+var utcNames = map[string]bool{"": true, "utc": true, "etc/utc": true, "etc/uct": true, "uct": true, "etc/universal": true, "universal": true,
+	"etc/zulu": true, "zulu": true, "etc/gmt": true, "gmt": true, "etc/gmt+0": true, "etc/gmt-0": true, "etc/gmt0": true, "etc/greenwich": true}
+
+// IsUTC reports whether a zone name is plain UTC (or empty, which the host
+// reports as UTC).
+func IsUTC(zone string) bool { return utcNames[strings.ToLower(strings.TrimSpace(zone))] }
+
+// SameZone reports whether two zone names give phones the same time: equal
+// names, or both plain UTC under different names (UTC, Etc/UTC...).
+func SameZone(a, b string) bool {
+	a, b = strings.TrimSpace(a), strings.TrimSpace(b)
+	return strings.EqualFold(a, b) || (IsUTC(a) && IsUTC(b))
+}

@@ -216,7 +216,7 @@ The Chrony page opens on **Time**, a simple form for the host clock; **Configura
 | Item | Meaning |
 |---|---|
 | **Host time** | The host's clock now, and the date |
-| **Timezone**, **Change** | The host's local timezone (search by city, region or country, or pick **UTC**, Coordinated Universal Time, or the browser's). It only changes how the host shows local time: logs, configurations and Open5GS use UTC either way |
+| **Timezone**, **Change** | The host's timezone (search by city, region or country, or pick **UTC**, Coordinated Universal Time, or the browser's). **It is the time zone phones show** (see below). Logs, configurations and Open5GS use UTC either way |
 | **Synchronized** / **Not synchronized** / **chrony is stopped** | Whether chrony keeps the clock on a time server |
 | **Sync now** | Measures every server now and steps the clock to them at once, instead of chrony's slow, gradual correction (about 10 seconds) |
 | **Set manually…** | Sets the date and time by hand, for a host with no reachable time server (an isolated lab). Unavailable while a server is followed: chrony would undo it |
@@ -224,6 +224,13 @@ The Chrony page opens on **Time**, a simple form for the host clock; **Configura
 | **Stratum** | Steps from an atomic or GPS clock: 1 is a server attached to one, 2 a server following a stratum 1, and so on; 16 means not synchronized |
 | **Following** | The server chrony follows now |
 | **Last update** | When chrony last corrected the clock |
+
+**The time zone phones show.** Phones set their clock and time zone from the network (NITZ, Network Identity and Time Zone). The MME (4G) sends the host's local time zone in its EMM Information message, and the AMF (5G) in its Configuration Update Command, whenever the network name is set (it is, after Core setup). So a host on UTC makes every phone show UTC. Set the zone where the phones are, for example `America/Chicago`.
+
+- The MME and AMF read the zone only when they start. After you change it, the page offers **Restart MME and AMF now** (a confirmed job, recorded in the audit log). Every phone on the network drops for a few seconds and picks up the new zone when it reconnects. Nothing is offered when the zone did not change (UTC and Etc/UTC count as the same) or when only the hostname changed.
+- While the host is on UTC and the browser is not, the page shows **Phones will show UTC** with a button to set the zone.
+- **Core setup**, first step, asks for the network's time zone while the host is on UTC. It proposes this browser's zone; **Use this time zone** writes the same host setting as the Time page. Before the first deployment nothing needs restarting: the MME and AMF read the zone when they first start.
+- The API: `PUT /system/host` with `{"timezone": "America/Chicago"}`; the answer's `mobility_restart_needed` says whether to call `POST /core/restart-mobility`.
 
 **Time servers.** One good server is enough; three or more let chrony spot a wrong one.
 

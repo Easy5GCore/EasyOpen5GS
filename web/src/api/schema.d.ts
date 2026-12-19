@@ -3401,7 +3401,10 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Change the hostname and/or timezone */
+        /**
+         * Change the hostname and/or timezone
+         * @description The timezone is the one phones show: the MME (4G) and AMF (5G) send the host's local zone to every phone that attaches. They read it when they start, so the answer's mobility_restart_needed says whether to restart them (POST /core/restart-mobility).
+         */
         put: operations["putHostSettings"];
         post?: never;
         delete?: never;
@@ -6027,6 +6030,7 @@ export interface components {
              */
             readonly $schema?: string;
             hostname?: string;
+            /** @description IANA zone, e.g. America/Chicago. Phones take their clock's time zone from it (the MME and AMF send the host's zone in NITZ), after those two restart. */
             timezone?: string;
         };
         HostInfo: {
@@ -6059,6 +6063,18 @@ export interface components {
             mtu: number;
             name: string;
             up: boolean;
+        };
+        HostSettingsResult: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/HostSettingsResult.json
+             */
+            readonly $schema?: string;
+            /** @description True when the timezone really changed (a different UTC offset rule): the MME and AMF read the host's zone only when they start, so restart them (POST /core/restart-mobility) for phones to get the new zone at their next attach. False when only the hostname changed or the zone is the same. */
+            mobility_restart_needed: boolean;
+            settings: components["schemas"]["TimeSettings"];
+            state: components["schemas"]["TimeState"];
         };
         HostTime: {
             /**
@@ -17958,7 +17974,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HostTime"];
+                    "application/json": components["schemas"]["HostSettingsResult"];
                 };
             };
             /** @description Error */

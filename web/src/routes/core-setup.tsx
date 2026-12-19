@@ -41,6 +41,7 @@ import {
 import { HistoryButton } from "@/components/history/SettingsHistory";
 import { CoreStep, DnnStep, NetworkingStep } from "@/components/core/steps";
 import { ImsStep } from "@/components/core/ImsStep";
+import { NetworkTimeZoneCard } from "@/components/chrony/NetworkZone";
 import {
   DeployStep,
   ProblemList,
@@ -250,6 +251,7 @@ export function CoreSetupPage() {
 
       <fieldset disabled={!writable} className="min-w-0">
         {step === "core" && <CoreStep {...stepProps} />}
+        {step === "core" && <NetworkTimeZoneCard coreDeployed={st.data?.applied != null} />}
         {step === "networking" && <NetworkingStep {...stepProps} />}
         {step === "dnns" && <DnnStep {...stepProps} />}
         {step === "ims" && <ImsStep {...stepProps} />}

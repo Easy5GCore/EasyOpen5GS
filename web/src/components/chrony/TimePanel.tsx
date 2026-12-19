@@ -4,6 +4,8 @@
 // two actions: sync now, and set by hand on a host without a time server.
 // Saving writes EasyOpen5GS's own chrony files (sources.d/easyopen5gs.sources,
 // conf.d/easyopen5gs.conf), which the Configuration files view shows too.
+import { PhonesUtcHint, PhonesZoneRestart } from "@/components/chrony/NetworkZone";
+import { browserZone, utcHint } from "@/lib/timezone";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, ChevronRight, Clock, Globe, Plus, RefreshCw, Save, Search, Trash2, Undo2 } from "lucide-react";
@@ -31,6 +33,7 @@ import {
 
 type TimeSettings = Schemas["TimeSettings"];
 type HostTime = Schemas["HostTime"];
+type HostSettingsResult = Schemas["HostSettingsResult"];
 type Server = TimeSettings["servers"][number];
 
 /** The two views of the Chrony page: this panel, or its files. */
@@ -132,6 +135,8 @@ export function ChronyTimePanel({ bar }: { bar?: ReactNode }) {
   const [allowText, setAllowText] = useState("");
   const [moreOpen, setMoreOpen] = useState(false);
   const [tzOpen, setTzOpen] = useState(false);
+  // Set after a zone change that needs the MME and AMF restarted (phones read the zone from them).
+  const [zoneRestart, setZoneRestart] = useState<string>();
   const [setOpen, setSetOpen] = useState(false);
 
   useEffect(() => {
@@ -167,6 +172,7 @@ export function ChronyTimePanel({ bar }: { bar?: ReactNode }) {
   const st = q.data!.state;
   const tr = st.tracking;
   const tz = st.timezone || "UTC";
+  const hint = utcHint(st.timezone, browserZone());
   const allow = allowText.split(/\s+/).filter(Boolean);
   const dirty = JSON.stringify({ ...draft, allow }) !== JSON.stringify(q.data!.settings);
   const hasSources = draft.ubuntu_pools || draft.servers.some((s) => s.host.trim());
@@ -188,6 +194,8 @@ export function ChronyTimePanel({ bar }: { bar?: ReactNode }) {
     <>
     <div className="min-h-0 flex-1 overflow-y-auto">
       <div className="mx-auto max-w-5xl space-y-4 px-5 py-5">
+        {zoneRestart && <PhonesZoneRestart zone={zoneRestart} />}
+        {!zoneRestart && hint && <PhonesUtcHint text={hint} canSet={write} onSet={() => setTzOpen(true)} />}
         {/* The clock */}
         <Card className="overflow-hidden">
           <div className="flex flex-wrap items-center gap-x-8 gap-y-4 px-5 py-4">
@@ -594,6 +602,7 @@ export function ChronyTimePanel({ bar }: { bar?: ReactNode }) {
           onSaved={(d) => {
             qc.setQueryData(["host-time"], d);
             setTzOpen(false);
+            if (d.mobility_restart_needed) setZoneRestart(d.state.timezone || "UTC");
           }}
         />
       )}
@@ -666,7 +675,7 @@ function TimezoneDialog({
 }: {
   current: string;
   onClose: () => void;
-  onSaved: (d: HostTime) => void;
+  onSaved: (d: HostSettingsResult) => void;
 }) {
   const zones = useQuery({
     queryKey: ["timezones"],
@@ -694,7 +703,7 @@ function TimezoneDialog({
       open
       onOpenChange={(v) => !v && onClose()}
       title="Timezone"
-      description="Only what this host's local time reads as (the command line, the clock above). Logs, configs and Open5GS work in UTC either way."
+      description="This is the time zone phones show: the MME and AMF send the host's zone to every phone that attaches, and phones set their clock's zone from it. It also sets the host's local time (the command line, the clock above). Logs, configs and Open5GS work in UTC either way. After a change you can restart the MME and AMF so phones pick it up."
       footer={
         <>
           <Button onClick={onClose}>Cancel</Button>
