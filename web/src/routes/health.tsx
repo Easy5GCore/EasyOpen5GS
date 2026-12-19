@@ -2,6 +2,7 @@
 // page. A KPI row, the host (with time sync, from chrony), the problems,
 // where base stations connect and the routing neighbours, then one card
 // per function grouped as in the sidebar.
+import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Clock, Gauge, HeartPulse, RefreshCw } from "lucide-react";
@@ -9,6 +10,7 @@ import { api, unwrap, type Schemas } from "@/lib/api";
 import { useCan } from "@/lib/auth";
 import { listenerTerm, ospfTone } from "@/lib/core";
 import { coreProblems, nfHealth } from "@/lib/corehealth";
+import { lastSpan, maxColumns, tileColumns } from "@/lib/tiles";
 import { fmtBytes, fmtDuration, fmtRelative } from "@/lib/utils";
 import { Page } from "@/components/layout/AppShell";
 import { Badge, Button, Card, CardHeader, Dot, Empty, ErrorBox, PageHeader, Table, Td, Th, Tip } from "@/components/ui";
@@ -75,7 +77,7 @@ function HostCard() {
         </Link>
       }
     >
-      <Split className="grid-cols-2 md:grid-cols-3 xl:grid-cols-5">
+      <Split className="grid-cols-2 xl:grid-cols-5 max-xl:[&>a:last-child>*]:col-span-2">
         <Cell
           label="Load"
           value={h ? h.load1.toFixed(2) : "—"}
@@ -263,6 +265,33 @@ function RoutingCard({ s }: { s: Status }) {
   );
 }
 
+/** TileGrid lays cards out in equal-width columns and equal-height rows with
+ * one gap, choosing the column count so rows are full and letting a short last
+ * row stretch to the edge, so the cards tile with no holes. */
+function TileGrid({ children }: { children: React.ReactNode[] }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([e]) => setWidth(e.contentRect.width));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const count = children.length;
+  const cols = tileColumns(count, maxColumns(width, 330, 16));
+  const span = lastSpan(count, cols);
+  return (
+    <div ref={ref} className="grid items-stretch gap-4" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
+      {children.map((c, i) => (
+        <div key={i} className="flex min-w-0 flex-col *:flex-1" style={i === count - 1 && span > 1 ? { gridColumn: `span ${span}` } : undefined}>
+          {c}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export function HealthPage() {
   const can = useCan();
   const q = useCoreHealth(can("config.read"));
@@ -300,7 +329,7 @@ export function HealthPage() {
         }
       />
       <ErrorBox error={q.error} className="mb-4" />
-      <div className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="mb-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <KpiCard
           label="Functions healthy"
           icon={<HeartPulse />}
@@ -386,7 +415,7 @@ export function HealthPage() {
         </Card>
       )}
       {s?.deployed && (
-        <div className="mb-4 grid items-start gap-4 xl:grid-cols-2">
+        <div className="mb-4 grid items-stretch gap-4 xl:grid-cols-2">
           <RanCard s={s} />
           <RoutingCard s={s} />
         </div>
@@ -405,11 +434,11 @@ export function HealthPage() {
           {sorted.length === 0 ? (
             <Empty title="No function to show" />
           ) : (
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,26rem),1fr))] items-start gap-4">
+            <TileGrid>
               {sorted.map((n) => (
                 <NFCard key={n.nf} n={n} ran={s!.ran} diameter={s!.diameter} crashes={d.crashes?.[n.nf]} />
               ))}
-            </div>
+            </TileGrid>
           )}
         </>
       )}
