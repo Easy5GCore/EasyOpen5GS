@@ -1,0 +1,285 @@
+package network
+
+// High availability of the core (internal/ha, internal/hanet): how a node of
+// a pair differs in what is rendered. A host without /etc/easyopen5gs/node.yaml
+// is a single node and renders exactly as before.
+//
+// On an HA node:
+//   - the floating service addresses (the /32s on the dummies) are never in
+//     the persistent .network files: they live in networkd drop-ins under
+//     /run that the controller writes only while the node is active;
+//   - this node's own identity (router ID, transit address, BGP loopback)
+//     is node.yaml's, whatever the replicated model says;
+//   - FRR keeps the per-address OSPF configuration of every floating /32 on
+//     both roles (the address being on the link is what announces it), with
+//     the role's OSPF cost, and announces the UE pools over BGP only while
+//     active;
+//   - the encrypted pair link ha0 (WireGuard) is rendered, and the firewall
+//     opens it to the peer only.
+
+import (
+	"errors"
+	"fmt"
+	"net/netip"
+	"slices"
+	"sort"
+	"strings"
+
+	"github.com/Easy5GCore/EasyOpen5GS/internal/ha"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/hanode"
+)
+
+// HALoopbackInterface carries the node's BGP loopback when the model has no
+// interface for it.
+const HALoopbackInterface = "dummy-loopback"
+
+// HA is one node's view of its pair, for rendering.
+type HA struct {
+	Node hanode.Node
+	// Active is true while the node holds the floating addresses.
+	Active bool
+	// Cost is the OSPF cost of the floating interfaces; 0 is ha.CostNormal.
+	Cost int
+}
+
+// HAPaths are where LoadHA reads from (overridden by tests).
+var (
+	HANodePath    = hanode.Path
+	HAAppliedPath = hanode.AppliedFile
+)
+
+// LoadHA reads this host's HA identity and the role the network was last
+// made to match. nil for a single node. A node.yaml that exists but is not
+// usable is an error: rendering it as a single node would put the floating
+// addresses into persistent files.
+func LoadHA() (*HA, error) {
+	n, err := hanode.LoadOrNil(HANodePath)
+	if err != nil || n == nil {
+		return nil, err
+	}
+	if _, err := wgPeerKey(*n); err != nil {
+		return nil, err
+	}
+	h := &HA{Node: *n, Cost: ha.CostNormal}
+	if a, ok := hanode.ReadApplied(HAAppliedPath); ok {
+		h.Active, h.Cost = a.Active, a.Cost
+	}
+	return h, nil
+}
+
+func wgPeerKey(n hanode.Node) (string, error) {
+	if k := strings.TrimSpace(n.Peer.WireGuardKey); k != "" {
+		return k, nil
+	}
+	return "", errors.New("node.yaml: peer.wireguard_public_key is required (the pair link ha0 accepts only the peer's key)")
+}
+
+func (h *HA) cost() int {
+	if h.Cost > 0 {
+		return h.Cost
+	}
+	return ha.CostNormal
+}
+
+func prefix32(a netip.Addr) string { return netip.PrefixFrom(a, 32).String() }
+
+// identity returns m with this node's own addresses: an address of the peer
+// (the model replicated from it) becomes this node's, the router ID is the
+// transit address, the OSPF source address and the BGP update sources are
+// the node's loopback, and the loopback exists. m is not changed.
+func (h *HA) identity(m Model) Model {
+	n := h.Node
+	m = cloneHA(m)
+	swap := map[netip.Addr]netip.Addr{n.Peer.Transit: n.Transit, n.Peer.Loopback: n.Loopback}
+	for i := range m.Interfaces {
+		f := &m.Interfaces[i]
+		for j, a := range f.Addresses {
+			if p, err := netip.ParsePrefix(a); err == nil {
+				if to, ok := swap[p.Addr()]; ok {
+					f.Addresses[j] = netip.PrefixFrom(to, p.Bits()).String()
+				}
+			}
+		}
+	}
+	if r := m.Routing; r != nil {
+		r.RouterID = n.Transit.String()
+		if r.SourceAddress != "" {
+			r.SourceAddress = n.Loopback.String()
+		}
+		if b := r.BGP; b != nil {
+			for i := range b.Neighbors {
+				nb := &b.Neighbors[i]
+				if a, err := netip.ParseAddr(nb.Address); err == nil && a.Is4() && nb.UpdateSource != "" {
+					if u, err := netip.ParseAddr(nb.UpdateSource); err == nil && u.Is4() {
+						nb.UpdateSource = n.Loopback.String()
+					}
+				}
+			}
+		}
+		for i := range r.Advertise {
+			if p, err := netip.ParsePrefix(r.Advertise[i].Prefix); err == nil && p.Addr() == n.Peer.Loopback {
+				r.Advertise[i].Prefix = prefix32(n.Loopback)
+			}
+		}
+		if r.OSPF != nil && !slices.ContainsFunc(m.Interfaces, func(f Interface) bool { return slices.Contains(f.Addresses, prefix32(n.Loopback)) }) {
+			m.Interfaces = append(m.Interfaces, Interface{Name: HALoopbackInterface, Kind: KindDummy, Enabled: true,
+				Description: "EasyOpen5GS HA node loopback", Addresses: []string{prefix32(n.Loopback)}})
+			r.Advertise = append(r.Advertise, Advertised{Prefix: prefix32(n.Loopback), Kind: AdvServiceAddress,
+				Interface: HALoopbackInterface, Via: []string{ProtoOSPF}, Description: "EasyOpen5GS HA node loopback"})
+		}
+	}
+	return m
+}
+
+// cloneHA copies what identity changes.
+func cloneHA(m Model) Model {
+	out := m
+	out.Interfaces = make([]Interface, len(m.Interfaces))
+	for i, f := range m.Interfaces {
+		f.Addresses = slices.Clone(f.Addresses)
+		out.Interfaces[i] = f
+	}
+	if m.Routing != nil {
+		r := *m.Routing
+		r.Advertise = slices.Clone(m.Routing.Advertise)
+		if m.Routing.BGP != nil {
+			b := *m.Routing.BGP
+			b.Neighbors = slices.Clone(m.Routing.BGP.Neighbors)
+			r.BGP = &b
+		}
+		out.Routing = &r
+	}
+	return out
+}
+
+// floating returns the floating service addresses of an identity-applied
+// model by interface: every IPv4 /32 on a dummy except the node's own
+// loopback and link address (fail-closed: nothing but those stays on a
+// standby).
+func (h *HA) floating(m Model) map[string][]string {
+	out := map[string][]string{}
+	for _, f := range m.Interfaces {
+		if f.Kind != KindDummy {
+			continue
+		}
+		for _, a := range f.Addresses {
+			p, err := netip.ParsePrefix(a)
+			if err != nil || !p.Addr().Is4() || p.Bits() != 32 || p.Addr() == h.Node.Loopback || p.Addr() == h.Node.Link {
+				continue
+			}
+			out[f.Name] = append(out[f.Name], a)
+		}
+	}
+	return out
+}
+
+// FloatingFiles are the floating addresses by the name of the persistent
+// .network file of their interface: what the controller writes as drop-ins
+// while the node is active.
+func (h *HA) FloatingFiles(m Model) map[string][]string {
+	out := map[string][]string{}
+	for iface, as := range h.floating(h.identity(m)) {
+		out[FilePrefix+iface+".network"] = as
+	}
+	return out
+}
+
+// RenderHA is Render for an HA node (h nil: Render). The floating
+// addresses are left out of the persistent files, and the pair link's files
+// are added.
+func RenderHA(m Model, h *HA) []Rendered {
+	if h == nil {
+		return Render(m)
+	}
+	m = h.identity(m)
+	out := render(m, h.floating(m))
+	out = append(out, h.linkFiles()...)
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return out
+}
+
+// linkFiles are the pair link's networkd files: WireGuard ha0 to the
+// peer's transit address, with the node-unique link /32s inside.
+func (h *HA) linkFiles() []Rendered {
+	n := h.Node
+	key, _ := wgPeerKey(n)
+	nd := &ini{}
+	nd.section("NetDev")
+	nd.kv("Name", hanode.LinkInterface)
+	nd.kv("Kind", "wireguard")
+	nd.kv("Description", "EasyOpen5GS HA pair link (encrypted)")
+	nd.section("WireGuard")
+	nd.kv("PrivateKeyFile", hanode.WireGuardKeyFile)
+	nd.kv("ListenPort", hanode.WireGuardPort)
+	nd.section("WireGuardPeer")
+	nd.kv("PublicKey", key)
+	nd.kv("Endpoint", fmt.Sprintf("%s:%d", n.Peer.Transit, hanode.WireGuardPort))
+	nd.kv("AllowedIPs", prefix32(n.Peer.Link))
+	nd.kv("PersistentKeepalive", 10)
+	nw := &ini{}
+	nw.section("Match")
+	nw.kv("Name", hanode.LinkInterface)
+	nw.section("Link")
+	nw.kv("RequiredForOnline", "no")
+	nw.section("Network")
+	nw.kv("Description", "EasyOpen5GS HA pair link: heartbeat and database replication only; never announced")
+	nw.kv("DHCP", "no")
+	nw.kv("LinkLocalAddressing", "no")
+	nw.kv("IPv6AcceptRA", "no")
+	nw.kv("Address", prefix32(n.Link))
+	nw.section("Route")
+	nw.kv("Destination", prefix32(n.Peer.Link))
+	f := func(kind string, w *ini) Rendered {
+		return Rendered{Name: FilePrefix + hanode.LinkInterface + "." + kind, Content: header + strings.TrimPrefix(w.b.String(), "\n")}
+	}
+	return []Rendered{f("netdev", nd), f("network", nw)}
+}
+
+// renderRoutingHA are the FRR changes of an HA node: the interfaces' OSPF
+// cost lines, by interface.
+func (h *HA) costLines(m Model) map[string]string {
+	out := map[string]string{}
+	for iface := range h.floating(m) {
+		out[iface] = fmt.Sprintf("ip ospf cost %d", h.costFor())
+	}
+	return out
+}
+
+// costFor is the cost of the floating interfaces: the role's, where a
+// standby always has the normal cost.
+func (h *HA) costFor() int {
+	if !h.Active {
+		return ha.CostNormal
+	}
+	return h.cost()
+}
+
+// guardExtra are the pair link's /32s: a learned route may never cover or
+// sit inside them.
+func (h *HA) guardExtra() []netip.Prefix {
+	return []netip.Prefix{netip.PrefixFrom(h.Node.Link, 32), netip.PrefixFrom(h.Node.Peer.Link, 32)}
+}
+
+// renderHARules are the firewall rules of the pair link, inside the input
+// chain: WireGuard from the peer's transit address; on ha0 only the
+// heartbeat, MariaDB and MongoDB from the peer's link address.
+func renderHARules(h *HA, w func(string, ...any)) {
+	n := h.Node
+	w("\t\tip saddr %s udp dport %d accept comment %q", n.Peer.Transit, hanode.WireGuardPort, "HA pair link (WireGuard)")
+	iif := fmt.Sprintf("iifname %q", hanode.LinkInterface)
+	w("\t\t%s ip saddr %s udp dport %d accept comment %q", iif, n.Peer.Link, ha.HeartbeatPort, "HA heartbeat")
+	w("\t\t%s ip saddr %s tcp dport %d accept comment %q", iif, n.Peer.Link, ha.HeartbeatPort, "HA heartbeat")
+	w("\t\t%s ip saddr %s tcp dport 3306 accept comment %q", iif, n.Peer.Link, "HA MariaDB replication")
+	w("\t\t%s ip saddr %s tcp dport 27017 accept comment %q", iif, n.Peer.Link, "HA MongoDB replication")
+	w("\t\t%s drop comment %q", iif, "HA pair link: nothing else")
+}
+
+// RoleFiles are what a role of the pair needs on the host besides the
+// networkd files: frr.conf and the floating addresses.
+type RoleFiles struct {
+	// FRRConf is the complete frr.conf (secrets in it) for the role; empty
+	// when the model has no dynamic routing.
+	FRRConf string
+	// Floating are the floating addresses by persistent .network file.
+	Floating map[string][]string
+}

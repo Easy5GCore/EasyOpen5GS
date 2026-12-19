@@ -36,7 +36,43 @@ func docker(args ...string) (string, error) {
 	return string(out), err
 }
 
+// canonCase is one rendered configuration to check; bgp: wait for bgpd.
+type canonCase struct {
+	conf string
+	bgp  bool
+}
+
 func canonCheck(t *testing.T, image string) {
+	cases := map[string]canonCase{}
+	for n, m := range routingFixtures() {
+		cases[n] = canonCase{RenderFRR(m, fixtureInput()).Conf, m.Routing.BGP != nil}
+	}
+	canonCheckCases(t, image, cases)
+}
+
+// TestFRRCanonicalHA is the same check for the two roles of an HA node: a
+// later deployment (or the next role change) must find nothing to change.
+func TestFRRCanonicalHA(t *testing.T) {
+	images := os.Getenv("EASYOPEN5GS_FRR_IMAGES")
+	if images == "" {
+		t.Skip("EASYOPEN5GS_FRR_IMAGES is not set")
+	}
+	m := haModelA()
+	cases := map[string]canonCase{}
+	for name, h := range map[string]*HA{
+		"ha-active-promoted": {Node: haNodeB(), Active: true, Cost: 5},
+		"ha-active-normal":   {Node: haNodeB(), Active: true, Cost: 10},
+		"ha-standby":         {Node: haNodeB()},
+	} {
+		cases[name] = canonCase{RenderFRR(m, FRRInput{HA: h}).Conf, true}
+	}
+	for _, img := range strings.Split(images, ",") {
+		img = strings.TrimSpace(img)
+		t.Run(img, func(t *testing.T) { canonCheckCases(t, img, cases) })
+	}
+}
+
+func canonCheckCases(t *testing.T, image string, cases map[string]canonCase) {
 	dir := t.TempDir()
 	on := []string{"bgpd", "ospfd", "ospf6d", "bfdd"}
 	if err := os.WriteFile(filepath.Join(dir, "daemons"), []byte(RenderDaemons(on)), 0o644); err != nil {
@@ -51,15 +87,14 @@ func canonCheck(t *testing.T, image string) {
 		t.Fatalf("docker run: %v: %s", err, out)
 	}
 	defer docker("rm", "-f", name)
-	fx := routingFixtures()
 	var names []string
-	for n := range fx {
+	for n := range cases {
 		names = append(names, n)
 	}
 	sort.Strings(names)
 	for _, n := range names {
 		t.Run(n, func(t *testing.T) {
-			conf := RenderFRR(fx[n], fixtureInput()).Conf
+			conf := cases[n].conf
 			conf, _ = SubstituteSecrets(conf, fixtureSecrets(conf))
 			f := filepath.Join(dir, n+".conf")
 			if err := os.WriteFile(f, []byte(conf), 0o644); err != nil {
@@ -78,7 +113,7 @@ func canonCheck(t *testing.T, image string) {
 			for i := 0; i < 60 && !ready; i++ {
 				out, err := docker("exec", name, "vtysh", "-c", "show running-config")
 				ready = err == nil && strings.Contains(out, "frr defaults traditional") && strings.Contains(out, "service integrated-vtysh-config")
-				if fx[n].Routing.BGP != nil {
+				if cases[n].bgp {
 					ready = ready && strings.Contains(out, "router bgp")
 				}
 				if !ready {
