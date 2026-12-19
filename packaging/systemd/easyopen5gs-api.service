@@ -16,6 +16,9 @@ RestartSec=2
 LoadCredentialEncrypted=easyopen5gs-kek:/etc/easyopen5gs/credentials/easyopen5gs-kek.cred
 StateDirectory=easyopen5gs
 StateDirectoryMode=0750
+# The speed-test service's results arrive on a socket in here (internal/speedlog).
+RuntimeDirectory=easyopen5gs-api
+RuntimeDirectoryMode=0755
 NoNewPrivileges=yes
 ProtectSystem=strict
 ReadWritePaths=/var/lib/easyopen5gs

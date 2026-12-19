@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useBlocker, useNavigate, useParams } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { ArrowLeft, Copy, Eye, EyeOff, KeyRound, Radio, Save, Trash2, Undo2, UserRound, UserRoundPlus } from "lucide-react";
+import { ArrowLeft, Copy, Eye, EyeOff, KeyRound, Radio, Save, Trash2, Undo2, UserRound, UserRoundPlus, Zap } from "lucide-react";
 import { useCan } from "@/lib/auth";
 import { api, unwrap, type Subscriber, type SubscriberKeys } from "@/lib/api";
 import { fmtRelative } from "@/lib/utils";
@@ -145,6 +145,16 @@ function EditSubscriber({ imsi }: { imsi: string }) {
         actions={
           <>
             {barred && <Badge tone="warn">barred</Badge>}
+            {can("speedtests.read") && (
+              <Button
+                variant="outline"
+                size="sm"
+                title="Every speed test this phone ran, with its summary"
+                onClick={() => void navigate({ to: "/speedtests", search: { imsi } })}
+              >
+                <Zap className="size-3.5" /> Speed tests
+              </Button>
+            )}
             {writable && (
               <Button
                 variant="outline"

@@ -6,6 +6,7 @@ import {
   Antenna,
   Globe,
   Phone,
+  Zap,
   BookOpen,
   ChevronDown,
   Clock,
@@ -165,7 +166,7 @@ const navSections: { key: string; title?: string; items: string[] }[] = [
   {
     key: "core",
     title: "Packet core",
-    items: ["/core", "/subscribers", "/ran", "/dnn", "/ims", "/suci"],
+    items: ["/core", "/subscribers", "/ran", "/dnn", "/ims", "/speedtests", "/suci"],
   },
   {
     key: "system",
@@ -460,6 +461,12 @@ export function AppShell({ children }: { children: ReactNode }) {
       label: "IMS & voice",
       icon: <Phone className="size-4" />,
       perm: "config.read",
+    },
+    {
+      to: "/speedtests",
+      label: "Speed tests",
+      icon: <Zap className="size-4" />,
+      perm: "speedtests.read",
     },
     {
       to: "/suci",

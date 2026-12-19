@@ -25,7 +25,7 @@ Each data network's **gateway** address (the first host of its UE pool, such as 
 
 - The page is open to the **UE pools only**: the firewall rule matches the gateway address as destination and the core's UE pools as source. The management network and every other interface get nothing, and no listener binds a management address.
 - It runs as an unprivileged throwaway user that can only bind a low port, with a read-only file system.
-- Nothing is stored: there is no results database and no telemetry; the page's telemetry setting stays off.
+- Each finished test is saved with the UE that ran it: see [Speed test results](/docs/packet-core/speed-test-results). Only results from the core's own UE pools are accepted, and the speed-test service itself has no database access: it hands the result to the management service on a local socket.
 
 ## Notes
 

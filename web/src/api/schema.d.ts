@@ -3196,6 +3196,122 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/speedtests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The speed-test results, newest first, with the UE and user-plane setup of each
+         * @description Every test a phone ran on the built-in speed test page. Each result carries the UE that held the phone's address when the test finished (ue.known false: none did) and the user-plane setup in force. Filters combine.
+         */
+        get: operations["listSpeedTests"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/speedtests/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Delete several results */
+        post: operations["deleteSpeedTests"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/speedtests/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download the matching results as CSV
+         * @description One row per result, times in UTC, with the UE, the radio and the user-plane setup.
+         */
+        get: operations["exportSpeedTests"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/speedtests/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** How many results and how long they are kept */
+        get: operations["getSpeedTestSettings"];
+        /**
+         * Set the retention limits of the speed-test results
+         * @description Results beyond either limit are deleted at once and then hourly; 0 turns a limit off.
+         */
+        put: operations["changeSpeedTestSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/speedtests/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Median, minimum and maximum download, upload and ping per UE and per user-plane setup
+         * @description Computed from the results the filter selects (the newest 20000 at most; truncated says so). A setup is the UPF and SGW-U backend, workers and batch sizes plus the core build, so results of an A/B test group themselves.
+         */
+        get: operations["getSpeedTestSummary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/speedtests/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One result, with the page's timing log */
+        get: operations["getSpeedTest"];
+        put?: never;
+        post?: never;
+        /** Delete one result */
+        delete: operations["deleteSpeedTest"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/subscribers": {
         parameters: {
             query?: never;
@@ -5588,6 +5704,16 @@ export interface components {
              */
             readonly $schema?: string;
             password: string;
+        };
+        DeleteSpeedTestsResponse: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/DeleteSpeedTestsResponse.json
+             */
+            readonly $schema?: string;
+            /** Format: int64 */
+            deleted: number;
         };
         Draft: {
             /**
@@ -10461,6 +10587,216 @@ export interface components {
             title: string;
             /** @description Its version, as dpkg has it */
             version?: string;
+        };
+        SpeedTestDeleteRequest: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/SpeedTestDeleteRequest.json
+             */
+            readonly $schema?: string;
+            /** @description Result IDs */
+            ids: number[];
+        };
+        SpeedTestGroup: {
+            down_mbps: components["schemas"]["SpeedTestStat"];
+            /** @description RFC 3339 time of the oldest result */
+            first: string;
+            /** @description The UE's IMSI, the setup key, or empty for results whose UE is unknown */
+            key: string;
+            /** @description IMSI with the MSISDN and device name for a UE; the setup line for a setup */
+            label: string;
+            /** @description RFC 3339 time of the newest result */
+            last: string;
+            ping_ms: components["schemas"]["SpeedTestStat"];
+            /** Format: int64 */
+            tests: number;
+            up_mbps: components["schemas"]["SpeedTestStat"];
+        };
+        SpeedTestList: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/SpeedTestList.json
+             */
+            readonly $schema?: string;
+            /** @description Newest first */
+            items: components["schemas"]["SpeedTestResult"][];
+            /** Format: int64 */
+            limit: number;
+            /** Format: int64 */
+            offset: number;
+            /**
+             * Format: int64
+             * @description Results that match the filter
+             */
+            total: number;
+        };
+        SpeedTestPlane: {
+            /**
+             * @description socket or native
+             * @enum {string}
+             */
+            backend: "socket" | "native";
+            /** @description CPUs the workers are pinned to; empty: none */
+            cpu_affinity: number[];
+            /**
+             * Format: int64
+             * @description Packets read per call; 0: the default (16)
+             */
+            receive_batch: number;
+            /**
+             * Format: int64
+             * @description Packets sent per call; 0: the default (16)
+             */
+            transmit_batch: number;
+            /**
+             * Format: int64
+             * @description Worker threads; 0: automatic
+             */
+            workers: number;
+        };
+        SpeedTestResult: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/SpeedTestResult.json
+             */
+            readonly $schema?: string;
+            client_ip: string;
+            /** Format: double */
+            down_mbps: number | null;
+            /**
+             * Format: int64
+             * @description Time the download phase took
+             */
+            down_phase_ms: number | null;
+            /**
+             * Format: int64
+             * @description Test duration: the phases' time summed
+             */
+            duration_ms: number;
+            /** Format: int64 */
+            id: number;
+            /** Format: double */
+            jitter_ms: number | null;
+            /** Format: double */
+            ping_ms: number | null;
+            /**
+             * Format: int64
+             * @description Time the ping phase took
+             */
+            ping_phase_ms: number | null;
+            /** @description The page's timing log (only in the single-result view) */
+            raw_log?: string;
+            /** @description The speed-test address the phone used */
+            server_addr: string;
+            /**
+             * Format: date-time
+             * @description When the result was received (UTC)
+             */
+            time: string;
+            ue: components["schemas"]["SpeedTestUE"];
+            /** Format: double */
+            up_mbps: number | null;
+            /**
+             * Format: int64
+             * @description Time the upload phase took
+             */
+            up_phase_ms: number | null;
+            user_agent: string;
+            user_plane: components["schemas"]["SpeedTestUserPlane"];
+        };
+        SpeedTestSettings: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/SpeedTestSettings.json
+             */
+            readonly $schema?: string;
+            /**
+             * Format: int64
+             * @description Delete results older than this many days; 0: no limit by age
+             * @example 90
+             */
+            max_age_days: number;
+            /**
+             * Format: int64
+             * @description Keep at most this many results, oldest deleted first; 0: no limit by count
+             * @example 10000
+             */
+            max_results: number;
+        };
+        SpeedTestStat: {
+            /**
+             * Format: int64
+             * @description Results that have the measure
+             */
+            count: number;
+            /** Format: double */
+            max: number;
+            /** Format: double */
+            median: number;
+            /** Format: double */
+            min: number;
+        };
+        SpeedTestSummaryView: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/SpeedTestSummaryView.json
+             */
+            readonly $schema?: string;
+            by_setup: components["schemas"]["SpeedTestGroup"][];
+            by_ue: components["schemas"]["SpeedTestGroup"][];
+            /**
+             * Format: int64
+             * @description Results the summary is made of
+             */
+            considered: number;
+            total: components["schemas"]["SpeedTestGroup"];
+            /** @description More results match than were summarised (the newest are used) */
+            truncated: boolean;
+        };
+        SpeedTestUE: {
+            /**
+             * Format: int64
+             * @description Cell the UE was last located in; 0 when unknown
+             */
+            cell_id: number;
+            /** @description The phone's name as EasyIMS reported it over the link; empty when unknown */
+            device_name: string;
+            /** @description Data network (APN) of the session */
+            dnn: string;
+            imsi: string;
+            /** @description false: no session held the client address (the other fields are empty) */
+            known: boolean;
+            msisdn: string[];
+            /** @description The phone's IMEI/IMEISV when the AMF learned it */
+            pei: string;
+            plmn: string;
+            /** @description The serving eNodeB or gNodeB's name */
+            radio_name: string;
+            /**
+             * @description Access of the session; empty when unknown
+             * @enum {string}
+             */
+            rat: "4g" | "5g" | "wifi" | "";
+            /** Format: int64 */
+            session_id: number;
+            /**
+             * Format: int32
+             * @description Tracking area code of that location
+             */
+            tac: number;
+        };
+        SpeedTestUserPlane: {
+            /** @description The installed core build, from the open5gs-version file */
+            core_version: string;
+            /** @description The setup as one line; results with the same key are compared in the summary */
+            key: string;
+            sgwu: components["schemas"]["SpeedTestPlane"];
+            upf: components["schemas"]["SpeedTestPlane"];
         };
         SshHostKeyInfo: {
             /**
@@ -17516,6 +17852,301 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["SetupStatusOutputBody"];
                 };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    listSpeedTests: {
+        parameters: {
+            query?: {
+                /** @description Only results at or after this time (RFC 3339) */
+                from?: string;
+                /** @description Only results at or before this time (RFC 3339) */
+                to?: string;
+                /** @description IMSI prefix */
+                imsi?: string;
+                /** @description Part of one of the UE's numbers */
+                msisdn?: string;
+                /** @description Access; unknown: results whose UE was not found */
+                rat?: "" | "4g" | "5g" | "wifi" | "unknown";
+                /** @description Data network (APN) name */
+                dnn?: string;
+                /** @description A user-plane setup key, as in a result's user_plane.key */
+                setup?: string;
+                /** @description The phone's address */
+                client_ip?: string;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpeedTestList"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    deleteSpeedTests: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SpeedTestDeleteRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeleteSpeedTestsResponse"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    exportSpeedTests: {
+        parameters: {
+            query?: {
+                /** @description Only results at or after this time (RFC 3339) */
+                from?: string;
+                /** @description Only results at or before this time (RFC 3339) */
+                to?: string;
+                /** @description IMSI prefix */
+                imsi?: string;
+                /** @description Part of one of the UE's numbers */
+                msisdn?: string;
+                /** @description Access; unknown: results whose UE was not found */
+                rat?: "" | "4g" | "5g" | "wifi" | "unknown";
+                /** @description Data network (APN) name */
+                dnn?: string;
+                /** @description A user-plane setup key, as in a result's user_plane.key */
+                setup?: string;
+                /** @description The phone's address */
+                client_ip?: string;
+                /** @description Most results, newest first */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getSpeedTestSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpeedTestSettings"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    changeSpeedTestSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SpeedTestSettings"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpeedTestSettings"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getSpeedTestSummary: {
+        parameters: {
+            query?: {
+                /** @description Only results at or after this time (RFC 3339) */
+                from?: string;
+                /** @description Only results at or before this time (RFC 3339) */
+                to?: string;
+                /** @description IMSI prefix */
+                imsi?: string;
+                /** @description Part of one of the UE's numbers */
+                msisdn?: string;
+                /** @description Access; unknown: results whose UE was not found */
+                rat?: "" | "4g" | "5g" | "wifi" | "unknown";
+                /** @description Data network (APN) name */
+                dnn?: string;
+                /** @description A user-plane setup key, as in a result's user_plane.key */
+                setup?: string;
+                /** @description The phone's address */
+                client_ip?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpeedTestSummaryView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getSpeedTest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpeedTestResult"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    deleteSpeedTest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Error */
             default: {

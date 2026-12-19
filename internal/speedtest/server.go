@@ -1,8 +1,9 @@
 // Package speedtest is the speed-test service of the core: the LibreSpeed web
 // client (ui/, LGPL-3.0, see ui/NOTICE.txt) and a small Go implementation of
-// the three endpoints it calls. It serves the UE pools' gateway addresses so a
-// phone types http://<gateway> and measures its radio and core path; nothing
-// is stored (no telemetry, no results).
+// the endpoints it calls. It serves the UE pools' gateway addresses so a
+// phone types http://<gateway> and measures its radio and core path. The page's
+// telemetry post (backend/results) is forwarded to the API, which stores the
+// result (internal/speedlog); this process has no database.
 //
 // It is run by systemd as "easyopen5gs-agent speedtest <ip:port>...".
 package speedtest
@@ -17,10 +18,13 @@ import (
 	"io/fs"
 	"net"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/Easy5GCore/EasyOpen5GS/internal/speedlog"
 )
 
 //go:embed ui
@@ -48,6 +52,9 @@ type Server struct {
 	garbage []byte
 	sinks   sync.Pool
 	static  http.Handler
+	// Report forwards a finished test to the API (nil: results are not kept)
+	// and returns the new result's ID.
+	Report func(ctx context.Context, rep speedlog.Report) (uint64, error)
 }
 
 // New returns a Server with its random block generated.
@@ -85,6 +92,8 @@ func endpoint(path string) string {
 		return "garbage"
 	case "getip":
 		return "getip"
+	case "results", "results/telemetry":
+		return "results"
 	}
 	return ""
 }
@@ -98,6 +107,8 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.download(w, r)
 	case "getip":
 		s.getIP(w, r)
+	case "results":
+		s.results(w, r)
 	default:
 		s.static.ServeHTTP(w, r)
 	}
@@ -164,6 +175,69 @@ func (s *Server) getIP(w http.ResponseWriter, r *http.Request) {
 	_, _ = io.WriteString(w, host)
 }
 
+// maxReportBytes caps a telemetry post (the page's log is a few KiB).
+const maxReportBytes = 96 << 10
+
+// results takes the page's telemetry post (LibreSpeed: dl, ul, ping, jitter,
+// log, as a form) and forwards it with what only the server knows: the
+// client's address (never the page's own claim), the address it connected to
+// and its User-Agent. The API validates and stores it.
+func (s *Server) results(w http.ResponseWriter, r *http.Request) {
+	noStore(w.Header())
+	if r.Method != http.MethodPost {
+		w.Header().Set("Allow", http.MethodPost)
+		http.Error(w, "POST only", http.StatusMethodNotAllowed)
+		return
+	}
+	if s.Report == nil {
+		http.Error(w, "results are not kept", http.StatusServiceUnavailable)
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, maxReportBytes)
+	if err := r.ParseMultipartForm(maxReportBytes); err != nil && !errors.Is(err, http.ErrNotMultipart) {
+		http.Error(w, "bad form", http.StatusBadRequest)
+		return
+	}
+	if r.MultipartForm == nil { // urlencoded fallback of the page
+		if err := r.ParseForm(); err != nil {
+			http.Error(w, "bad form", http.StatusBadRequest)
+			return
+		}
+	}
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		host = r.RemoteAddr
+	}
+	if i := strings.IndexByte(host, '%'); i >= 0 {
+		host = host[:i]
+	}
+	server := ""
+	if a, ok := r.Context().Value(http.LocalAddrContextKey).(net.Addr); ok {
+		server = a.String()
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+	defer cancel()
+	id, err := s.Report(ctx, speedlog.Report{ClientIP: host, ServerAddr: server, UserAgent: r.UserAgent(),
+		Down: r.FormValue("dl"), Up: r.FormValue("ul"), Ping: r.FormValue("ping"), Jitter: r.FormValue("jitter"), Log: r.FormValue("log")})
+	switch {
+	case err == nil:
+	case errors.Is(err, speedlog.ErrInvalid):
+		http.Error(w, "invalid result", http.StatusUnprocessableEntity)
+		return
+	case errors.Is(err, speedlog.ErrNotAllowed):
+		http.Error(w, "not allowed", http.StatusForbidden)
+		return
+	case errors.Is(err, speedlog.ErrRateLimited):
+		http.Error(w, "too many results", http.StatusTooManyRequests)
+		return
+	default:
+		http.Error(w, "result not stored", http.StatusBadGateway)
+		return
+	}
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	_, _ = fmt.Fprintf(w, "id %d", id)
+}
+
 // Serve serves s on every address ("ip:port") until ctx ends. A listener is
 // bound even while its address does not exist yet (IP_FREEBIND), so the
 // service starts before the UPF's tunnel has its gateways. It returns the
@@ -217,5 +291,10 @@ func Command(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
+	sock := os.Getenv("EASYOPEN5GS_SPEEDTEST_INGEST")
+	if sock == "" {
+		sock = speedlog.IngestSocket
+	}
+	s.Report = func(ctx context.Context, rep speedlog.Report) (uint64, error) { return speedlog.Post(ctx, sock, rep) }
 	return Serve(ctx, s, args)
 }

@@ -1469,7 +1469,7 @@ function SpeedTestCard({ site, set, problems }: Pick<StepProps, "site" | "set" |
             {!st.disabled && <Badge tone="info">on</Badge>}
           </span>
         }
-        description="A LibreSpeed page served on the data networks' gateway addresses (on ogstun): a phone opens it in its browser and measures download, upload, ping and jitter through the radio, the UPF and the core. Nothing is stored."
+        description="A LibreSpeed page served on the data networks' gateway addresses (on ogstun): a phone opens it in its browser and measures download, upload, ping and jitter through the radio, the UPF and the core. Every finished test is saved on the Speed tests page, with the UE that ran it."
       />
       <div className="grid gap-4 p-4 sm:grid-cols-3">
         <Field

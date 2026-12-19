@@ -14,6 +14,7 @@ import { api } from "@/lib/api";
 import { LoginPage } from "@/routes/login";
 import { SetupPage } from "@/routes/setup";
 import { SecuritySetupPage } from "@/routes/security-setup";
+import { validateSpeedSearch } from "@/lib/speedtests";
 import { validateNetworkSearch } from "@/lib/networktabs";
 import { validateDashboardsSearch, validateLogsSearch, validateSystemSearch } from "@/lib/routesearch";
 import { RestorePage } from "@/components/backup/RestoreProgress";
@@ -46,6 +47,7 @@ const SystemPage = page(() => import("@/routes/system"), (m) => m.SystemPage);
 const DashboardsPage = page(() => import("@/routes/dashboards"), (m) => m.DashboardsPage);
 const RadioAccessPage = page(() => import("@/routes/ran"), (m) => m.RadioAccessPage);
 const DataNetworksPage = page(() => import("@/routes/dnn"), (m) => m.DataNetworksPage);
+const SpeedTestsPage = page(() => import("@/routes/speedtests"), (m) => m.SpeedTestsPage);
 const IMSVoicePage = page(() => import("@/routes/ims"), (m) => m.IMSVoicePage);
 
 // The component workspace pulls in Monaco; load it on demand.
@@ -162,6 +164,12 @@ export function makeRouter(qc: QueryClient) {
       route("/ran", () => <RadioAccessPage />),
       route("/dnn", () => <DataNetworksPage />),
       route("/ims", () => <IMSVoicePage />),
+      createRoute({
+        getParentRoute: () => app,
+        path: "/speedtests",
+        component: () => <SpeedTestsPage />,
+        validateSearch: validateSpeedSearch,
+      }),
       createRoute({
         getParentRoute: () => app,
         path: "/network",

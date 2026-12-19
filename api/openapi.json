@@ -4878,6 +4878,28 @@
         ],
         "type": "object"
       },
+      "DeleteSpeedTestsResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/DeleteSpeedTestsResponse.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "deleted": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "deleted"
+        ],
+        "type": "object"
+      },
       "Draft": {
         "additionalProperties": false,
         "properties": {
@@ -17750,6 +17772,502 @@
         ],
         "type": "object"
       },
+      "SpeedTestDeleteRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/SpeedTestDeleteRequest.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "ids": {
+            "description": "Result IDs",
+            "items": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "maxItems": 1000,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "ids"
+        ],
+        "type": "object"
+      },
+      "SpeedTestGroup": {
+        "additionalProperties": false,
+        "properties": {
+          "down_mbps": {
+            "$ref": "#/components/schemas/SpeedTestStat"
+          },
+          "first": {
+            "description": "RFC 3339 time of the oldest result",
+            "type": "string"
+          },
+          "key": {
+            "description": "The UE's IMSI, the setup key, or empty for results whose UE is unknown",
+            "type": "string"
+          },
+          "label": {
+            "description": "IMSI with the MSISDN and device name for a UE; the setup line for a setup",
+            "type": "string"
+          },
+          "last": {
+            "description": "RFC 3339 time of the newest result",
+            "type": "string"
+          },
+          "ping_ms": {
+            "$ref": "#/components/schemas/SpeedTestStat"
+          },
+          "tests": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "up_mbps": {
+            "$ref": "#/components/schemas/SpeedTestStat"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "tests",
+          "down_mbps",
+          "up_mbps",
+          "ping_ms",
+          "first",
+          "last"
+        ],
+        "type": "object"
+      },
+      "SpeedTestList": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/SpeedTestList.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "items": {
+            "description": "Newest first",
+            "items": {
+              "$ref": "#/components/schemas/SpeedTestResult"
+            },
+            "type": "array"
+          },
+          "limit": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "offset": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "total": {
+            "description": "Results that match the filter",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "offset",
+          "limit"
+        ],
+        "type": "object"
+      },
+      "SpeedTestPlane": {
+        "additionalProperties": false,
+        "properties": {
+          "backend": {
+            "description": "socket or native",
+            "enum": [
+              "socket",
+              "native"
+            ],
+            "type": "string"
+          },
+          "cpu_affinity": {
+            "description": "CPUs the workers are pinned to; empty: none",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "receive_batch": {
+            "description": "Packets read per call; 0: the default (16)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "transmit_batch": {
+            "description": "Packets sent per call; 0: the default (16)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "workers": {
+            "description": "Worker threads; 0: automatic",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "backend",
+          "workers",
+          "cpu_affinity",
+          "receive_batch",
+          "transmit_batch"
+        ],
+        "type": "object"
+      },
+      "SpeedTestResult": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/SpeedTestResult.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "client_ip": {
+            "type": "string"
+          },
+          "down_mbps": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "down_phase_ms": {
+            "description": "Time the download phase took",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "duration_ms": {
+            "description": "Test duration: the phases' time summed",
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "jitter_ms": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "ping_ms": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "ping_phase_ms": {
+            "description": "Time the ping phase took",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "raw_log": {
+            "description": "The page's timing log (only in the single-result view)",
+            "type": "string"
+          },
+          "server_addr": {
+            "description": "The speed-test address the phone used",
+            "type": "string"
+          },
+          "time": {
+            "description": "When the result was received (UTC)",
+            "format": "date-time",
+            "type": "string"
+          },
+          "ue": {
+            "$ref": "#/components/schemas/SpeedTestUE"
+          },
+          "up_mbps": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "up_phase_ms": {
+            "description": "Time the upload phase took",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "user_agent": {
+            "type": "string"
+          },
+          "user_plane": {
+            "$ref": "#/components/schemas/SpeedTestUserPlane"
+          }
+        },
+        "required": [
+          "id",
+          "time",
+          "client_ip",
+          "server_addr",
+          "user_agent",
+          "down_mbps",
+          "up_mbps",
+          "ping_ms",
+          "jitter_ms",
+          "duration_ms",
+          "down_phase_ms",
+          "up_phase_ms",
+          "ping_phase_ms",
+          "ue",
+          "user_plane"
+        ],
+        "type": "object"
+      },
+      "SpeedTestSettings": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/SpeedTestSettings.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "max_age_days": {
+            "description": "Delete results older than this many days; 0: no limit by age",
+            "examples": [
+              90
+            ],
+            "format": "int64",
+            "maximum": 3650,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "max_results": {
+            "description": "Keep at most this many results, oldest deleted first; 0: no limit by count",
+            "examples": [
+              10000
+            ],
+            "format": "int64",
+            "maximum": 1000000,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "max_results",
+          "max_age_days"
+        ],
+        "type": "object"
+      },
+      "SpeedTestStat": {
+        "additionalProperties": false,
+        "properties": {
+          "count": {
+            "description": "Results that have the measure",
+            "format": "int64",
+            "type": "integer"
+          },
+          "max": {
+            "format": "double",
+            "type": "number"
+          },
+          "median": {
+            "format": "double",
+            "type": "number"
+          },
+          "min": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "count",
+          "median",
+          "min",
+          "max"
+        ],
+        "type": "object"
+      },
+      "SpeedTestSummaryView": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/SpeedTestSummaryView.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "by_setup": {
+            "items": {
+              "$ref": "#/components/schemas/SpeedTestGroup"
+            },
+            "type": "array"
+          },
+          "by_ue": {
+            "items": {
+              "$ref": "#/components/schemas/SpeedTestGroup"
+            },
+            "type": "array"
+          },
+          "considered": {
+            "description": "Results the summary is made of",
+            "format": "int64",
+            "type": "integer"
+          },
+          "total": {
+            "$ref": "#/components/schemas/SpeedTestGroup"
+          },
+          "truncated": {
+            "description": "More results match than were summarised (the newest are used)",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "considered",
+          "truncated",
+          "total",
+          "by_ue",
+          "by_setup"
+        ],
+        "type": "object"
+      },
+      "SpeedTestUE": {
+        "additionalProperties": false,
+        "properties": {
+          "cell_id": {
+            "description": "Cell the UE was last located in; 0 when unknown",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "device_name": {
+            "description": "The phone's name as EasyIMS reported it over the link; empty when unknown",
+            "type": "string"
+          },
+          "dnn": {
+            "description": "Data network (APN) of the session",
+            "type": "string"
+          },
+          "imsi": {
+            "type": "string"
+          },
+          "known": {
+            "description": "false: no session held the client address (the other fields are empty)",
+            "type": "boolean"
+          },
+          "msisdn": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "pei": {
+            "description": "The phone's IMEI/IMEISV when the AMF learned it",
+            "type": "string"
+          },
+          "plmn": {
+            "type": "string"
+          },
+          "radio_name": {
+            "description": "The serving eNodeB or gNodeB's name",
+            "type": "string"
+          },
+          "rat": {
+            "description": "Access of the session; empty when unknown",
+            "enum": [
+              "4g",
+              "5g",
+              "wifi",
+              ""
+            ],
+            "type": "string"
+          },
+          "session_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "tac": {
+            "description": "Tracking area code of that location",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "known",
+          "imsi",
+          "msisdn",
+          "device_name",
+          "dnn",
+          "rat",
+          "session_id",
+          "cell_id",
+          "tac",
+          "plmn",
+          "radio_name",
+          "pei"
+        ],
+        "type": "object"
+      },
+      "SpeedTestUserPlane": {
+        "additionalProperties": false,
+        "properties": {
+          "core_version": {
+            "description": "The installed core build, from the open5gs-version file",
+            "type": "string"
+          },
+          "key": {
+            "description": "The setup as one line; results with the same key are compared in the summary",
+            "type": "string"
+          },
+          "sgwu": {
+            "$ref": "#/components/schemas/SpeedTestPlane"
+          },
+          "upf": {
+            "$ref": "#/components/schemas/SpeedTestPlane"
+          }
+        },
+        "required": [
+          "upf",
+          "sgwu",
+          "core_version",
+          "key"
+        ],
+        "type": "object"
+      },
       "SshHostKeyInfo": {
         "additionalProperties": false,
         "properties": {
@@ -28839,6 +29357,611 @@
           "setup"
         ],
         "x-public": true
+      }
+    },
+    "/speedtests": {
+      "get": {
+        "description": "Every test a phone ran on the built-in speed test page. Each result carries the UE that held the phone's address when the test finished (ue.known false: none did) and the user-plane setup in force. Filters combine.",
+        "operationId": "listSpeedTests",
+        "parameters": [
+          {
+            "description": "Only results at or after this time (RFC 3339)",
+            "explode": false,
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "description": "Only results at or after this time (RFC 3339)",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only results at or before this time (RFC 3339)",
+            "explode": false,
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "description": "Only results at or before this time (RFC 3339)",
+              "type": "string"
+            }
+          },
+          {
+            "description": "IMSI prefix",
+            "explode": false,
+            "in": "query",
+            "name": "imsi",
+            "schema": {
+              "description": "IMSI prefix",
+              "pattern": "^[0-9]{0,15}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Part of one of the UE's numbers",
+            "explode": false,
+            "in": "query",
+            "name": "msisdn",
+            "schema": {
+              "description": "Part of one of the UE's numbers",
+              "pattern": "^[0-9+]{0,20}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Access; unknown: results whose UE was not found",
+            "explode": false,
+            "in": "query",
+            "name": "rat",
+            "schema": {
+              "description": "Access; unknown: results whose UE was not found",
+              "enum": [
+                "",
+                "4g",
+                "5g",
+                "wifi",
+                "unknown"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Data network (APN) name",
+            "explode": false,
+            "in": "query",
+            "name": "dnn",
+            "schema": {
+              "description": "Data network (APN) name",
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "description": "A user-plane setup key, as in a result's user_plane.key",
+            "explode": false,
+            "in": "query",
+            "name": "setup",
+            "schema": {
+              "description": "A user-plane setup key, as in a result's user_plane.key",
+              "maxLength": 255,
+              "type": "string"
+            }
+          },
+          {
+            "description": "The phone's address",
+            "explode": false,
+            "in": "query",
+            "name": "client_ip",
+            "schema": {
+              "description": "The phone's address",
+              "maxLength": 45,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 100,
+              "format": "int64",
+              "maximum": 1000,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "default": 0,
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpeedTestList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The speed-test results, newest first, with the UE and user-plane setup of each",
+        "tags": [
+          "speedtests"
+        ],
+        "x-permission": "speedtests.read"
+      }
+    },
+    "/speedtests/delete": {
+      "post": {
+        "operationId": "deleteSpeedTests",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpeedTestDeleteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteSpeedTestsResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Delete several results",
+        "tags": [
+          "speedtests"
+        ],
+        "x-permission": "speedtests.write"
+      }
+    },
+    "/speedtests/export": {
+      "get": {
+        "description": "One row per result, times in UTC, with the UE, the radio and the user-plane setup.",
+        "operationId": "exportSpeedTests",
+        "parameters": [
+          {
+            "description": "Only results at or after this time (RFC 3339)",
+            "explode": false,
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "description": "Only results at or after this time (RFC 3339)",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only results at or before this time (RFC 3339)",
+            "explode": false,
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "description": "Only results at or before this time (RFC 3339)",
+              "type": "string"
+            }
+          },
+          {
+            "description": "IMSI prefix",
+            "explode": false,
+            "in": "query",
+            "name": "imsi",
+            "schema": {
+              "description": "IMSI prefix",
+              "pattern": "^[0-9]{0,15}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Part of one of the UE's numbers",
+            "explode": false,
+            "in": "query",
+            "name": "msisdn",
+            "schema": {
+              "description": "Part of one of the UE's numbers",
+              "pattern": "^[0-9+]{0,20}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Access; unknown: results whose UE was not found",
+            "explode": false,
+            "in": "query",
+            "name": "rat",
+            "schema": {
+              "description": "Access; unknown: results whose UE was not found",
+              "enum": [
+                "",
+                "4g",
+                "5g",
+                "wifi",
+                "unknown"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Data network (APN) name",
+            "explode": false,
+            "in": "query",
+            "name": "dnn",
+            "schema": {
+              "description": "Data network (APN) name",
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "description": "A user-plane setup key, as in a result's user_plane.key",
+            "explode": false,
+            "in": "query",
+            "name": "setup",
+            "schema": {
+              "description": "A user-plane setup key, as in a result's user_plane.key",
+              "maxLength": 255,
+              "type": "string"
+            }
+          },
+          {
+            "description": "The phone's address",
+            "explode": false,
+            "in": "query",
+            "name": "client_ip",
+            "schema": {
+              "description": "The phone's address",
+              "maxLength": 45,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Most results, newest first",
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 100000,
+              "description": "Most results, newest first",
+              "format": "int64",
+              "maximum": 1000000,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Download the matching results as CSV",
+        "tags": [
+          "speedtests"
+        ],
+        "x-permission": "speedtests.read"
+      }
+    },
+    "/speedtests/settings": {
+      "get": {
+        "operationId": "getSpeedTestSettings",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpeedTestSettings"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "How many results and how long they are kept",
+        "tags": [
+          "speedtests"
+        ],
+        "x-permission": "speedtests.read"
+      },
+      "put": {
+        "description": "Results beyond either limit are deleted at once and then hourly; 0 turns a limit off.",
+        "operationId": "changeSpeedTestSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpeedTestSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpeedTestSettings"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Set the retention limits of the speed-test results",
+        "tags": [
+          "speedtests"
+        ],
+        "x-permission": "speedtests.write"
+      }
+    },
+    "/speedtests/summary": {
+      "get": {
+        "description": "Computed from the results the filter selects (the newest 20000 at most; truncated says so). A setup is the UPF and SGW-U backend, workers and batch sizes plus the core build, so results of an A/B test group themselves.",
+        "operationId": "getSpeedTestSummary",
+        "parameters": [
+          {
+            "description": "Only results at or after this time (RFC 3339)",
+            "explode": false,
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "description": "Only results at or after this time (RFC 3339)",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only results at or before this time (RFC 3339)",
+            "explode": false,
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "description": "Only results at or before this time (RFC 3339)",
+              "type": "string"
+            }
+          },
+          {
+            "description": "IMSI prefix",
+            "explode": false,
+            "in": "query",
+            "name": "imsi",
+            "schema": {
+              "description": "IMSI prefix",
+              "pattern": "^[0-9]{0,15}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Part of one of the UE's numbers",
+            "explode": false,
+            "in": "query",
+            "name": "msisdn",
+            "schema": {
+              "description": "Part of one of the UE's numbers",
+              "pattern": "^[0-9+]{0,20}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Access; unknown: results whose UE was not found",
+            "explode": false,
+            "in": "query",
+            "name": "rat",
+            "schema": {
+              "description": "Access; unknown: results whose UE was not found",
+              "enum": [
+                "",
+                "4g",
+                "5g",
+                "wifi",
+                "unknown"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Data network (APN) name",
+            "explode": false,
+            "in": "query",
+            "name": "dnn",
+            "schema": {
+              "description": "Data network (APN) name",
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "description": "A user-plane setup key, as in a result's user_plane.key",
+            "explode": false,
+            "in": "query",
+            "name": "setup",
+            "schema": {
+              "description": "A user-plane setup key, as in a result's user_plane.key",
+              "maxLength": 255,
+              "type": "string"
+            }
+          },
+          {
+            "description": "The phone's address",
+            "explode": false,
+            "in": "query",
+            "name": "client_ip",
+            "schema": {
+              "description": "The phone's address",
+              "maxLength": 45,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpeedTestSummaryView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Median, minimum and maximum download, upload and ping per UE and per user-plane setup",
+        "tags": [
+          "speedtests"
+        ],
+        "x-permission": "speedtests.read"
+      }
+    },
+    "/speedtests/{id}": {
+      "delete": {
+        "operationId": "deleteSpeedTest",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Delete one result",
+        "tags": [
+          "speedtests"
+        ],
+        "x-permission": "speedtests.write"
+      },
+      "get": {
+        "operationId": "getSpeedTest",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpeedTestResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "One result, with the page's timing log",
+        "tags": [
+          "speedtests"
+        ],
+        "x-permission": "speedtests.read"
       }
     },
     "/subscribers": {

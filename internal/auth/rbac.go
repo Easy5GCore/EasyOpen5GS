@@ -33,6 +33,10 @@ const (
 	// (ADR-0032): they hold every secret, the encryption key, SUCI private
 	// keys and every subscriber's K/OPc. Admin only.
 	PermBackupFull Permission = "backup.full"
+	// PermSpeedTestsRead views and exports the speed-test results; write
+	// deletes them and sets their retention.
+	PermSpeedTestsRead  Permission = "speedtests.read"
+	PermSpeedTestsWrite Permission = "speedtests.write"
 )
 
 // Link scopes: held only by the EasyIMS link's service principal (role
@@ -92,6 +96,8 @@ var AllPermissions = []struct {
 	{PermSUCIKeys, "Generate, import, retire and delete the 5G SUCI home-network keys"},
 	{PermSubscribersKeys, "Read subscribers' SIM keys (K, OPc/OP): reveal, export with keys"},
 	{PermLinkManage, "Pair this core with EasyIMS, approve or reject link changes, override and unlink"},
+	{PermSpeedTestsRead, "View and export the speed-test results"},
+	{PermSpeedTestsWrite, "Delete speed-test results and set how long they are kept"},
 	{PermBackupFull, "Create, download, schedule and restore full backups (they hold every secret: the encryption key, SUCI private keys, subscriber keys)"},
 }
 
@@ -116,6 +122,7 @@ var BuiltinRoles = []BuiltinRole{
 			PermSystemRead, PermAuditRead, PermServicesRead, PermServicesControl, PermLogsRead,
 			PermConfigRead, PermConfigWrite, PermSubscribersRead, PermSubscribersWrite,
 			PermNetworkRead, PermNetworkWrite, PermJobsRead, PermSUCIKeys, PermSubscribersKeys,
+			PermSpeedTestsRead, PermSpeedTestsWrite,
 		},
 	},
 	{
@@ -123,7 +130,7 @@ var BuiltinRoles = []BuiltinRole{
 		Description: "Read-only access",
 		Permissions: []Permission{
 			PermSystemRead, PermServicesRead, PermLogsRead, PermConfigRead,
-			PermSubscribersRead, PermNetworkRead, PermJobsRead,
+			PermSubscribersRead, PermNetworkRead, PermJobsRead, PermSpeedTestsRead,
 		},
 	},
 }

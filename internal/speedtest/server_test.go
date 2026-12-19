@@ -3,12 +3,17 @@ package speedtest
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	neturl "net/url"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Easy5GCore/EasyOpen5GS/internal/speedlog"
 )
 
 func newTestServer(t *testing.T) *httptest.Server {
@@ -35,8 +40,8 @@ func TestStaticClient(t *testing.T) {
 			t.Errorf("%s: only %d bytes", p, len(b))
 		}
 	}
-	// The page asks the endpoints at the client's default paths, and does
-	// not switch telemetry on.
+	// The page asks the endpoints at the client's default paths; the client
+	// stays telemetry-off by default and the page turns it on for backend/results.
 	w, _ := http.Get(ts.URL + "/speedtest_worker.js")
 	b, _ := io.ReadAll(w.Body)
 	for _, want := range []string{`url_dl: "backend/garbage.php"`, `url_ul: "backend/empty.php"`, `url_getIp: "backend/getIP.php"`, "telemetry_level: 0"} {
@@ -46,15 +51,17 @@ func TestStaticClient(t *testing.T) {
 	}
 	idx, _ := http.Get(ts.URL + "/")
 	ib, _ := io.ReadAll(idx.Body)
-	if bytes.Contains(ib, []byte("telemetry_level")) {
-		t.Error("the page must not enable telemetry")
+	for _, want := range []string{`s.setParameter("telemetry_level","full")`, `s.setParameter("url_telemetry","backend/results")`} {
+		if !bytes.Contains(ib, []byte(want)) {
+			t.Errorf("the page no longer contains %q: results would not be kept", want)
+		}
 	}
 }
 
 func TestEndpointNames(t *testing.T) {
 	for p, want := range map[string]string{
 		"/backend/empty.php": "empty", "/backend/garbage.php": "garbage", "/backend/getIP.php": "getip",
-		"/empty": "empty", "/garbage": "garbage", "/getip": "getip", "/": "", "/speedtest.js": "",
+		"/empty": "empty", "/garbage": "garbage", "/getip": "getip", "/backend/results": "results", "/results": "results", "/results/telemetry.php": "results", "/": "", "/speedtest.js": "",
 	} {
 		if got := endpoint(p); got != want {
 			t.Errorf("endpoint(%q) = %q, want %q", p, got, want)
@@ -139,5 +146,95 @@ func TestServeFreebind(t *testing.T) {
 	}
 	if err := Serve(context.Background(), s, nil); err == nil {
 		t.Error("no address must be an error")
+	}
+}
+
+func postResults(t *testing.T, url string, fields map[string]string, multi bool) *http.Response {
+	t.Helper()
+	var body bytes.Buffer
+	ct := "application/x-www-form-urlencoded"
+	if multi {
+		mw := multipart.NewWriter(&body)
+		for k, v := range fields {
+			_ = mw.WriteField(k, v)
+		}
+		_ = mw.Close()
+		ct = mw.FormDataContentType()
+	} else {
+		q := neturl.Values{}
+		for k, v := range fields {
+			q.Set(k, v)
+		}
+		body.WriteString(q.Encode())
+	}
+	req, _ := http.NewRequest(http.MethodPost, url, &body)
+	req.Header.Set("Content-Type", ct)
+	req.Header.Set("User-Agent", "TestPhone/1.0")
+	r, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { r.Body.Close() })
+	return r
+}
+
+// The page's telemetry post (LibreSpeed's form) is forwarded with what only
+// the server knows; the page's own claim of its address is ignored.
+func TestResultsAreForwarded(t *testing.T) {
+	s, err := New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []speedlog.Report
+	s.Report = func(_ context.Context, r speedlog.Report) (uint64, error) {
+		got = append(got, r)
+		return uint64(len(got)), nil
+	}
+	ts := httptest.NewServer(s)
+	t.Cleanup(ts.Close)
+	fields := map[string]string{"dl": "95.10", "ul": "20.50", "ping": "31.2", "jitter": "4.1", "log": "1: dlTest: 95.10, took 100ms\n",
+		"ispinfo": `{"processedString":"203.0.113.50 - spoofed"}`, "extra": "{}"}
+	for _, multi := range []bool{true, false} {
+		r := postResults(t, ts.URL+"/backend/results", fields, multi)
+		b, _ := io.ReadAll(r.Body)
+		if r.StatusCode != 200 || !strings.HasPrefix(string(b), "id ") {
+			t.Fatalf("multipart=%v: %d %q", multi, r.StatusCode, b)
+		}
+	}
+	if len(got) != 2 {
+		t.Fatalf("forwarded %d", len(got))
+	}
+	g := got[0]
+	if g.ClientIP != "127.0.0.1" || g.UserAgent != "TestPhone/1.0" || g.Down != "95.10" || g.Up != "20.50" || g.Ping != "31.2" ||
+		g.Jitter != "4.1" || !strings.Contains(g.Log, "dlTest") || !strings.HasPrefix(g.ServerAddr, "127.0.0.1:") {
+		t.Errorf("report %+v", g)
+	}
+}
+
+func TestResultsErrors(t *testing.T) {
+	s, _ := New()
+	next := error(nil)
+	s.Report = func(context.Context, speedlog.Report) (uint64, error) { return 5, next }
+	ts := httptest.NewServer(s)
+	t.Cleanup(ts.Close)
+	if r, _ := http.Get(ts.URL + "/backend/results"); r.StatusCode != http.StatusMethodNotAllowed {
+		t.Errorf("GET: %d", r.StatusCode)
+	}
+	for err, want := range map[error]int{speedlog.ErrInvalid: 422, speedlog.ErrNotAllowed: 403, speedlog.ErrRateLimited: 429, errors.New("socket down"): 502} {
+		next = err
+		if r := postResults(t, ts.URL+"/backend/results", map[string]string{"dl": "1"}, true); r.StatusCode != want {
+			t.Errorf("%v: %d, want %d", err, r.StatusCode, want)
+		}
+	}
+	// An oversized post is refused before it is read in full.
+	big := map[string]string{"log": strings.Repeat("x", 200<<10)}
+	next = nil
+	if r := postResults(t, ts.URL+"/backend/results", big, true); r.StatusCode != http.StatusBadRequest {
+		t.Errorf("oversized: %d", r.StatusCode)
+	}
+	// With no sink (results not kept) the page is told so.
+	s.Report = nil
+	if r := postResults(t, ts.URL+"/backend/results", map[string]string{"dl": "1"}, true); r.StatusCode != http.StatusServiceUnavailable {
+		t.Errorf("no sink: %d", r.StatusCode)
 	}
 }

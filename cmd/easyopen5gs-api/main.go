@@ -38,6 +38,7 @@ import (
 	"github.com/Easy5GCore/EasyOpen5GS/internal/provision"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/secrets"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/secretstore"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/speedlog"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/tlsutil"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/version"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/ws"
@@ -220,6 +221,18 @@ func run(cfgPath string) error {
 	}
 	deps.SubsStatus = api.NewSubsStatus("", agent, netSvc, prov)
 	deps.Link = api.NewLink(deps) // the EasyIMS link (/link/*)
+	// Speed-test results: the speed-test service posts them on a local
+	// socket; retention runs hourly.
+	deps.SpeedLog = api.NewSpeedLog(deps)
+	bgSpeed := func() {
+		go deps.SpeedLog.RunRetention(ctx)
+		go func() {
+			if err := speedlog.ServeIngest(ctx, speedlog.IngestSocket, deps.SpeedLog); err != nil {
+				log.Warn("speed-test result socket", "path", speedlog.IngestSocket, "err", err)
+			}
+		}()
+	}
+	bgSpeed()
 	// MongoDB's metrics for Prometheus (job mongodb), on loopback only.
 	if err := observability.ServeMongoMetrics(ctx, observability.MongoMetricsAddr, &observability.MongoMetrics{
 		Source: observability.MongoURISource(open5gs.DefaultURI, open5gs.Connect), Log: log}); err != nil {

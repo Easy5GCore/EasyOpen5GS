@@ -2,6 +2,10 @@ index.html, speedtest.js and speedtest_worker.js are the LibreSpeed web client
 (https://github.com/librespeed/speedtest, commit 172e15bf45c3fd00b20825c1f084c44701fd7aa0,
 file examples/example-singleServer-pretty.html for index.html), (c) Federico Dossena,
 licensed under the GNU LGPL v3 (LICENSE.librespeed-LGPL-3.0). The only changes: the page
-title and heading, the footer link (now to the licence) and the removed favicon link.
+title and heading, the footer link (now to the licence), the removed favicon link, and two
+setParameter calls in index.html that turn on LibreSpeed's own telemetry (telemetry_level "full",
+url_telemetry "backend/results") so each finished test is posted to the server. speedtest.js and
+speedtest_worker.js are unmodified.
 The server side (../server.go) is EasyOpen5GS's own Go implementation of the endpoints
-the client calls; no LibreSpeed server code is used.
+the client calls; no LibreSpeed server code is used. It accepts the telemetry post at
+backend/results and stores the result (see internal/speedlog).

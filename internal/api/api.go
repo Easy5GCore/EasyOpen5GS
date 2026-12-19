@@ -30,6 +30,7 @@ import (
 	"github.com/Easy5GCore/EasyOpen5GS/internal/network"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/provision"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/secretstore"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/speedlog"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/tlsutil"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/version"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/ws"
@@ -69,6 +70,8 @@ type Deps struct {
 	SetupDone func()
 	// Link is the EasyIMS link (nil: the /link API answers 503).
 	Link *link.Service
+	// SpeedLog keeps the speed-test results (nil: /speedtests answers 503).
+	SpeedLog *speedlog.Service
 }
 
 // Server holds the router and dependencies.
@@ -239,6 +242,10 @@ func (s *Server) handler() http.Handler {
 			if strings.HasSuffix(t.PkgPath(), "/internal/link") && !strings.HasPrefix(name, "Link") {
 				return "Link" + name
 			}
+			// The speed-test results: SpeedTestResult, SpeedTestUE, SpeedTestPlane...
+			if strings.HasSuffix(t.PkgPath(), "/internal/speedlog") && !strings.HasPrefix(name, "SpeedTest") {
+				return "SpeedTest" + name
+			}
 			// Backups (ADR-0032/0034): BackupManifest, SshHostKeyInfo...
 			if strings.HasSuffix(t.PkgPath(), "/internal/sshkeys") {
 				return "Ssh" + name
@@ -274,6 +281,7 @@ func (s *Server) handler() http.Handler {
 		s.registerBackupSchedule()
 		s.registerLink()
 		s.registerDevices()
+		s.registerSpeedTests()
 		s.registerServiceAccounts()
 	})
 
