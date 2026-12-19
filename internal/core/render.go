@@ -65,6 +65,24 @@ type renderData struct {
 	// RmemMax and WmemMax are the net.core limits the sysctl drop-in sets
 	// for the GTP-U socket buffers (0: it sets none).
 	RmemMax, WmemMax int
+	// DBURI is the MongoDB connection string of the NFs that read the
+	// subscribers (db_uri): DefaultDBURI, or RenderOptions.DBURI.
+	DBURI string
+}
+
+// DefaultDBURI is the NFs' db_uri on a single node.
+const DefaultDBURI = "mongodb://localhost/open5gs"
+
+// HADBURI is the NFs' db_uri on a node of a high-availability pair: the
+// node's own MongoDB, directly (no replica-set discovery, so the NFs never
+// follow a primary to the peer node).
+const HADBURI = "mongodb://127.0.0.1/open5gs?directConnection=true"
+
+// RenderOptions are the node-local inputs of a render (the Site is the same
+// on both nodes of a pair; these are not).
+type RenderOptions struct {
+	// DBURI replaces the NFs' db_uri ("": DefaultDBURI).
+	DBURI string
 }
 
 // mapping is one template and where it goes.
@@ -221,7 +239,10 @@ func newRenderData(s Site) renderData {
 // drop-ins; zone serials are 1 until WithSerial). It refuses a site
 // with validation errors (host checks are the caller's job: Validate with
 // HostFacts first). A NAT'd DNN needs a resolved NATInterface (Resolve).
-func Render(s Site) ([]File, error) {
+func Render(s Site) ([]File, error) { return RenderWith(s, RenderOptions{}) }
+
+// RenderWith is Render with node-local options.
+func RenderWith(s Site, o RenderOptions) ([]File, error) {
 	s = s.Clone()
 	Normalize(&s)
 	var errs []string
@@ -235,6 +256,10 @@ func Render(s Site) ([]File, error) {
 	}
 	am := newAddrMap(s)
 	base := newRenderData(s)
+	base.DBURI = DefaultDBURI
+	if o.DBURI != "" {
+		base.DBURI = o.DBURI
+	}
 	var out []File
 	for _, m := range layout(s) {
 		b, err := fs.ReadFile(templates, path.Join("templates", m.src))
