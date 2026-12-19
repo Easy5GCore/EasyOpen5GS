@@ -261,6 +261,12 @@ run systemctl daemon-reload
 run systemctl enable easyopen5gs-net-guard.service easyopen5gs-firewall.service easyopen5gs-ranblock.service easyopen5gs-agent.service easyopen5gs-api.service
 run systemctl restart easyopen5gs-agent.service
 run systemctl restart easyopen5gs-api.service
+# The speed test page runs the agent binary too, from a unit the agent writes
+# when the Speed test card is applied: restart it if it runs, or it keeps
+# serving the replaced build.
+if systemctl is-active --quiet easyopen5gs-speedtest.service; then
+	run systemctl restart easyopen5gs-speedtest.service
+fi
 
 # ------------------------------------------------------------------- finish
 
