@@ -300,7 +300,12 @@ if [ ! -f /etc/easyopen5gs/credentials/easyopen5gs-kek.cred ]; then
 	unset kek
 fi
 chmod 0600 /etc/easyopen5gs/credentials/easyopen5gs-kek.cred
-run sh -c "mariadb < '$HERE/packaging/sql/bootstrap.sql'"
+# Without a binlog entry: the database and its local account are created on
+# each node by its own install. On the standby of an HA pair a logged write
+# (root is not held back by read_only) is an errant GTID under this node's
+# server_id, and the next replicated event stops replication (strict GTID
+# mode): every upgrade of the standby ended in an archive and a re-seed.
+run sh -c "mariadb --init-command='SET SESSION sql_log_bin=0' < '$HERE/packaging/sql/bootstrap.sql'"
 
 # Monitoring (Prometheus, the exporters, Grafana and the dashboards) goes in
 # before EasyOpen5GS (re)starts: it adds the easyopen5gs account to the
