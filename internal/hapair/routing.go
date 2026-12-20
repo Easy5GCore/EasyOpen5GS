@@ -17,9 +17,12 @@ import (
 
 // Host settings every HA node carries (adopt and join write them).
 const (
-	// SoftdogLoadFile loads the softdog at boot (systemd-modules-load
-	// loads a module by name even when Ubuntu's blacklist lists it: the
-	// blacklist only stops loading by alias).
+	// SoftdogLoadFile asks systemd-modules-load for the softdog at boot.
+	// On Ubuntu it loads nothing: the kernel package blacklists softdog and
+	// systemd-modules-load honours the blacklist ("deny-listed"). The
+	// controller's unit loads it with an explicit modprobe on every start
+	// (ExecStartPre), which is what works there; the file serves systems
+	// without the blacklist.
 	SoftdogLoadFile = "/etc/modules-load.d/easyopen5gs-ha-softdog.conf"
 	// SoftdogOptionsFile sets its timeout: 45 s after the controller's
 	// last feed the host reboots; nowayout=0 lets a clean stop disarm it.
@@ -30,8 +33,8 @@ const (
 )
 
 const softdogLoad = "# EasyOpen5GS HA: the controller's softdog (a hung node reboots 45 s after\n" +
-	"# the controller's last feed). Loaded by name, so Ubuntu's watchdog\n" +
-	"# blacklist (which only stops loading by alias) does not apply.\n" +
+	"# the controller's last feed). Where the kernel package blacklists softdog\n" +
+	"# (Ubuntu) this file loads nothing: easyopen5gs-ha.service loads it.\n" +
 	"softdog\n"
 
 const softdogOptions = "# EasyOpen5GS HA: reboot 45 s after the last feed; a clean controller stop\n" +

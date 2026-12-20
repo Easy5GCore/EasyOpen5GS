@@ -23,6 +23,11 @@ TimeoutAbortSec=5s
 TimeoutStartSec=30s
 # Heartbeats on UDP 7843 over the pair link and management; the control
 # socket for easyopen5gs-api is /run/easyopen5gs/ha/control.sock.
+# The softdog is loaded here, outside the sandbox (+), on every start:
+# Ubuntu's kernel package blacklists softdog, and systemd-modules-load
+# honours the blacklist ("deny-listed"), so the modules-load.d entry the pair
+# setup writes loads nothing after a reboot. An explicit modprobe ignores it.
+ExecStartPre=-+/usr/sbin/modprobe softdog
 ExecStart=/usr/bin/easyopen5gs-agent ha
 Restart=always
 RestartSec=1
