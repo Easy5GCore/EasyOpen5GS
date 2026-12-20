@@ -73,9 +73,6 @@ func (e *Env) Adopt(ctx context.Context, in AdoptInput) error {
 			if err := fc.Validate(); err != nil {
 				return fmt.Errorf("fencing settings: %w", err)
 			}
-			if err := r.checkFencing(ctx, fc); err != nil {
-				return err
-			}
 			if err := r.netPending(); err != nil {
 				return err
 			}

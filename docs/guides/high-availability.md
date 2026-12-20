@@ -133,17 +133,11 @@ installed host.
 
 The fencing settings (`--fence-env`) are a `KEY=VALUE` file with `PVE_API_URL`, `PVE_NODE`,
 `PVE_TOKEN_ID`, `PVE_TOKEN_SECRET` and `PVE_CERT_SHA256`; the `--fence-*` flags override single
-values. The token secret is never a command-line argument. `PVE_CERT_SHA256` pins the Proxmox API
-certificate: take it on the Proxmox host itself,
-`openssl x509 -in /etc/pve/local/pveproxy-ssl.pem -noout -fingerprint -sha256` (`pve-ssl.pem`
-when no custom certificate is installed), rather than only from the network. `ha adopt` and
-`ha join` try the settings first (they read the peer VM's state, also in a dry run, and stop
-nothing): a wrong address, token, permission or fingerprint stops them before anything changes.
+values. The token secret is never a command-line argument.
 
 **`ha adopt`** converts a node that serves, in this order:
 
-1. Checks the host (the addresses given are its own; no network change waits for Keep) and the
-   fencing settings (it reads the peer VM's state through the hypervisor).
+1. Checks the host (the addresses given are its own; no network change waits for Keep).
 2. Writes the node identity, the WireGuard key, the pair key and the fencing settings.
 3. Writes the service (floating) addresses under `/run` exactly as the persistent files carry
    them, and the active marker, before anything takes them out of the persistent files; brings

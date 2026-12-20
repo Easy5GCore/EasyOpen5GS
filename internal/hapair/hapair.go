@@ -111,8 +111,6 @@ type Env struct {
 	LinkAddrs  func(iface string) ([]netip.Addr, error)
 	// Status reads the controller's published status (fresh: recent).
 	Status func() (st ha.Status, fresh bool, err error)
-	// Hypervisor opens the fencer of the settings (nil: not checked).
-	Hypervisor func(fc ha.FenceConfig) (ha.Fencer, error)
 	// GroupID resolves a group name; Chown changes a file's owner.
 	GroupID func(name string) (int, error)
 	Chown   func(path string, uid, gid int) error
@@ -129,9 +127,6 @@ func NewEnv(out io.Writer, dryRun bool, data func(hanode.Node) DataSetup, kek KE
 		Out: out, DryRun: dryRun, Run: ExecRunner{}, Now: time.Now, Sleep: sleepCtx, Data: data, KEK: kek,
 		LocalAddrs: localAddrs, LinkAddrs: linkAddrs,
 		Status: func() (ha.Status, bool, error) { return hactl.Control{}.ReadStatus() },
-		Hypervisor: func(fc ha.FenceConfig) (ha.Fencer, error) {
-			return ha.NewProxmox(fc)
-		},
 		GroupID: func(name string) (int, error) {
 			g, err := user.LookupGroup(name)
 			if err != nil {

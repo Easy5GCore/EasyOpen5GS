@@ -73,9 +73,6 @@ func (e *Env) Join(ctx context.Context, in JoinInput) error {
 			if len(fl) > 0 && !r.exists(hanode.Path) {
 				return errors.New("this node serves a core of its own: join a freshly installed node")
 			}
-			if err := r.checkFencing(ctx, b.Fence); err != nil {
-				return err
-			}
 			r.note("node b %s (VM %d) joins node a %s (VM %d); bundle made %s", own.Management, own.VMID, peer.Management, peer.VMID, b.Created.Format(time.RFC3339))
 			return nil
 		}},

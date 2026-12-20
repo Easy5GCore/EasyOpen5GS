@@ -109,31 +109,6 @@ func (r *run) pairKey(given string) error {
 	return err
 }
 
-// checkFencing reads the peer VM's state through the hypervisor with fc (a
-// read, never a stop, also in a dry run): a wrong API address, token, ACL or
-// certificate fingerprint fails here, before anything changes, not on the
-// day a failover needs the fencing.
-func (r *run) checkFencing(ctx context.Context, fc ha.FenceConfig) error {
-	if r.env.Hypervisor == nil {
-		return nil
-	}
-	f, err := r.env.Hypervisor(fc)
-	if err != nil {
-		return fmt.Errorf("fencing settings: %w", err)
-	}
-	cctx, cancel := context.WithTimeout(ctx, 20*time.Second)
-	defer cancel()
-	state, lock, err := f.PeerState(cctx)
-	if err != nil {
-		return fmt.Errorf("fencing does not work: the hypervisor does not answer for the peer's VM %d: %w", fc.PeerVMID, err)
-	}
-	if lock != "" {
-		state += " (locked: " + lock + ")"
-	}
-	r.note("fencing works: the hypervisor reports the peer's VM %d %s", fc.PeerVMID, state)
-	return nil
-}
-
 // fence writes the fencing settings after checking them.
 func (r *run) fence(fc ha.FenceConfig) error {
 	if err := fc.Validate(); err != nil {

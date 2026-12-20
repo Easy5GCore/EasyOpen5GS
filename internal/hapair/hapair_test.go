@@ -3,7 +3,6 @@ package hapair
 import (
 	"bytes"
 	"context"
-	"errors"
 	"fmt"
 	"io/fs"
 	"net/netip"
@@ -789,54 +788,4 @@ func TestPrintStatus(t *testing.T) {
 			t.Errorf("status lacks %q:\n%s", want, out.String())
 		}
 	}
-}
-
-// fakeHypervisor answers the peer VM's state (never stops anything here).
-type fakeHypervisor struct {
-	state, lock string
-	err         error
-	peer        int
-	stopped     bool
-}
-
-func (f *fakeHypervisor) PeerState(context.Context) (string, string, error) {
-	return f.state, f.lock, f.err
-}
-func (f *fakeHypervisor) StopPeer(context.Context, time.Duration) error {
-	f.stopped = true
-	return nil
-}
-
-// The fencing settings are tried (a read of the peer VM's state, also in a
-// dry run) before anything changes: a wrong token, ACL or certificate
-// fingerprint stops the adoption and the join at their first step.
-func TestFencingCheckedFirst(t *testing.T) {
-	h := newHost(t)
-	h.liveNodeA()
-	_, bPub := wgPair(t)
-	hv := &fakeHypervisor{err: errors.New("pve: the server certificate is not the pinned one")}
-	var out bytes.Buffer
-	env := h.env(&out, true)
-	env.Hypervisor = func(fc ha.FenceConfig) (ha.Fencer, error) { hv.peer = fc.PeerVMID; return hv, nil }
-	before := tree(t, h.root)
-	err := env.Adopt(context.Background(), adoptInput(bPub))
-	if err == nil || !strings.Contains(err.Error(), "fencing does not work") || !strings.Contains(err.Error(), "pinned") {
-		t.Fatalf("err %v, want the fencing refusal", err)
-	}
-	if hv.peer != 202 || hv.stopped {
-		t.Fatalf("asked about VM %d, stopped %t", hv.peer, hv.stopped)
-	}
-	if after := tree(t, h.root); !mapsEqual(before, after) {
-		t.Error("files changed after a failed fencing check")
-	}
-	// Working settings: noted, and the dry run goes on.
-	hv.err, hv.state = nil, "running"
-	out.Reset()
-	if err := env.Adopt(context.Background(), adoptInput(bPub)); err != nil {
-		t.Fatalf("dry run: %v\n%s", err, out.String())
-	}
-	if !strings.Contains(out.String(), "fencing works: the hypervisor reports the peer's VM 202 running") {
-		t.Fatalf("output:\n%s", out.String())
-	}
-	noSecrets(t, out.String())
 }
