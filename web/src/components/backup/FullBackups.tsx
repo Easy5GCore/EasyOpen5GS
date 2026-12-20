@@ -43,6 +43,7 @@ import {
 } from "./common";
 import { RestorePhases } from "./RestoreProgress";
 import { ScheduledBackups } from "./ScheduledBackups";
+import { SystemTabStack } from "@/components/system/SystemTabStack";
 
 type BackupInfo = Schemas["BackupInfo"];
 type Inspection = Schemas["BackupInspection"];
@@ -80,7 +81,7 @@ export function fmtCounts(
 export function BackupTab() {
   const [restoring, setRestoring] = useState<{ name?: string } | null>(null);
   return (
-    <div className="space-y-5">
+    <SystemTabStack>
       <Callout tone="info" title="What a full backup holds">
         <ul className="list-disc space-y-0.5 pl-4">
           <li>
@@ -141,7 +142,7 @@ export function BackupTab() {
           onClose={() => setRestoring(null)}
         />
       )}
-    </div>
+    </SystemTabStack>
   );
 }
 

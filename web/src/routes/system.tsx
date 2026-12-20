@@ -8,6 +8,7 @@ import { fmtBytes, fmtDuration, fmtTime } from "@/lib/utils";
 import { Page } from "@/components/layout/AppShell";
 import { OSUpdatesCard } from "@/components/system/OSUpdates";
 import { BackupTab } from "@/components/backup/FullBackups";
+import { SystemTabStack } from "@/components/system/SystemTabStack";
 import { PageDrafts, useDraftSection } from "@/components/layout/PageDrafts";
 import { AuditHistoryButton } from "@/components/history/AuditHistory";
 import { describeSystemChange, systemHistoryGroups } from "@/lib/systemhistory";
@@ -89,7 +90,7 @@ function HostTab({ write }: { write: boolean }) {
     ],
   ];
   return (
-    <div className="grid items-start gap-5 lg:grid-cols-2">
+    <SystemTabStack>
       <Card>
         <CardHeader
           title="Hostname"
@@ -122,7 +123,7 @@ function HostTab({ write }: { write: boolean }) {
         </dl>
       </Card>
       <OSUpdatesCard />
-    </div>
+    </SystemTabStack>
   );
 }
 
@@ -143,54 +144,58 @@ function AboutTab() {
   });
   if (q.data === null)
     return (
-      <Callout tone="info">
-        This EasyOpen5GS ({sys.data?.version ?? "an older version"}) doesn't report the software versions yet; they show here
-        after the next update.
-      </Callout>
+      <SystemTabStack>
+        <Callout tone="info">
+          This EasyOpen5GS ({sys.data?.version ?? "an older version"}) doesn't report the software versions yet; they show here
+          after the next update.
+        </Callout>
+      </SystemTabStack>
     );
   if (!q.data) return q.error ? <ErrorBox error={q.error} /> : <Spinner />;
   const agent = sys.data?.host?.agent_version;
   return (
-    <Card>
-      <CardHeader
-        title="Software versions"
-        description="EasyOpen5GS and the software it installs and configures, as dpkg has them (a core built from source, from its build stamp). Updates come with the operating system's packages and EasyOpen5GS releases."
-      />
-      {q.data.error && (
-        <Callout tone="warn" className="mx-4 mb-3">
-          {q.data.error}
-        </Callout>
-      )}
-      <Table>
-        <thead>
-          <tr>
-            <Th>Software</Th>
-            <Th>Version</Th>
-            <Th>Used for</Th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <Td className="font-medium">EasyOpen5GS</Td>
-            <Td className="mono text-[12.5px]">{q.data.easyopen5gs}</Td>
-            <Td className="text-[12.5px] text-fg-muted">
-              this GUI and API{agent ? ` · host agent ${agent}` : ""}
-            </Td>
-          </tr>
-          {q.data.software.map((sw) => (
-            <tr key={sw.key}>
-              <Td className="font-medium">{sw.title}</Td>
-              <Td className="mono text-[12.5px]">
-                {sw.installed ? sw.version : <span className="text-fg-subtle">not installed</span>}
-              </Td>
+    <SystemTabStack>
+      <Card>
+        <CardHeader
+          title="Software versions"
+          description="EasyOpen5GS and the software it installs and configures, as dpkg has them (a core built from source, from its build stamp). Updates come with the operating system's packages and EasyOpen5GS releases."
+        />
+        {q.data.error && (
+          <Callout tone="warn" className="mx-4 mb-3">
+            {q.data.error}
+          </Callout>
+        )}
+        <Table>
+          <thead>
+            <tr>
+              <Th>Software</Th>
+              <Th>Version</Th>
+              <Th>Used for</Th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <Td className="font-medium">EasyOpen5GS</Td>
+              <Td className="mono text-[12.5px]">{q.data.easyopen5gs}</Td>
               <Td className="text-[12.5px] text-fg-muted">
-                {sw.role} <span className="mono text-fg-subtle">({sw.package})</span>
+                this GUI and API{agent ? ` · host agent ${agent}` : ""}
               </Td>
             </tr>
-          ))}
-        </tbody>
-      </Table>
-    </Card>
+            {q.data.software.map((sw) => (
+              <tr key={sw.key}>
+                <Td className="font-medium">{sw.title}</Td>
+                <Td className="mono text-[12.5px]">
+                  {sw.installed ? sw.version : <span className="text-fg-subtle">not installed</span>}
+                </Td>
+                <Td className="text-[12.5px] text-fg-muted">
+                  {sw.role} <span className="mono text-fg-subtle">({sw.package})</span>
+                </Td>
+              </tr>
+            ))}
+          </tbody>
+        </Table>
+      </Card>
+    </SystemTabStack>
   );
 }
 
@@ -299,7 +304,7 @@ function TLSTab({ write }: { write: boolean }) {
   if (!q.data) return q.error ? <ErrorBox error={q.error} /> : <Spinner />;
   const d = q.data;
   return (
-    <div className="space-y-5">
+    <SystemTabStack>
       <div className="space-y-5">
         <CertCard
           title="Certificate the GUI is served with"
@@ -399,7 +404,7 @@ function TLSTab({ write }: { write: boolean }) {
           </Card>
         </div>
       )}
-    </div>
+    </SystemTabStack>
   );
 }
 
