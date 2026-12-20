@@ -74,6 +74,9 @@ func (r *run) nodeYAML(n hanode.Node, replace bool) (bool, error) {
 		// transit_bfd is the operator's own setting in node.yaml.
 		n.TransitBFD = cur.TransitBFD
 	}
+	if err := r.recordMACs(&n); err != nil {
+		return false, err
+	}
 	b, err := marshalNode(n)
 	if err != nil {
 		return false, err
@@ -89,7 +92,26 @@ func (r *run) nodeYAML(n hanode.Node, replace bool) (bool, error) {
 	return r.write(file{path: hanode.Path, data: b, mode: 0o644})
 }
 
+// recordMACs fills n.MACs with this host's ethernet interfaces when it has
+// none (adopt, join, and node files written before MACs were recorded).
+func (r *run) recordMACs(n *hanode.Node) error {
+	if len(n.MACs) > 0 || r.env.LocalMACs == nil {
+		return nil
+	}
+	macs, err := r.env.LocalMACs()
+	if err != nil {
+		return fmt.Errorf("reading this host's network interfaces: %w", err)
+	}
+	if len(macs) > 0 {
+		n.MACs = macs
+	}
+	return nil
+}
+
+// sameNode compares two identities; the recorded MACs are this host's, not
+// part of the pairing.
 func sameNode(a, b hanode.Node) bool {
+	a.MACs, b.MACs = nil, nil
 	ab, _ := yaml.Marshal(a)
 	bb, _ := yaml.Marshal(b)
 	return string(ab) == string(bb)

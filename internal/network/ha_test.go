@@ -545,3 +545,41 @@ func TestHARoleDaemons(t *testing.T) {
 		}
 	}
 }
+
+// The model is the pair's: its ethernet interfaces carry the NIC MACs of the
+// node it was planned on. On node b they pinned node a's MACs, so at its
+// first reboot node b's management NIC kept the kernel's name (ens18, no
+// address). Node b's files pin its own MACs; an interface it has no NIC for
+// gets no pin; a node file without macs (older build) keeps the model's.
+func TestHAIdentityPinsThisNodesMACs(t *testing.T) {
+	m := haModelA()
+	for i := range m.Interfaces {
+		switch m.Interfaces[i].Name {
+		case "eth0":
+			m.Interfaces[i].MAC = "02:00:00:00:fe:01"
+		case "ens19":
+			m.Interfaces[i].MAC = "02:00:00:00:fe:03"
+		}
+	}
+	n := haNodeB()
+	n.MACs = map[string]string{"eth0": "02:00:00:00:fe:02"}
+	files := named(RenderHA(m, &HA{Node: n}))
+	if c := files[FilePrefix+"eth0.link"]; !strings.Contains(c, "PermanentMACAddress=02:00:00:00:fe:02\n") {
+		t.Errorf("eth0.link pins %q, want node b's own MAC", c)
+	}
+	if c, ok := files[FilePrefix+"ens19.link"]; ok {
+		t.Errorf("ens19 (no NIC recorded on node b) pinned:\n%s", c)
+	}
+	for name, c := range files {
+		if strings.Contains(c, "02:00:00:00:fe:01") || strings.Contains(c, "02:00:00:00:fe:03") {
+			t.Errorf("%s pins node a's MAC", name)
+		}
+	}
+	if m.Interfaces[0].MAC == "" {
+		t.Error("the model itself changed")
+	}
+	n.MACs = nil
+	if c := named(RenderHA(m, &HA{Node: n}))[FilePrefix+"eth0.link"]; !strings.Contains(c, "02:00:00:00:fe:01") {
+		t.Errorf("a node file without macs: eth0.link %q", c)
+	}
+}
