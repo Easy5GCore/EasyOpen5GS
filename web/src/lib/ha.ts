@@ -35,7 +35,6 @@ export interface HAStatusLike {
     position: HAPosition;
     ospf: HAOSPF;
     health: HAHealth;
-    vm_state?: string;
   };
   last_transition: { from: string; to: string; at: string; reason: string };
 }

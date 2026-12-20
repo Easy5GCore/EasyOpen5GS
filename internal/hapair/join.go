@@ -73,7 +73,7 @@ func (e *Env) Join(ctx context.Context, in JoinInput) error {
 			if len(fl) > 0 && !r.exists(hanode.Path) {
 				return errors.New("this node serves a core of its own: join a freshly installed node")
 			}
-			r.note("node b %s (VM %d) joins node a %s (VM %d); bundle made %s", own.Management, own.VMID, peer.Management, peer.VMID, b.Created.Format(time.RFC3339))
+			r.note("node b %s joins node a %s; bundle made %s", own.Management, peer.Management, b.Created.Format(time.RFC3339))
 			return nil
 		}},
 		{name: JoinSteps[1], do: func(ctx context.Context, r *run) error {
@@ -87,9 +87,6 @@ func (e *Env) Join(ctx context.Context, in JoinInput) error {
 				if _, err := r.write(secretFile(hadb.SecretPath(name), []byte(v+"\n"))); err != nil {
 					return err
 				}
-			}
-			if err := r.fence(b.Fence); err != nil {
-				return err
 			}
 			if err := r.kek(ctx, b.KEK); err != nil {
 				return err

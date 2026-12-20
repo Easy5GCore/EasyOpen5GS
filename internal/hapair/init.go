@@ -63,8 +63,8 @@ func (e *Env) Init(ctx context.Context, in InitInput) (string, error) {
 					return errors.New("this node serves a core (its service addresses are in persistent networkd files): convert it with `easyopen5gs-agent ha adopt`, which moves them without a flap")
 				}
 			}
-			r.note("node %s: management %s, transit %s, loopback %s, link %s, VM %d", in.Own.ID, in.Own.Management, in.Own.Transit, in.Own.Loopback, in.Own.Link, in.Own.VMID)
-			r.note("peer %s: management %s, transit %s, loopback %s, link %s, VM %d", in.Peer.ID, in.Peer.Management, in.Peer.Transit, in.Peer.Loopback, in.Peer.Link, in.Peer.VMID)
+			r.note("node %s: management %s, transit %s, loopback %s, link %s", in.Own.ID, in.Own.Management, in.Own.Transit, in.Own.Loopback, in.Own.Link)
+			r.note("peer %s: management %s, transit %s, loopback %s, link %s", in.Peer.ID, in.Peer.Management, in.Peer.Transit, in.Peer.Loopback, in.Peer.Link)
 			return nil
 		}},
 		{name: "WireGuard key", do: func(ctx context.Context, r *run) (err error) {

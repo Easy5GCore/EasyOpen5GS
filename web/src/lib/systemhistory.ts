@@ -109,8 +109,6 @@ export function describeSystemChange(r: AuditEntry): { what: string; detail: str
       return { what: "Switched the pair over", detail: str(d.reason) };
     case "ha.maintenance":
       return { what: d.on === true ? "Turned maintenance mode on" : "Turned maintenance mode off", detail: "" };
-    case "ha.fence_test":
-      return { what: "Tested fencing", detail: str(d.detail) };
     default:
       return { what: r.action, detail: str(r.target_id) };
   }

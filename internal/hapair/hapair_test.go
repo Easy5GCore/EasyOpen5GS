@@ -35,9 +35,8 @@ var (
 
 // Test secrets: none of them may appear in any output.
 const (
-	testTokenSecret = "f3a9c2d4-test-token-secret-0000"
-	testCAKey       = "-----BEGIN PRIVATE KEY-----\nTESTCAKEYMATERIAL\n-----END PRIVATE KEY-----\n"
-	testCACert      = "-----BEGIN CERTIFICATE-----\nTESTCACERT\n-----END CERTIFICATE-----\n"
+	testCAKey  = "-----BEGIN PRIVATE KEY-----\nTESTCAKEYMATERIAL\n-----END PRIVATE KEY-----\n"
+	testCACert = "-----BEGIN CERTIFICATE-----\nTESTCACERT\n-----END CERTIFICATE-----\n"
 )
 
 var testKEK = bytes.Repeat([]byte{0x5a}, 32)
@@ -78,6 +77,11 @@ func newHost(t *testing.T) *host {
 }
 
 func (h *host) path(p string) string { return filepath.Join(h.root, p) }
+
+func (h *host) exists(p string) bool {
+	_, err := os.Stat(h.path(p))
+	return err == nil
+}
 
 func (h *host) put(p, content string, mode os.FileMode) {
 	h.t.Helper()
@@ -244,20 +248,15 @@ func wgPair(t *testing.T) (priv, pub string) {
 }
 
 func idA() Identity {
-	return Identity{ID: hanode.A, Hostname: "core-a", Management: mgmtA, Transit: transitA, Loopback: loopA, Link: linkA, VMID: 201}
+	return Identity{ID: hanode.A, Hostname: "core-a", Management: mgmtA, Transit: transitA, Loopback: loopA, Link: linkA}
 }
 
 func idB(key string) Identity {
-	return Identity{ID: hanode.B, Hostname: "core-b", Management: mgmtB, Transit: transitB, Loopback: loopB, Link: linkB, VMID: 202, WireGuardKey: key}
-}
-
-func fence() ha.FenceConfig {
-	return ha.FenceConfig{APIURL: "https://192.0.2.200:8006", Node: "pve1", TokenID: "easyopen5gs@pve!fence", Secret: testTokenSecret,
-		Fingerprint: strings.Repeat("ab", 32)}
+	return Identity{ID: hanode.B, Hostname: "core-b", Management: mgmtB, Transit: transitB, Loopback: loopB, Link: linkB, WireGuardKey: key}
 }
 
 func adoptInput(bPub string) AdoptInput {
-	return AdoptInput{Own: idA(), Peer: idB(bPub), Fence: fence()}
+	return AdoptInput{Own: idA(), Peer: idB(bPub)}
 }
 
 // tree lists every file under root with its content and mode.
@@ -294,7 +293,7 @@ func indexOf(t *testing.T, events []string, prefix string) int {
 
 func noSecrets(t *testing.T, out string, extra ...string) {
 	t.Helper()
-	for _, s := range append([]string{testTokenSecret, "TESTCAKEYMATERIAL", "pw-ha_repl", "pw-ha_admin", fmt.Sprintf("%x", testKEK)}, extra...) {
+	for _, s := range append([]string{"TESTCAKEYMATERIAL", "pw-ha_repl", "pw-ha_admin", fmt.Sprintf("%x", testKEK)}, extra...) {
 		if s != "" && strings.Contains(out, s) {
 			t.Errorf("the output shows a secret (%q):\n%s", s, out)
 		}
@@ -339,7 +338,7 @@ func TestAdoptStepOrder(t *testing.T) {
 	if err != nil || st.Term != 1 || !st.LastActive {
 		t.Errorf("state %+v %v: want term 1, last active", st, err)
 	}
-	for _, p := range []string{ha.PairKeyFile, ha.FenceFile} {
+	for _, p := range []string{ha.PairKeyFile} {
 		fi, err := os.Stat(h.path(p))
 		if err != nil || fi.Mode().Perm() != 0o600 {
 			t.Errorf("%s: %v %v, want 0600", p, fi, err)
@@ -349,11 +348,11 @@ func TestAdoptStepOrder(t *testing.T) {
 		t.Errorf("WireGuard key: %v %v, want 0640", fi, err)
 	}
 	n, err := hanode.Load(h.path(hanode.Path))
-	if err != nil || n.ID != hanode.A || n.Peer.WireGuardKey != bPub || n.Peer.VMID != 202 {
+	if err != nil || n.ID != hanode.A || n.Peer.WireGuardKey != bPub {
 		t.Errorf("node.yaml: %+v %v", n, err)
 	}
-	if !strings.Contains(h.get(ha.FenceFile), "peer_vmid: 202") {
-		t.Errorf("fence.yaml does not fence node b:\n%s", h.get(ha.FenceFile))
+	if h.exists(ha.LegacyFenceFile) {
+		t.Error("adopt wrote fencing settings")
 	}
 	for i, name := range AdoptSteps {
 		if !strings.Contains(out.String(), fmt.Sprintf("Step %d/%d: %s", i+1, len(AdoptSteps), name)) {
@@ -418,7 +417,6 @@ func TestAdoptDryRunChangesNothing(t *testing.T) {
 		"would write " + hanode.ActiveMarker,
 		"would write " + hanode.Path + " (0644 root)",
 		"would write " + ha.PairKeyFile + " (0600 root)",
-		"would write " + ha.FenceFile + " (0600 root)",
 		"would write " + hanode.WireGuardKeyFile + " (0640 root:" + WireGuardGroup + ")",
 		"would run: networkctl reload",
 		"would make the databases primary (forced)",
@@ -523,7 +521,7 @@ func TestBundleRoundTrip(t *testing.T) {
 	}
 	aPub, _ := WireGuardPublic(strings.TrimSpace(h.get(hanode.WireGuardKeyFile)))
 	switch {
-	case b.A.Management != mgmtA || b.B.Management != mgmtB || b.A.VMID != 201 || b.B.VMID != 202:
+	case b.A.Management != mgmtA || b.B.Management != mgmtB:
 		t.Errorf("identities %+v %+v", b.A, b.B)
 	case b.A.WireGuardKey != aPub || b.B.WireGuardKey != bPub:
 		t.Error("WireGuard keys not carried")
@@ -535,8 +533,6 @@ func TestBundleRoundTrip(t *testing.T) {
 		t.Error("KEK not carried")
 	case b.CoreCAKey != testCAKey || b.CoreCACert != testCACert:
 		t.Error("core CA not carried")
-	case b.Fence.PeerVMID != 201 || b.Fence.Secret != testTokenSecret:
-		t.Errorf("node b's fence: peer_vmid %d", b.Fence.PeerVMID)
 	case b.TransitInterface != "ens19" || b.TransitPrefixLen != 24:
 		t.Errorf("transit %s/%d", b.TransitInterface, b.TransitPrefixLen)
 	}
@@ -615,8 +611,8 @@ func TestJoin(t *testing.T) {
 	if h.get(CoreCAKey) != testCAKey {
 		t.Error("core CA key not written")
 	}
-	if !strings.Contains(h.get(ha.FenceFile), "peer_vmid: 201") {
-		t.Errorf("node b's fence:\n%s", h.get(ha.FenceFile))
+	if h.exists(ha.LegacyFenceFile) {
+		t.Error("join wrote fencing settings")
 	}
 	ev := h.events
 	order := []string{"cmd networkctl reload", "data Install", "data ProvisionUsers", "cmd systemctl start " + ControllerUnit,

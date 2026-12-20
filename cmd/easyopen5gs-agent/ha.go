@@ -43,7 +43,6 @@ func haRun(ctx context.Context, args []string) error {
 	cfgPath := fs.String("config", "", "configuration file (log, database and secret settings)")
 	nodePath := fs.String("node", hanode.Path, "node identity file")
 	keyPath := fs.String("key", ha.PairKeyFile, "pair key file")
-	fencePath := fs.String("fence", ha.FenceFile, "fencing settings file")
 	serviceUser := fs.String("user", "easyopen5gs", "the user easyopen5gs-api runs as; it may use the control socket")
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -67,28 +66,6 @@ func haRun(ctx context.Context, args []string) error {
 		return fmt.Errorf("pair key: %w", err)
 	}
 
-	// Fencing: without it the pair still switches over and recovers from
-	// a both-standby state, but never takes over a lost peer. Broken
-	// settings do not stop the controller (its heartbeats keep the peer
-	// from taking this node for dead): every fencing attempt and the
-	// fencing test report them instead.
-	var fencer ha.Fencer
-	if fc, err := ha.LoadFenceConfig(*fencePath); errors.Is(err, os.ErrNotExist) {
-		log.Warn("fencing is not configured: a lost peer will not be taken over", "file", *fencePath)
-	} else if err != nil {
-		log.Error("fencing settings", "err", err)
-		fencer = ha.UnusableFencer(fmt.Errorf("fencing settings: %w", err))
-	} else if node.Peer.VMID != 0 && node.Peer.VMID != fc.PeerVMID {
-		err := fmt.Errorf("fencing settings: peer_vmid %d, but the node identity says the peer is VM %d", fc.PeerVMID, node.Peer.VMID)
-		log.Error("fencing settings", "err", err)
-		fencer = ha.UnusableFencer(err)
-	} else if px, err := ha.NewProxmox(fc); err != nil {
-		log.Error("fencing settings", "err", err)
-		fencer = ha.UnusableFencer(fmt.Errorf("fencing settings: %w", err))
-	} else {
-		fencer = px
-	}
-
 	// The network and services part renders the role's frr.conf and
 	// floating addresses from the replicated network configuration (the
 	// same renderer as a deployment) and applies FRR through the agent's
@@ -98,7 +75,7 @@ func haRun(ctx context.Context, args []string) error {
 	network := hanet.New(node, src, agent.FRRApplier{}, hanet.WithLogger(log))
 	data := hadb.New(node, hadb.Deps{Log: log})
 	defer data.Close()
-	actions, err := ha.NewActions(network, data, fencer)
+	actions, err := ha.NewActions(network, data)
 	if err != nil {
 		return err
 	}

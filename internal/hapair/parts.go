@@ -109,19 +109,6 @@ func (r *run) pairKey(given string) error {
 	return err
 }
 
-// fence writes the fencing settings after checking them.
-func (r *run) fence(fc ha.FenceConfig) error {
-	if err := fc.Validate(); err != nil {
-		return fmt.Errorf("fencing settings: %w", err)
-	}
-	b, err := yaml.Marshal(fc)
-	if err != nil {
-		return err
-	}
-	_, err = r.write(secretFile(ha.FenceFile, append([]byte("# EasyOpen5GS HA fencing (Proxmox API token): root only.\n"), b...)))
-	return err
-}
-
 // ------------------------------------------------------- floating addresses
 
 var addressLine = regexp.MustCompile(`(?m)^Address=(\S+)\s*$`)

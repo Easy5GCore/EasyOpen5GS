@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeftRight, ShieldCheck, Wrench } from "lucide-react";
+import { ArrowLeftRight, Wrench } from "lucide-react";
 import { api, unwrap } from "@/lib/api";
 import { useCan } from "@/lib/auth";
 import { switchoverBlock, switchoverWarning, SWITCHOVER_SECONDS, type HAStatusLike } from "@/lib/ha";
@@ -28,7 +28,6 @@ export function HighAvailabilityTab() {
   });
   const refresh = (d: unknown) => qc.setQueryData(["ha-status"], d);
   const [confirm, setConfirm] = useState(false);
-  const [fence, setFence] = useState<{ ok: boolean; detail: string }>();
   const switchover = useMutation({
     mutationFn: () => unwrap(api.POST("/ha/switchover")),
     onSuccess: () => {
@@ -39,10 +38,6 @@ export function HighAvailabilityTab() {
   const maintenance = useMutation({
     mutationFn: (on: boolean) => unwrap(api.POST("/ha/maintenance", { body: { on } })),
     onSuccess: refresh,
-  });
-  const fenceTest = useMutation({
-    mutationFn: () => unwrap(api.POST("/ha/fence-test")),
-    onSuccess: setFence,
   });
   if (!q.data) return q.error ? <ErrorBox error={q.error} /> : <Spinner />;
   const body = q.data;
@@ -69,22 +64,18 @@ export function HighAvailabilityTab() {
                 <Button loading={maintenance.isPending} onClick={() => maintenance.mutate(!s.maintenance)}>
                   <Wrench className="size-3.5" /> {s.maintenance ? "Maintenance off" : "Maintenance on"}
                 </Button>
-                <Button loading={fenceTest.isPending} onClick={() => fenceTest.mutate()}>
-                  <ShieldCheck className="size-3.5" /> Test fencing
-                </Button>
               </>
             ) : undefined
           }
         />
         <div className="space-y-3 px-4 py-3 text-[13px]">
-          {!write && <p className="text-fg-muted">Switching over, maintenance mode and the fencing test need the ha.write permission (admin role).</p>}
+          {!write && <p className="text-fg-muted">Switching over and maintenance mode need the ha.write permission (admin role).</p>}
           {s.maintenance && (
             <Callout tone="warn">
               Maintenance mode is on: the controller makes no automatic failover. Turn it off when the work is done.
             </Callout>
           )}
-          {fence && <Callout tone={fence.ok ? "info" : "warn"}>Fencing test: {fence.detail}</Callout>}
-          <ErrorBox error={switchover.error ?? maintenance.error ?? fenceTest.error} />
+          <ErrorBox error={switchover.error ?? maintenance.error} />
           {switchover.data && !switchover.data.accepted && (
             <Callout tone="warn">The switchover was refused: {switchover.data.reason}</Callout>
           )}

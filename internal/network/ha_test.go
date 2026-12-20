@@ -22,7 +22,7 @@ func haNodeB() hanode.Node {
 	a := netip.MustParseAddr
 	return hanode.Node{ID: hanode.B, Hostname: "core-b", Management: a("192.0.2.231"), Transit: a("198.51.100.231"), Loopback: a("203.0.113.30"), Link: a("203.0.113.31"),
 		Peer: hanode.Peer{ID: hanode.A, Hostname: "core-a", Management: a("192.0.2.229"), Transit: a("198.51.100.229"), Loopback: a("203.0.113.47"), Link: a("203.0.113.48"),
-			VMID: 201, WireGuardKey: "bnVtYmVyLW9uZS1wdWJsaWMta2V5LWZvci10ZXN0cy0xMjM="}}
+			WireGuardKey: "bnVtYmVyLW9uZS1wdWJsaWMta2V5LWZvci10ZXN0cy0xMjM="}}
 }
 
 // haModelA is the core's network model as node A saved it.
@@ -347,7 +347,6 @@ peer:
   transit: 198.51.100.229
   loopback: 203.0.113.47
   link: 203.0.113.48
-  vmid: 201
 `
 	if err := os.WriteFile(HANodePath, []byte(yaml), 0o600); err != nil {
 		t.Fatal(err)

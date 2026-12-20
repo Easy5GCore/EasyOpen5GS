@@ -49,8 +49,6 @@ type Bundle struct {
 	// CoreCA is the core's Diameter CA: both nodes issue from it.
 	CoreCACert string `yaml:"core_ca_cert"`
 	CoreCAKey  string `yaml:"core_ca_key"`
-	// Fence is node b's fencing settings (peer_vmid: node a's VM).
-	Fence ha.FenceConfig `yaml:"fence"`
 }
 
 // Validate checks the bundle's shape (not the host it is used on).
@@ -84,12 +82,6 @@ func (b Bundle) Validate() error {
 	}
 	if !strings.Contains(b.CoreCACert, "BEGIN CERTIFICATE") || !strings.Contains(b.CoreCAKey, "PRIVATE KEY") {
 		return errors.New("bundle: the core CA is missing")
-	}
-	if err := b.Fence.Validate(); err != nil {
-		return fmt.Errorf("bundle: fence: %w", err)
-	}
-	if b.Fence.PeerVMID != b.A.VMID {
-		return fmt.Errorf("bundle: fence peer_vmid %d is not node a's VM %d", b.Fence.PeerVMID, b.A.VMID)
 	}
 	return nil
 }
@@ -185,14 +177,6 @@ func (e *Env) MakeBundle(ctx context.Context, out string) error {
 				}
 				*dst = strings.TrimSpace(string(v))
 			}
-			fb, err := r.read(ha.FenceFile)
-			if err != nil {
-				return fmt.Errorf("fencing settings: %w", err)
-			}
-			if err := yaml.Unmarshal(fb, &b.Fence); err != nil {
-				return fmt.Errorf("%s: %w", ha.FenceFile, err)
-			}
-			b.Fence.PeerVMID = b.A.VMID // node b fences node a
 			kek, err := e.KEK.Read(ctx)
 			if err != nil {
 				return fmt.Errorf("the key-encryption key: %w", err)
@@ -212,8 +196,8 @@ func (e *Env) MakeBundle(ctx context.Context, out string) error {
 			if err := b.Validate(); err != nil {
 				return err
 			}
-			r.note("node a: %s (VM %d), node b: %s (VM %d), transit interface %s", b.A.Management, b.A.VMID, b.B.Management, b.B.VMID, b.TransitInterface)
-			r.note("secrets: pair key, MariaDB replication and admin passwords, key-encryption key, core CA, Proxmox token (not shown)")
+			r.note("node a: %s, node b: %s, transit interface %s", b.A.Management, b.B.Management, b.TransitInterface)
+			r.note("secrets: pair key, MariaDB replication and admin passwords, key-encryption key, core CA (not shown)")
 			return nil
 		}},
 		{name: "Write the bundle", do: func(ctx context.Context, r *run) error {

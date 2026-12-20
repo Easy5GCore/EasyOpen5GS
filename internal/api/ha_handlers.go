@@ -42,12 +42,6 @@ type HAMaintenanceInput struct {
 	On bool `json:"on" doc:"True: no automatic failover and no promotion while you work on the pair (upgrades). False: back to normal."`
 }
 
-// HAFenceTestResult is POST /ha/fence-test.
-type HAFenceTestResult struct {
-	OK     bool   `json:"ok" doc:"True when the controller can read the peer VM and has the right to stop it."`
-	Detail string `json:"detail" doc:"What the test found."`
-}
-
 // haStatusBody builds GET /ha/status for a node (shared with the standby API).
 func haStatusBody(ctx context.Context, c hactl.Control) HAStatusBody {
 	if !c.Paired() {
@@ -81,7 +75,6 @@ func (s *Server) registerHA() {
 	type roleOut struct{ Body HARoleInfo }
 	type statusOut struct{ Body HAStatusBody }
 	type swOut struct{ Body HASwitchoverResult }
-	type fenceOut struct{ Body HAFenceTestResult }
 	ctl := func() hactl.Control { return s.d.HA }
 
 	huma.Register(s.api, huma.Operation{OperationID: "getHARole", Method: http.MethodGet, Path: "/ha/role", Tags: tags,
@@ -93,7 +86,7 @@ func (s *Server) registerHA() {
 		})
 	huma.Register(s.api, huma.Operation{OperationID: "getHAStatus", Method: http.MethodGet, Path: "/ha/status", Tags: tags,
 		Summary: "This node's high-availability status, with its view of the peer",
-		Description: "Role, term, OSPF adjacency, health and failing units, heartbeats per path, replication position, the peer VM's state, maintenance mode and the last transition with its reason. " +
+		Description: "Role, term, OSPF adjacency, health and failing units, heartbeats per path, replication position, maintenance mode and the last transition with its reason. " +
 			"The standby serves the same answer read-only without a sign-in (it holds no secrets). Needs ha.read."},
 		func(ctx context.Context, _ *struct{}) (*statusOut, error) {
 			if _, err := require(ctx, auth.PermHARead); err != nil {
@@ -130,19 +123,5 @@ func (s *Server) registerHA() {
 				return nil, haErr(err)
 			}
 			return &statusOut{Body: HAStatusBody{Paired: true, Status: st}}, nil
-		})
-	huma.Register(s.api, huma.Operation{OperationID: "testHAFencing", Method: http.MethodPost, Path: "/ha/fence-test", Tags: tags,
-		Summary:     "Test that this node can fence its peer",
-		Description: "The controller reads the peer VM's state through the hypervisor and checks it may stop it; nothing is stopped. Audited as ha.fence_test. Needs ha.write (admin role only)."},
-		func(ctx context.Context, _ *struct{}) (*fenceOut, error) {
-			if _, err := require(ctx, auth.PermHAWrite); err != nil {
-				return nil, err
-			}
-			res, err := ctl().FenceTest(ctx)
-			s.auditWrite(ctx, audit.Entry{Action: "ha.fence_test", TargetType: "ha", Result: resultOf(err), Error: errText(err), Details: map[string]any{"ok": res.OK, "detail": res.Detail}})
-			if err != nil {
-				return nil, haErr(err)
-			}
-			return &fenceOut{Body: HAFenceTestResult{OK: res.OK, Detail: res.Detail}}, nil
 		})
 }

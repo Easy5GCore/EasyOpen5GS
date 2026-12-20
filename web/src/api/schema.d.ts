@@ -1731,26 +1731,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/ha/fence-test": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Test that this node can fence its peer
-         * @description The controller reads the peer VM's state through the hypervisor and checks it may stop it; nothing is stopped. Audited as ha.fence_test. Needs ha.write (admin role only).
-         */
-        post: operations["testHAFencing"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/ha/maintenance": {
         parameters: {
             query?: never;
@@ -1800,7 +1780,7 @@ export interface paths {
         };
         /**
          * This node's high-availability status, with its view of the peer
-         * @description Role, term, OSPF adjacency, health and failing units, heartbeats per path, replication position, the peer VM's state, maintenance mode and the last transition with its reason. The standby serves the same answer read-only without a sign-in (it holds no secrets). Needs ha.read.
+         * @description Role, term, OSPF adjacency, health and failing units, heartbeats per path, replication position, maintenance mode and the last transition with its reason. The standby serves the same answer read-only without a sign-in (it holds no secrets). Needs ha.read.
          */
         get: operations["getHAStatus"];
         put?: never;
@@ -6472,18 +6452,6 @@ export interface components {
             up: boolean;
             version?: string;
         };
-        HAFenceTestResult: {
-            /**
-             * Format: uri
-             * @description A URL to the JSON Schema for this object.
-             * @example /api/v1/schemas/HAFenceTestResult.json
-             */
-            readonly $schema?: string;
-            /** @description What the test found. */
-            detail: string;
-            /** @description True when the controller can read the peer VM and has the right to stop it. */
-            ok: boolean;
-        };
         HAHealth: {
             detail?: string;
             failing?: string[];
@@ -6520,7 +6488,6 @@ export interface components {
             /** Format: int64 */
             term: number;
             unseeded?: boolean;
-            vm_state?: string;
         };
         HAPosition: {
             mariadb: string;
@@ -6550,7 +6517,6 @@ export interface components {
         };
         HAStatus: {
             detail?: string;
-            fence_error?: string;
             health: components["schemas"]["HAHealth"];
             last_transition: components["schemas"]["HATransition"];
             maintenance: boolean;
@@ -16294,35 +16260,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UELookup"];
-                };
-            };
-            /** @description Error */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    testHAFencing: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HAFenceTestResult"];
                 };
             };
             /** @description Error */

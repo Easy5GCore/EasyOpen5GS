@@ -24,8 +24,6 @@ type Identity struct {
 	Transit    netip.Addr `yaml:"transit"`
 	Loopback   netip.Addr `yaml:"loopback"`
 	Link       netip.Addr `yaml:"link"`
-	// VMID is the node's Proxmox VM id.
-	VMID int `yaml:"vmid"`
 	// WireGuardKey is the node's WireGuard public key ("" when unknown).
 	WireGuardKey string `yaml:"wireguard_public_key,omitempty"`
 }
@@ -34,9 +32,9 @@ type Identity struct {
 func Node(own, peer Identity) hanode.Node {
 	return hanode.Node{
 		ID: own.ID, Hostname: own.Hostname, Management: own.Management, Transit: own.Transit,
-		Loopback: own.Loopback, Link: own.Link, VMID: own.VMID,
+		Loopback: own.Loopback, Link: own.Link,
 		Peer: hanode.Peer{ID: peer.ID, Hostname: peer.Hostname, Management: peer.Management, Transit: peer.Transit,
-			Loopback: peer.Loopback, Link: peer.Link, VMID: peer.VMID, WireGuardKey: peer.WireGuardKey},
+			Loopback: peer.Loopback, Link: peer.Link, WireGuardKey: peer.WireGuardKey},
 	}
 }
 
@@ -44,18 +42,15 @@ func Node(own, peer Identity) hanode.Node {
 // node's own WireGuard key is not in node.yaml: ownKey).
 func Identities(n hanode.Node, ownKey string) (own, peer Identity) {
 	own = Identity{ID: n.ID, Hostname: n.Hostname, Management: n.Management, Transit: n.Transit, Loopback: n.Loopback,
-		Link: n.Link, VMID: n.VMID, WireGuardKey: ownKey}
+		Link: n.Link, WireGuardKey: ownKey}
 	peer = Identity{ID: n.Peer.ID, Hostname: n.Peer.Hostname, Management: n.Peer.Management, Transit: n.Peer.Transit,
-		Loopback: n.Peer.Loopback, Link: n.Peer.Link, VMID: n.Peer.VMID, WireGuardKey: n.Peer.WireGuardKey}
+		Loopback: n.Peer.Loopback, Link: n.Peer.Link, WireGuardKey: n.Peer.WireGuardKey}
 	return own, peer
 }
 
-// checkPair checks a pair of identities: a valid node.yaml for own, PVE
-// VMIDs for both, the peer's WireGuard key.
+// checkPair checks a pair of identities: a valid node.yaml for own, the
+// peer's WireGuard key.
 func checkPair(own, peer Identity) error {
-	if own.VMID < 100 || peer.VMID < 100 {
-		return fmt.Errorf("vmid %d, peer vmid %d: Proxmox VM ids are 100 or more (fencing needs both)", own.VMID, peer.VMID)
-	}
 	if _, err := ParseWireGuardKey(peer.WireGuardKey); err != nil {
 		return fmt.Errorf("the peer's WireGuard public key: %w", err)
 	}

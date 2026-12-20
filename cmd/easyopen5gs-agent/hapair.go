@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/Easy5GCore/EasyOpen5GS/internal/appconfig"
-	"github.com/Easy5GCore/EasyOpen5GS/internal/ha"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/hactl"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/hadb"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/hanode"
@@ -50,7 +49,6 @@ func haPairCommand(ctx context.Context, sub string, args []string) error {
 	dry := fs.Bool("dry-run", false, "change nothing; print every step")
 	cfgPath := fs.String("config", "", "configuration file")
 	var id idFlags
-	var fence fenceFlags
 	var out, bundlePath string
 	var yes, replace bool
 	switch sub {
@@ -62,7 +60,6 @@ func haPairCommand(ctx context.Context, sub string, args []string) error {
 			fs.StringVar(&bundlePath, "bundle", "", "take node b's identity from the pair bundle instead of the flags")
 		}
 		if sub == "adopt" {
-			fence.register(fs)
 			fs.BoolVar(&yes, "yes", false, "adopt: convert without asking (the node keeps serving)")
 		}
 	case "bundle":
@@ -114,16 +111,12 @@ func haPairCommand(ctx context.Context, sub string, args []string) error {
 		if err != nil {
 			return err
 		}
-		fc, err := fence.config()
-		if err != nil {
-			return err
-		}
 		if !*dry && !yes {
 			if !confirm(fmt.Sprintf("Convert this live node (%s) into node a of a pair? It keeps serving; MariaDB and MongoDB restart once.", own.Management)) {
 				return errors.New("cancelled")
 			}
 		}
-		return env.Adopt(ctx, hapair.AdoptInput{Own: own, Peer: peer, Fence: fc})
+		return env.Adopt(ctx, hapair.AdoptInput{Own: own, Peer: peer})
 	case "bundle":
 		if out == "" {
 			return errors.New("ha bundle: --out FILE is required")
@@ -173,7 +166,6 @@ type idFlags struct {
 	node, hostname, peerHostname, peerWG string
 	mgmt, transit, loopback, link        string
 	pMgmt, pTransit, pLoopback, pLink    string
-	vmid, peerVMID                       int
 }
 
 func (f *idFlags) register(fs *flag.FlagSet, adopt bool) {
@@ -187,13 +179,11 @@ func (f *idFlags) register(fs *flag.FlagSet, adopt bool) {
 	fs.StringVar(&f.transit, "transit", "", "this node's transit address (its OSPF router ID)")
 	fs.StringVar(&f.loopback, "loopback", "", "this node's BGP loopback /32 address")
 	fs.StringVar(&f.link, "link", "", "this node's address inside the pair link (WireGuard ha0)")
-	fs.IntVar(&f.vmid, "vmid", 0, "this node's Proxmox VM id")
 	fs.StringVar(&f.peerHostname, "peer-hostname", "", "the peer's host name")
 	fs.StringVar(&f.pMgmt, "peer-management", "", "the peer's management address")
 	fs.StringVar(&f.pTransit, "peer-transit", "", "the peer's transit address")
 	fs.StringVar(&f.pLoopback, "peer-loopback", "", "the peer's BGP loopback address")
 	fs.StringVar(&f.pLink, "peer-link", "", "the peer's pair link address")
-	fs.IntVar(&f.peerVMID, "peer-vmid", 0, "the peer's Proxmox VM id")
 	fs.StringVar(&f.peerWG, "peer-wireguard-key", "", "the peer's WireGuard public key (ha keygen on the peer prints it)")
 }
 
@@ -211,13 +201,13 @@ func (f *idFlags) identities() (own, peer hapair.Identity, err error) {
 		host, _ = os.Hostname()
 	}
 	own = hapair.Identity{ID: hanode.ID(f.node), Hostname: host, Management: addr("management", f.mgmt), Transit: addr("transit", f.transit),
-		Loopback: addr("loopback", f.loopback), Link: addr("link", f.link), VMID: f.vmid}
+		Loopback: addr("loopback", f.loopback), Link: addr("link", f.link)}
 	pid := hanode.B
 	if own.ID == hanode.B {
 		pid = hanode.A
 	}
 	peer = hapair.Identity{ID: pid, Hostname: f.peerHostname, Management: addr("peer-management", f.pMgmt), Transit: addr("peer-transit", f.pTransit),
-		Loopback: addr("peer-loopback", f.pLoopback), Link: addr("peer-link", f.pLink), VMID: f.peerVMID, WireGuardKey: strings.TrimSpace(f.peerWG)}
+		Loopback: addr("peer-loopback", f.pLoopback), Link: addr("peer-link", f.pLink), WireGuardKey: strings.TrimSpace(f.peerWG)}
 	if own.ID != hanode.A && own.ID != hanode.B {
 		errs = append(errs, "--node: a or b")
 	}
@@ -225,68 +215,4 @@ func (f *idFlags) identities() (own, peer hapair.Identity, err error) {
 		return own, peer, errors.New(strings.Join(errs, "; "))
 	}
 	return own, peer, nil
-}
-
-// fenceFlags are the Proxmox fencing settings. The token secret is never a
-// flag: it comes from a file.
-type fenceFlags struct {
-	env, apiURL, node, tokenID, secretFile, fingerprint string
-}
-
-func (f *fenceFlags) register(fs *flag.FlagSet) {
-	fs.StringVar(&f.env, "fence-env", "", "a KEY=VALUE file with PVE_API_URL, PVE_NODE, PVE_TOKEN_ID, PVE_TOKEN_SECRET, PVE_CERT_SHA256 (flags override it)")
-	fs.StringVar(&f.apiURL, "fence-api-url", "", "the Proxmox API, https://HOST:8006")
-	fs.StringVar(&f.node, "fence-node", "", "the Proxmox node the peer VM runs on")
-	fs.StringVar(&f.tokenID, "fence-token-id", "", "the API token, USER@REALM!TOKENID")
-	fs.StringVar(&f.secretFile, "fence-secret-file", "", "a file holding the token's secret (never on the command line)")
-	fs.StringVar(&f.fingerprint, "fence-fingerprint", "", "SHA-256 fingerprint of the Proxmox API certificate")
-}
-
-func (f *fenceFlags) config() (ha.FenceConfig, error) {
-	var fc ha.FenceConfig
-	if f.env != "" {
-		kv, err := readEnvFile(f.env)
-		if err != nil {
-			return fc, err
-		}
-		fc = ha.FenceConfig{APIURL: kv["PVE_API_URL"], Node: kv["PVE_NODE"], TokenID: kv["PVE_TOKEN_ID"], Secret: kv["PVE_TOKEN_SECRET"], Fingerprint: kv["PVE_CERT_SHA256"]}
-	}
-	set := func(dst *string, v string) {
-		if v != "" {
-			*dst = v
-		}
-	}
-	set(&fc.APIURL, f.apiURL)
-	set(&fc.Node, f.node)
-	set(&fc.TokenID, f.tokenID)
-	set(&fc.Fingerprint, f.fingerprint)
-	if f.secretFile != "" {
-		b, err := os.ReadFile(f.secretFile)
-		if err != nil {
-			return fc, err
-		}
-		fc.Secret = strings.TrimSpace(string(b))
-	}
-	return fc, nil
-}
-
-// readEnvFile reads KEY=VALUE lines (# comments, optional quotes).
-func readEnvFile(path string) (map[string]string, error) {
-	b, err := os.ReadFile(path)
-	if err != nil {
-		return nil, err
-	}
-	out := map[string]string{}
-	for _, l := range strings.Split(string(b), "\n") {
-		l = strings.TrimSpace(l)
-		if l == "" || strings.HasPrefix(l, "#") {
-			continue
-		}
-		k, v, ok := strings.Cut(l, "=")
-		if !ok {
-			continue
-		}
-		out[strings.TrimSpace(strings.TrimPrefix(k, "export "))] = strings.Trim(strings.TrimSpace(v), `"'`)
-	}
-	return out, nil
 }

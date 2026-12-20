@@ -22,7 +22,6 @@ peer:
   transit: 198.51.100.231
   loopback: 203.0.113.30
   link: 203.0.113.31
-  vmid: 202
 `
 
 func TestHAUnitFiles(t *testing.T) {

@@ -247,7 +247,6 @@ var operationAuth = map[string]opAuth{
 	"switchoverHA":                 {Permissions: []string{"ha.write"}},
 	"syncHostTime":                 {Permissions: []string{"system.write"}},
 	"testBackupTarget":             {Permissions: []string{"backup.full"}},
-	"testHAFencing":                {Permissions: []string{"ha.write"}},
 	"testLogDestination":           {Permissions: []string{"system.write"}},
 	"updateBackupTarget":           {Permissions: []string{"backup.full"}},
 	"updateLogDestination":         {Permissions: []string{"system.write"}},

@@ -23,15 +23,13 @@ type AdoptInput struct {
 	// Own is this node (id a), Peer the node that joins later (its
 	// WireGuard public key from `ha keygen` on it).
 	Own, Peer Identity
-	// Fence is this node's fencing settings; PeerVMID is set from Peer.
-	Fence ha.FenceConfig
 }
 
 // AdoptSteps are the names of Adopt's steps, in order (the runbook and the
 // step-order test read them).
 var AdoptSteps = []string{
 	"Check this host",
-	"Identity, keys and fencing settings",
+	"Identity and keys",
 	"Floating addresses to /run (before anything removes them)",
 	"Databases for the pair (MariaDB binary log, MongoDB rs0)",
 	"Databases primary",
@@ -50,8 +48,6 @@ var AdoptSteps = []string{
 func (e *Env) Adopt(ctx context.Context, in AdoptInput) error {
 	own, peer := in.Own, in.Peer
 	node := Node(own, peer)
-	fc := in.Fence
-	fc.PeerVMID = peer.VMID
 	var floating map[string][]string
 	var pub string
 	steps := []step{
@@ -69,9 +65,6 @@ func (e *Env) Adopt(ctx context.Context, in AdoptInput) error {
 				if err := r.mustBeLocal(a.what, a.addr); err != nil {
 					return err
 				}
-			}
-			if err := fc.Validate(); err != nil {
-				return fmt.Errorf("fencing settings: %w", err)
 			}
 			if err := r.netPending(); err != nil {
 				return err
@@ -94,7 +87,7 @@ func (e *Env) Adopt(ctx context.Context, in AdoptInput) error {
 			for _, as := range floating {
 				n += len(as)
 			}
-			r.note("node a %s (VM %d); the peer %s (VM %d) joins later", own.Management, own.VMID, peer.Management, peer.VMID)
+			r.note("node a %s; the peer %s joins later", own.Management, peer.Management)
 			r.note("%d floating service addresses in %d persistent dummy files", n, len(floating))
 			return nil
 		}},
@@ -103,9 +96,6 @@ func (e *Env) Adopt(ctx context.Context, in AdoptInput) error {
 				return err
 			}
 			if err := r.pairKey(""); err != nil {
-				return err
-			}
-			if err := r.fence(fc); err != nil {
 				return err
 			}
 			_, err = r.nodeYAML(node, false)
@@ -197,7 +187,7 @@ func (e *Env) Adopt(ctx context.Context, in AdoptInput) error {
 			if pub == "" && !r.dry {
 				pub, _ = r.ownWireGuardPublic()
 			}
-			r.note("this node is node a of the pair, active (term 1); its peer %s (VM %d) is not paired yet", peer.Management, peer.VMID)
+			r.note("this node is node a of the pair, active (term 1); its peer %s is not paired yet", peer.Management)
 			if pub != "" {
 				r.note("this node's WireGuard public key: %s", pub)
 			}

@@ -22,7 +22,6 @@ peer:
   transit: 198.51.100.229
   loopback: 203.0.113.47
   link: 203.0.113.48
-  vmid: 201
 `
 
 func useNode(t *testing.T, yaml string) {

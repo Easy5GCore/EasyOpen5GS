@@ -39,9 +39,6 @@ func PrintStatus(w io.Writer, st ha.Status, stale bool, now time.Time) {
 	if st.Detail != "" {
 		p("  doing:       %s", st.Detail)
 	}
-	if st.FenceError != "" {
-		p("  fencing:     %s", st.FenceError)
-	}
 	h := "OK"
 	if !st.Health.OK {
 		h = "NOT OK: " + st.Health.Detail
@@ -71,9 +68,6 @@ func PrintStatus(w io.Writer, st ha.Status, stale bool, now time.Time) {
 	}
 	if pv.Unseeded {
 		p("  databases:   not seeded yet (this node seeds them)")
-	}
-	if pv.VMState != "" {
-		p("  VM:          %s", pv.VMState)
 	}
 	ph := "OK"
 	if !pv.Health.OK {

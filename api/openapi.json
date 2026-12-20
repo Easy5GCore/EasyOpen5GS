@@ -5920,33 +5920,6 @@
         ],
         "type": "object"
       },
-      "HAFenceTestResult": {
-        "additionalProperties": false,
-        "properties": {
-          "$schema": {
-            "description": "A URL to the JSON Schema for this object.",
-            "examples": [
-              "/api/v1/schemas/HAFenceTestResult.json"
-            ],
-            "format": "uri",
-            "readOnly": true,
-            "type": "string"
-          },
-          "detail": {
-            "description": "What the test found.",
-            "type": "string"
-          },
-          "ok": {
-            "description": "True when the controller can read the peer VM and has the right to stop it.",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "ok",
-          "detail"
-        ],
-        "type": "object"
-      },
       "HAHealth": {
         "additionalProperties": false,
         "properties": {
@@ -6051,9 +6024,6 @@
           },
           "unseeded": {
             "type": "boolean"
-          },
-          "vm_state": {
-            "type": "string"
           }
         },
         "required": [
@@ -6137,9 +6107,6 @@
         "additionalProperties": false,
         "properties": {
           "detail": {
-            "type": "string"
-          },
-          "fence_error": {
             "type": "string"
           },
           "health": {
@@ -27061,39 +27028,6 @@
         "x-permission": "subscribers.read"
       }
     },
-    "/ha/fence-test": {
-      "post": {
-        "description": "The controller reads the peer VM's state through the hypervisor and checks it may stop it; nothing is stopped. Audited as ha.fence_test. Needs ha.write (admin role only).",
-        "operationId": "testHAFencing",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HAFenceTestResult"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "Test that this node can fence its peer",
-        "tags": [
-          "high-availability"
-        ],
-        "x-permission": "ha.write"
-      }
-    },
     "/ha/maintenance": {
       "post": {
         "description": "In maintenance mode the controller makes no automatic failover decisions (the pair is being upgraded). Audited as ha.maintenance. Needs ha.write (admin role only).",
@@ -27172,7 +27106,7 @@
     },
     "/ha/status": {
       "get": {
-        "description": "Role, term, OSPF adjacency, health and failing units, heartbeats per path, replication position, the peer VM's state, maintenance mode and the last transition with its reason. The standby serves the same answer read-only without a sign-in (it holds no secrets). Needs ha.read.",
+        "description": "Role, term, OSPF adjacency, health and failing units, heartbeats per path, replication position, maintenance mode and the last transition with its reason. The standby serves the same answer read-only without a sign-in (it holds no secrets). Needs ha.read.",
         "operationId": "getHAStatus",
         "responses": {
           "200": {

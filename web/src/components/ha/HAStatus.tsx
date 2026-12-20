@@ -78,7 +78,6 @@ export function HAStatusView({ body }: { body: HAStatusBody }) {
               ["Term", s.peer.term],
               ["OSPF", yesNo(s.peer.ospf.full, "Full adjacency", "No Full adjacency")],
               ["Health", <span className={s.peer.health.ok ? "" : "text-err"}>{healthText(s.peer.health)}</span>],
-              ["VM state", s.peer.vm_state || "not read yet"],
               ["Data position", <span className="mono text-[12px]">{positionText(s.peer.position, now)}</span>],
             ]}
           />

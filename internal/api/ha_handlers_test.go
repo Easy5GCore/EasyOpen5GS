@@ -34,7 +34,6 @@ peer:
   transit: 198.51.100.11
   loopback: 198.51.100.111
   link: 192.0.2.111
-  vmid: 202
 `
 
 // haFixture is a paired node with a fake controller on its control socket.
@@ -69,8 +68,6 @@ func haFixture(t *testing.T, role ha.Role, calls *[]string) hactl.Control {
 		case "/maintenance":
 			st.Maintenance = true
 			_ = json.NewEncoder(w).Encode(st)
-		case "/fence-test":
-			_, _ = w.Write([]byte(`{"ok":true,"detail":"peer VM running; stop permitted"}`))
 		}
 	})
 	srv := &http.Server{Handler: mux}
@@ -127,7 +124,7 @@ func TestHAPermissions(t *testing.T) {
 	if r := viewer.Get("/ha/status"); r.Code != http.StatusOK {
 		t.Fatalf("viewer status: %d", r.Code)
 	}
-	for _, p := range []string{"/ha/switchover", "/ha/fence-test"} {
+	for _, p := range []string{"/ha/switchover"} {
 		if r := viewer.Post(p); r.Code != http.StatusForbidden {
 			t.Fatalf("viewer %s: %d", p, r.Code)
 		}
@@ -165,14 +162,11 @@ func TestHAProxyAndAudit(t *testing.T) {
 	if r := adm.Post("/ha/maintenance", map[string]any{"on": true}); r.Code != 200 || !strings.Contains(r.Body.String(), `"maintenance":true`) {
 		t.Fatalf("maintenance: %d %s", r.Code, r.Body)
 	}
-	if r := adm.Post("/ha/fence-test"); r.Code != 200 || !strings.Contains(r.Body.String(), `"ok":true`) {
-		t.Fatalf("fence test: %d %s", r.Code, r.Body)
-	}
 	var got []string
 	for _, e := range au {
 		got = append(got, e.Action+":"+e.Result)
 	}
-	if strings.Join(got, ",") != "ha.switchover:success,ha.maintenance:success,ha.fence_test:success" {
+	if strings.Join(got, ",") != "ha.switchover:success,ha.maintenance:success" {
 		t.Fatalf("audit: %v", got)
 	}
 

@@ -19,7 +19,6 @@ standby takes over.
 | Fault | A node that cannot serve; it never promotes until it is healthy again. |
 | Term | A counter raised by every promotion; the higher term wins if two nodes ever disagree. |
 | Maintenance | A mode in which the controller makes no automatic failover decisions (used while upgrading a pair). |
-| Fencing | Stopping the peer's VM through the hypervisor before a hard failover, so two nodes can never both be active. |
 
 Each node keeps its own management address, certificate and web UI. There is no shared management
 address: sign in on the active node. The standby shows a **standby page** that names its role,
@@ -31,17 +30,16 @@ links to the active node and shows the pair's status read-only. API clients can 
 On a node that is part of a pair, **System > High availability** shows both nodes side by side:
 role and term, whether OSPF has a Full adjacency, health and the units that are failing, the
 heartbeat on each path with its age, the replication position and how far apart the two copies
-are, the peer VM's state as the hypervisor reports it, maintenance mode, and the last role change
+are, maintenance mode, and the last role change
 with its reason. On a single node the tab is not shown.
 
 | Control | Does | Needs |
 |---|---|---|
 | Switch over | Moves the core to the other node once its data is current. Every UE re-attaches; the standby takes over in about 15 seconds. | `ha.write` |
 | Maintenance on / off | Stops automatic failover decisions while you work on the pair. | `ha.write` |
-| Test fencing | Checks that this node can read the peer VM's state and may stop it. Nothing is stopped. | `ha.write` |
 
 `ha.read` (viewer and up) shows the page; `ha.write` is admin only. Every action is written to the
-audit log (`ha.switchover`, `ha.maintenance`, `ha.fence_test`) and appears in the System page's
+audit log (`ha.switchover`, `ha.maintenance`) and appears in the System page's
 History.
 
 ## What survives a failover
@@ -125,20 +123,16 @@ installed host.
 | # | Where | Command | What it does |
 |---|---|---|---|
 | 1 | node b | `easyopen5gs-agent ha keygen` | Makes node b's WireGuard key and prints its public key. |
-| 2 | node a | `easyopen5gs-agent ha adopt --management … --transit … --loopback … --link … --vmid … --peer-management … --peer-transit … --peer-loopback … --peer-link … --peer-vmid … --peer-wireguard-key KEY --fence-env FILE` | Converts the live single node into node a while it keeps serving (below). |
-| 3 | node a | `easyopen5gs-agent ha bundle --out FILE` | Writes the pair bundle for node b (mode 0600): the pair key, the replication passwords, the key-encryption key, the core CA, node b's fencing settings and both identities. |
+| 2 | node a | `easyopen5gs-agent ha adopt --management … --transit … --loopback … --link … --peer-management … --peer-transit … --peer-loopback … --peer-link … --peer-wireguard-key KEY` | Converts the live single node into node a while it keeps serving (below). |
+| 3 | node a | `easyopen5gs-agent ha bundle --out FILE` | Writes the pair bundle for node b (mode 0600): the pair key, the replication passwords, the key-encryption key, the core CA and both identities. |
 | 4 | | `scp FILE root@node-b:` | The bundle travels only over SSH. |
 | 5 | node b | `easyopen5gs-agent ha join --bundle FILE` | Makes node b the standby (below). Delete every copy of the bundle afterwards. |
 | 6 | both | `easyopen5gs-agent ha status` | Shows the role, the peer, health, OSPF and the replication position. |
 
-The fencing settings (`--fence-env`) are a `KEY=VALUE` file with `PVE_API_URL`, `PVE_NODE`,
-`PVE_TOKEN_ID`, `PVE_TOKEN_SECRET` and `PVE_CERT_SHA256`; the `--fence-*` flags override single
-values. The token secret is never a command-line argument.
-
 **`ha adopt`** converts a node that serves, in this order:
 
 1. Checks the host (the addresses given are its own; no network change waits for Keep).
-2. Writes the node identity, the WireGuard key, the pair key and the fencing settings.
+2. Writes the node identity, the WireGuard key and the pair key.
 3. Writes the service (floating) addresses under `/run` exactly as the persistent files carry
    them, and the active marker, before anything takes them out of the persistent files; brings
    up the pair link. Nothing goes down.
