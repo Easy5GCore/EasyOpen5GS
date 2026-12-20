@@ -189,6 +189,11 @@ for a re-seed: a dump of MariaDB and the MongoDB data directory go to
 `/var/lib/easyopen5gs/ha/archive/<UTC time>/` with the reason, and the newest three archives are
 kept. If the archive fails, no re-seed is asked for and the node alerts.
 
+After an unplanned failover the old active's MongoDB may abort: it held the only vote, so its last
+writes count as committed, and it cannot roll them back to follow the new primary (it aborts again
+on every start). A mongod that has failed this way takes no writes: the node gives up the service
+without it, then archives its copy and asks for a re-seed like any copy that cannot follow.
+
 ### Watchdogs
 
 The controller runs under systemd's unit watchdog (`WatchdogSec=10s`) and arms the kernel's
