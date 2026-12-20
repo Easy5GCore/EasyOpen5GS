@@ -177,11 +177,22 @@ The header has **Block 4G**, **Block 5G** and **Block all**. The core cannot swi
 | Set up, phones attach, no data | S1-U/N3 unreachable from the radio (GTP-U, UDP 2152) | Check the radio's route and the firewall toward the S1-U/N3 address |
 | Phones attach then drop, or calls fail after ringing | Radio time is off, or (voice) the radio has no QCI 1 / 5QI 1 bearer profile | Fix the radio's time source; check its QoS profiles |
 | A radio keeps reconnecting | SCTP heartbeats lost on the path, or two radios using the same ID | Check the path; give each radio its own ID |
+| eNodeBs reconnect every few minutes, phones detach, the MME log shows `eNB-S1[198.51.100.20] connection refused!!!` then `mme_gtp_send_release_all_ue_in_enb()` | The core's NIC MTU (for example 9000) is larger than the radio's path (1500) and no router sends ICMP frag-needed. S1AP/NGAP SCTP packets with DF set are dropped silently, retransmitted, and the association aborts | See [Radio links drop on a smaller path MTU](#radio-links-drop-on-a-smaller-path-mtu) |
 | Figures missing, **Some of the core didn't answer** | A function's metrics listener is down | [Health](/health) |
 | Radios stay silent after a deployment | The access technology is blocked (header badge) | Unblock it in the header |
 | **Phones** tab disabled | No `subscribers.read` | Ask an administrator |
 
 The MME and AMF log every setup and its rejection cause: filter [Logs](/logs) on **MME** or **AMF (N2)**.
+
+### Radio links drop on a smaller path MTU
+
+**Symptom.** One or more eNodeBs reconnect about every five minutes, each time releasing every phone on that radio, so phones detach and calls break. The MME log shows `eNB-S1[198.51.100.20] connection refused!!!` followed by `mme_gtp_send_release_all_ue_in_enb()`. A ping with the do-not-fragment flag shows the break: `ping -M do -s 1472 203.0.113.10` (the radio) answers and `-s 1600` does not.
+
+**Cause.** The core's transit interface can run at a large MTU such as 9000, while the radios sit behind a router on a 1500-byte network. The MME bundles S1AP messages into SCTP packets of several thousand bytes with the DF (do not fragment) bit set. A phone with a large radio capability makes the Initial Context Setup Request big enough to trigger this. A router that cannot forward such a packet should answer with ICMP "fragmentation needed"; when it does not, the packet vanishes, SCTP retransmits it until the association gives up and aborts. NGAP on the AMF behaves the same way.
+
+**Fix.** EasyOpen5GS writes `net.sctp.plpmtud_probe_interval = 5000` to `/etc/sysctl.d/90-easyopen5gs.conf` and loads the `sctp` module at boot. With it, the kernel (5.13 and later) starts each SCTP path at 1200 bytes and probes upward with padded heartbeats (RFC 8899 PLPMTUD), so it finds the real path MTU without relying on ICMP. The setting only applies to sockets created after it is set. A core deployed with this release has it before the functions start; on an existing core, deploy once and then restart `open5gs-mmed` and `open5gs-amfd` in a maintenance window (phones re-attach). Check with `sysctl net.sctp.plpmtud_probe_interval`.
+
+**Network side.** The cleaner fix is to let the router between the core and the radios send ICMP frag-needed (destination unreachable) on the interface facing the core, so the path MTU is also learned for the other traffic. Alternatively, lower the core's transit MTU to match the smallest MTU on the radio path.
 
 ## Best practices
 

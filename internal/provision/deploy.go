@@ -471,7 +471,7 @@ func (p *Provisioner) deploySpec(req DeployRequest, prev stored, pl *plan) jobs.
 			}
 			return nil // reverted already
 		}},
-		{Name: "Apply kernel settings (forwarding, rp_filter)", Do: func(sc *jobs.StepContext) error {
+		{Name: "Apply kernel settings (forwarding, rp_filter, SCTP)", Do: func(sc *jobs.StepContext) error {
 			if _, err := p.traced.UnitAction(sc, "systemd-sysctl.service", "restart"); err != nil {
 				return err
 			}

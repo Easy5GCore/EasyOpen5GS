@@ -32,6 +32,12 @@ migrations run when the API starts.
 | Only the application | `easyopen5gs-api` and `easyopen5gs-agent` | The GUI and API are unavailable for a few seconds. The network functions keep running; phones and data sessions are not affected. |
 | The core pin (`packaging/open5gs/source.env`) | The API and agent, **and every running network function**, once each, after the installer rebuilds the core | Phones lose their attachment and attach again. **Toggle airplane mode on the phones** if they do not come back. Plan a maintenance window. |
 
+A release that changes a kernel setting in `/etc/sysctl.d/90-easyopen5gs.conf` applies it when you
+deploy the core (deploying runs `systemd-sysctl` before it starts the network functions), but a
+socket keeps the values it was created with. Sockets are only recreated when the function restarts,
+so restart `open5gs-mmed` and `open5gs-amfd` once to pick up the SCTP path-MTU probing setting
+(`net.sctp.plpmtud_probe_interval`) added in this release. The upgrade never restarts them for you.
+
 The release notes say when the core pin changed. You can also compare `packaging/open5gs/source.env`
 in the new tarball with the one on the host.
 

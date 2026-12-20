@@ -1,7 +1,7 @@
 # Build the reference lab by hand
 
 This guide rebuilds the reference lab step by step, the way a person would do it in the web GUI: a
-Proxmox host with three Ubuntu VMs, a routed (L3) network with OSPF to a router pair, one /32 per
+Proxmox host with three Ubuntu VMs, a routed (L3) network with OSPF to a router, one /32 per
 network function, BGP for the UE pools, DNS, an ePDG for Wi-Fi calling, real radios, subscribers and
 SUCI keys. The lab itself is described in the [reference architecture](reference-architecture.md);
 read that first if you want the picture.
@@ -17,7 +17,7 @@ your own admin password and keep your own keys: this guide never contains either
 ## Contents
 
 - [What you build](#what-you-build)
-- [1. The router pair](#1-the-router-pair)
+- [1. The router](#1-the-router)
 - [2. Create the three VMs](#2-create-the-three-vms)
 - [3. Install EasyOpen5GS on the core VM](#3-install-easyopen5gs-on-the-core-vm)
 - [4. Core setup, step by step](#4-core-setup-step-by-step)
@@ -44,13 +44,13 @@ your own admin password and keep your own keys: this guide never contains either
 
 - **Proxmox host:** `pvedev` at 172.16.0.49. All three VMs have 8 vCPU, 16 GB RAM and a 64 GB disk,
   Ubuntu 26.04 with `qemu-guest-agent`.
-- **Routed design:** OSPF area 0 on VLAN 253 (192.168.253.0/24). A Nexus pair is the designated and
-  backup designated router (`192.168.253.1` DR, `.2` BDR). The VMs are OSPF hosts with priority 0 and
+- **Routed design:** OSPF area 0 on VLAN 253 (192.168.253.0/24). A Nexus is the designated
+  router (`192.168.253.1`, DR). The VMs are OSPF hosts with priority 0 and
   advertise only their own /32s.
 - **UE pools never enter OSPF.** The core announces 10.45.0.0/24 (`internet`), 10.46.0.0/24 (`ims`) and
   10.47.0.0/24 (`xcap`) to EasyIMS alone over eBGP.
 - **PLMN 001/01**, TAC 1, slices SST 1 SD `19cde1` and SST 1 without SD.
-- **Radios:** eNodeB 10.0.2.47 and gNodeB 10.0.2.48 reach the core through the routers.
+- **Radios:** eNodeB 10.0.2.47 and gNodeB 10.0.2.48 reach the core through the router.
 - **Wi-Fi phones** are on 172.16.4.0/24 and use the core's DNS, 10.0.51.39.
 
 ### The core's service addresses
@@ -73,19 +73,19 @@ of each /24 free for yourself).
 | 10.0.51.40 to .46 | NRF, AUSF, UDM, UDR, PCF, NSSF, BSF | SBI (7777), metrics (9090) |
 | 10.0.51.47 | `dummy-bgp` | The core's BGP loopback (added by hand in [step 6](#6-bgp-for-the-ue-pools-loopback-to-loopback)) |
 
-## 1. The router pair
+## 1. The router
 
-The lab needs two routers (the lab uses a Nexus pair) that:
+The lab needs a router (the lab uses a Nexus) that must:
 
 - carry VLAN 253 to the Proxmox host's trunk (MGMT is untagged, VLAN 253 tagged), with an interface
-  address of `192.168.253.1/24` (second router `192.168.253.2/24`) and **MTU 9000** exactly matching
+  address of `192.168.253.1/24` and **MTU 9000** exactly matching
   the VM's transit NIC;
 - run OSPF area `0.0.0.0` on that interface as a **broadcast** network, **no authentication**, hello
-  10 and dead 40, and win the DR and BDR election (the VMs run with priority 0);
+  10 and dead 40, and win the DR election (the VMs run with priority 0);
 - know how to reach the radios (10.0.2.0/24 here), the Wi-Fi network (172.16.4.0/24) and the internet.
 
-Nothing else is needed on the routers: the VMs' /32s arrive through OSPF. The UE pools are not routed
-by the routers at all.
+Nothing else is needed on the router: the VMs' /32s arrive through OSPF. The UE pools are not routed
+by the router at all.
 
 ## 2. Create the three VMs
 
@@ -180,7 +180,7 @@ Choose **L3 — routed** under **How the base stations reach the core**.
 | | Transit address | `192.168.253.229/24` (also the OSPF router ID) |
 | | OSPF area | `0.0.0.0` |
 | Network function addresses | Service block | `10.0.51.0/26` |
-| Advanced: OSPF details | OSPF priority | `0` (the routers stay DR and BDR) |
+| Advanced: OSPF details | OSPF priority | `0` (the router stays DR) |
 | | Hello interval | `10` |
 | | Dead interval | `40` |
 | | Authentication | none |
@@ -294,8 +294,7 @@ change and **waits for you to keep it**: a pending panel appears (on the Network
 countdown, about **180 seconds**. Wait until the OSPF neighbour `192.168.253.1` shows **Full** on the
 Overview, then press **Keep**. If you don't, the change is reverted and the deployment fails.
 
-When the job finishes, every network function is running and listening on its own /32. On the router
-pair, `show ip route 10.0.51.30` should now point at `192.168.253.229`.
+When the job finishes, every network function is running and listening on its own /32. On the router, `show ip route 10.0.51.30` should now point at `192.168.253.229`.
 
 ## 6. BGP for the UE pools: loopback to loopback
 
@@ -546,7 +545,7 @@ it instead. After network changes, compare `vtysh -c 'show ip route ospf'` with
 `ip route show proto ospf`: if the kernel lost a route, a FRR restart puts it back.
 
 The `set src 10.0.52.30` line makes every OSPF-learned route carry the ePDG's /32 as source, which the
-same SA problem needs. The `mtu-ignore` is for the 3000 versus 9000 MTU mismatch with the routers.
+same SA problem needs. The `mtu-ignore` is for the 3000 versus 9000 MTU mismatch with the router.
 
 **4. The ePDG and AAA** (containers from VectorCore, or osmo-epdg): their own guides cover the
 install. The addresses to give them:
@@ -585,7 +584,7 @@ Open **Radio access → How radios connect** (it shows the live values). Enter o
 | Data networks on the phone | `internet` first, then `ims` (and `xcap` where the phone asks for it) |
 
 In the lab the eNodeB is `10.0.2.47`, pointing at the MME `10.0.51.30`, and the gNodeB is `10.0.2.48`,
-pointing at the AMF `10.0.51.32`. Both reach the core's /32s through the routers. When a radio
+pointing at the AMF `10.0.51.32`. Both reach the core's /32s through the router. When a radio
 connects, **Radio access → Connected radios** lists it, and the 4G and 5G radio cards count it.
 
 ## 11. SUCI keys
@@ -644,7 +643,7 @@ import them there from the core.
 |---|---|---|
 | OSPF | Overview, Network → Dynamic routing | neighbour `192.168.253.1` **Full**; 17 or 18 /32s advertised |
 | Network functions | Services, Health | all 16 running, listening on their /32s |
-| Routers | the routers | `10.0.51.30` to `.47` learned from `192.168.253.229` |
+| Router | the router | `10.0.51.30` to `.47` learned from `192.168.253.229` |
 | BGP | Network → Dynamic routing | neighbour `10.0.50.36` **Established**, BFD up, 3 prefixes sent |
 | DNS | from a Wi-Fi phone or any listed client | `dig @10.0.51.39 wo.vzwwo.com` answers `10.0.52.30`; `dig @10.0.51.39 ims.mnc001.mcc001.3gppnetwork.org` is answered through EasyIMS |
 | Radios | Radio access | eNodeB and gNodeB connected |
