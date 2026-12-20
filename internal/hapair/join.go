@@ -27,7 +27,7 @@ type JoinInput struct {
 // JoinSteps are the names of Join's steps, in order.
 var JoinSteps = []string{
 	"Check the bundle and this host",
-	"Identity, keys and fencing settings",
+	"Identity, keys and host settings (softdog, no unattended upgrades of the pair's packages)",
 	"Pair link (transit address, WireGuard ha0)",
 	"Databases for the pair (MariaDB replica, MongoDB rs0 member)",
 	"HA controller as standby",
@@ -46,6 +46,7 @@ func (e *Env) Join(ctx context.Context, in JoinInput) error {
 	b := in.Bundle
 	own, peer := b.B, b.A
 	node := Node(own, peer)
+	node.UpstreamRID = b.UpstreamRID
 	steps := []step{
 		{name: JoinSteps[0], do: func(ctx context.Context, r *run) error {
 			if err := b.Validate(); err != nil {
@@ -73,11 +74,23 @@ func (e *Env) Join(ctx context.Context, in JoinInput) error {
 			if len(fl) > 0 && !r.exists(hanode.Path) {
 				return errors.New("this node serves a core of its own: join a freshly installed node")
 			}
+			// A router outside the pair announcing a floating address is
+			// refused now when this node's OSPF runs already, else after
+			// the rendering (step 7).
+			switch _, err := r.routingCheck(ctx, node, b.Floating); {
+			case errors.Is(err, errNoLSDB):
+				r.note("this node's OSPF database is not readable yet; checked after the rendering")
+			case err != nil:
+				return err
+			}
 			r.note("node b %s joins node a %s; bundle made %s", own.Management, peer.Management, b.Created.Format(time.RFC3339))
 			return nil
 		}},
 		{name: JoinSteps[1], do: func(ctx context.Context, r *run) error {
 			if _, err := r.nodeYAML(node, in.Replace); err != nil {
+				return err
+			}
+			if err := r.hostSettings(ctx); err != nil {
 				return err
 			}
 			if err := r.pairKey(b.PairKey); err != nil {
@@ -200,7 +213,31 @@ func (e *Env) Join(ctx context.Context, in JoinInput) error {
 			if err := r.render(ctx); err != nil {
 				return err
 			}
-			_, err := r.cmd(ctx, "systemctl", "enable", "--now", RenderTimer)
+			if _, err := r.cmd(ctx, "systemctl", "enable", "--now", RenderTimer); err != nil {
+				return err
+			}
+			if r.dry {
+				r.note("would wait until this node's OSPF reaches the upstream router %s and check that no router outside the pair announces a floating address", b.UpstreamRID)
+				return nil
+			}
+			attached := false
+			err := r.until(ctx, r.env.wait(r.env.LinkWait, time.Minute), func() (bool, string, error) {
+				a, err := r.routingCheck(ctx, node, b.Floating)
+				switch {
+				case errors.Is(err, errNoLSDB):
+					return false, err.Error(), nil
+				case err != nil:
+					return false, "", err
+				}
+				attached = a
+				return a, fmt.Sprintf("this node's OSPF does not reach the upstream router %s yet", b.UpstreamRID), nil
+			})
+			if err != nil && !attached && !strings.Contains(err.Error(), "outside the pair") {
+				// Not attached yet: the controller keeps this node
+				// ineligible and alerts until it is.
+				r.note("warning: %v; this node cannot take over until its OSPF reaches the upstream router", err)
+				return nil
+			}
 			return err
 		}},
 		{name: JoinSteps[7], do: func(ctx context.Context, r *run) error {

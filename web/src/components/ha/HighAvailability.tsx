@@ -72,7 +72,7 @@ export function HighAvailabilityTab() {
           {!write && <p className="text-fg-muted">Switching over and maintenance mode need the ha.write permission (admin role).</p>}
           {s.maintenance && (
             <Callout tone="warn">
-              Maintenance mode is on: the controller makes no automatic failover. Turn it off when the work is done.
+              Maintenance mode is on: the controller makes no automatic failover (a planned switchover still works). Turn it off when the work is done.
             </Callout>
           )}
           <ErrorBox error={switchover.error ?? maintenance.error} />

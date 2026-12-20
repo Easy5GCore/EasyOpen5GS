@@ -5920,6 +5920,57 @@
         ],
         "type": "object"
       },
+      "HAActionStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "deadline": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "started": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "started",
+          "deadline",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "HAAlert": {
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "level": {
+            "type": "string"
+          },
+          "since": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "level",
+          "text",
+          "since"
+        ],
+        "type": "object"
+      },
       "HAHealth": {
         "additionalProperties": false,
         "properties": {
@@ -5927,6 +5978,15 @@
             "type": "string"
           },
           "failing": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "guard": {
+            "type": "string"
+          },
+          "invariants": {
             "items": {
               "type": "string"
             },
@@ -5963,30 +6023,31 @@
         ],
         "type": "object"
       },
-      "HAOSPF": {
-        "additionalProperties": false,
-        "properties": {
-          "full": {
-            "type": "boolean"
-          },
-          "peer_stubs_gone": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "full",
-          "peer_stubs_gone"
-        ],
-        "type": "object"
-      },
       "HAPeerView": {
         "additionalProperties": false,
         "properties": {
+          "attached": {
+            "type": "boolean"
+          },
           "bad_mac": {
+            "type": "boolean"
+          },
+          "caught_up": {
+            "type": "boolean"
+          },
+          "data_term": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "eligible": {
             "type": "boolean"
           },
           "health": {
             "$ref": "#/components/schemas/HAHealth"
+          },
+          "identity_ok": {
+            "type": "boolean"
           },
           "lost": {
             "type": "boolean"
@@ -6000,11 +6061,11 @@
           "node": {
             "type": "string"
           },
-          "ospf": {
-            "$ref": "#/components/schemas/HAOSPF"
-          },
           "position": {
             "$ref": "#/components/schemas/HAPosition"
+          },
+          "released": {
+            "type": "boolean"
           },
           "role": {
             "type": "string"
@@ -6030,14 +6091,19 @@
           "node",
           "role",
           "term",
+          "data_term",
           "management",
           "seen_link",
           "seen_mgmt",
           "bad_mac",
           "lost",
           "maintenance",
+          "attached",
+          "eligible",
+          "caught_up",
+          "released",
+          "identity_ok",
           "position",
-          "ospf",
           "health"
         ],
         "type": "object"
@@ -6051,6 +6117,15 @@
           "mongo": {
             "format": "date-time",
             "type": "string"
+          },
+          "mongo_inc": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "mongo_term": {
+            "format": "int64",
+            "type": "integer"
           }
         },
         "required": [
@@ -6103,14 +6178,101 @@
         ],
         "type": "object"
       },
+      "HARoutingStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "attached": {
+            "type": "boolean"
+          },
+          "dr": {
+            "type": "string"
+          },
+          "exclusive": {
+            "type": "boolean"
+          },
+          "foreign": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "known": {
+            "type": "boolean"
+          },
+          "local": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "own_cost": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "peer_cost": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "peer_holds": {
+            "type": "boolean"
+          },
+          "peer_routed": {
+            "type": "boolean"
+          },
+          "read_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "upstream": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "known",
+          "attached",
+          "upstream",
+          "exclusive",
+          "peer_routed",
+          "peer_holds"
+        ],
+        "type": "object"
+      },
       "HAStatus": {
         "additionalProperties": false,
         "properties": {
+          "action": {
+            "$ref": "#/components/schemas/HAActionStatus"
+          },
+          "alerts": {
+            "items": {
+              "$ref": "#/components/schemas/HAAlert"
+            },
+            "type": "array"
+          },
+          "confirmed_s": {
+            "format": "double",
+            "type": "number"
+          },
+          "cost": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "data_term": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
           "detail": {
             "type": "string"
           },
+          "eligible": {
+            "type": "boolean"
+          },
           "health": {
             "$ref": "#/components/schemas/HAHealth"
+          },
+          "isolated": {
+            "type": "boolean"
           },
           "last_transition": {
             "$ref": "#/components/schemas/HATransition"
@@ -6121,8 +6283,8 @@
           "node": {
             "type": "string"
           },
-          "ospf": {
-            "$ref": "#/components/schemas/HAOSPF"
+          "not_eligible": {
+            "type": "string"
           },
           "peer": {
             "$ref": "#/components/schemas/HAPeerView"
@@ -6133,10 +6295,21 @@
           "role": {
             "type": "string"
           },
+          "routing": {
+            "$ref": "#/components/schemas/HARoutingStatus"
+          },
+          "served_term": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
           "term": {
             "format": "int64",
             "minimum": 0,
             "type": "integer"
+          },
+          "trigger": {
+            "type": "string"
           },
           "unseeded": {
             "type": "boolean"
@@ -6144,19 +6317,28 @@
           "updated": {
             "format": "date-time",
             "type": "string"
+          },
+          "watchdog": {
+            "$ref": "#/components/schemas/HAWatchdogStatus"
           }
         },
         "required": [
           "node",
           "role",
           "term",
+          "cost",
+          "data_term",
+          "served_term",
           "maintenance",
+          "isolated",
           "updated",
-          "ospf",
+          "routing",
           "health",
           "position",
           "peer",
-          "last_transition"
+          "last_transition",
+          "eligible",
+          "watchdog"
         ],
         "type": "object"
       },
@@ -6213,7 +6395,7 @@
             "type": "boolean"
           },
           "reason": {
-            "description": "Why a switchover was refused (peer not caught up, maintenance, not active...), or a note when accepted.",
+            "description": "Why a switchover was refused (peer not caught up or not eligible, not active...), or a note when accepted.",
             "type": "string"
           }
         },
@@ -6245,6 +6427,25 @@
           "to",
           "at",
           "reason"
+        ],
+        "type": "object"
+      },
+      "HAWatchdogStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "feeding": {
+            "type": "boolean"
+          },
+          "softdog": {
+            "type": "string"
+          },
+          "starved": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "feeding",
+          "softdog"
         ],
         "type": "object"
       },
@@ -27106,7 +27307,7 @@
     },
     "/ha/status": {
       "get": {
-        "description": "Role, term, OSPF adjacency, health and failing units, heartbeats per path, replication position, maintenance mode and the last transition with its reason. The standby serves the same answer read-only without a sign-in (it holds no secrets). Needs ha.read.",
+        "description": "Role, term and floating cost, data term, this node's OSPF reading (attached to the upstream router, DR, who holds the floating addresses, exclusive), eligibility, the action in progress, health and failing units, the watchdog, alerts, heartbeats per path, replication position, maintenance mode and the last transition with its reason. The standby serves the same answer read-only without a sign-in (it holds no secrets). Needs ha.read.",
         "operationId": "getHAStatus",
         "responses": {
           "200": {
@@ -27139,7 +27340,7 @@
     },
     "/ha/switchover": {
       "post": {
-        "description": "Asks the controller for a planned switchover: this active node demotes and the standby takes over, once its data is current. Every UE re-attaches. Audited as ha.switchover. Needs ha.write (admin role only).",
+        "description": "Asks the controller for a planned switchover: this active node releases (MME and AMF last) and the standby takes over once it is eligible and exclusive. Allowed in maintenance mode. Every UE re-attaches. Audited as ha.switchover. Needs ha.write (admin role only).",
         "operationId": "switchoverHA",
         "responses": {
           "200": {

@@ -7,9 +7,30 @@ export interface HAHealth {
   failing?: string[];
   detail?: string;
 }
-export interface HAOSPF {
-  full: boolean;
-  peer_stubs_gone: boolean;
+/** What this node reads from its own OSPF database (the walk to the upstream router). */
+export interface HARouting {
+  known: boolean;
+  attached: boolean;
+  upstream: string;
+  dr?: string;
+  exclusive: boolean;
+  peer_routed: boolean;
+  peer_holds: boolean;
+  peer_cost?: number;
+  own_cost?: number;
+  foreign?: string[];
+  local?: string[];
+}
+export interface HAAlert {
+  key: string;
+  level: string;
+  text: string;
+  since: string;
+}
+export interface HAWatchdog {
+  feeding: boolean;
+  starved?: string;
+  softdog: string;
 }
 export interface HAPosition {
   mariadb: string;
@@ -19,21 +40,38 @@ export interface HAStatusLike {
   node: string;
   role: string;
   term: number;
+  cost: number;
+  data_term: number;
+  served_term: number;
   maintenance: boolean;
+  isolated: boolean;
   updated: string;
-  ospf: HAOSPF;
+  routing: HARouting;
   health: HAHealth;
   position: HAPosition;
+  eligible: boolean;
+  not_eligible?: string;
+  detail?: string;
+  trigger?: string;
+  confirmed_s?: number;
+  action?: { kind: string; started: string; deadline: string; reason: string };
+  watchdog: HAWatchdog;
+  alerts?: HAAlert[];
   peer: {
     node: string;
     role: string;
     term: number;
+    data_term: number;
     management: string;
     seen_link: string;
     seen_mgmt: string;
     bad_mac: boolean;
+    lost: boolean;
+    attached: boolean;
+    eligible: boolean;
+    caught_up: boolean;
+    identity_ok: boolean;
     position: HAPosition;
-    ospf: HAOSPF;
     health: HAHealth;
   };
   last_transition: { from: string; to: string; at: string; reason: string };
@@ -117,13 +155,55 @@ export function replicationText(self: HAPosition, peer: HAPosition): string {
   return out.join(" · ") || "no position yet";
 }
 
-/** switchoverBlock is why Switch over is disabled (null: allowed). The controller decides in the end. */
+/**
+ * switchoverBlock is why Switch over is disabled (null: allowed). Allowed in
+ * maintenance mode too (a planned switchover is maintenance work). The
+ * controller decides in the end.
+ */
 export function switchoverBlock(s: HAStatusLike): string | null {
   if (s.role !== "active") return "Switch over from the active node.";
-  if (s.maintenance) return "Maintenance mode is on: turn it off first.";
   if (s.peer.role !== "standby") return "The other node is not a standby.";
   if (!s.peer.health.ok) return "The standby is not healthy.";
+  if (!s.peer.attached) return "The standby is not attached to the upstream router.";
+  if (!s.peer.eligible) return "The standby cannot take over yet (not eligible: data, identity or routing).";
   return null;
+}
+
+/** routingText words this node's own OSPF reading. */
+export function routingText(r: HARouting): { text: string; tone: Tone } {
+  if (!r.known) return { text: "unknown (no fresh OSPF reading)", tone: "err" };
+  if (!r.attached) return { text: `not attached to the upstream router ${r.upstream || "?"}`, tone: "err" };
+  const dr = r.dr && r.dr !== r.upstream ? ` · DR ${r.dr} is not the upstream router` : "";
+  return { text: `attached to ${r.upstream}${dr}`, tone: dr ? "warn" : "ok" };
+}
+
+/** holdersText says who announces the floating addresses, as this node reads it. */
+export function holdersText(s: HAStatusLike): { text: string; tone: Tone } {
+  const r = s.routing;
+  if (!r.known) return { text: "unknown", tone: "neutral" };
+  if (r.foreign && r.foreign.length > 0) return { text: `a router outside the pair: ${r.foreign.join(", ")}`, tone: "err" };
+  const own = !!r.own_cost;
+  if (own && r.peer_holds) return { text: "both nodes (the lower cost wins; the other gives way)", tone: "err" };
+  if (own) return { text: `this node (cost ${r.own_cost})`, tone: "ok" };
+  if (r.peer_holds) return { text: `the peer (cost ${r.peer_cost ?? "?"})`, tone: "ok" };
+  return { text: "no node", tone: s.maintenance ? "warn" : "err" };
+}
+
+/** termText: "3 · floating cost 59997", or the standby cost. */
+export function termText(term: number, cost: number): string {
+  return cost > 0 && cost <= 60000 ? `${term} · floating cost ${cost}` : `${term} · not announcing`;
+}
+
+/** watchdogText words the watchdog feed and the softdog. */
+export function watchdogText(w: HAWatchdog): { text: string; tone: Tone } {
+  if (!w.feeding) return { text: `not fed: ${w.starved || "unknown"} (softdog ${w.softdog || "—"})`, tone: "err" };
+  const tone: Tone = w.softdog === "armed" ? "ok" : "warn";
+  return { text: `fed · softdog ${w.softdog || "—"}`, tone };
+}
+
+/** alertTone picks a colour for an alert level. */
+export function alertTone(level: string): Tone {
+  return level === "critical" ? "err" : "warn";
 }
 
 /** switchoverWarning is the confirmation text. */

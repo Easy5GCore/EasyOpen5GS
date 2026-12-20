@@ -70,6 +70,10 @@ func secretFile(path string, data []byte) file {
 // nodeYAML writes the node identity. An existing, different identity is
 // refused unless replace: the node belongs to another pair.
 func (r *run) nodeYAML(n hanode.Node, replace bool) (bool, error) {
+	if cur, err := hanode.Load(r.path(hanode.Path)); err == nil {
+		// transit_bfd is the operator's own setting in node.yaml.
+		n.TransitBFD = cur.TransitBFD
+	}
 	b, err := marshalNode(n)
 	if err != nil {
 		return false, err

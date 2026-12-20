@@ -1780,7 +1780,7 @@ export interface paths {
         };
         /**
          * This node's high-availability status, with its view of the peer
-         * @description Role, term, OSPF adjacency, health and failing units, heartbeats per path, replication position, maintenance mode and the last transition with its reason. The standby serves the same answer read-only without a sign-in (it holds no secrets). Needs ha.read.
+         * @description Role, term and floating cost, data term, this node's OSPF reading (attached to the upstream router, DR, who holds the floating addresses, exclusive), eligibility, the action in progress, health and failing units, the watchdog, alerts, heartbeats per path, replication position, maintenance mode and the last transition with its reason. The standby serves the same answer read-only without a sign-in (it holds no secrets). Needs ha.read.
          */
         get: operations["getHAStatus"];
         put?: never;
@@ -1802,7 +1802,7 @@ export interface paths {
         put?: never;
         /**
          * Switch the pair over to the other node
-         * @description Asks the controller for a planned switchover: this active node demotes and the standby takes over, once its data is current. Every UE re-attaches. Audited as ha.switchover. Needs ha.write (admin role only).
+         * @description Asks the controller for a planned switchover: this active node releases (MME and AMF last) and the standby takes over once it is eligible and exclusive. Allowed in maintenance mode. Every UE re-attaches. Audited as ha.switchover. Needs ha.write (admin role only).
          */
         post: operations["switchoverHA"];
         delete?: never;
@@ -6452,9 +6452,26 @@ export interface components {
             up: boolean;
             version?: string;
         };
+        HAActionStatus: {
+            /** Format: date-time */
+            deadline: string;
+            kind: string;
+            reason: string;
+            /** Format: date-time */
+            started: string;
+        };
+        HAAlert: {
+            key: string;
+            level: string;
+            /** Format: date-time */
+            since: string;
+            text: string;
+        };
         HAHealth: {
             detail?: string;
             failing?: string[];
+            guard?: string;
+            invariants?: string[];
             ok: boolean;
         };
         HAMaintenanceInput: {
@@ -6467,19 +6484,21 @@ export interface components {
             /** @description True: no automatic failover and no promotion while you work on the pair (upgrades). False: back to normal. */
             on: boolean;
         };
-        HAOSPF: {
-            full: boolean;
-            peer_stubs_gone: boolean;
-        };
         HAPeerView: {
+            attached: boolean;
             bad_mac: boolean;
+            caught_up: boolean;
+            /** Format: int64 */
+            data_term: number;
+            eligible: boolean;
             health: components["schemas"]["HAHealth"];
+            identity_ok: boolean;
             lost: boolean;
             maintenance: boolean;
             management: string;
             node: string;
-            ospf: components["schemas"]["HAOSPF"];
             position: components["schemas"]["HAPosition"];
+            released: boolean;
             role: string;
             /** Format: date-time */
             seen_link: string;
@@ -6493,6 +6512,10 @@ export interface components {
             mariadb: string;
             /** Format: date-time */
             mongo: string;
+            /** Format: int32 */
+            mongo_inc?: number;
+            /** Format: int64 */
+            mongo_term?: number;
         };
         HARoleInfo: {
             /**
@@ -6515,21 +6538,53 @@ export interface components {
              */
             term: number;
         };
+        HARoutingStatus: {
+            attached: boolean;
+            dr?: string;
+            exclusive: boolean;
+            foreign?: string[];
+            known: boolean;
+            local?: string[];
+            /** Format: int64 */
+            own_cost?: number;
+            /** Format: int64 */
+            peer_cost?: number;
+            peer_holds: boolean;
+            peer_routed: boolean;
+            /** Format: date-time */
+            read_at?: string;
+            upstream: string;
+        };
         HAStatus: {
+            action?: components["schemas"]["HAActionStatus"];
+            alerts?: components["schemas"]["HAAlert"][];
+            /** Format: double */
+            confirmed_s?: number;
+            /** Format: int64 */
+            cost: number;
+            /** Format: int64 */
+            data_term: number;
             detail?: string;
+            eligible: boolean;
             health: components["schemas"]["HAHealth"];
+            isolated: boolean;
             last_transition: components["schemas"]["HATransition"];
             maintenance: boolean;
             node: string;
-            ospf: components["schemas"]["HAOSPF"];
+            not_eligible?: string;
             peer: components["schemas"]["HAPeerView"];
             position: components["schemas"]["HAPosition"];
             role: string;
+            routing: components["schemas"]["HARoutingStatus"];
+            /** Format: int64 */
+            served_term: number;
             /** Format: int64 */
             term: number;
+            trigger?: string;
             unseeded?: boolean;
             /** Format: date-time */
             updated: string;
+            watchdog: components["schemas"]["HAWatchdogStatus"];
         };
         HAStatusBody: {
             /**
@@ -6556,7 +6611,7 @@ export interface components {
             readonly $schema?: string;
             /** @description True when the controller started the switchover. The standby takes over within seconds; follow it on GET /ha/status. */
             accepted: boolean;
-            /** @description Why a switchover was refused (peer not caught up, maintenance, not active...), or a note when accepted. */
+            /** @description Why a switchover was refused (peer not caught up or not eligible, not active...), or a note when accepted. */
             reason: string;
         };
         HATransition: {
@@ -6565,6 +6620,11 @@ export interface components {
             from: string;
             reason: string;
             to: string;
+        };
+        HAWatchdogStatus: {
+            feeding: boolean;
+            softdog: string;
+            starved?: string;
         };
         HistoryCheck: {
             command: string;

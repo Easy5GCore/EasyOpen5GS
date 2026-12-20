@@ -3,6 +3,8 @@ package hapair
 import (
 	"bytes"
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"net/netip"
@@ -29,6 +31,7 @@ var (
 	linkA, linkB         = netip.MustParseAddr("203.0.113.2"), netip.MustParseAddr("203.0.113.66")
 	floatN2, floatN3     = "203.0.113.20/32", "203.0.113.21/32"
 	floatDNS             = "203.0.113.22/32"
+	upstream, foreignRID = netip.MustParseAddr("198.51.100.1"), netip.MustParseAddr("198.51.100.99")
 	n2File, dnsFile      = "05-easyopen5gs-dummy-n2.network", "05-easyopen5gs-dummy-dns.network"
 	loopFile, transitNet = "05-easyopen5gs-dummy-bgp.network", "05-easyopen5gs-ens19.network"
 )
@@ -69,6 +72,54 @@ type host struct {
 	dropinsAtRewrite map[string]string
 	seedAfter        int // sleeps until the active node "seeds" (join)
 	sleeps           int
+	// OSPF as vtysh shows it: the upstream router is the transit
+	// network's DR; both nodes and foreign (when set) are attached to it.
+	ospfDown bool
+	detached bool           // this node's router-LSA has no transit link
+	foreign  []string       // floating /32s a router outside the pair announces
+	vtysh    map[string]int // reads per command
+}
+
+// lsdb is vtysh's router and network JSON of a transit network whose DR
+// is the upstream router.
+func (h *host) lsdb() (string, string) {
+	dr := "198.51.100.1"
+	transit := func(id string) map[string]any {
+		return map[string]any{"linkType": "a Transit Network", "designatedRouterAddress": dr, "routerInterfaceAddress": id, "tos0Metric": 10}
+	}
+	type lsa = map[string]any
+	routers := []lsa{}
+	add := func(rid string, links ...map[string]any) {
+		ls := map[string]any{}
+		for i, l := range links {
+			ls[fmt.Sprintf("link%d", i)] = l
+		}
+		routers = append(routers, lsa{"lsaAge": 10, "linkStateId": rid, "advertisingRouter": rid, "routerLinks": ls})
+	}
+	attached := map[string]any{}
+	for _, rid := range []string{upstream.String(), transitA.String(), transitB.String()} {
+		attached[rid] = map[string]any{"attachedRouterId": rid}
+	}
+	add(upstream.String(), transit(upstream.String()))
+	if h.detached {
+		add(transitA.String())
+		add(transitB.String())
+	} else {
+		add(transitA.String(), transit(transitA.String()))
+		add(transitB.String(), transit(transitB.String()))
+	}
+	if len(h.foreign) > 0 {
+		links := []map[string]any{transit(foreignRID.String())}
+		for _, f := range h.foreign {
+			links = append(links, map[string]any{"linkType": "Stub Network", "networkAddress": strings.TrimSuffix(f, "/32"), "networkMask": "255.255.255.255", "tos0Metric": 10})
+		}
+		add(foreignRID.String(), links...)
+		attached[foreignRID.String()] = map[string]any{"attachedRouterId": foreignRID.String()}
+	}
+	rj, _ := json.Marshal(map[string]any{"routerLinkStates": map[string]any{"areas": map[string]any{"0.0.0.0": routers}}})
+	nj, _ := json.Marshal(map[string]any{"networkLinkStates": map[string]any{"areas": map[string]any{"0.0.0.0": []lsa{
+		{"lsaAge": 10, "linkStateId": dr, "advertisingRouter": upstream.String(), "networkMask": 24, "attachedRouters": attached}}}}})
+	return string(rj), string(nj)
 }
 
 func newHost(t *testing.T) *host {
@@ -128,6 +179,21 @@ func (h *host) Run(ctx context.Context, name string, args ...string) (string, er
 	switch line {
 	case "systemctl is-active " + ControllerUnit:
 		return h.ctl + "\n", nil
+	case "vtysh -c show ip ospf database router json", "vtysh -c show ip ospf database network json":
+		h.mu.Lock()
+		if h.vtysh == nil {
+			h.vtysh = map[string]int{}
+		}
+		h.vtysh[line]++
+		h.mu.Unlock()
+		if h.ospfDown {
+			return "", errors.New("ospfd is not running")
+		}
+		rj, nj := h.lsdb()
+		if strings.Contains(line, "router") {
+			return rj, nil
+		}
+		return nj, nil
 	}
 	h.event("cmd %s", line)
 	switch line {
@@ -256,7 +322,7 @@ func idB(key string) Identity {
 }
 
 func adoptInput(bPub string) AdoptInput {
-	return AdoptInput{Own: idA(), Peer: idB(bPub)}
+	return AdoptInput{Own: idA(), Peer: idB(bPub), Upstream: upstream}
 }
 
 // tree lists every file under root with its content and mode.
@@ -354,6 +420,16 @@ func TestAdoptStepOrder(t *testing.T) {
 	if h.exists(ha.LegacyFenceFile) {
 		t.Error("adopt wrote fencing settings")
 	}
+	if n.UpstreamRID != upstream {
+		t.Errorf("upstream_rid %s", n.UpstreamRID)
+	}
+	if !strings.Contains(h.get(SoftdogOptionsFile), "options softdog soft_margin=45 nowayout=0\n") || !strings.Contains(h.get(SoftdogLoadFile), "\nsoftdog\n") {
+		t.Error("softdog files missing")
+	}
+	if c := h.get(NoAutoUpgradeFile); !strings.Contains(c, "Unattended-Upgrade::Package-Blacklist") || !strings.Contains(c, `"^frr";`) || !strings.Contains(c, `"^mongodb";`) {
+		t.Errorf("unattended-upgrades blacklist:\n%s", c)
+	}
+	indexOf(t, ev, "cmd modprobe softdog")
 	for i, name := range AdoptSteps {
 		if !strings.Contains(out.String(), fmt.Sprintf("Step %d/%d: %s", i+1, len(AdoptSteps), name)) {
 			t.Errorf("step %d (%s) not printed", i+1, name)
@@ -535,6 +611,10 @@ func TestBundleRoundTrip(t *testing.T) {
 		t.Error("core CA not carried")
 	case b.TransitInterface != "ens19" || b.TransitPrefixLen != 24:
 		t.Errorf("transit %s/%d", b.TransitInterface, b.TransitPrefixLen)
+	case b.UpstreamRID != upstream:
+		t.Errorf("upstream_rid %s", b.UpstreamRID)
+	case fmt.Sprint(b.Floating) != "[203.0.113.20 203.0.113.21 203.0.113.22]":
+		t.Errorf("floating %v", b.Floating)
 	}
 	noSecrets(t, out.String(), b.PairKey, b.ReplPassword, b.AdminPassword)
 
@@ -613,6 +693,9 @@ func TestJoin(t *testing.T) {
 	}
 	if h.exists(ha.LegacyFenceFile) {
 		t.Error("join wrote fencing settings")
+	}
+	if n.UpstreamRID != upstream || h.get(SoftdogOptionsFile) == "" || h.get(NoAutoUpgradeFile) == "" {
+		t.Errorf("node b: upstream %s, host settings missing", n.UpstreamRID)
 	}
 	ev := h.events
 	order := []string{"cmd networkctl reload", "data Install", "data ProvisionUsers", "cmd systemctl start " + ControllerUnit,
@@ -784,4 +867,136 @@ func TestPrintStatus(t *testing.T) {
 			t.Errorf("status lacks %q:\n%s", want, out.String())
 		}
 	}
+}
+
+// Adopt refuses a node whose walk does not reach the upstream router, a
+// router outside the pair announcing a floating address, and a node whose
+// OSPF database cannot be read; nothing is written.
+func TestAdoptChecksRouting(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		set  func(h *host)
+		in   func(in *AdoptInput)
+		want string
+	}{
+		{name: "no upstream", in: func(in *AdoptInput) { in.Upstream = netip.Addr{} }, want: "upstream router is required"},
+		{name: "upstream is the peer", in: func(in *AdoptInput) { in.Upstream = transitB }, want: "upstream_rid"},
+		{name: "wrong upstream", in: func(in *AdoptInput) { in.Upstream = netip.MustParseAddr("198.51.100.77") }, want: "does not reach the upstream router"},
+		{name: "detached", set: func(h *host) { h.detached = true }, want: "does not reach the upstream router"},
+		{name: "foreign holder", set: func(h *host) { h.foreign = []string{floatDNS} }, want: "router 198.51.100.99 announces 203.0.113.22"},
+		{name: "ospf down", set: func(h *host) { h.ospfDown = true }, want: "cannot read the OSPF database"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			h := newHost(t)
+			h.liveNodeA()
+			if c.set != nil {
+				c.set(h)
+			}
+			_, bPub := wgPair(t)
+			in := adoptInput(bPub)
+			if c.in != nil {
+				c.in(&in)
+			}
+			before := tree(t, h.root)
+			var out bytes.Buffer
+			err := h.env(&out, false).Adopt(context.Background(), in)
+			if err == nil || !strings.Contains(err.Error(), c.want) {
+				t.Fatalf("err %v, want %q", err, c.want)
+			}
+			if !mapsEqual(before, tree(t, h.root)) {
+				t.Error("a refused adopt changed files")
+			}
+		})
+	}
+}
+
+// Join refuses a foreign holder of a floating address before it writes
+// anything; with this node's OSPF not running yet it checks after the
+// rendering, and a foreign holder seen then fails the join.
+func TestJoinChecksRouting(t *testing.T) {
+	h, b := nodeB(t)
+	h.foreign = []string{floatN2}
+	var out bytes.Buffer
+	if err := h.env(&out, false).Join(context.Background(), JoinInput{Bundle: b}); err == nil || !strings.Contains(err.Error(), "outside the pair") {
+		t.Fatalf("err %v", err)
+	}
+	if h.get(hanode.Path) != "" {
+		t.Error("node.yaml written with a foreign holder")
+	}
+
+	h, b = nodeB(t)
+	h.seedAfter = 3
+	h.ospfDown = true
+	env := h.env(&out, false)
+	env.LinkWait = 3 * time.Second
+	err := env.Join(context.Background(), JoinInput{Bundle: b})
+	if err != nil || !strings.Contains(out.String(), "checked after the rendering") || !strings.Contains(out.String(), "warning: gave up") {
+		t.Fatalf("join with OSPF down: %v\n%s", err, out.String())
+	}
+
+	h, b = nodeB(t)
+	h.seedAfter = 3
+	h.ospfDown = true
+	out.Reset()
+	env = h.env(&out, false)
+	env.Run = &foreignAfterRender{h}
+	if err := env.Join(context.Background(), JoinInput{Bundle: b}); err == nil || !strings.Contains(err.Error(), "outside the pair") {
+		t.Fatalf("a foreign holder after the rendering: %v\n%s", err, out.String())
+	}
+}
+
+// foreignAfterRender brings OSPF up with a foreign holder once the render
+// unit ran.
+type foreignAfterRender struct{ h *host }
+
+func (f *foreignAfterRender) Run(ctx context.Context, name string, args ...string) (string, error) {
+	line := strings.TrimSpace(name + " " + strings.Join(args, " "))
+	if line == "systemctl start "+RenderUnit {
+		f.h.ospfDown, f.h.foreign = false, []string{floatN2}
+	}
+	return f.h.Run(ctx, name, args...)
+}
+
+func TestBundleNeedsUpstream(t *testing.T) {
+	h, _ := adopted(t)
+	n, _ := hanode.Load(h.path(hanode.Path))
+	n.UpstreamRID = netip.Addr{}
+	b, _ := marshalNode(n)
+	h.put(hanode.Path, string(b), 0o644)
+	var out bytes.Buffer
+	if err := h.env(&out, false).MakeBundle(context.Background(), filepath.Join(t.TempDir(), "b.yaml")); err == nil || !strings.Contains(err.Error(), "set-upstream") {
+		t.Fatalf("err %v", err)
+	}
+}
+
+func TestSetUpstream(t *testing.T) {
+	h, _ := adopted(t)
+	h.events = nil
+	var out bytes.Buffer
+	// Unchanged: nothing restarts.
+	if err := h.env(&out, false).SetUpstream(context.Background(), upstream); err != nil || len(h.events) != 0 {
+		t.Fatalf("unchanged: %v %q", err, h.events)
+	}
+	// A router the walk does not reach is refused.
+	other := netip.MustParseAddr("198.51.100.77")
+	if err := h.env(&out, false).SetUpstream(context.Background(), other); err == nil || !strings.Contains(err.Error(), "does not reach") {
+		t.Fatalf("unreached router: %v", err)
+	}
+	// The walk reaches the peer, but the peer is never the upstream.
+	if err := h.env(&out, false).SetUpstream(context.Background(), transitB); err == nil {
+		t.Fatal("the peer accepted as the upstream router")
+	}
+	// A reached router: written, the controller restarted.
+	h.foreign = nil
+	n, _ := hanode.Load(h.path(hanode.Path))
+	n.UpstreamRID = netip.MustParseAddr("198.51.100.5")
+	b, _ := marshalNode(n)
+	h.put(hanode.Path, string(b), 0o644)
+	if err := h.env(&out, false).SetUpstream(context.Background(), upstream); err != nil {
+		t.Fatalf("%v\n%s", err, out.String())
+	}
+	if n, _ := hanode.Load(h.path(hanode.Path)); n.UpstreamRID != upstream {
+		t.Errorf("upstream_rid %s", n.UpstreamRID)
+	}
+	indexOf(t, h.events, "cmd systemctl try-restart "+ControllerUnit)
 }

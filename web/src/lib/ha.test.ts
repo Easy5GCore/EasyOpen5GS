@@ -10,6 +10,11 @@ import {
   roleView,
   switchoverBlock,
   switchoverWarning,
+  routingText,
+  holdersText,
+  termText,
+  watchdogText,
+  alertTone,
   transitionText,
   type HAStatusLike,
 } from "./ha.ts";
@@ -61,21 +66,32 @@ function status(over: Partial<HAStatusLike> = {}, peer: Partial<HAStatusLike["pe
     node: "a",
     role: "active",
     term: 3,
+    cost: 59997,
+    data_term: 3,
+    served_term: 3,
     maintenance: false,
+    isolated: false,
     updated: ago(0),
-    ospf: { full: true, peer_stubs_gone: true },
+    routing: { known: true, attached: true, upstream: "198.51.100.1", dr: "198.51.100.1", exclusive: true, peer_routed: true, peer_holds: false, own_cost: 59997 },
     health: { ok: true },
     position: pos,
+    eligible: false,
+    watchdog: { feeding: true, softdog: "armed" },
     peer: {
       node: "b",
       role: "standby",
       term: 3,
+      data_term: 3,
       management: "192.0.2.11",
       seen_link: ago(1),
       seen_mgmt: ago(1),
       bad_mac: false,
+      lost: false,
+      attached: true,
+      eligible: true,
+      caught_up: true,
+      identity_ok: true,
       position: pos,
-      ospf: { full: true, peer_stubs_gone: true },
       health: { ok: true },
       ...peer,
     },
@@ -84,12 +100,34 @@ function status(over: Partial<HAStatusLike> = {}, peer: Partial<HAStatusLike["pe
   };
 }
 
-test("Switch over is offered only from a healthy active with a healthy standby", () => {
+test("Switch over is offered only from a healthy active with an eligible, attached standby, also in maintenance", () => {
   assert.equal(switchoverBlock(status()), null);
+  assert.equal(switchoverBlock(status({ maintenance: true })), null);
   assert.match(switchoverBlock(status({ role: "standby" }))!, /active node/);
-  assert.match(switchoverBlock(status({ maintenance: true }))!, /Maintenance/);
   assert.match(switchoverBlock(status({}, { role: "fault" }))!, /not a standby/);
   assert.match(switchoverBlock(status({}, { health: { ok: false } }))!, /not healthy/);
+  assert.match(switchoverBlock(status({}, { attached: false }))!, /not attached/);
+  assert.match(switchoverBlock(status({}, { eligible: false }))!, /not eligible/);
+});
+
+test("routing, holders, term and watchdog read plainly", () => {
+  const s = status();
+  assert.deepEqual(routingText(s.routing), { text: "attached to 198.51.100.1", tone: "ok" });
+  assert.equal(routingText({ ...s.routing, dr: "198.51.100.2" }).tone, "warn");
+  assert.match(routingText({ ...s.routing, attached: false }).text, /not attached to the upstream router 198.51.100.1/);
+  assert.equal(routingText({ ...s.routing, known: false }).tone, "err");
+  assert.deepEqual(holdersText(s), { text: "this node (cost 59997)", tone: "ok" });
+  assert.equal(holdersText(status({ routing: { ...s.routing, own_cost: 0, peer_holds: true, peer_cost: 59996 } })).text, "the peer (cost 59996)");
+  assert.equal(holdersText(status({ routing: { ...s.routing, peer_holds: true, peer_cost: 59996 } })).tone, "err");
+  assert.match(holdersText(status({ routing: { ...s.routing, foreign: ["198.51.100.99"] } })).text, /outside the pair: 198.51.100.99/);
+  assert.equal(holdersText(status({ routing: { ...s.routing, own_cost: 0 } })).text, "no node");
+  assert.equal(termText(3, 59997), "3 · floating cost 59997");
+  assert.equal(termText(3, 65535), "3 · not announcing");
+  assert.deepEqual(watchdogText({ feeding: true, softdog: "armed" }), { text: "fed · softdog armed", tone: "ok" });
+  assert.equal(watchdogText({ feeding: true, softdog: "unavailable" }).tone, "warn");
+  assert.match(watchdogText({ feeding: false, starved: "loop stalled", softdog: "armed" }).text, /not fed: loop stalled/);
+  assert.equal(alertTone("critical"), "err");
+  assert.equal(alertTone("warning"), "warn");
 });
 
 test("the confirmation says what happens", () => {

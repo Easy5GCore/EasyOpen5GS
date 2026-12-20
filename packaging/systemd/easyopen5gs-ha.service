@@ -1,5 +1,5 @@
 [Unit]
-Description=EasyOpen5GS high-availability controller (pair role, heartbeats, fencing)
+Description=EasyOpen5GS high-availability controller (pair role from the OSPF database, heartbeats)
 Documentation=https://github.com/Easy5GCore/EasyOpen5GS
 # Only a node of an HA pair has a node identity; a single node never runs it.
 ConditionPathExists=/etc/easyopen5gs/node.yaml
@@ -9,7 +9,18 @@ After=network-online.target frr.service
 StartLimitIntervalSec=0
 
 [Service]
-Type=simple
+# The controller tells systemd it is ready and feeds the unit watchdog
+# (WATCHDOG=1) only while its decision loop ticks, its action is inside
+# its deadline and its OSPF and health readers finish their attempts: a
+# hung controller is killed (SIGABRT, then SIGKILL after 5 s) and
+# restarted in about 15 s, resuming its role from /run. The same feed
+# drives the softdog (/dev/watchdog, 45 s): with no restarted feeder the
+# host reboots.
+Type=notify
+NotifyAccess=main
+WatchdogSec=10s
+TimeoutAbortSec=5s
+TimeoutStartSec=30s
 # Heartbeats on UDP 7843 over the pair link and management; the control
 # socket for easyopen5gs-api is /run/easyopen5gs/ha/control.sock.
 ExecStart=/usr/bin/easyopen5gs-agent ha

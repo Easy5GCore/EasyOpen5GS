@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/Easy5GCore/EasyOpen5GS/internal/appconfig"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/ha"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/hactl"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/hadb"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/hanode"
@@ -26,12 +27,21 @@ const haUsage = `easyopen5gs-agent ha: high availability (run as root)
   easyopen5gs-agent ha init  ...       write this node's identity (node.yaml) and WireGuard key
                                        (flags, or --bundle F on node b)
   easyopen5gs-agent ha adopt ...       convert this live single node into node a of a pair
+                                       (--upstream-rid: the router ID of the pair's upstream router)
   easyopen5gs-agent ha bundle --out F  (node a) write the pair bundle for node b (0600)
   easyopen5gs-agent ha join --bundle F (node b, freshly installed) join the pair as the standby
   easyopen5gs-agent ha render          (standby) render this node's files from the replicated data
   easyopen5gs-agent ha status          show the controller's status
+  easyopen5gs-agent ha set-upstream --upstream-rid R
+                                       change the pair's upstream router (run on both nodes)
+  easyopen5gs-agent ha promote --force [--override-routing --confirm "override routing"]
+                                       make this node active now, past the eligibility checks
+                                       (never past X: another holder, unless --override-routing)
+  easyopen5gs-agent ha release --force make this active node give up its role now (no
+                                       successor needed; the service stops when none takes over)
 
-Every command but status takes --dry-run: it changes nothing and prints every step.
+Pairing commands take --dry-run: they change nothing and print every step.
+promote and release are root's, audited in the controller's log.
 Order: ha keygen on node b; ha adopt on node a (with node b's public key);
 ha bundle on node a; copy the bundle to node b (scp); ha join on node b.
 `
@@ -44,12 +54,14 @@ func haPairCommand(ctx context.Context, sub string, args []string) error {
 	case "help", "-h", "--help":
 		fmt.Print(haUsage)
 		return nil
+	case "promote", "release":
+		return haForce(ctx, sub, args)
 	}
 	fs := flag.NewFlagSet("ha "+sub, flag.ContinueOnError)
 	dry := fs.Bool("dry-run", false, "change nothing; print every step")
 	cfgPath := fs.String("config", "", "configuration file")
 	var id idFlags
-	var out, bundlePath string
+	var out, bundlePath, upstream string
 	var yes, replace bool
 	switch sub {
 	case "keygen", "render":
@@ -61,7 +73,10 @@ func haPairCommand(ctx context.Context, sub string, args []string) error {
 		}
 		if sub == "adopt" {
 			fs.BoolVar(&yes, "yes", false, "adopt: convert without asking (the node keeps serving)")
+			fs.StringVar(&upstream, "upstream-rid", "", "the router ID of the pair's upstream router (both nodes attach to it; the walk must reach it)")
 		}
+	case "set-upstream":
+		fs.StringVar(&upstream, "upstream-rid", "", "the router ID of the pair's upstream router")
 	case "bundle":
 		fs.StringVar(&out, "out", "", "the bundle file to write (0600), e.g. /root/easyopen5gs-ha-bundle.yaml")
 	case "join":
@@ -116,7 +131,17 @@ func haPairCommand(ctx context.Context, sub string, args []string) error {
 				return errors.New("cancelled")
 			}
 		}
-		return env.Adopt(ctx, hapair.AdoptInput{Own: own, Peer: peer})
+		up, err := upstreamFlag(upstream)
+		if err != nil {
+			return err
+		}
+		return env.Adopt(ctx, hapair.AdoptInput{Own: own, Peer: peer, Upstream: up})
+	case "set-upstream":
+		up, err := upstreamFlag(upstream)
+		if err != nil {
+			return err
+		}
+		return env.SetUpstream(ctx, up)
 	case "bundle":
 		if out == "" {
 			return errors.New("ha bundle: --out FILE is required")
@@ -133,6 +158,59 @@ func haPairCommand(ctx context.Context, sub string, args []string) error {
 		return env.Join(ctx, hapair.JoinInput{Bundle: b, Replace: replace})
 	}
 	return nil
+}
+
+func upstreamFlag(v string) (netip.Addr, error) {
+	a, err := netip.ParseAddr(strings.TrimSpace(v))
+	if err != nil || !a.Is4() {
+		return netip.Addr{}, errors.New("--upstream-rid: the IPv4 router ID of the pair's upstream router is required")
+	}
+	return a, nil
+}
+
+// haForce is `ha promote --force` and `ha release --force`: root only,
+// through the controller's control socket (which checks the caller is
+// root and audits the request).
+func haForce(ctx context.Context, kind string, args []string) error {
+	fs := flag.NewFlagSet("ha "+kind, flag.ContinueOnError)
+	force := fs.Bool("force", false, "required: this bypasses the controller's own decision")
+	override := false
+	confirmText := ""
+	if kind == "promote" {
+		fs.BoolVar(&override, "override-routing", false, "also promote while another router holds the floating addresses or this node is not attached (only when an upstream router keeps a dead node attached)")
+		fs.StringVar(&confirmText, "confirm", "", `with --override-routing: the words "`+ha.OverrideConfirm+`"`)
+	}
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() > 0 {
+		return fmt.Errorf("ha %s: unexpected argument %q", kind, fs.Arg(0))
+	}
+	if !*force {
+		return fmt.Errorf("ha %s: --force is required (the controller decides on its own otherwise)", kind)
+	}
+	if override && confirmText != ha.OverrideConfirm {
+		return fmt.Errorf(`ha promote --override-routing: add --confirm "%s"`, ha.OverrideConfirm)
+	}
+	if os.Geteuid() != 0 {
+		return errors.New("run as root (sudo)")
+	}
+	r, err := hactl.Control{}.Force(ctx, kind, override, confirmText)
+	if err != nil {
+		return err
+	}
+	if !r.Accepted {
+		return fmt.Errorf("the controller refused: %s", r.Reason)
+	}
+	fmt.Printf("accepted: %s\n", orDash(r.Reason))
+	return nil
+}
+
+func orDash(s string) string {
+	if s == "" {
+		return "-"
+	}
+	return s
 }
 
 func confirm(q string) bool {

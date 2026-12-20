@@ -39,6 +39,11 @@ type Bundle struct {
 	// are rendered (the pair link runs over it).
 	TransitInterface string `yaml:"transit_interface"`
 	TransitPrefixLen int    `yaml:"transit_prefix_len"`
+	// UpstreamRID is the pair's upstream router (node a's upstream_rid).
+	UpstreamRID netip.Addr `yaml:"upstream_rid"`
+	// Floating are the pair's floating /32s (node a's): node b refuses
+	// to join while a router outside the pair announces one.
+	Floating []netip.Addr `yaml:"floating"`
 	// Secrets.
 	PairKey       string `yaml:"pair_key"`
 	ReplPassword  string `yaml:"mariadb_repl_password"`
@@ -67,6 +72,17 @@ func (b Bundle) Validate() error {
 	}
 	if _, err := ParseWireGuardKey(b.B.WireGuardKey); err != nil {
 		return fmt.Errorf("bundle: node b's WireGuard public key: %w", err)
+	}
+	if !b.UpstreamRID.Is4() || b.UpstreamRID == b.A.Transit || b.UpstreamRID == b.B.Transit {
+		return fmt.Errorf("bundle: upstream_rid %q: want the pair's upstream router ID (make the bundle again on node a)", b.UpstreamRID)
+	}
+	if len(b.Floating) == 0 {
+		return errors.New("bundle: no floating address (make the bundle on the active node a)")
+	}
+	for _, a := range b.Floating {
+		if !a.Is4() {
+			return fmt.Errorf("bundle: floating address %s: want IPv4", a)
+		}
 	}
 	if !ifaceRe.MatchString(b.TransitInterface) || b.TransitPrefixLen < 8 || b.TransitPrefixLen > 31 {
 		return fmt.Errorf("bundle: transit interface %q /%d", b.TransitInterface, b.TransitPrefixLen)
@@ -160,6 +176,13 @@ func (e *Env) MakeBundle(ctx context.Context, out string) error {
 			}
 			b.A, b.B = Identities(n, pub)
 			if err := checkPair(b.A, b.B); err != nil {
+				return err
+			}
+			if !n.UpstreamRID.IsValid() {
+				return fmt.Errorf("%s has no upstream_rid: set it with `easyopen5gs-agent ha set-upstream --upstream-rid ROUTER-ID`", hanode.Path)
+			}
+			b.UpstreamRID = n.UpstreamRID
+			if b.Floating, err = r.floatingSet(n); err != nil {
 				return err
 			}
 			if b.TransitInterface, b.TransitPrefixLen, err = r.transitInterface(n.Transit); err != nil {

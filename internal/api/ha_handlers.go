@@ -34,7 +34,7 @@ type HAStatusBody struct {
 // HASwitchoverResult is POST /ha/switchover.
 type HASwitchoverResult struct {
 	Accepted bool   `json:"accepted" doc:"True when the controller started the switchover. The standby takes over within seconds; follow it on GET /ha/status."`
-	Reason   string `json:"reason" doc:"Why a switchover was refused (peer not caught up, maintenance, not active...), or a note when accepted."`
+	Reason   string `json:"reason" doc:"Why a switchover was refused (peer not caught up or not eligible, not active...), or a note when accepted."`
 }
 
 // HAMaintenanceInput is POST /ha/maintenance.
@@ -86,7 +86,8 @@ func (s *Server) registerHA() {
 		})
 	huma.Register(s.api, huma.Operation{OperationID: "getHAStatus", Method: http.MethodGet, Path: "/ha/status", Tags: tags,
 		Summary: "This node's high-availability status, with its view of the peer",
-		Description: "Role, term, OSPF adjacency, health and failing units, heartbeats per path, replication position, maintenance mode and the last transition with its reason. " +
+		Description: "Role, term and floating cost, data term, this node's OSPF reading (attached to the upstream router, DR, who holds the floating addresses, exclusive), eligibility, " +
+			"the action in progress, health and failing units, the watchdog, alerts, heartbeats per path, replication position, maintenance mode and the last transition with its reason. " +
 			"The standby serves the same answer read-only without a sign-in (it holds no secrets). Needs ha.read."},
 		func(ctx context.Context, _ *struct{}) (*statusOut, error) {
 			if _, err := require(ctx, auth.PermHARead); err != nil {
@@ -96,8 +97,8 @@ func (s *Server) registerHA() {
 		})
 	huma.Register(s.api, huma.Operation{OperationID: "switchoverHA", Method: http.MethodPost, Path: "/ha/switchover", Tags: tags,
 		Summary: "Switch the pair over to the other node",
-		Description: "Asks the controller for a planned switchover: this active node demotes and the standby takes over, once its data is current. " +
-			"Every UE re-attaches. Audited as ha.switchover. Needs ha.write (admin role only)."},
+		Description: "Asks the controller for a planned switchover: this active node releases (MME and AMF last) and the standby takes over once it is eligible and exclusive. " +
+			"Allowed in maintenance mode. Every UE re-attaches. Audited as ha.switchover. Needs ha.write (admin role only)."},
 		func(ctx context.Context, _ *struct{}) (*swOut, error) {
 			if _, err := require(ctx, auth.PermHAWrite); err != nil {
 				return nil, err

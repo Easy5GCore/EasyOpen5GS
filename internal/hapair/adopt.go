@@ -23,13 +23,16 @@ type AdoptInput struct {
 	// Own is this node (id a), Peer the node that joins later (its
 	// WireGuard public key from `ha keygen` on it).
 	Own, Peer Identity
+	// Upstream is the router ID of the pair's upstream router (the
+	// router the walk must reach: node.yaml upstream_rid).
+	Upstream netip.Addr
 }
 
 // AdoptSteps are the names of Adopt's steps, in order (the runbook and the
 // step-order test read them).
 var AdoptSteps = []string{
 	"Check this host",
-	"Identity and keys",
+	"Identity, keys and host settings (softdog, no unattended upgrades of the pair's packages)",
 	"Floating addresses to /run (before anything removes them)",
 	"Databases for the pair (MariaDB binary log, MongoDB rs0)",
 	"Databases primary",
@@ -48,6 +51,7 @@ var AdoptSteps = []string{
 func (e *Env) Adopt(ctx context.Context, in AdoptInput) error {
 	own, peer := in.Own, in.Peer
 	node := Node(own, peer)
+	node.UpstreamRID = in.Upstream
 	var floating map[string][]string
 	var pub string
 	steps := []step{
@@ -55,7 +59,13 @@ func (e *Env) Adopt(ctx context.Context, in AdoptInput) error {
 			if own.ID != hanode.A {
 				return errors.New("a node is adopted as node a (the node the pair is made from): --node a")
 			}
+			if !in.Upstream.IsValid() {
+				return errors.New("the pair's upstream router is required (--upstream-rid: the router ID of the router both nodes attach to)")
+			}
 			if err := checkPair(own, peer); err != nil {
+				return err
+			}
+			if err := node.Validate(); err != nil {
 				return err
 			}
 			for _, a := range []struct {
@@ -83,6 +93,18 @@ func (e *Env) Adopt(ctx context.Context, in AdoptInput) error {
 					r.note("already converted: the persistent files carry no floating address")
 				}
 			}
+			all, err := r.floatingSet(node)
+			if err != nil {
+				return err
+			}
+			attached, err := r.routingCheck(ctx, node, all)
+			if err != nil {
+				return err
+			}
+			if !attached {
+				return fmt.Errorf("the walk from this node's router-LSA does not reach the upstream router %s: check --upstream-rid (the router ID of the router both nodes attach to) and the adjacency", in.Upstream)
+			}
+			r.note("attached to the upstream router %s; no router outside the pair announces a floating address", in.Upstream)
 			n := 0
 			for _, as := range floating {
 				n += len(as)
@@ -93,6 +115,9 @@ func (e *Env) Adopt(ctx context.Context, in AdoptInput) error {
 		}},
 		{name: AdoptSteps[1], do: func(ctx context.Context, r *run) (err error) {
 			if pub, err = r.wireGuardKey(); err != nil {
+				return err
+			}
+			if err := r.hostSettings(ctx); err != nil {
 				return err
 			}
 			if err := r.pairKey(""); err != nil {
