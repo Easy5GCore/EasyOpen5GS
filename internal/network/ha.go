@@ -99,6 +99,13 @@ func (h *HA) identity(m Model) Model {
 	swap := map[netip.Addr]netip.Addr{n.Peer.Management: n.Management, n.Peer.Transit: n.Transit, n.Peer.Loopback: n.Loopback}
 	for i := range m.Interfaces {
 		f := &m.Interfaces[i]
+		// An ethernet interface is pinned to this node's own NIC of that
+		// name; one this node has no NIC for gets no pin (never the
+		// peer's MAC). A node file from before MACs were recorded keeps
+		// the model's.
+		if f.Kind == KindEthernet && f.MAC != "" && len(n.MACs) > 0 {
+			f.MAC = strings.ToLower(n.MACs[f.Name])
+		}
 		for j, a := range f.Addresses {
 			if p, err := netip.ParsePrefix(a); err == nil {
 				if to, ok := swap[p.Addr()]; ok {

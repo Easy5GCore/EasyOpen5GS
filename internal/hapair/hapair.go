@@ -31,6 +31,7 @@ import (
 	"github.com/Easy5GCore/EasyOpen5GS/internal/ha"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/hactl"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/hanode"
+	"github.com/vishvananda/netlink"
 )
 
 // Units the pairing starts and restarts.
@@ -109,6 +110,9 @@ type Env struct {
 	// LocalAddrs lists this host's addresses; LinkAddrs one link's.
 	LocalAddrs func() ([]netip.Addr, error)
 	LinkAddrs  func(iface string) ([]netip.Addr, error)
+	// LocalMACs lists this host's ethernet interfaces: name -> permanent
+	// MAC address (node.yaml's macs).
+	LocalMACs func() (map[string]string, error)
 	// Status reads the controller's published status (fresh: recent).
 	Status func() (st ha.Status, fresh bool, err error)
 	// GroupID resolves a group name; Chown changes a file's owner.
@@ -125,7 +129,7 @@ type Env struct {
 func NewEnv(out io.Writer, dryRun bool, data func(hanode.Node) DataSetup, kek KEKStore) *Env {
 	return &Env{
 		Out: out, DryRun: dryRun, Run: ExecRunner{}, Now: time.Now, Sleep: sleepCtx, Data: data, KEK: kek,
-		LocalAddrs: localAddrs, LinkAddrs: linkAddrs,
+		LocalAddrs: localAddrs, LinkAddrs: linkAddrs, LocalMACs: localMACs,
 		Status: func() (ha.Status, bool, error) { return hactl.Control{}.ReadStatus() },
 		GroupID: func(name string) (int, error) {
 			g, err := user.LookupGroup(name)
@@ -152,6 +156,28 @@ func sleepCtx(ctx context.Context, d time.Duration) {
 	case <-ctx.Done():
 	case <-t.C:
 	}
+}
+
+// localMACs lists the host's ethernet devices by name, with their permanent
+// MAC address (the current one when the driver reports none).
+func localMACs() (map[string]string, error) {
+	ls, err := netlink.LinkList()
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]string{}
+	for _, l := range ls {
+		a := l.Attrs()
+		if l.Type() != "device" || a.Flags&net.FlagLoopback != 0 || len(a.HardwareAddr) != 6 {
+			continue
+		}
+		mac := a.HardwareAddr
+		if len(a.PermHWAddr) == 6 {
+			mac = a.PermHWAddr
+		}
+		out[a.Name] = strings.ToLower(mac.String())
+	}
+	return out, nil
 }
 
 func localAddrs() ([]netip.Addr, error) {

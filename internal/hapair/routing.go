@@ -188,7 +188,19 @@ func (e *Env) SetUpstream(ctx context.Context, upstream netip.Addr) error {
 			}
 			if n.UpstreamRID == upstream {
 				r.note("unchanged: the upstream router is %s", upstream)
-				return nil
+				if len(n.MACs) > 0 {
+					return nil
+				}
+				// A node file from before MACs were recorded: record them.
+				if err := r.recordMACs(&n); err != nil || len(n.MACs) == 0 {
+					return err
+				}
+				b, err := marshalNode(n)
+				if err != nil {
+					return err
+				}
+				_, err = r.write(file{path: hanode.Path, data: b, mode: 0o644})
+				return err
 			}
 			n.UpstreamRID = upstream
 			if err := n.Validate(); err != nil {
@@ -207,6 +219,9 @@ func (e *Env) SetUpstream(ctx context.Context, upstream netip.Addr) error {
 			}
 			if !attached {
 				return fmt.Errorf("the walk from this node's router-LSA does not reach router %s: not this pair's upstream router (or its adjacency is down)", upstream)
+			}
+			if err := r.recordMACs(&n); err != nil {
+				return err
 			}
 			b, err := marshalNode(n)
 			if err != nil {

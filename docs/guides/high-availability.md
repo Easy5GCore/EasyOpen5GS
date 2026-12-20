@@ -245,7 +245,10 @@ step. No command prints a secret: the files that hold one are named, never shown
 Both nodes run the same EasyOpen5GS version, have the same interface names (management and
 transit), and reach each other on the transit network (WireGuard, UDP 51844) and on management
 (heartbeats, UDP 7843). Node **a** is the node the pair is made from; node **b** is a freshly
-installed host.
+installed host. Adopt and join record each node's own network cards (name and MAC address) as
+`macs` in its `node.yaml`: the pair shares one network configuration, and each node pins those
+names to its own cards. A pair made with an older version records them with
+`easyopen5gs-agent ha set-upstream --upstream-rid <its current upstream router ID>` on each node.
 
 | # | Where | Command | What it does |
 |---|---|---|---|
