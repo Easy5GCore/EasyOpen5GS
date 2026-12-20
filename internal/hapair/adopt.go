@@ -1,0 +1,305 @@
+package hapair
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/netip"
+	"os"
+	"strings"
+	"time"
+
+	"github.com/Easy5GCore/EasyOpen5GS/internal/ha"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/hactl"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/hanet"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/hanode"
+)
+
+// AdoptInput converts a live single node into node a of a pair.
+type AdoptInput struct {
+	// Own is this node (id a), Peer the node that joins later (its
+	// WireGuard public key from `ha keygen` on it).
+	Own, Peer Identity
+	// Fence is this node's fencing settings; PeerVMID is set from Peer.
+	Fence ha.FenceConfig
+}
+
+// AdoptSteps are the names of Adopt's steps, in order (the runbook and the
+// step-order test read them).
+var AdoptSteps = []string{
+	"Check this host",
+	"Identity, keys and fencing settings",
+	"Floating addresses to /run (before anything removes them)",
+	"Databases for the pair (MariaDB binary log, MongoDB rs0)",
+	"Databases primary",
+	"HA controller, resuming as active",
+	"Redeploy the core for the pair",
+	"Summary",
+}
+
+// Adopt converts this live single node into node a of a pair while it keeps
+// serving. The floating addresses are written under /run (and the active
+// marker created) before anything takes them out of the persistent files,
+// so they never flap; the databases restart once; the controller then
+// resumes as active (a node a with no peer stays active: every rule that
+// demotes an active node needs a live, healthy peer); last, the product's
+// normal deployment renders the HA files.
+func (e *Env) Adopt(ctx context.Context, in AdoptInput) error {
+	own, peer := in.Own, in.Peer
+	node := Node(own, peer)
+	fc := in.Fence
+	fc.PeerVMID = peer.VMID
+	var floating map[string][]string
+	var pub string
+	steps := []step{
+		{name: AdoptSteps[0], do: func(ctx context.Context, r *run) error {
+			if own.ID != hanode.A {
+				return errors.New("a node is adopted as node a (the node the pair is made from): --node a")
+			}
+			if err := checkPair(own, peer); err != nil {
+				return err
+			}
+			for _, a := range []struct {
+				what string
+				addr netip.Addr
+			}{{"management", own.Management}, {"transit", own.Transit}, {"loopback", own.Loopback}} {
+				if err := r.mustBeLocal(a.what, a.addr); err != nil {
+					return err
+				}
+			}
+			if err := fc.Validate(); err != nil {
+				return fmt.Errorf("fencing settings: %w", err)
+			}
+			if err := r.netPending(); err != nil {
+				return err
+			}
+			var err error
+			if floating, err = r.floatingFiles(node); err != nil {
+				return err
+			}
+			if r.exists(hanode.Path) {
+				// A re-run finishes an interrupted conversion; it never
+				// makes a node of a running pair active again.
+				if st, fresh, err := r.env.Status(); err == nil && fresh && st.Role != ha.RoleActive {
+					return fmt.Errorf("this node is %s in its pair: adopt only converts a single node that serves", st.Role)
+				}
+				if len(floating) == 0 {
+					r.note("already converted: the persistent files carry no floating address")
+				}
+			}
+			n := 0
+			for _, as := range floating {
+				n += len(as)
+			}
+			r.note("node a %s (VM %d); the peer %s (VM %d) joins later", own.Management, own.VMID, peer.Management, peer.VMID)
+			r.note("%d floating service addresses in %d persistent dummy files", n, len(floating))
+			return nil
+		}},
+		{name: AdoptSteps[1], do: func(ctx context.Context, r *run) (err error) {
+			if pub, err = r.wireGuardKey(); err != nil {
+				return err
+			}
+			if err := r.pairKey(""); err != nil {
+				return err
+			}
+			if err := r.fence(fc); err != nil {
+				return err
+			}
+			_, err = r.nodeYAML(node, false)
+			return err
+		}},
+		{name: AdoptSteps[2], disrupts: "nothing: the addresses stay on their links (the drop-ins carry exactly the addresses the files carry)", do: func(ctx context.Context, r *run) error {
+			if _, err := r.dropins(floating); err != nil {
+				return err
+			}
+			if err := r.markActive(); err != nil {
+				return err
+			}
+			if _, err := r.write(file{path: hanet.TargetPath, data: []byte(hanet.TargetUnit()), mode: 0o644}); err != nil {
+				return err
+			}
+			if _, err := r.linkFiles(node); err != nil {
+				return err
+			}
+			if _, err := r.cmd(ctx, "systemctl", "daemon-reload"); err != nil {
+				return err
+			}
+			if _, err := r.cmd(ctx, "networkctl", "reload"); err != nil {
+				return err
+			}
+			if err := r.waitAddrs(ctx, hanode.LinkInterface, []netip.Addr{own.Link}); err != nil {
+				return err
+			}
+			return r.checkFloatingPresent(ctx, floating)
+		}},
+		{name: AdoptSteps[3], disrupts: "MariaDB and mongod restart once (a few seconds): the web UI and the NFs' subscriber reads retry; MongoDB serves no reads until the next step initiates the replica set", do: func(ctx context.Context, r *run) error {
+			if r.dry {
+				r.note("would create the MariaDB replication and admin passwords (%s, 0600)", hanode.ConfigDir)
+				r.note("would write the MariaDB drop-in (binary log, GTID, server_id 1, read_only) and set replSetName rs0 and the link address in mongod.conf, restarting what changed")
+				r.note("would create the MariaDB accounts ha_repl and ha_admin for the peer's link address %s", peer.Link)
+				return nil
+			}
+			d := e.Data(node)
+			if err := d.EnsureSecrets(ctx); err != nil {
+				return err
+			}
+			changed, err := d.Install(ctx)
+			if err != nil {
+				return err
+			}
+			r.note("database configuration for the pair: changed %t", changed)
+			if err := d.ProvisionUsers(ctx); err != nil {
+				return err
+			}
+			r.note("replication accounts for the peer's link address %s", peer.Link)
+			return nil
+		}},
+		{name: AdoptSteps[4], disrupts: "none beyond the previous step: MariaDB becomes writable, MongoDB answers as the one-member set's primary", do: func(ctx context.Context, r *run) error {
+			if r.dry {
+				r.note("would make the databases primary (forced): MariaDB read_only OFF, MongoDB rs0 initiated with %s:27017 alone", own.Link)
+				return nil
+			}
+			if err := e.Data(node).Promote(ctx, true); err != nil {
+				return err
+			}
+			r.note("MariaDB writable; MongoDB rs0 primary (this node alone)")
+			return nil
+		}},
+		{name: AdoptSteps[5], disrupts: "nothing goes down: the controller finds the active marker and resumes as active; re-applying the active role gives FRR the HA rendering through frr-reload's delta (no FRR restart)", do: func(ctx context.Context, r *run) error {
+			if r.dry {
+				r.note("would write %s (term 1, last active)", ha.StateFile)
+			} else if changed, err := ha.InitAdopted(r.path(ha.StateFile)); err != nil {
+				return err
+			} else if changed {
+				r.note("wrote %s (term 1, last active)", ha.StateFile)
+			} else {
+				r.note("unchanged %s (it has a term)", ha.StateFile)
+			}
+			if err := r.startController(ctx); err != nil {
+				return err
+			}
+			st, err := r.waitRole(ctx, ha.RoleActive)
+			if err != nil {
+				return err
+			}
+			if !r.dry {
+				r.note("the controller publishes role %s, term %d", st.Role, st.Term)
+			}
+			return nil
+		}},
+		{name: AdoptSteps[6], disrupts: "the web UI restarts (about 5 s, now in paired mode); the deployment restarts the NFs whose files change (HSS, PCRF, UDR, PCF: db_uri), the UE NAT loader and sysctl as every deployment does, and FRR takes the HA rendering through its reload delta; no address and no other service goes down", do: func(ctx context.Context, r *run) error {
+			return r.redeploy(ctx, node, "HA conversion: node a (easyopen5gs-agent ha adopt)")
+		}},
+		{name: AdoptSteps[7], do: func(ctx context.Context, r *run) error {
+			if pub == "" && !r.dry {
+				pub, _ = r.ownWireGuardPublic()
+			}
+			r.note("this node is node a of the pair, active (term 1); its peer %s (VM %d) is not paired yet", peer.Management, peer.VMID)
+			if pub != "" {
+				r.note("this node's WireGuard public key: %s", pub)
+			}
+			r.note("next: `easyopen5gs-agent ha bundle --out FILE` here, copy FILE to node b (scp), then `easyopen5gs-agent ha join --bundle FILE` there")
+			return nil
+		}},
+	}
+	return e.runSteps(ctx, "EasyOpen5GS HA: convert this node into node a", steps)
+}
+
+// markActive records the active role (cost normal: no stale LSA of a peer
+// to win over) and creates the marker, as the controller's activation does.
+// A marker in place is left alone with the role file (the controller owns
+// both once it runs).
+func (r *run) markActive() error {
+	if r.exists(hanode.ActiveMarker) {
+		r.note("unchanged %s (the node is marked active)", hanode.ActiveMarker)
+		return nil
+	}
+	b, _ := json.Marshal(hanode.Applied{Active: true, Cost: ha.CostNormal})
+	if _, err := r.write(file{path: hanode.AppliedFile, data: append(b, '\n'), mode: 0o644}); err != nil {
+		return err
+	}
+	_, err := r.write(file{path: hanode.ActiveMarker, data: []byte(r.env.Now().UTC().Format(time.RFC3339) + "\n"), mode: 0o644})
+	return err
+}
+
+// converted reports whether the deployment rendered the HA files: no
+// floating address left in a persistent file, the services in the active
+// target.
+func (r *run) converted(n hanode.Node) (bool, string, error) {
+	fl, err := r.floatingFiles(n)
+	if err != nil {
+		return false, "", err
+	}
+	if len(fl) > 0 {
+		return false, fmt.Sprintf("%d persistent files still carry floating addresses", len(fl)), nil
+	}
+	ents, err := os.ReadDir(r.path(hanode.ActiveTargetWants))
+	if err != nil || len(ents) == 0 {
+		return false, "no service is linked to " + hanode.ActiveTarget, nil
+	}
+	return true, fmt.Sprintf("%d services in %s", len(ents), hanode.ActiveTarget), nil
+}
+
+// redeploy asks the API for the product's normal deployment of the plan in
+// force (a request file it takes at start) and waits for its report.
+func (r *run) redeploy(ctx context.Context, n hanode.Node, reason string) error {
+	if ok, why, err := r.converted(n); err != nil {
+		return err
+	} else if ok {
+		r.note("already deployed for the pair: %s", why)
+		return nil
+	}
+	if r.dry {
+		r.note("would write %s and restart %s: it deploys the core plan in force (Core setup's normal deployment) and reports in %s", hactl.RedeployRequestFile, APIUnit, hactl.RedeployStatusFile)
+		r.note("would wait until the deployment is done; a network change with risks waits for Keep on the Network page")
+		return nil
+	}
+	var id [6]byte
+	_, _ = rand.Read(id[:])
+	req := hactl.RedeployRequest{ID: hex.EncodeToString(id[:]), Reason: reason, Requested: r.env.Now().UTC()}
+	if _, err := r.remove(hactl.RedeployStatusFile); err != nil {
+		return err
+	}
+	if err := hactl.WriteJSON(r.path(hactl.RedeployRequestFile), req, 0o644); err != nil {
+		return err
+	}
+	r.note("wrote %s (request %s)", hactl.RedeployRequestFile, req.ID)
+	if _, err := r.cmd(ctx, "systemctl", "restart", APIUnit); err != nil {
+		return err
+	}
+	var last hactl.RedeployStatus
+	err := r.until(ctx, r.env.wait(r.env.DeployWait, 20*time.Minute), func() (bool, string, error) {
+		st, ok, err := hactl.ReadRedeployStatus(r.path(hactl.RedeployStatusFile))
+		if err != nil || !ok || st.ID != req.ID {
+			return false, "the API has not taken the request yet", nil
+		}
+		last = st
+		switch st.State {
+		case hactl.RedeployDone:
+			return true, "", nil
+		case hactl.RedeployFailed:
+			return false, "", fmt.Errorf("the deployment failed: %s", strings.TrimSpace(st.Error+" "+st.Detail))
+		}
+		why := fmt.Sprintf("deployment job %d running", st.JobID)
+		if st.Detail != "" {
+			why += ": " + st.Detail
+		}
+		return false, why, nil
+	})
+	if err != nil {
+		return err
+	}
+	r.note("deployed: %s", last.Detail)
+	ok, why, err := r.converted(n)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return fmt.Errorf("the deployment finished, but the node is not converted: %s", why)
+	}
+	r.note("converted: %s", why)
+	return nil
+}

@@ -33,6 +33,18 @@ func haUnitFiles(s core.Site) ([]core.File, error) {
 	return hanet.UnitFiles(enable), nil
 }
 
+// renderOptions are the node-local inputs of the core's rendering: on a node
+// of an HA pair the NFs read their own node's MongoDB directly (no replica
+// set discovery that could follow a primary to the peer). A single node
+// renders as before.
+func renderOptions() (core.RenderOptions, error) {
+	node, err := hanode.LoadOrNil(haNodePath)
+	if err != nil || node == nil {
+		return core.RenderOptions{}, err
+	}
+	return core.RenderOptions{DBURI: core.HADBURI}, nil
+}
+
 // File statuses in a preview.
 const (
 	StatusNew       = "new"
@@ -242,7 +254,12 @@ func (p *Provisioner) plan(ctx context.Context, s core.Site, st stored, admin ne
 	if core.HasErrors(pv.Problems) {
 		return pl, nil
 	}
-	files, err := core.Render(s)
+	opts, err := renderOptions()
+	if err != nil {
+		pv.Problems = append(pv.Problems, core.Problem{Field: "", Message: err.Error(), Severity: core.SeverityError})
+		return pl, nil
+	}
+	files, err := core.RenderWith(s, opts)
 	if err != nil {
 		pv.Problems = append(pv.Problems, core.Problem{Field: "", Message: err.Error(), Severity: core.SeverityError})
 		return pl, nil
@@ -287,7 +304,8 @@ func (p *Provisioner) plan(ctx context.Context, s core.Site, st stored, admin ne
 				liveContent, liveOK = live.Content, true
 			}
 		}
-		e, err := p.mergeEdits(ctx, f, liveContent, liveOK, slices.Contains(overwrite, f.Path), now)
+		// A standby node of an HA pair takes every file as rendered.
+		e, err := p.mergeEdits(ctx, f, liveContent, liveOK, slices.Contains(overwrite, f.Path) || standbyPlan(ctx), now)
 		if err != nil {
 			return nil, err
 		}

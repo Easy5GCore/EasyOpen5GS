@@ -84,13 +84,14 @@ func (h *HA) cost() int {
 func prefix32(a netip.Addr) string { return netip.PrefixFrom(a, 32).String() }
 
 // identity returns m with this node's own addresses: an address of the peer
-// (the model replicated from it) becomes this node's, the router ID is the
+// (management, transit, loopback: the model replicated from it) becomes this
+// node's, the router ID is the
 // transit address, the OSPF source address and the BGP update sources are
 // the node's loopback, and the loopback exists. m is not changed.
 func (h *HA) identity(m Model) Model {
 	n := h.Node
 	m = cloneHA(m)
-	swap := map[netip.Addr]netip.Addr{n.Peer.Transit: n.Transit, n.Peer.Loopback: n.Loopback}
+	swap := map[netip.Addr]netip.Addr{n.Peer.Management: n.Management, n.Peer.Transit: n.Transit, n.Peer.Loopback: n.Loopback}
 	for i := range m.Interfaces {
 		f := &m.Interfaces[i]
 		for j, a := range f.Addresses {
@@ -193,14 +194,14 @@ func RenderHA(m Model, h *HA) []Rendered {
 	}
 	m = h.identity(m)
 	out := render(m, h.floating(m))
-	out = append(out, h.linkFiles()...)
+	out = append(out, h.LinkFiles()...)
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out
 }
 
-// linkFiles are the pair link's networkd files: WireGuard ha0 to the
+// LinkFiles are the pair link's networkd files: WireGuard ha0 to the
 // peer's transit address, with the node-unique link /32s inside.
-func (h *HA) linkFiles() []Rendered {
+func (h *HA) LinkFiles() []Rendered {
 	n := h.Node
 	key, _ := wgPeerKey(n)
 	nd := &ini{}
@@ -261,14 +262,15 @@ func (h *HA) guardExtra() []netip.Prefix {
 }
 
 // renderHARules are the firewall rules of the pair link, inside the input
-// chain: WireGuard from the peer's transit address; on ha0 only the
-// heartbeat, MariaDB and MongoDB from the peer's link address.
+// chain: WireGuard from the peer's transit address; the heartbeat's
+// management path from the peer's management address to this node's; on
+// ha0 only the heartbeat, MariaDB and MongoDB from the peer's link address.
 func renderHARules(h *HA, w func(string, ...any)) {
 	n := h.Node
 	w("\t\tip saddr %s udp dport %d accept comment %q", n.Peer.Transit, hanode.WireGuardPort, "HA pair link (WireGuard)")
+	w("\t\tip saddr %s ip daddr %s udp dport %d accept comment %q", n.Peer.Management, n.Management, ha.HeartbeatPort, "HA heartbeat (management path)")
 	iif := fmt.Sprintf("iifname %q", hanode.LinkInterface)
 	w("\t\t%s ip saddr %s udp dport %d accept comment %q", iif, n.Peer.Link, ha.HeartbeatPort, "HA heartbeat")
-	w("\t\t%s ip saddr %s tcp dport %d accept comment %q", iif, n.Peer.Link, ha.HeartbeatPort, "HA heartbeat")
 	w("\t\t%s ip saddr %s tcp dport 3306 accept comment %q", iif, n.Peer.Link, "HA MariaDB replication")
 	w("\t\t%s ip saddr %s tcp dport 27017 accept comment %q", iif, n.Peer.Link, "HA MongoDB replication")
 	w("\t\t%s drop comment %q", iif, "HA pair link: nothing else")

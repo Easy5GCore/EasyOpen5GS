@@ -61,6 +61,7 @@ func main() {
 	cfgPath := flag.String("config", "", "configuration file (default /etc/easyopen5gs/easyopen5gs.yaml or $EASYOPEN5GS_CONFIG)")
 	showVersion := flag.Bool("version", false, "print the version and exit")
 	dumpSpec := flag.Bool("openapi", false, "print the OpenAPI document and exit")
+	renderStandby := flag.Bool("ha-render-standby", false, "render this standby HA node's files from the replicated data once and exit (easyopen5gs-ha-render.service)")
 	flag.Parse()
 	if *showVersion {
 		fmt.Println(version.Version, version.Commit)
@@ -73,6 +74,13 @@ func main() {
 			os.Exit(1)
 		}
 		os.Stdout.Write(append(b, '\n'))
+		return
+	}
+	if *renderStandby {
+		if err := runRenderStandby(*cfgPath); err != nil {
+			fmt.Fprintln(os.Stderr, "easyopen5gs-api:", err)
+			os.Exit(1)
+		}
 		return
 	}
 	if err := run(*cfgPath); err != nil {
@@ -158,22 +166,7 @@ func run(cfgPath string) error {
 	// The core provisioner (internal/provision) deploys the core plan; it
 	// needs the network service, whose services callback needs it.
 	var prov *provision.Provisioner
-	netSvc := network.NewService(database, agent, auditLog, func(ctx context.Context) network.Services {
-		out := network.Services{}
-		if host, port, err := net.SplitHostPort(cfg.HTTP.Listen); err == nil {
-			out.Bindings = append(out.Bindings, network.Binding{Address: host, UsedBy: "The EasyOpen5GS web UI", Proto: "tcp", Ports: port, From: network.FromMgmt})
-		}
-		// The core's listeners from the plan in force (or the plan a
-		// deployment is applying): the RAN-facing S1-MME, NGAP and GTP-U
-		// open to any source, everything else local to this host.
-		if prov != nil {
-			out.Bindings = append(out.Bindings, prov.FirewallBindings(ctx)...)
-			out.CorePeers = append(out.CorePeers, prov.FirewallPeers(ctx)...)
-			out.EPDGPeers, out.AAAPeers = prov.FirewallEPDG(ctx)
-			out.UEPools = append(out.UEPools, prov.FirewallUEPools(ctx)...)
-		}
-		return out
-	})
+	netSvc := network.NewService(database, agent, auditLog, netServices(cfg, &prov))
 	prov = provision.New(provision.Options{DB: database, Agent: agent, Traced: traced, Secrets: store, Jobs: runner, Audit: auditLog,
 		Engine: engine, Network: netSvc, Log: log, StateDir: cfg.StateDir, Listen: cfg.HTTP.Listen})
 	// The SGW-U and UPF files and the core plan agree on the data plane.
@@ -263,6 +256,19 @@ func run(cfgPath string) error {
 			return
 		}
 		engine.Watch(ctx, 20*time.Second)
+	}()
+	// High availability: the pairing commands ask for the normal
+	// deployment of the plan in force (a node that joined or left a pair
+	// renders differently); after a restore's redeployment, if any.
+	bg.Add(1)
+	go func() {
+		defer bg.Done()
+		select {
+		case <-restored:
+		case <-ctx.Done():
+			return
+		}
+		api.FinishHARedeploy(ctx, prov, runner, log)
 	}()
 	// Scheduled backups (ADR-0034): starts the jobs of the Backup & restore schedule.
 	bg.Add(1)
@@ -358,6 +364,26 @@ func run(cfgPath string) error {
 		return errModeChange
 	}
 	return nil
+}
+
+// netServices is what EasyOpen5GS listens on, for the network service's
+// checks and firewall: the web UI, and the core's listeners from the plan
+// in force (or the plan a deployment is applying): the RAN-facing S1-MME,
+// NGAP and GTP-U open to any source, everything else local to this host.
+func netServices(cfg appconfig.Config, prov **provision.Provisioner) func(ctx context.Context) network.Services {
+	return func(ctx context.Context) network.Services {
+		out := network.Services{}
+		if host, port, err := net.SplitHostPort(cfg.HTTP.Listen); err == nil {
+			out.Bindings = append(out.Bindings, network.Binding{Address: host, UsedBy: "The EasyOpen5GS web UI", Proto: "tcp", Ports: port, From: network.FromMgmt})
+		}
+		if p := *prov; p != nil {
+			out.Bindings = append(out.Bindings, p.FirewallBindings(ctx)...)
+			out.CorePeers = append(out.CorePeers, p.FirewallPeers(ctx)...)
+			out.EPDGPeers, out.AAAPeers = p.FirewallEPDG(ctx)
+			out.UEPools = append(out.UEPools, p.FirewallUEPools(ctx)...)
+		}
+		return out
+	}
 }
 
 // runStandby serves the standby node's API (see api.StandbyHandler): no

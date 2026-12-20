@@ -22,7 +22,7 @@ peer:
   transit: 198.51.100.231
   loopback: 203.0.113.30
   link: 203.0.113.31
-  vmid: 127
+  vmid: 202
 `
 
 func TestHAUnitFiles(t *testing.T) {
@@ -65,5 +65,26 @@ func TestHAUnitFiles(t *testing.T) {
 	}
 	if _, err := haUnitFiles(s); err == nil {
 		t.Fatal("an invalid node.yaml must fail the plan, not render a single node")
+	}
+}
+
+func TestHARenderOptions(t *testing.T) {
+	old := haNodePath
+	t.Cleanup(func() { haNodePath = old })
+	haNodePath = filepath.Join(t.TempDir(), "node.yaml")
+	if o, err := renderOptions(); err != nil || o != (core.RenderOptions{}) {
+		t.Fatalf("a single node renders with the default options: %+v %v", o, err)
+	}
+	if err := os.WriteFile(haNodePath, []byte(haNodeYAML), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if o, err := renderOptions(); err != nil || o.DBURI != core.HADBURI {
+		t.Fatalf("an HA node reads its own MongoDB directly: %+v %v", o, err)
+	}
+	if err := os.WriteFile(haNodePath, []byte("id: z\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := renderOptions(); err == nil {
+		t.Fatal("an invalid node.yaml must fail the plan")
 	}
 }

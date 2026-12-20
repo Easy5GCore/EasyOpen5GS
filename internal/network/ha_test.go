@@ -1,13 +1,17 @@
 package network
 
 import (
+	"context"
+	"maps"
 	"net/netip"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/Easy5GCore/EasyOpen5GS/internal/agentapi"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/ha"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/hanode"
 )
@@ -18,7 +22,7 @@ func haNodeB() hanode.Node {
 	a := netip.MustParseAddr
 	return hanode.Node{ID: hanode.B, Hostname: "core-b", Management: a("192.0.2.231"), Transit: a("198.51.100.231"), Loopback: a("203.0.113.30"), Link: a("203.0.113.31"),
 		Peer: hanode.Peer{ID: hanode.A, Hostname: "core-a", Management: a("192.0.2.229"), Transit: a("198.51.100.229"), Loopback: a("203.0.113.47"), Link: a("203.0.113.48"),
-			VMID: 124, WireGuardKey: "bnVtYmVyLW9uZS1wdWJsaWMta2V5LWZvci10ZXN0cy0xMjM="}}
+			VMID: 201, WireGuardKey: "bnVtYmVyLW9uZS1wdWJsaWMta2V5LWZvci10ZXN0cy0xMjM="}}
 }
 
 // haModelA is the core's network model as node A saved it.
@@ -134,7 +138,7 @@ Kind=wireguard
 Description=EasyOpen5GS HA pair link (encrypted)
 
 [WireGuard]
-PrivateKeyFile=/etc/easyopen5gs/ha/wg.key
+PrivateKeyFile=/etc/systemd/network/easyopen5gs-ha0.key
 ListenPort=51844
 
 [WireGuardPeer]
@@ -305,7 +309,7 @@ func TestHAFirewallPairLinkRules(t *testing.T) {
 	for _, want := range []string{
 		`ip saddr 198.51.100.229 udp dport 51844 accept comment "HA pair link (WireGuard)"`,
 		`iifname "ha0" ip saddr 203.0.113.48 udp dport 7843 accept comment "HA heartbeat"`,
-		`iifname "ha0" ip saddr 203.0.113.48 tcp dport 7843 accept comment "HA heartbeat"`,
+		`ip saddr 192.0.2.229 ip daddr 192.0.2.231 udp dport 7843 accept comment "HA heartbeat (management path)"`,
 		`iifname "ha0" ip saddr 203.0.113.48 tcp dport 3306 accept comment "HA MariaDB replication"`,
 		`iifname "ha0" ip saddr 203.0.113.48 tcp dport 27017 accept comment "HA MongoDB replication"`,
 		`iifname "ha0" drop comment "HA pair link: nothing else"`,
@@ -313,6 +317,9 @@ func TestHAFirewallPairLinkRules(t *testing.T) {
 		if !strings.Contains(rs, want) {
 			t.Errorf("firewall lacks %s\n%s", want, rs)
 		}
+	}
+	if strings.Contains(rs, "tcp dport 7843") {
+		t.Error("the heartbeat is UDP only")
 	}
 	if strings.Contains(RenderFirewall(m, nil, nil), "ha0") {
 		t.Error("a single node's firewall mentions ha0")
@@ -340,7 +347,7 @@ peer:
   transit: 198.51.100.229
   loopback: 203.0.113.47
   link: 203.0.113.48
-  vmid: 124
+  vmid: 201
 `
 	if err := os.WriteFile(HANodePath, []byte(yaml), 0o600); err != nil {
 		t.Fatal(err)
@@ -384,5 +391,93 @@ func TestServiceRendersForTheHost(t *testing.T) {
 	}
 	if in := (&Service{haLoad: func() (*HA, error) { return h, nil }}).frrInput(t.Context(), m, Admin{}); in.HA != h {
 		t.Fatal("deployments render FRR for the node")
+	}
+}
+
+// Node B renders the model node A saved with its own management address:
+// never the peer's (the same address on two hosts).
+func TestHAManagementAddressIsTheNodes(t *testing.T) {
+	files := named(RenderHA(haModelA(), &HA{Node: haNodeB()}))
+	mgmt := files[FilePrefix+"eth0.network"]
+	if !strings.Contains(mgmt, "Address=192.0.2.231/24\n") || strings.Contains(mgmt, "192.0.2.229") {
+		t.Fatalf("node b's management file:\n%s", mgmt)
+	}
+	for name, c := range files {
+		if err := haNodeB().CheckNetFile(name, c); err != nil {
+			t.Errorf("node b's own rendering is refused: %v", err)
+		}
+	}
+}
+
+// The standby renders the replicated model for itself (its identity, no
+// floating address, the pair link), never touches FRR, and keeps the change
+// only while its management address is still there.
+func TestApplyStandby(t *testing.T) {
+	h := &HA{Node: haNodeB()}
+	m := h.identity(haModelA())
+	mgmt := agentapi.NetAddr{CIDR: "192.0.2.231/24", Family: 4, Scope: "global"}
+	a := &txAgent{st: agentapi.NetState{Owned: false, Links: []agentapi.NetLink{
+		{Name: "eth0", Addresses: []agentapi.NetAddr{mgmt}}, {Name: "ens19"}}}}
+	s := &Service{agent: a}
+	res, err := s.applyStandby(t.Context(), m, h)
+	if err != nil || !res.Changed {
+		t.Fatalf("applyStandby: %+v %v", res, err)
+	}
+	if len(a.applied) != 1 {
+		t.Fatalf("%d applies", len(a.applied))
+	}
+	req := a.applied[0]
+	if req.Routing != nil {
+		t.Error("the standby rendering touched FRR")
+	}
+	if !req.Takeover || len(req.Reconfigure) == 0 {
+		t.Errorf("a fresh standby takes the network over: takeover %t, reconfigure %v", req.Takeover, req.Reconfigure)
+	}
+	files := map[string]string{}
+	for _, f := range req.Files {
+		files[f.Name] = f.Content
+		if err := h.Node.CheckNetFile(f.Name, f.Content); err != nil {
+			t.Errorf("the agent would refuse %s: %v", f.Name, err)
+		}
+	}
+	if files[FilePrefix+"ha0.netdev"] == "" || !strings.Contains(files[FilePrefix+"ens19.network"], "198.51.100.231/24") {
+		t.Errorf("files: %v", slices.Collect(maps.Keys(files)))
+	}
+	if a.txs[0].Status != "committed" {
+		t.Fatalf("not kept: %s", a.txs[0].Status)
+	}
+	// Again with the files in place: nothing to do.
+	a.st.Owned = true
+	for _, f := range req.Files {
+		a.st.ManagedFiles = append(a.st.ManagedFiles, agentapi.NetFile{Name: f.Name, Content: f.Content})
+	}
+	if res, err := s.applyStandby(t.Context(), m, h); err != nil || res.Changed || len(a.applied) != 1 {
+		t.Fatalf("second run: %+v %v (%d applies)", res, err, len(a.applied))
+	}
+}
+
+func TestApplyStandbyRollsBackWithoutManagement(t *testing.T) {
+	h := &HA{Node: haNodeB()}
+	a := &txAgent{st: agentapi.NetState{Owned: true, Links: []agentapi.NetLink{{Name: "eth0"}, {Name: "ens19"}}}}
+	s := &Service{agent: a}
+	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+	defer cancel()
+	if _, err := s.applyStandby(ctx, h.identity(haModelA()), h); err == nil {
+		t.Fatal("kept a change that lost the management address")
+	}
+	if a.txs[0].Status != "rolled_back" {
+		t.Fatalf("status %s, want rolled_back", a.txs[0].Status)
+	}
+}
+
+func TestApplyStandbyRefusesMissingInterfaces(t *testing.T) {
+	h := &HA{Node: haNodeB()}
+	a := &txAgent{st: agentapi.NetState{Owned: true, Links: []agentapi.NetLink{{Name: "eth0"}}}}
+	s := &Service{agent: a}
+	if _, err := s.applyStandby(t.Context(), h.identity(haModelA()), h); err == nil || !strings.Contains(err.Error(), "ens19") {
+		t.Fatalf("err %v, want the missing interface named", err)
+	}
+	if len(a.applied) != 0 {
+		t.Fatal("applied despite a missing interface")
 	}
 }

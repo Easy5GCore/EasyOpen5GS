@@ -128,6 +128,15 @@ func linkAddrs(iface string) ([]netip.Addr, error) {
 
 const dropinName = "ha.conf"
 
+// DropinPath is where the floating addresses of the persistent .network file
+// named file live while the node is active (dir: Paths.DropinDir).
+func DropinPath(dir, file string) string { return filepath.Join(dir, file+".d", dropinName) }
+
+// DropinContent is the drop-in of a link's floating addresses, exactly as
+// activation writes it (so a drop-in written by the pairing is not
+// rewritten by the controller).
+func DropinContent(addrs []string) string { return dropin(addrs) }
+
 // ApplyRole makes the host match role. RoleActive is activation with the
 // given floating-interface OSPF cost; RoleStandby and RoleFault give
 // everything back. It can be called again and again.

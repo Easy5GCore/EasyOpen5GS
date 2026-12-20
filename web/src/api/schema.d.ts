@@ -6506,6 +6506,8 @@ export interface components {
         HAPeerView: {
             bad_mac: boolean;
             health: components["schemas"]["HAHealth"];
+            lost: boolean;
+            maintenance: boolean;
             management: string;
             node: string;
             ospf: components["schemas"]["HAOSPF"];
@@ -6517,6 +6519,7 @@ export interface components {
             seen_mgmt: string;
             /** Format: int64 */
             term: number;
+            unseeded?: boolean;
             vm_state?: string;
         };
         HAPosition: {
@@ -6546,6 +6549,8 @@ export interface components {
             term: number;
         };
         HAStatus: {
+            detail?: string;
+            fence_error?: string;
             health: components["schemas"]["HAHealth"];
             last_transition: components["schemas"]["HATransition"];
             maintenance: boolean;
@@ -6556,6 +6561,7 @@ export interface components {
             role: string;
             /** Format: int64 */
             term: number;
+            unseeded?: boolean;
             /** Format: date-time */
             updated: string;
         };

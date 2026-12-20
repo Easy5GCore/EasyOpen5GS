@@ -6015,6 +6015,12 @@
           "health": {
             "$ref": "#/components/schemas/HAHealth"
           },
+          "lost": {
+            "type": "boolean"
+          },
+          "maintenance": {
+            "type": "boolean"
+          },
           "management": {
             "type": "string"
           },
@@ -6043,6 +6049,9 @@
             "minimum": 0,
             "type": "integer"
           },
+          "unseeded": {
+            "type": "boolean"
+          },
           "vm_state": {
             "type": "string"
           }
@@ -6055,6 +6064,8 @@
           "seen_link",
           "seen_mgmt",
           "bad_mac",
+          "lost",
+          "maintenance",
           "position",
           "ospf",
           "health"
@@ -6125,6 +6136,12 @@
       "HAStatus": {
         "additionalProperties": false,
         "properties": {
+          "detail": {
+            "type": "string"
+          },
+          "fence_error": {
+            "type": "string"
+          },
           "health": {
             "$ref": "#/components/schemas/HAHealth"
           },
@@ -6153,6 +6170,9 @@
             "format": "int64",
             "minimum": 0,
             "type": "integer"
+          },
+          "unseeded": {
+            "type": "boolean"
           },
           "updated": {
             "format": "date-time",

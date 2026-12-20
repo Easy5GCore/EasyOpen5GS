@@ -17,7 +17,9 @@
 #
 # Running it again upgrades EasyOpen5GS in place: configuration, the database,
 # the encryption key and a deployed core are kept. Only the EasyOpen5GS API and
-# agent restart; running core services are not touched.
+# agent restart; running core services are not touched. On a node of an HA
+# pair the pair is in maintenance mode for the upgrade (roles frozen), and the
+# HA controller restarts only when its binary or unit changed.
 #
 # OS updates: Ubuntu keeps installing security updates by itself, but the
 # installer makes needrestart list instead of restart and stops unattended-
@@ -149,6 +151,38 @@ if [ "$ASSUME_YES" -eq 0 ] && [ -t 0 ]; then
 	case "$ok" in y | Y | yes | YES) ;; *) die "cancelled" ;; esac
 fi
 
+# ------------------------------------------------------------- HA pair
+
+# A node of an HA pair (it has a node identity): freeze the pair's roles for
+# the upgrade, through the HA controller's control socket. The mode reaches
+# the peer with the next heartbeat and is lifted at the end. If the
+# controller is not running there is nothing to freeze.
+HA_NODE=/etc/easyopen5gs/node.yaml
+HA_SOCK=/run/easyopen5gs/ha/control.sock
+HA_MAINT=0
+ha_maintenance() {
+	curl -sf --max-time 10 --unix-socket "$HA_SOCK" -X POST -H 'Content-Type: application/json' \
+		-d "{\"on\": $1}" http://ha/maintenance >>"$LOG" 2>&1
+}
+ha_note_on_exit() {
+	local rc=$?
+	if [ "$rc" -ne 0 ] && [ "$HA_MAINT" -eq 1 ]; then
+		echo "install: the HA pair is still in maintenance mode (no automatic failover)." >&2
+		echo "  Take it out when done: System > High availability, or" >&2
+		echo "  curl --unix-socket $HA_SOCK -X POST -d '{\"on\": false}' http://ha/maintenance" >&2
+	fi
+}
+trap ha_note_on_exit EXIT
+if [ -f "$HA_NODE" ] && [ -S "$HA_SOCK" ]; then
+	step "HA pair: maintenance mode for the upgrade (roles frozen)"
+	ha_maintenance true || die "the HA controller did not accept maintenance mode: fix it (journalctl -u easyopen5gs-ha) or stop easyopen5gs-ha.service first"
+	HA_MAINT=1
+fi
+# The controller runs the agent binary: restart it only when that or its
+# unit changes (a restart is harmless, but there is no reason for one).
+ha_fingerprint() { { cat /usr/bin/easyopen5gs-agent /etc/systemd/system/easyopen5gs-ha.service 2>/dev/null || true; } | sha256sum | cut -d' ' -f1; }
+HA_BEFORE=$(ha_fingerprint)
+
 # ------------------------------------------------------------- OS update policy
 
 # Ubuntu's automatic updates keep installing security fixes, but nothing may
@@ -172,7 +206,8 @@ APT=(apt-get -y -q -o DPkg::Lock::Timeout=900 -o Dpkg::Options::=--force-confdef
 # sqlite3: full backups copy Grafana's database with SQLite's online backup (ADR-0032).
 # iperf3: the built-in iperf3 server runs the Ubuntu package's binary (3.20 on 26.04, with --json-stream)
 # from the agent's own unit, so the package's daemon stays off (see below).
-HOST_PKGS=(mariadb-server chrony nftables iproute2 ca-certificates curl gnupg tcpdump software-properties-common sqlite3 iperf3)
+# wireguard-tools: wg(8) shows the HA pair link (systemd-networkd runs it).
+HOST_PKGS=(mariadb-server chrony nftables iproute2 ca-certificates curl gnupg tcpdump software-properties-common sqlite3 iperf3 wireguard-tools)
 
 # Installed, held or not: a rerun holds the Open5GS packages ("hold ok
 # installed"), and must not take them for a first install.
@@ -239,7 +274,7 @@ getent group easyopen5gs >/dev/null || run groupadd --system easyopen5gs
 getent passwd easyopen5gs >/dev/null ||
 	run useradd --system --gid easyopen5gs --home-dir /var/lib/easyopen5gs --shell /usr/sbin/nologin easyopen5gs
 run install -m 0755 "$HERE"/bin/easyopen5gs-api "$HERE"/bin/easyopen5gs-agent "$HERE"/bin/easyopen5gsctl /usr/bin/
-run install -m 0644 "$HERE"/packaging/systemd/*.service /etc/systemd/system/
+run install -m 0644 "$HERE"/packaging/systemd/*.service "$HERE"/packaging/systemd/*.timer /etc/systemd/system/
 run install -d -m 0750 -o root -g easyopen5gs /etc/easyopen5gs
 run install -d -m 0700 /etc/easyopen5gs/credentials
 run install -d -m 0750 -o easyopen5gs -g easyopen5gs /var/lib/easyopen5gs
@@ -266,9 +301,23 @@ run sh -c "mariadb < '$HERE/packaging/sql/bootstrap.sql'"
 step "Installing Prometheus and Grafana (dashboards)"
 run bash "$HERE/packaging/observability/install-observability.sh"
 run systemctl daemon-reload
-run systemctl enable easyopen5gs-net-guard.service easyopen5gs-firewall.service easyopen5gs-ranblock.service easyopen5gs-agent.service easyopen5gs-api.service
+run systemctl enable easyopen5gs-net-guard.service easyopen5gs-firewall.service easyopen5gs-ranblock.service easyopen5gs-agent.service easyopen5gs-api.service easyopen5gs-ha.service
 run systemctl restart easyopen5gs-agent.service
 run systemctl restart easyopen5gs-api.service
+# The HA controller (only on a node of a pair: the unit's condition) keeps
+# running through an upgrade unless its binary or unit changed.
+if [ -f "$HA_NODE" ]; then
+	if ! systemctl is-active --quiet easyopen5gs-ha.service; then
+		run systemctl start easyopen5gs-ha.service
+	elif [ "$(ha_fingerprint)" != "$HA_BEFORE" ]; then
+		run systemctl restart easyopen5gs-ha.service
+	else
+		note "HA controller unchanged: left running"
+	fi
+	# The standby keeps its files rendered from the replicated data (the
+	# service skips itself on the active node).
+	run systemctl enable --now easyopen5gs-ha-render.timer
+fi
 # The speed test page runs the agent binary too, from a unit the agent writes
 # when the Speed test card is applied: restart it if it runs, or it keeps
 # serving the replaced build.
@@ -293,6 +342,17 @@ for _ in $(seq 1 60); do
 	sleep 1
 done
 [ "${ready:-0}" -eq 1 ] || die "the web UI did not come up: journalctl -u easyopen5gs-api -u easyopen5gs-agent"
+
+# Lift the HA pair's maintenance mode (the controller may have restarted:
+# wait for its socket).
+if [ "$HA_MAINT" -eq 1 ]; then
+	step "HA pair: leaving maintenance mode"
+	for _ in $(seq 1 30); do
+		[ -S "$HA_SOCK" ] && ha_maintenance false && { HA_MAINT=0; break; }
+		sleep 1
+	done
+	[ "$HA_MAINT" -eq 0 ] || die "could not take the HA pair out of maintenance mode"
+fi
 
 echo
 echo "${bold}EasyOpen5GS is installed.${reset}"

@@ -1,8 +1,8 @@
 # High availability
 
-> **Being built.** The pieces described here land in stages: the API's standby mode and the
-> High availability page come first; the controller, the replication and the pairing wizard
-> follow. A host without a node identity is a single node and behaves exactly as before.
+> **Being built.** The API's standby mode, the High availability page, the controller, the
+> replication and command-line pairing are in place; the pairing wizard follows. A host without a
+> node identity is a single node and behaves exactly as before.
 
 EasyOpen5GS can run as a pair of two hosts: one **active**, one **standby**. The active node runs
 the core and holds its service addresses; the standby keeps a copy of the configuration and the
@@ -74,6 +74,64 @@ itself in normal mode, and the other way round.
 
 ## Pairing
 
-Adding a standby node from the GUI (a fresh install, a one-time code, a clone through backup and
-restore, keys for the pair link and the replication) is **being built**. This guide will describe
-it when it ships.
+Pairing from the GUI is **being built**. Until it ships, a pair is made on the command line, as
+root, with `easyopen5gs-agent ha`. Every command is idempotent (run it again after a failure and
+it goes on from where it stopped) and takes `--dry-run`, which changes nothing and prints every
+step. No command prints a secret: the files that hold one are named, never shown.
+
+Both nodes run the same EasyOpen5GS version, have the same interface names (management and
+transit), and reach each other on the transit network (WireGuard, UDP 51844) and on management
+(heartbeats, UDP 7843). Node **a** is the node the pair is made from; node **b** is a freshly
+installed host.
+
+| # | Where | Command | What it does |
+|---|---|---|---|
+| 1 | node b | `easyopen5gs-agent ha keygen` | Makes node b's WireGuard key and prints its public key. |
+| 2 | node a | `easyopen5gs-agent ha adopt --management … --transit … --loopback … --link … --vmid … --peer-management … --peer-transit … --peer-loopback … --peer-link … --peer-vmid … --peer-wireguard-key KEY --fence-env FILE` | Converts the live single node into node a while it keeps serving (below). |
+| 3 | node a | `easyopen5gs-agent ha bundle --out FILE` | Writes the pair bundle for node b (mode 0600): the pair key, the replication passwords, the key-encryption key, the core CA, node b's fencing settings and both identities. |
+| 4 | | `scp FILE root@node-b:` | The bundle travels only over SSH. |
+| 5 | node b | `easyopen5gs-agent ha join --bundle FILE` | Makes node b the standby (below). Delete every copy of the bundle afterwards. |
+| 6 | both | `easyopen5gs-agent ha status` | Shows the role, the peer, health, OSPF and the replication position. |
+
+The fencing settings (`--fence-env`) are a `KEY=VALUE` file with `PVE_API_URL`, `PVE_NODE`,
+`PVE_TOKEN_ID`, `PVE_TOKEN_SECRET` and `PVE_CERT_SHA256`; the `--fence-*` flags override single
+values. The token secret is never a command-line argument.
+
+**`ha adopt`** converts a node that serves, in this order:
+
+1. Checks the host (the addresses given are its own; no network change waits for Keep).
+2. Writes the node identity, the WireGuard key, the pair key and the fencing settings.
+3. Writes the service (floating) addresses under `/run` exactly as the persistent files carry
+   them, and the active marker, before anything takes them out of the persistent files; brings
+   up the pair link. Nothing goes down.
+4. Configures MariaDB (binary log, GTID) and MongoDB (replica set `rs0`): both restart once, a few
+   seconds.
+5. Makes both databases primary (MongoDB's one-member replica set is initiated).
+6. Starts the HA controller, which resumes as active: an active node without a peer stays active.
+7. Restarts the web UI in paired mode, which deploys the core plan in force through the normal
+   deployment: the persistent files lose the floating addresses, the services move into
+   `easyopen5gs-ha-active.target`, the NFs that read subscribers switch to their own node's
+   MongoDB (they restart), and FRR takes the HA rendering through its reload delta. A network
+   change with risks waits for **Keep** on the Network page, as every deployment does.
+
+**`ha join`** makes a fresh node the standby: it writes the identity and the secrets from the
+bundle, brings up its transit address and the pair link, configures the databases as replicas,
+starts the controller as standby and waits until the active node has seeded its databases (a
+joined node asks for its first seed in its heartbeats; it never promotes before it has the data),
+then renders its files from the replicated data (`easyopen5gs-ha-render.service`; a timer keeps
+them current). Nothing in the active target starts on the standby.
+
+There is no `ha leave` yet. To turn the active node back into a single node, as root:
+
+1. `systemctl disable --now easyopen5gs-ha.service easyopen5gs-ha-render.timer` (stopping the
+   controller changes nothing on the host).
+2. Remove `/etc/easyopen5gs/node.yaml` and `/etc/easyopen5gs/ha/`.
+3. Remove the HA unit drop-ins (`/etc/systemd/system/*.service.d/20-easyopen5gs-ha.conf`),
+   `/etc/systemd/system/easyopen5gs-ha-active.target` and its `.wants` directory, then
+   `systemctl daemon-reload`.
+4. Deploy the core plan again from **Core setup**: the persistent files get the service addresses
+   back, the services are enabled at boot again and the NFs return to the default MongoDB address.
+5. Reboot, so nothing under `/run` remains. The databases keep their pair settings (binary log,
+   replica set `rs0` with one member), which is harmless on one node.
+
+Do the same on the standby, or reinstall it.

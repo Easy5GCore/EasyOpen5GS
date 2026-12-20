@@ -34,7 +34,7 @@ peer:
   transit: 198.51.100.11
   loopback: 198.51.100.111
   link: 192.0.2.111
-  vmid: 128
+  vmid: 202
 `
 
 // haFixture is a paired node with a fake controller on its control socket.
