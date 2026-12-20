@@ -187,3 +187,135 @@ func SuggestCPUs(total int, avoid []int) (workers int, cpus []int) {
 	sort.Ints(cpus)
 	return want, cpus
 }
+
+// TopoCore is one physical core for the topology-aware suggestion: its
+// online logical CPUs (SMT threads) and its NUMA node.
+type TopoCore struct {
+	Node int
+	CPUs []int
+}
+
+// byFirstCPU returns the cores with at least one CPU, each with its CPUs
+// sorted, ordered by their lowest CPU number.
+func byFirstCPU(cores []TopoCore) []TopoCore {
+	out := make([]TopoCore, 0, len(cores))
+	for _, c := range cores {
+		if len(c.CPUs) == 0 {
+			continue
+		}
+		cpus := slices.Clone(c.CPUs)
+		slices.Sort(cpus)
+		out = append(out, TopoCore{Node: c.Node, CPUs: cpus})
+	}
+	slices.SortFunc(out, func(a, b TopoCore) int { return a.CPUs[0] - b.CPUs[0] })
+	return out
+}
+
+// reservedCores is how many of the cores (ordered by their lowest CPU) the
+// control plane keeps: enough whole cores to hold ReservedCPUs of the
+// host's logical CPUs, so CPU 0's core and its SMT siblings are always kept.
+func reservedCores(cores []TopoCore) int {
+	total := 0
+	for _, c := range cores {
+		total += len(c.CPUs)
+	}
+	want, n, got := ReservedCPUs(total), 0, 0
+	for _, c := range cores {
+		if got >= want {
+			break
+		}
+		got += len(c.CPUs)
+		n++
+	}
+	return n
+}
+
+// ReservedOnTopology is the CPUs kept free for the control plane and the
+// rest of the host: every thread of the first physical cores (counted from
+// CPU 0's) that hold ReservedCPUs of the host's logical CPUs. On a host
+// without SMT it is the same as the first ReservedCPUs CPUs.
+func ReservedOnTopology(cores []TopoCore) []int {
+	cs := byFirstCPU(cores)
+	var out []int
+	for _, c := range cs[:reservedCores(cs)] {
+		out = append(out, c.CPUs...)
+	}
+	slices.Sort(out)
+	return out
+}
+
+// SuggestOnTopology proposes a worker count and CPU list for a native data
+// plane on a host with these physical cores: one worker per physical core
+// (its lowest thread), never on the cores kept for the control plane
+// (ReservedOnTopology) nor on a core that holds a CPU of avoid (the other
+// function's workers, CPUs the control plane is pinned to). Cores on node
+// (the NUMA node of the function's NIC; -1: no preference) come first, then
+// the other nodes by id. want is the worker count (0: up to four); fewer
+// when fewer cores are free. Like SuggestCPUs it takes the first run of
+// neighbouring free cores when there is one, else the first free ones. It
+// returns nothing when no core is free.
+func SuggestOnTopology(cores []TopoCore, node, want int, avoid []int) (workers int, cpus []int) {
+	cs := byFirstCPU(cores)
+	cs = cs[reservedCores(cs):]
+	slices.SortStableFunc(cs, func(a, b TopoCore) int {
+		ra, rb := a.Node != node, b.Node != node
+		switch {
+		case ra != rb && !ra:
+			return -1
+		case ra != rb:
+			return 1
+		}
+		return a.Node - b.Node
+	})
+	taken := make([]bool, len(cs))
+	free := 0
+	for i, c := range cs {
+		taken[i] = slices.ContainsFunc(c.CPUs, func(x int) bool { return slices.Contains(avoid, x) })
+		if !taken[i] {
+			free++
+		}
+	}
+	if free == 0 {
+		return 0, nil
+	}
+	if want <= 0 {
+		want = 4
+	}
+	want = min(want, free, 32)
+	// The first run of want neighbouring free cores (neighbours in the
+	// order above, so the run never jumps over the other function).
+	for i := 0; i+want <= len(cs); i++ {
+		if !slices.Contains(taken[i:i+want], true) {
+			for _, c := range cs[i : i+want] {
+				cpus = append(cpus, c.CPUs[0])
+			}
+			return want, cpus
+		}
+	}
+	for i, c := range cs {
+		if !taken[i] && len(cpus) < want {
+			cpus = append(cpus, c.CPUs[0])
+		}
+	}
+	return want, cpus
+}
+
+// LayoutWant is one function's part of SuggestLayout.
+type LayoutWant struct {
+	On      bool // the function runs (the SGW-U only with 4G)
+	Node    int  // NUMA node of its NIC; -1: none
+	Workers int  // 0: up to four
+}
+
+// SuggestLayout proposes both functions' workers together: the UPF first,
+// then the SGW-U on other cores. avoid is left out for both (CPUs the
+// control plane is pinned to).
+func SuggestLayout(cores []TopoCore, upf, sgwu LayoutWant, avoid []int) (upfWorkers int, upfCPUs []int, sgwuWorkers int, sgwuCPUs []int) {
+	if upf.On {
+		upfWorkers, upfCPUs = SuggestOnTopology(cores, upf.Node, upf.Workers, avoid)
+	}
+	if sgwu.On {
+		sgwuWorkers, sgwuCPUs = SuggestOnTopology(cores, sgwu.Node, sgwu.Workers, append(slices.Clone(avoid), upfCPUs...))
+	}
+	return
+}

@@ -3,6 +3,7 @@ package provision
 import (
 	"context"
 	"reflect"
+	"slices"
 
 	"github.com/Easy5GCore/EasyOpen5GS/internal/configengine"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/core"
@@ -108,27 +109,100 @@ func followPerformance(st stored, nf string, perf core.Performance) (stored, boo
 // CPUSuggestion is a worker count and CPU list for a native SGW-U or UPF.
 type CPUSuggestion struct {
 	CPUs        int   `json:"cpus" doc:"This host's CPU count (0: unknown)"`
-	Reserved    int   `json:"reserved" doc:"The first CPUs kept free for the control plane and the rest of the host"`
+	Reserved    int   `json:"reserved" doc:"How many CPUs are kept free for the control plane and the rest of the host (reserved_cpus lists them)"`
 	Workers     int   `json:"workers" doc:"Suggested workers (0: no CPU is free)"`
 	CPUAffinity []int `json:"cpu_affinity" doc:"Suggested CPU list, one per worker, avoiding the reserved CPUs and the avoid list"`
+	// The topology-aware parts.
+	ReservedCPUs []int     `json:"reserved_cpus" doc:"The CPUs kept free for the control plane and the rest of the host: every thread of the first physical cores, counted from CPU 0's (without SMT: CPU 0 to reserved-1)"`
+	Topology     bool      `json:"topology" doc:"The suggestion used this host's physical cores and NUMA nodes (one worker per physical core, the NIC's node first); false: CPU numbers only"`
+	NUMANode     int       `json:"numa_node" doc:"The NUMA node preferred for nf, its NIC's; -1: no preference (one node, or the NIC's node is unknown)"`
+	Layout       CPULayout `json:"layout" doc:"Both functions placed together from scratch (the UPF first, then the SGW-U on other cores), ignoring avoid: what Use suggested layout applies"`
+}
+
+// CPULayout is a suggestion for both data-plane functions.
+type CPULayout struct {
+	UPF  FnCPUs `json:"upf"`
+	SGWU FnCPUs `json:"sgwu" doc:"Workers 0 and no CPUs when the draft has no 4G"`
+}
+
+// FnCPUs is one function's part of a CPULayout.
+type FnCPUs struct {
+	Workers     int   `json:"workers"`
+	CPUAffinity []int `json:"cpu_affinity"`
+	NUMANode    int   `json:"numa_node" doc:"Its NIC's NUMA node, preferred (-1: none)"`
+}
+
+// CPUSuggestRequest is what GET /core/cpu-suggestion asks.
+type CPUSuggestRequest struct {
+	Avoid []int  // the other function's pinned CPUs
+	NF    string // "upf" (default) or "sgwu": whose NIC's NUMA node comes first
+	// Workers is the worker count wanted for nf (0: up to four); UPFWorkers
+	// and SGWUWorkers the same for the layout.
+	Workers, UPFWorkers, SGWUWorkers int
 }
 
 // SuggestCPUs works out a CPU list for a native data plane on this host,
-// leaving out avoid (the other function's pinned CPUs).
-func (p *Provisioner) SuggestCPUs(ctx context.Context, avoid []int) (*CPUSuggestion, error) {
+// leaving out req.Avoid (the other function's pinned CPUs). With f (this
+// host's cores, NUMA nodes and NICs) it places one worker per physical core
+// on the NIC's node first and leaves out the CPUs the control plane is
+// pinned to; without, it uses the CPU count only.
+func (p *Provisioner) SuggestCPUs(ctx context.Context, req CPUSuggestRequest, f *CPUFacts) (*CPUSuggestion, error) {
 	h, err := p.HostFacts(ctx)
 	if err != nil {
 		return nil, err
 	}
-	s := &CPUSuggestion{CPUs: h.CPUs, CPUAffinity: []int{}}
-	if h.CPUs <= 0 {
-		return s, nil
+	with4G := true
+	if st, ok, err := p.load(ctx); err == nil && ok {
+		with4G = core.Has4G(st.Site.CoreType)
 	}
-	s.Reserved = core.ReservedCPUs(h.CPUs)
-	w, c := core.SuggestCPUs(h.CPUs, avoid)
+	return suggestCPUs(h.CPUs, req, f, with4G), nil
+}
+
+// suggestCPUs is SuggestCPUs on a host with cpus CPUs.
+func suggestCPUs(cpus int, req CPUSuggestRequest, f *CPUFacts, with4G bool) *CPUSuggestion {
+	s := &CPUSuggestion{CPUs: cpus, CPUAffinity: []int{}, ReservedCPUs: []int{}, NUMANode: -1,
+		Layout: CPULayout{UPF: FnCPUs{CPUAffinity: []int{}, NUMANode: -1}, SGWU: FnCPUs{CPUAffinity: []int{}, NUMANode: -1}}}
+	if f != nil && len(f.Cores) == 0 {
+		f = nil
+	}
+	if cpus <= 0 && f == nil {
+		return s
+	}
+	s.ReservedCPUs = ReservedFor(f, cpus)
+	s.Reserved = len(s.ReservedCPUs)
+	fill := func(dst *[]int, src []int) {
+		if src != nil {
+			*dst = src
+		}
+	}
+	if f == nil {
+		w, c := core.SuggestCPUs(cpus, req.Avoid)
+		s.Workers = w
+		fill(&s.CPUAffinity, c)
+		uw, uc := core.SuggestCPUs(cpus, nil)
+		s.Layout.UPF.Workers = uw
+		fill(&s.Layout.UPF.CPUAffinity, uc)
+		if with4G {
+			sw, sc := core.SuggestCPUs(cpus, uc)
+			s.Layout.SGWU.Workers = sw
+			fill(&s.Layout.SGWU.CPUAffinity, sc)
+		}
+		return s
+	}
+	s.Topology = true
+	s.NUMANode = f.UPFNode
+	if req.NF == "sgwu" {
+		s.NUMANode = f.SGWUNode
+	}
+	w, c := core.SuggestOnTopology(f.Cores, s.NUMANode, req.Workers, append(slices.Clone(req.Avoid), f.ControlPinned...))
 	s.Workers = w
-	if c != nil {
-		s.CPUAffinity = c
-	}
-	return s, nil
+	fill(&s.CPUAffinity, c)
+	uw, uc, sw, sc := core.SuggestLayout(f.Cores,
+		core.LayoutWant{On: true, Node: f.UPFNode, Workers: req.UPFWorkers},
+		core.LayoutWant{On: with4G, Node: f.SGWUNode, Workers: req.SGWUWorkers}, f.ControlPinned)
+	s.Layout.UPF = FnCPUs{Workers: uw, CPUAffinity: []int{}, NUMANode: f.UPFNode}
+	fill(&s.Layout.UPF.CPUAffinity, uc)
+	s.Layout.SGWU = FnCPUs{Workers: sw, CPUAffinity: []int{}, NUMANode: f.SGWUNode}
+	fill(&s.Layout.SGWU.CPUAffinity, sc)
+	return s
 }

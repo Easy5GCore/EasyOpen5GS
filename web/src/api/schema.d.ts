@@ -1224,7 +1224,7 @@ export interface paths {
         };
         /**
          * A worker count and CPU list for a native SGW-U or UPF on this host
-         * @description Uses this host's CPU count. It leaves out the first CPUs kept for the control plane (CPU 0-1 on small hosts, about a quarter on large ones) and the CPUs in avoid, and proposes up to four workers on neighbouring CPUs. For example, 12 CPUs with the UPF on 4-7: the SGW-U gets 8-11.
+         * @description Uses this host's physical cores and NUMA nodes (from /sys): one worker per physical core, on the NUMA node of the function's NIC first. It leaves out the cores kept for the control plane (CPU 0's core and the next ones, about a quarter of the CPUs on large hosts, CPU 0-1 on small ones), the CPUs the control plane is pinned to, and the cores holding a CPU in avoid, and proposes up to four workers on neighbouring cores. For example, 12 CPUs without SMT and the UPF on 4-7: the SGW-U gets 8-11. layout places both functions from scratch (Use suggested layout on the System page). When the topology can't be read, the CPU count alone is used (topology false).
          */
         get: operations["getCoreCPUSuggestion"];
         put?: never;
@@ -3742,6 +3742,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/system/cpu": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * This host's CPU and NUMA topology, its data NICs and where the user plane runs
+         * @description Read from the local /sys and /proc only, never from a hypervisor: inside a VM this is the topology the hypervisor presents. topology: sockets (physical_package_id), NUMA nodes, physical cores (core_id, thread_siblings) and logical CPUs, online, offline and isolated CPUs, memory per node. nics: each device-backed interface's NUMA node (-1: unknown), queues and queue IRQs with their smp_affinity_list, and the roles the core plan gives it (s1u, n3, n6). threads: the UPF's and SGW-U's main threads and workers (glbx-fwd-N, glbx-relay-N) with the CPUs each may run on and the one it last ran on, then the other Open5GS functions (control) and MongoDB (database). usage: per-CPU utilisation from /proc/stat over the last sample. Pinning is changed in the core plan (upf.cpu_affinity, sgwu.cpu_affinity); control-plane pinning and IRQ affinity are shown only.
+         */
+        get: operations["getSystemCPU"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/system/host": {
         parameters: {
             query?: never;
@@ -4641,6 +4661,67 @@ export interface components {
             /** @description The subscribers' IMSIs */
             imsis: string[];
         };
+        CPU: {
+            /**
+             * Format: int64
+             * @description core_id within its socket (and die); -1: unknown (offline)
+             */
+            core_id: number;
+            /**
+             * Format: int64
+             * @description die_id; 0 when the kernel has none
+             */
+            die: number;
+            /** Format: int64 */
+            id: number;
+            isolated: boolean;
+            /**
+             * Format: int64
+             * @description NUMA node; -1: unknown
+             */
+            node: number;
+            online: boolean;
+            /** @description thread_siblings_list: the logical CPUs of its physical core, itself included */
+            siblings: number[];
+            /**
+             * Format: int64
+             * @description physical_package_id; -1: unknown (offline)
+             */
+            socket: number;
+        };
+        CPUMapView: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/CPUMapView.json
+             */
+            readonly $schema?: string;
+            /** @description The CPUs the control-plane functions and MongoDB are restricted to, when any of them is; empty: they may run on any CPU */
+            control_pinned: number[];
+            /** @description The interfaces the core plan carries the user plane on */
+            interfaces: components["schemas"]["CoreDataPlaneIfs"];
+            /** @description Network interfaces backed by a device (a NIC, or a VLAN, bond or bridge over one), by name */
+            nics: components["schemas"]["CpuNIC"][];
+            /** @description What could not be read (the rest is still shown) */
+            problems: string[];
+            /** @description The CPUs kept free for the control plane and the rest of the host: every thread of the first physical cores, counted from CPU 0's. The CPU suggestion leaves them out */
+            reserved_cpus: number[];
+            /** @description The UPF's and SGW-U's main threads and workers, then one entry per other Open5GS process and MongoDB */
+            threads: components["schemas"]["CpuThread"][];
+            topology: components["schemas"]["CpuTopology"];
+            /** @description Per-CPU utilisation over the last sample, by CPU number (online CPUs only) */
+            usage: components["schemas"]["CPUUsage"][];
+            virtualization: components["schemas"]["CpuVirt"];
+        };
+        CPUUsage: {
+            /**
+             * Format: double
+             * @description Percent of the sample the CPU was busy (not idle or waiting for I/O), 0-100
+             */
+            busy: number;
+            /** Format: int64 */
+            cpu: number;
+        };
         CalcInfo: {
             hnet_pubkey_list: components["schemas"]["HnetPubkey"][];
             prot_scheme_id_list: components["schemas"]["ProtScheme"][];
@@ -4979,6 +5060,11 @@ export interface components {
              */
             version: string;
         };
+        CoreCPULayout: {
+            /** @description Workers 0 and no CPUs when the draft has no 4G */
+            sgwu: components["schemas"]["CoreFnCPUs"];
+            upf: components["schemas"]["CoreFnCPUs"];
+        };
         CoreCPUSuggestion: {
             /**
              * Format: uri
@@ -4993,11 +5079,22 @@ export interface components {
              * @description This host's CPU count (0: unknown)
              */
             cpus: number;
+            /** @description Both functions placed together from scratch (the UPF first, then the SGW-U on other cores), ignoring avoid: what Use suggested layout applies */
+            layout: components["schemas"]["CoreCPULayout"];
             /**
              * Format: int64
-             * @description The first CPUs kept free for the control plane and the rest of the host
+             * @description The NUMA node preferred for nf, its NIC's; -1: no preference (one node, or the NIC's node is unknown)
+             */
+            numa_node: number;
+            /**
+             * Format: int64
+             * @description How many CPUs are kept free for the control plane and the rest of the host (reserved_cpus lists them)
              */
             reserved: number;
+            /** @description The CPUs kept free for the control plane and the rest of the host: every thread of the first physical cores, counted from CPU 0's (without SMT: CPU 0 to reserved-1) */
+            reserved_cpus: number[];
+            /** @description The suggestion used this host's physical cores and NUMA nodes (one worker per physical core, the NIC's node first); false: CPU numbers only */
+            topology: boolean;
             /**
              * Format: int64
              * @description Suggested workers (0: no CPU is free)
@@ -5049,6 +5146,19 @@ export interface components {
              * @example wo.example.net
              */
             name: string;
+        };
+        CoreDataPlaneIfs: {
+            /** @description Where the gNodeBs' user plane (N3, to the UPF) arrives; empty without 5G */
+            n3: string;
+            /** @description The data networks' egress: the UE NAT interface, else the default route's */
+            n6: string;
+            /**
+             * @description The plan they come from: the plan in force, the draft before the first deployment, or none saved yet
+             * @enum {string}
+             */
+            plan: "applied" | "draft" | "none";
+            /** @description Where the eNodeBs' user plane (S1-U, to the SGW-U) arrives; empty without 4G */
+            s1u: string;
         };
         CoreDeployRequest: {
             /**
@@ -5166,6 +5276,16 @@ export interface components {
             proto: string;
             /** @description The address is reachable from another host */
             reachable: boolean;
+        };
+        CoreFnCPUs: {
+            cpu_affinity: number[];
+            /**
+             * Format: int64
+             * @description Its NIC's NUMA node, preferred (-1: none)
+             */
+            numa_node: number;
+            /** Format: int64 */
+            workers: number;
         };
         CoreHealth: {
             /**
@@ -6018,6 +6138,131 @@ export interface components {
             action: "start" | "restart" | "stop" | "none";
             reason: string;
             unit: string;
+        };
+        CpuCore: {
+            /** Format: int64 */
+            core_id: number;
+            /** @description Its online logical CPUs, ascending */
+            cpus: number[];
+        };
+        CpuIRQ: {
+            /** @description smp_affinity_list: the CPUs it may fire on */
+            affinity: number[];
+            /** @description effective_affinity_list: the CPUs it fires on now (empty: unknown) */
+            effective: number[];
+            /** Format: int64 */
+            irq: number;
+            /** @description As in /proc/interrupts (virtio3-input.0, ens1f0-TxRx-0...) */
+            name: string;
+        };
+        CpuNIC: {
+            /** @description The bus device (PCI address), empty when unknown */
+            device: string;
+            driver: string;
+            /** @description The device's queue interrupts (MSI/MSI-X vectors), configuration vectors left out */
+            irqs: components["schemas"]["CpuIRQ"][];
+            name: string;
+            /**
+             * Format: int64
+             * @description NUMA node of the device; -1: unknown (one node, or the firmware doesn't say)
+             */
+            node: number;
+            /** @description What the core plan carries on it: s1u (4G RAN user plane), n3 (5G RAN user plane), n6 (the data networks' egress) */
+            roles: string[];
+            /** Format: int64 */
+            rx_queues: number;
+            /** Format: int64 */
+            tx_queues: number;
+            /** @description For a VLAN, bond or bridge: the device interface its NUMA node and IRQs come from; empty for the device itself */
+            via: string;
+        };
+        CpuNode: {
+            /** @description Its online CPUs */
+            cpus: number[];
+            /** @description SLIT distance to each node, by node id (10: local) */
+            distances: number[];
+            /** Format: int64 */
+            id: number;
+            /**
+             * Format: int64
+             * @description Free memory of the node in bytes
+             */
+            mem_free: number;
+            /**
+             * Format: int64
+             * @description Memory of the node in bytes (0: unknown)
+             */
+            mem_total: number;
+        };
+        CpuSocket: {
+            /** Format: int64 */
+            id: number;
+            /** @description The NUMA nodes that hold this socket's CPUs, by id */
+            nodes: components["schemas"]["CpuSocketNode"][];
+        };
+        CpuSocketNode: {
+            /** @description Physical cores, by their first CPU number */
+            cores: components["schemas"]["CpuCore"][];
+            /** Format: int64 */
+            node: number;
+        };
+        CpuThread: {
+            /** @description The CPUs it may run on (Cpus_allowed_list) */
+            allowed: number[];
+            /**
+             * Format: int64
+             * @description The CPU it last ran on; -1: unknown
+             */
+            last_cpu: number;
+            /** @description The thread's name (glbx-fwd-0, glbx-relay-1, open5gs-upfd...) */
+            name: string;
+            /** @description upf, sgwu, the control-plane function (amf, smf...), or mongod */
+            nf: string;
+            /** Format: int64 */
+            pid: number;
+            /** @enum {string} */
+            role: "upf-worker" | "upf-main" | "sgwu-worker" | "sgwu-main" | "control" | "database";
+            /**
+             * Format: int64
+             * @description For control and database entries: the process's thread count; 1 otherwise
+             */
+            threads: number;
+            /** Format: int64 */
+            tid: number;
+            /**
+             * Format: int64
+             * @description The worker number N of glbx-fwd-N or glbx-relay-N; -1 for other threads
+             */
+            worker: number;
+        };
+        CpuTopology: {
+            /** @description Every present CPU, online or not, by CPU number */
+            cpus: components["schemas"]["CPU"][];
+            /** @description CPUs isolated from the scheduler (isolcpus, /sys/devices/system/cpu/isolated) */
+            isolated: number[];
+            /** @description NUMA nodes with CPUs or memory, by id (one node 0 when the kernel has no NUMA) */
+            nodes: components["schemas"]["CpuNode"][];
+            /** @description Present CPUs that are offline */
+            offline: number[];
+            /** @description Online CPUs */
+            online: number[];
+            /** @description Physical packages (physical_package_id), each with the NUMA nodes its CPUs are on */
+            sockets: components["schemas"]["CpuSocket"][];
+            /**
+             * Format: int64
+             * @description The most online threads of one physical core (1: no SMT / Hyper-Threading)
+             */
+            threads_per_core: number;
+        };
+        CpuVirt: {
+            /** @description The hypervisor as systemd-detect-virt names it (kvm, vmware, microsoft, xen, oracle, amazon, google...); empty on bare metal or when unknown */
+            kind: string;
+            /** @description DMI product name */
+            product: string;
+            /** @description DMI system vendor */
+            vendor: string;
+            /** @description This host is a virtual machine: the topology is what the hypervisor presents */
+            vm: boolean;
         };
         CreateTokenInputBody: {
             /**
@@ -15163,6 +15408,14 @@ export interface operations {
             query?: {
                 /** @description CPUs the other function's workers are pinned to, comma separated (for example the UPF's list when asking for the SGW-U) */
                 avoid?: string;
+                /** @description The function asked for: its NIC's NUMA node comes first (default upf) */
+                nf?: "upf" | "sgwu";
+                /** @description Workers wanted for nf; 0: up to four */
+                workers?: number;
+                /** @description Workers wanted for the UPF in layout; 0: up to four */
+                upf_workers?: number;
+                /** @description Workers wanted for the SGW-U in layout; 0: up to four */
+                sgwu_workers?: number;
             };
             header?: never;
             path?: never;
@@ -20206,6 +20459,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SystemInfo"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getSystemCPU: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CPUMapView"];
                 };
             };
             /** @description Error */
