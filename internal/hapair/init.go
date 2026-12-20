@@ -20,7 +20,9 @@ func (e *Env) Keygen(ctx context.Context) (string, error) {
 			return err
 		}},
 	})
-	e.printPublic(pub)
+	if err == nil {
+		e.printPublic(pub)
+	}
 	return pub, err
 }
 
@@ -74,7 +76,9 @@ func (e *Env) Init(ctx context.Context, in InitInput) (string, error) {
 			return err
 		}},
 	})
-	e.printPublic(pub)
+	if err == nil {
+		e.printPublic(pub)
+	}
 	return pub, err
 }
 
