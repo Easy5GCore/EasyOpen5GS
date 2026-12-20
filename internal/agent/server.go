@@ -110,6 +110,7 @@ func (s *Server) Serve(ctx context.Context, socketPath string, socketGID int) er
 	s.block.Log = func(msg string, kv ...any) { s.log.Info(msg, kv...) }
 	go s.block.Run(ctx, 30*time.Second)
 	s.backupRoutes(mux)
+	s.haPairRoutes(mux)
 
 	srv := &http.Server{
 		Handler:           s.authorize(mux),

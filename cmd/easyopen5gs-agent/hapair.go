@@ -6,6 +6,8 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
+	"log/slog"
 	"net/netip"
 	"os"
 	"strings"
@@ -195,6 +197,14 @@ func haPairCommand(ctx context.Context, sub string, args []string) error {
 		return env.SetTransitBFD(ctx, enable)
 	}
 	return nil
+}
+
+// haPairEnv is the pairing commands' environment for the agent daemon (the
+// web UI's pairing and HA operations).
+func haPairEnv(cfg appconfig.Config, log *slog.Logger) func(out io.Writer, dry bool) *hapair.Env {
+	return func(out io.Writer, dry bool) *hapair.Env {
+		return hapair.NewEnv(out, dry, func(n hanode.Node) hapair.DataSetup { return hadb.New(n, hadb.Deps{Log: log}) }, kekStore(cfg))
+	}
 }
 
 // haReseed asks the controller for the operator's re-seed of the standby.

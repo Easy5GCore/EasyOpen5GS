@@ -2,18 +2,25 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
+	"net"
 	"net/http"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
+
+	"github.com/Easy5GCore/EasyOpen5GS/internal/agentapi"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/hajoin"
 )
 
 // StandbyHandler is the whole API of a standby node: the database is a
 // read-only replica, so there are no sessions and nothing may write. It
 // serves the web UI (whose standby page is shown when GET /api/v1/ha/role says
 // this node is not active), /healthz, GET /api/v1/ha/role and the read-only
-// GET /api/v1/ha/status, both without a sign-in (neither holds a secret).
+// GET /api/v1/ha/status, both without a sign-in (neither holds a secret),
+// and the end of a pairing from the web UI: the join's progress and node a's
+// retry of a failed join (see standbyPairing).
 // Every other /api/ path answers 503 with the code ha.standby.
 func (s *Server) StandbyHandler() http.Handler {
 	r := chi.NewRouter()
@@ -32,6 +39,7 @@ func (s *Server) StandbyHandler() http.Handler {
 	r.Get("/api/v1/ha/status", func(w http.ResponseWriter, req *http.Request) {
 		writeJSON(w, haStatusBody(req.Context(), s.d.HA))
 	})
+	s.standbyPairing(r, writeJSON)
 	static := s.staticHandler()
 	r.NotFound(func(w http.ResponseWriter, req *http.Request) {
 		if strings.HasPrefix(req.URL.Path, "/api/") {
@@ -42,4 +50,48 @@ func (s *Server) StandbyHandler() http.Handler {
 		static.ServeHTTP(w, req)
 	})
 	return r
+}
+
+// standbyPairing serves the joining node's pairing endpoints that node a
+// still needs once this node is the standby: the join's progress and the
+// retry of a failed join (authenticated by the join code, rate limited).
+func (s *Server) standbyPairing(r chi.Router, writeJSON func(http.ResponseWriter, any)) {
+	if s.d.Agent == nil {
+		return
+	}
+	r.Get(hajoin.PathProgress, func(w http.ResponseWriter, req *http.Request) {
+		p, err := s.d.Agent.HAJoinProgress(req.Context())
+		if err != nil {
+			writeProblem(w, problem(http.StatusServiceUnavailable, "ha.agent", err.Error()))
+			return
+		}
+		writeJSON(w, p)
+	})
+	r.Post(hajoin.PathRetry, func(w http.ResponseWriter, req *http.Request) {
+		host, _, err := net.SplitHostPort(req.RemoteAddr)
+		if err != nil {
+			host = req.RemoteAddr
+		}
+		if !peerAllowed(host) {
+			writeProblem(w, problem(http.StatusTooManyRequests, "ha.rate_limited", "too many pairing attempts from this address; wait a minute"))
+			return
+		}
+		var rt hajoin.Retry
+		dec := json.NewDecoder(http.MaxBytesReader(w, req.Body, 64<<10))
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(&rt); err != nil {
+			writeProblem(w, problem(http.StatusBadRequest, "ha.invalid", "a pairing retry message is required"))
+			return
+		}
+		if err := s.d.Agent.HAPeerRetry(req.Context(), rt); err != nil {
+			var re *agentapi.RemoteError
+			if errors.As(err, &re) {
+				writeProblem(w, problem(re.Status, "ha.pairing", re.Msg))
+				return
+			}
+			writeProblem(w, problem(http.StatusServiceUnavailable, "ha.agent", err.Error()))
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
 }

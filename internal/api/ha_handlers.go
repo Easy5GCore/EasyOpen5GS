@@ -40,6 +40,8 @@ type HASwitchoverResult struct {
 // HAMaintenanceInput is POST /ha/maintenance.
 type HAMaintenanceInput struct {
 	On bool `json:"on" doc:"True: no automatic failover and no promotion while you work on the pair (upgrades). False: back to normal."`
+	// Reason is kept in the audit log (the History tab shows it).
+	Reason string `json:"reason,omitempty" required:"false" maxLength:"200" doc:"Why (kept in the audit log with the change; the High availability page shows it while maintenance is on)"`
 }
 
 // haStatusBody builds GET /ha/status for a node (shared with the standby API).
@@ -119,10 +121,11 @@ func (s *Server) registerHA() {
 				return nil, err
 			}
 			st, err := ctl().Maintenance(ctx, in.Body.On)
-			s.auditWrite(ctx, audit.Entry{Action: "ha.maintenance", TargetType: "ha", Result: resultOf(err), Error: errText(err), Details: map[string]any{"on": in.Body.On}})
+			s.auditWrite(ctx, audit.Entry{Action: "ha.maintenance", TargetType: "ha", Result: resultOf(err), Error: errText(err), Details: map[string]any{"on": in.Body.On, "reason": in.Body.Reason}})
 			if err != nil {
 				return nil, haErr(err)
 			}
 			return &statusOut{Body: HAStatusBody{Paired: true, Status: st}}, nil
 		})
+	s.registerHAPage()
 }

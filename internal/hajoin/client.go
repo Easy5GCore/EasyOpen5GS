@@ -166,6 +166,9 @@ func (c *Client) post(ctx context.Context, path string, in, out any) error {
 		_ = json.Unmarshal(b, &p)
 		return &PeerError{Status: resp.StatusCode, Detail: p.Detail}
 	}
+	if len(bytes.TrimSpace(b)) == 0 {
+		return nil // 204: nothing to read
+	}
 	return json.Unmarshal(b, out)
 }
 
