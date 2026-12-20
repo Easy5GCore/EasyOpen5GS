@@ -2,7 +2,7 @@
 
 The reference lab is the design the repository deploys: three VMs (the EasyOpen5GS core, EasyIMS and
 a VoWiFi ePDG) on one routed network. Every service is a /32 on a dummy interface, carried by OSPF to
-a router pair. The UE pools never enter OSPF: the core announces them to EasyIMS alone over eBGP.
+a router. The UE pools never enter OSPF: the core announces them to EasyIMS alone over eBGP.
 
 This page presents the design as diagrams. An interactive version, with tooltips, is
 [reference-architecture.html](../images/reference-architecture.html) (download it and open it in a
@@ -16,8 +16,8 @@ service /32s, handed out from `.30` upwards (`.1` to `.29` stay free for the sit
 
 ![L3 logical: OSPF for every service /32, BGP for the UE pools](../images/architecture-logical.png)
 
-Every VM is an OSPF host on the transit that advertises only its own /32s; the router pair (a Nexus
-pair in the lab) learns all 28 and reaches the Wi-Fi network, the radios and the internet. The UE
+Every VM is an OSPF host on the transit that advertises only its own /32s; the router (a Nexus
+in the lab) learns all 28 and reaches the Wi-Fi network, the radios and the internet. The UE
 pools never enter OSPF: the core announces them to EasyIMS alone over an eBGP session with BFD between
 dedicated loopbacks (`dummy-bgp`: `10.0.51.47` on the core, `10.0.50.36` on EasyIMS), which OSPF
 advertises like every other /32. The session is multihop 2, each side's loopback is its update source,
@@ -25,7 +25,7 @@ and EasyIMS keeps a static route to the core (via `192.168.253.229`) as a fallba
 
 | Piece | Value |
 |---|---|
-| Transit | `192.168.253.0/24`, VLAN 253, OSPF area 0, MTU 9000; the routers are `.1` (DR) and `.2` (BDR) |
+| Transit | `192.168.253.0/24`, VLAN 253, OSPF area 0, MTU 9000; the router is `.1` (DR) |
 | VMs on the transit | EasyIMS `.220`, core `.229`, ePDG `.223`; OSPF priority 0 |
 | Management | `172.16.0.0/24`, every VM's `eth0`; web GUIs on port 8443; never advertised |
 | Wi-Fi phones | `172.16.4.0/24`, reaching the ePDG `10.0.52.30` |
@@ -45,7 +45,7 @@ and EasyIMS keeps a static route to the core (via `192.168.253.229`) as a fallba
 
 ![L2 physical: every service is a host address on its product's subnet, router .1 on each](../images/architecture-l2-physical.png)
 
-Each VM advertises its service /32s over the transit VLAN, and the router pair learns all 28. The UE
+Each VM advertises its service /32s over the transit VLAN, and the router learns all 28. The UE
 pools never enter OSPF: the core announces them to EasyIMS alone over BGP between the two purple
 loopbacks.
 

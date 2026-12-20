@@ -208,7 +208,7 @@ Download a tarball from [Releases](https://github.com/Easy5GCore/EasyOpen5GS/rel
 |---|---|
 | [Installation](docs/guides/installation.md) | Requirements, building, installing, first sign-in, the appliance CA, upgrades, ports, backups, troubleshooting |
 | [Upgrade and roll back](docs/guides/upgrading.md) | Updating to a new release, what restarts, rolling back |
-| [Build the reference lab](docs/guides/reference-lab.md) | The whole lab by hand: three VMs, OSPF to a router pair, a /32 per network function, BGP to EasyIMS, DNS, the ePDG's addresses, radios, subscribers and SUCI keys |
+| [Build the reference lab](docs/guides/reference-lab.md) | The whole lab by hand: three VMs, OSPF to a router, a /32 per network function, BGP to EasyIMS, DNS, the ePDG's addresses, radios, subscribers and SUCI keys |
 | [Reference architecture](docs/guides/reference-architecture.md) | The routed lab network as diagrams: who routes what, every service address, the three VMs |
 | [Built-in documentation](web/src/docs/README.md) | The full manual shipped in the GUI: first setup, L2 and L3, network, subscribers, SUCI, backups |
 
