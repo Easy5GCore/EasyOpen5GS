@@ -741,7 +741,7 @@ func (p *Provisioner) deploySpec(req DeployRequest, prev stored, pl *plan) jobs.
 			}
 			next := cur
 			a := s.Clone()
-			next.Applied, next.Deployed = &a, true
+			next.Applied, next.Deployed, next.FollowNotes = &a, true, nil
 			now := time.Now().UTC()
 			next.DeployedAt = &now
 			next.Owned = pl.owned

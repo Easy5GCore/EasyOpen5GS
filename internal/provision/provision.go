@@ -158,6 +158,16 @@ type stored struct {
 	Saved bool `json:"saved"`
 	// Owned is what deployments added to the host network model.
 	Owned NetOwned `json:"net_owned"`
+	// FollowNotes are the draft values a hand edit of the SGW-U or UPF file
+	// replaced (perf.go); the review says so until the draft is saved again
+	// or deployed.
+	FollowNotes []FollowNote `json:"follow_notes,omitempty"`
+}
+
+// FollowNote is one draft value the plan's following of a file replaced.
+type FollowNote struct {
+	Field   string `json:"field"`
+	Message string `json:"message"`
 }
 
 // load reads the row; ok is false when nothing was ever saved.
@@ -339,7 +349,7 @@ func (p *Provisioner) SaveDraft(ctx context.Context, s core.Site) (*State, error
 	if _, err := p.ensureSUCI(ctx, &s, st.Applied); err != nil {
 		return nil, err
 	}
-	st.Site, st.Saved = s, true
+	st.Site, st.Saved, st.FollowNotes = s, true, nil
 	if err := p.save(ctx, st); err != nil {
 		return nil, err
 	}

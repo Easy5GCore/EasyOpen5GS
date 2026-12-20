@@ -2,6 +2,7 @@ package provision
 
 import (
 	"context"
+	"fmt"
 	"reflect"
 	"slices"
 
@@ -81,7 +82,7 @@ func (p *Provisioner) FileChanged(ctx context.Context, component, path, content 
 	if err != nil || !ok {
 		return // no core plan saved yet: nothing to follow
 	}
-	st, changed := followPerformance(st, nf, perf)
+	st, _, changed := followPerformance(st, nf, perf)
 	if !changed {
 		return
 	}
@@ -92,18 +93,76 @@ func (p *Provisioner) FileChanged(ctx context.Context, component, path, content 
 	p.log.Info("core: the plan follows the "+nf+" performance block of its file", "backend", perf.Backend)
 }
 
-// followPerformance sets the plan's (draft and in force) performance fields
-// of nf to the file's block; changed says whether anything differed.
-func followPerformance(st stored, nf string, perf core.Performance) (stored, bool) {
+// followPerformance makes the plan follow the file's performance block.
+//
+// Only a block that differs from the plan in force is a change to follow:
+// a file touched elsewhere (a comment, another key) leaves the plan, and so
+// the saved draft, alone. When it does differ, the plan in force takes the
+// block, and so does the draft, field by field: a draft value equal to the
+// one in force follows silently, but a draft value the operator changed
+// since the last deployment is replaced too (the file changed after the
+// draft was saved), and each such field is returned as a note naming the old
+// and the new value, for the review to show. Without a plan in force the
+// draft alone follows. changed says whether the plan was touched.
+func followPerformance(st stored, nf string, perf core.Performance) (stored, []FollowNote, bool) {
+	if st.Applied != nil {
+		inForce := st.Applied.Clone()
+		core.ApplyPerformance(&inForce, nf, perf)
+		if reflect.DeepEqual(inForce, *st.Applied) {
+			return st, nil, false // the file says what is in force already
+		}
+	}
 	before := st
 	before.Site = st.Site.Clone()
-	core.ApplyPerformance(&st.Site, nf, perf)
+	var notes []FollowNote
+	draft := st.Site.Clone()
+	core.ApplyPerformance(&draft, nf, perf)
 	if st.Applied != nil {
+		was, now, old := perfFields(nf, st.Applied), perfFields(nf, &draft), perfFields(nf, &st.Site)
+		for i := range now {
+			if old[i].value != was[i].value && old[i].value != now[i].value {
+				notes = append(notes, FollowNote{Field: now[i].field, Message: fmt.Sprintf(
+					"Your draft sets %s to %s, but %s was edited by hand afterwards and the plan followed it: the draft now has %s.",
+					now[i].field, old[i].value, "/etc/open5gs/"+nf+".yaml", now[i].value)})
+			}
+		}
 		a := st.Applied.Clone()
 		core.ApplyPerformance(&a, nf, perf)
 		st.Applied = &a
 	}
-	return st, !reflect.DeepEqual(before.Site, st.Site) || !reflect.DeepEqual(before.Applied, st.Applied)
+	st.Site = draft
+	st.FollowNotes = append(slices.Clone(st.FollowNotes), notes...)
+	return st, notes, !reflect.DeepEqual(before, st)
+}
+
+type perfField struct{ field, value string }
+
+// perfFields lists nf's data-plane fields of s, in a fixed order.
+func perfFields(nf string, s *core.Site) []perfField {
+	var f []perfField
+	add := func(name string, v any) { f = append(f, perfField{nf + "." + name, fmt.Sprint(v)}) }
+	switch nf {
+	case "upf":
+		u := s.UPF
+		add("backend", u.Backend)
+		add("workers", u.Workers)
+		add("cpu_affinity", u.CPUAffinity)
+		add("n6_steering", u.N6Steering)
+		add("receive_batch", u.ReceiveBatch)
+		add("transmit_batch", u.TransmitBatch)
+		add("receive_buffer", u.ReceiveBuffer)
+		add("transmit_buffer", u.TransmitBuffer)
+	case "sgwu":
+		u := s.SGWU
+		add("backend", u.Backend)
+		add("workers", u.Workers)
+		add("cpu_affinity", u.CPUAffinity)
+		add("receive_batch", u.ReceiveBatch)
+		add("transmit_batch", u.TransmitBatch)
+		add("receive_buffer", u.ReceiveBuffer)
+		add("transmit_buffer", u.TransmitBuffer)
+	}
+	return f
 }
 
 // CPUSuggestion is a worker count and CPU list for a native SGW-U or UPF.

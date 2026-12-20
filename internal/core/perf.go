@@ -319,3 +319,51 @@ func SuggestLayout(cores []TopoCore, upf, sgwu LayoutWant, avoid []int) (upfWork
 	}
 	return
 }
+
+// perfSpan finds the performance: block of the "sgwu" or "upf" file as line
+// indexes [from, to): the key line and the more deeply indented lines below
+// it. found is false without a block.
+func perfSpan(lines []string) (from, to int, found bool) {
+	indent := func(l string) int { return len(l) - len(strings.TrimLeft(l, " ")) }
+	for i, l := range lines {
+		if strings.TrimSpace(l) != "performance:" {
+			continue
+		}
+		in := indent(l)
+		end := i + 1
+		for j := i + 1; j < len(lines); j++ {
+			if strings.TrimSpace(lines[j]) == "" {
+				continue
+			}
+			if indent(lines[j]) <= in {
+				break
+			}
+			end = j + 1
+		}
+		return i, end, true
+	}
+	return 0, 0, false
+}
+
+// WithPerformanceBlockOf returns content with its performance: block
+// replaced by the one of from (removed when from has none; added under the
+// "nf:" key when content has none). Nothing else changes.
+func WithPerformanceBlockOf(content, from, nf string) string {
+	cl := strings.SplitAfter(content, "\n")
+	fl := strings.SplitAfter(from, "\n")
+	cf, ct, cok := perfSpan(cl)
+	ff, ft, fok := perfSpan(fl)
+	switch {
+	case cok && fok:
+		return strings.Join(cl[:cf], "") + strings.Join(fl[ff:ft], "") + strings.Join(cl[ct:], "")
+	case cok:
+		return strings.Join(cl[:cf], "") + strings.Join(cl[ct:], "")
+	case fok:
+		for i, l := range cl {
+			if strings.TrimRight(l, "\r\n") == nf+":" {
+				return strings.Join(cl[:i+1], "") + strings.Join(fl[ff:ft], "") + strings.Join(cl[i+1:], "")
+			}
+		}
+	}
+	return content
+}

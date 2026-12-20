@@ -29,7 +29,7 @@ func TestMergeEdits(t *testing.T) {
 	p := &Provisioner{engine: baseEngine{bases: map[string]string{"/etc/open5gs/nrf.yaml": base}}}
 	run := func(rendered, live string, overwrite bool) (editOutcome, string) {
 		f := core.File{Path: "/etc/open5gs/nrf.yaml", Content: rendered}
-		o, err := p.mergeEdits(context.Background(), &f, live, true, overwrite, now)
+		o, err := p.mergeEdits(context.Background(), &f, live, true, overwrite, now, "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -60,12 +60,12 @@ func TestMergeEdits(t *testing.T) {
 	live := zone("2026121601", "nrf IN A 10.0.0.1\n")
 	p.engine = baseEngine{bases: map[string]string{zp: live}}
 	f := core.File{Path: zp, Content: zone("1", "nrf IN A 10.0.0.1\n")}
-	o, err := p.mergeEdits(context.Background(), &f, live, true, false, now)
+	o, err := p.mergeEdits(context.Background(), &f, live, true, false, now, "")
 	if err != nil || o.status != "" || f.Content != live || o.rendered != live {
 		t.Errorf("unchanged zone: %q %v %q", o.status, f.Content == live, o.rendered)
 	}
 	f = core.File{Path: zp, Content: zone("1", "nrf IN A 10.0.0.2\n")}
-	o, _ = p.mergeEdits(context.Background(), &f, live, true, false, now)
+	o, _ = p.mergeEdits(context.Background(), &f, live, true, false, now, "")
 	if o.status != "" || !strings.Contains(f.Content, "2026121701 ; serial") || o.rendered != f.Content {
 		t.Errorf("changed zone: %q %q", o.status, f.Content)
 	}
@@ -81,7 +81,7 @@ func TestMergeEditsZoneBaseSerial(t *testing.T) {
 	live := zone("2026121701", "nrf IN A 10.0.0.1\n")
 	p := &Provisioner{engine: baseEngine{bases: map[string]string{zp: zone("1", "nrf IN A 10.0.0.1\n")}}}
 	f := core.File{Path: zp, Content: zone("1", "nrf IN A 10.0.0.1\n")}
-	o, err := p.mergeEdits(context.Background(), &f, live, true, false, time.Now())
+	o, err := p.mergeEdits(context.Background(), &f, live, true, false, time.Now(), "")
 	if err != nil || o.status != "" || f.Content != live {
 		t.Errorf("status %q, content kept %v", o.status, f.Content == live)
 	}
@@ -107,7 +107,7 @@ func TestMergeEditsFileWithoutComponent(t *testing.T) {
 	p := &Provisioner{fileBases: bases}
 	run := func(rendered, live string, overwrite bool) (editOutcome, string) {
 		f := core.File{Path: path, Content: rendered}
-		o, err := p.mergeEdits(context.Background(), &f, live, true, overwrite, now)
+		o, err := p.mergeEdits(context.Background(), &f, live, true, overwrite, now, "")
 		if err != nil {
 			t.Fatal(err)
 		}
