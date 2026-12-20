@@ -3,9 +3,31 @@ import { fmtTime } from "@/lib/utils";
 import { ACTION_TEXT, alertHelp, eventTone, filterEvents, type EventFilter } from "@/lib/hapage";
 import { Badge, Callout, Card, CardHeader, Empty, ErrorBox, Input, Segmented, Select, Spinner, Table, Td, Th } from "@/components/ui";
 import { SystemTabStack } from "@/components/system/SystemTabStack";
-import { useHAEvents } from "@/components/ha/shared";
+import { useHAEvents, type HAEvent } from "@/components/ha/shared";
 
 const KIND_WORD: Record<string, string> = { role: "Role", alert: "Alert", alert_cleared: "Cleared", action: "Action" };
+
+/** EventText is what happened: the title, the detail, an alert's meaning, an action's details. */
+function EventText({ e }: { e: HAEvent }) {
+  return (
+    <>
+      <div className="break-words">
+        {e.kind === "action" ? ACTION_TEXT[e.title] ?? e.title : e.title}
+        {e.kind === "action" && e.result && e.result !== "success" && (
+          <>
+            {" "}
+            <Badge tone="err">{e.result}</Badge>
+          </>
+        )}
+      </div>
+      {e.detail && <div className="text-[12px] break-words text-fg-muted">{e.detail}</div>}
+      {e.kind === "alert" && e.key && alertHelp(e.key) && <div className="text-[12px] text-fg-subtle">{alertHelp(e.key)}</div>}
+      {e.kind === "action" && !!e.data && Object.keys(e.data as object).length > 0 && (
+        <div className="mono text-[11px] break-all text-fg-subtle">{JSON.stringify(e.data)}</div>
+      )}
+    </>
+  );
+}
 
 /**
  * HAEvents is the History tab: this node's role changes with their reasons
@@ -63,6 +85,21 @@ export function HAEvents() {
         ) : rows.length === 0 ? (
           <Empty title="No event">Nothing in this period with these filters.</Empty>
         ) : (
+          <>
+            {/* Narrow screens: one block per event, nothing cut off. */}
+            <ul className="divide-y divide-line sm:hidden">
+              {rows.map((e, i) => (
+                <li key={`${e.at}-${i}`} className="space-y-1 px-4 py-2.5 text-[13px]">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge tone={eventTone(e)}>{KIND_WORD[e.kind] ?? e.kind}</Badge>
+                    <span className="text-[12px] text-fg-muted">{fmtTime(e.at)}</span>
+                    <span className="text-[12px] text-fg-muted">· {e.actor || (e.kind === "action" ? "—" : "controller")}</span>
+                  </div>
+                  <EventText e={e} />
+                </li>
+              ))}
+            </ul>
+            <div className="hidden sm:block">
           <div className="overflow-x-auto">
             <Table>
               <thead>
@@ -81,15 +118,7 @@ export function HAEvents() {
                       <Badge tone={eventTone(e)}>{KIND_WORD[e.kind] ?? e.kind}</Badge>
                     </Td>
                     <Td className="min-w-64">
-                      <div>
-                        {e.kind === "action" ? ACTION_TEXT[e.title] ?? e.title : e.title}
-                        {e.kind === "action" && e.result && e.result !== "success" && <Badge tone="err">{e.result}</Badge>}
-                      </div>
-                      {e.detail && <div className="text-[12px] break-words text-fg-muted">{e.detail}</div>}
-                      {e.kind === "alert" && e.key && alertHelp(e.key) && <div className="text-[12px] text-fg-subtle">{alertHelp(e.key)}</div>}
-                      {e.kind === "action" && !!e.data && Object.keys(e.data as object).length > 0 && (
-                        <div className="mono text-[11px] break-all text-fg-subtle">{JSON.stringify(e.data)}</div>
-                      )}
+                      <EventText e={e} />
                     </Td>
                     <Td className="whitespace-nowrap">{e.actor || (e.kind === "action" ? "—" : "controller")}</Td>
                   </tr>
@@ -97,6 +126,8 @@ export function HAEvents() {
               </tbody>
             </Table>
           </div>
+            </div>
+          </>
         )}
       </Card>
     </SystemTabStack>

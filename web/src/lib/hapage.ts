@@ -59,7 +59,7 @@ export function takeoverView(s: HAStatusLike, nowMs: number): { ok: boolean; tex
     }
   } else if (s.role === "standby" || s.role === "fault") {
     if (!s.eligible) reasons.push(s.not_eligible || "this node is not eligible");
-    if (s.role === "fault") reasons.push("this node is in FAULT");
+    if (s.role === "fault" && !reasons.some((r) => /fault/i.test(r))) reasons.push("this node is in FAULT");
   } else {
     reasons.push(`this node is ${s.role || "in no known role"}`);
   }
@@ -67,6 +67,18 @@ export function takeoverView(s: HAStatusLike, nowMs: number): { ok: boolean; tex
   const ok = reasons.length === 0;
   const who = s.role === "active" ? "The standby" : "This node";
   return { ok, text: ok ? `${who} can take over now.` : `${who} cannot take over now.`, reasons };
+}
+
+/**
+ * peerSilentNow: no valid heartbeat from the peer on either path within 10 s
+ * (never heard counts as silent), as dissolving and replacing require.
+ */
+export function peerSilentNow(s: HAStatusLike, nowMs: number): boolean {
+  const heard = (ts: string) => {
+    const a = ageSeconds(ts, nowMs);
+    return a !== null && a <= 10;
+  };
+  return !heard(s.peer.seen_link) && !heard(s.peer.seen_mgmt);
 }
 
 /* ------------------------------------------------------------ picture */

@@ -23,6 +23,7 @@ import {
   offerStateText,
   pairFormErrors,
   pairPicture,
+  peerSilentNow,
   progressView,
   settingsFieldKeys,
   takeoverView,
@@ -104,6 +105,16 @@ test("takeover: a healthy pair can, and every reason it cannot is listed", () =>
   assert.deepEqual(standby.reasons, ["data term behind"]);
   const fault = takeoverView(status({ role: "fault", eligible: false }), now);
   assert.ok(fault.reasons.includes("this node is in FAULT"));
+  // Said once, when the eligibility already names the fault.
+  const fault2 = takeoverView(status({ role: "fault", eligible: false, not_eligible: "the node is in FAULT" }), now);
+  assert.deepEqual(fault2.reasons, ["the node is in FAULT"]);
+});
+
+test("the peer is silent when neither path was heard within 10 s", () => {
+  assert.equal(peerSilentNow(status(), now), false);
+  assert.equal(peerSilentNow(status({}, { seen_link: ago(95), seen_mgmt: ago(95) }), now), true);
+  assert.equal(peerSilentNow(status({}, { seen_link: "0001-01-01T00:00:00Z", seen_mgmt: "0001-01-01T00:00:00Z" }), now), true);
+  assert.equal(peerSilentNow(status({}, { seen_link: ago(95), seen_mgmt: ago(3) }), now), false);
 });
 
 test("the picture shows who announces the service addresses", () => {

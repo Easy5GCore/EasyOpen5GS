@@ -5,7 +5,7 @@ import { api, unwrap } from "@/lib/api";
 import { useCan } from "@/lib/auth";
 import { fmtBytes, fmtTime } from "@/lib/utils";
 import { switchoverBlock, switchoverWarning, SWITCHOVER_SECONDS, type HAStatusLike } from "@/lib/ha";
-import { DISSOLVE_PHRASE, forceReleasePhrase, typedOK } from "@/lib/hapage";
+import { DISSOLVE_PHRASE, forceReleasePhrase, peerSilentNow, typedOK } from "@/lib/hapage";
 import { Badge, Button, Callout, Card, CardHeader, Confirm, Empty, ErrorBox, Field, Input, Spinner, Table, Td, Th, Tip } from "@/components/ui";
 import { SystemTabStack } from "@/components/system/SystemTabStack";
 import { PRODUCT, ProgressSteps, type Progress } from "@/components/ha/shared";
@@ -83,7 +83,7 @@ export function HAActions({ status, maintenanceReason, onReplace }: { status: HA
     enabled: dRunning,
     retry: true,
   });
-  const peerSilent = !s.peer.seen_link && !s.peer.seen_mgmt;
+  const peerSilent = peerSilentNow(s, Date.now());
 
   return (
     <SystemTabStack>
