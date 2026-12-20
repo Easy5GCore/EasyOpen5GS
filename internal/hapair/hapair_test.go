@@ -634,8 +634,19 @@ func TestBundleOnlyOnNodeA(t *testing.T) {
 	b, _ := marshalNode(n)
 	h.put(hanode.Path, string(b), 0o644)
 	var out bytes.Buffer
+	h.status.Role = ha.RoleStandby
 	if err := h.env(&out, false).MakeBundle(context.Background(), filepath.Join(t.TempDir(), "b.yaml")); err == nil {
-		t.Fatal("a bundle was made on node b")
+		t.Fatal("a bundle was made on a node b that is not active")
+	}
+	// The active node b makes the bundle for the replacement of node a.
+	h.status.Role = ha.RoleActive
+	path := filepath.Join(t.TempDir(), "b.yaml")
+	if err := h.env(&out, false).MakeBundle(context.Background(), path); err != nil {
+		t.Fatalf("the active node b: %v\n%s", err, out.String())
+	}
+	bu, err := LoadBundle(path)
+	if err != nil || bu.A.ID != hanode.B || bu.B.ID != hanode.A {
+		t.Fatalf("replacement bundle %s/%s: %v", bu.A.ID, bu.B.ID, err)
 	}
 }
 
