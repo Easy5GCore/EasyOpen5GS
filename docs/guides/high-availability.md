@@ -1,9 +1,9 @@
 # High availability
 
-> **Being built.** The API's standby mode, the High availability page, the controller, the
-> replication and command-line pairing are in place; the pairing wizard follows. A host without a
-> node identity is a single node and behaves exactly as before. A pair needs a routed (L3)
-> installation: the nodes decide from their OSPF database.
+> A host without a node identity is a single node and behaves exactly as before. A pair needs a
+> routed (L3) installation: the nodes decide from their OSPF database. No hypervisor takes part:
+> there is no fencing through a hypervisor API, only the routers' view and the nodes' own
+> watchdogs.
 
 EasyOpen5GS can run as a pair of two hosts: one **active**, one **standby**. The active node runs
 the core and holds its service addresses; the standby keeps a copy of the configuration and the
@@ -33,19 +33,69 @@ links to the active node and shows the pair's status read-only. API clients can 
 
 ## The High availability page
 
-On a node that is part of a pair, **System > High availability** shows both nodes side by side:
-role, term and floating cost, data term, this node's OSPF reading (attached to the upstream
-router, the DR, who announces the service addresses, exclusive), whether a standby can take over
-and why not, the action in progress, health and the units that are failing, the watchdog, the
-heartbeat on each path with its age, the replication position and how far apart the two copies
-are, maintenance mode, the last role change with its reason, and the controller's alerts. On a
-single node the tab is not shown. `easyopen5gs-agent ha status` prints the same on the command
-line.
+**High availability** is in the sidebar's System group on every node (it needs `ha.read`). A node
+that is not active never shows the app: it serves the [standby page](#how-the-api-behaves-on-the-standby)
+with the same status, read-only. The old address `/system?tab=ha` leads to the page.
+`easyopen5gs-agent ha status` prints the status on the command line. The page has five tabs and,
+at the top right, **History**: the audit log's HA actions, filtered by area.
 
-| Control | Does | Needs |
+On a single node the page shows Overview (what a pair is and two buttons: make a pair from this
+node, or join a pair as standby), Pairing and History.
+
+### Overview
+
+Refreshed every two seconds; readable down to a phone's width.
+
+| Part | Shows |
+|---|---|
+| The pair at a glance | The upstream router (with the DR when it is another router), node a and node b with their role and whether each is attached, and the service addresses with an arrow to the node that announces them. The lines to the router are dashed red for a node that is not attached; the arrow is red when no node, both nodes or a router outside the pair announces them. |
+| Nodes | Both nodes side by side. This node: term and floating cost, data term, health and the failing checks, the watchdog, maintenance mode (with its reason), the action in progress (kind, reason, deadline) and the longest stall. The peer, from its last heartbeat: term, data term, health, attached in its own view, whether its pair settings match, its management address. |
+| Can the standby take over? | Yes, or No with every reason: not heard on either path, not standby, not healthy, not attached, pair settings differ, data behind, not eligible, maintenance on. On a standby: its own eligibility. |
+| Routing (OSPF) | Attached, the upstream router, the DR, who announces the service addresses and at what cost (this node's and the peer's), exclusive, and any router outside the pair that announces one. |
+| Heartbeats | The age of the last valid heartbeat on the pair link and on management (fine within 3 s, late within 10 s), and whether they pass authentication. |
+| Replication | Each node's MariaDB position and MongoDB optime, how far apart they are, whether the standby is caught up, and the newest served term. |
+| Last role change | From, to, when and why. |
+
+Each active alert is shown above, with what it means and what to do (see [Alerts](#alerts)).
+
+### Settings
+
+| Field | Meaning | Changed |
 |---|---|---|
-| Switch over | The active node releases (MME and AMF stop last) and the standby takes over once it is eligible and exclusive. Every UE re-attaches; the standby takes over in about 15 seconds. Works in maintenance mode too. | `ha.write` |
-| Maintenance on / off | Stops automatic failover decisions while you work on the pair. | `ha.write` |
+| Pair identity: hostname, management, transit, loopback (router ID), pair link address, WireGuard public key of each node | The two nodes' `node.yaml`. | Read-only once paired: a change would change the pair's identity and neither node would take over from the other. Dissolve and pair again to change them. |
+| Upstream router | The OSPF router ID of the router both nodes attach to; this node's value and the peer's, from its heartbeats, with a badge when they differ. | On this page for this node (runs `ha set-upstream`: refuses a router the node's OSPF walk does not reach, restarts the controller, which resumes its role). On the other node as root: `easyopen5gs-agent ha set-upstream --upstream-rid ROUTER-ID`. Maintenance on while the two differ. |
+| Transit BFD | This node's switch (`transit_bfd` in `node.yaml`), the routing settings' BFD on the transit interface (Network › Routing) with its intervals and detection time, whether BFD runs on this node (both on), and the peer's switch. | This node's switch on this page (runs `ha transit-bfd`; the controller renders `frr.conf` again); the routing setting on Network › Routing; the peer's on that node. Turn it on only after measuring that the hosts never stall longer than BFD's detection time. |
+| Heartbeats and the pair link | Path 1 inside the pair link (`ha0`), path 2 between the management addresses, both UDP 7843; the pair link is WireGuard on UDP 51844 between the transit addresses and carries the heartbeats, the replication and the standby's file sync. | Fixed. |
+| Alert delivery | EasyOpen5GS has no notification channel yet: the alerts are on this page, on the standby page, in the controller's journal (`journalctl -u easyopen5gs-ha`, each one logged when raised and cleared) and in `ha status`. | — |
+| Fixed timers | Every controller timer with its value, what it does and why it is fixed (heartbeat 0.5 s, peer lost 5 s, confirmation 6 s, peer not routed 30 s, isolated 30 s, start-up waits, data grace, unit failure 10 s, flap hold, liveness, own cost critical, pair degraded, maintenance alert, reconcile, promotion, release and kill deadlines, the unit watchdog and the softdog margin). | Fixed in the build: together they are the failover's safety argument. |
+| Files | What the pairing and the controller write, and whose each file is: the controller's (`/run/easyopen5gs/ha/`, the HA drop-ins of networkd, the egress guard nft table) are put back when edited; the pairing's (`node.yaml`, `/etc/easyopen5gs/ha/`, unit drop-ins, softdog and apt files) are changed through the page or the CLI; `frr.conf` is shared (hand edits win except the service addresses' cost). | — |
+
+A change of the upstream router or transit BFD waits in the bottom bar: **Review & apply** runs
+each as a dry run first and lists its steps, **Apply** runs them. Both are audited.
+
+### Actions
+
+Each asks for a confirmation that says what it does to the service.
+
+| Action | Does | Needs |
+|---|---|---|
+| Switch over | The active node releases (MME and AMF stop last) and the standby takes over once it is eligible and exclusive. Every UE re-attaches; the standby takes over in about 15 seconds. Works in maintenance mode too. Disabled, with the reason, while the standby could not take over. | `ha.write` |
+| Maintenance on / off | Stops automatic failover decisions on both nodes while you work on the pair. Takes a reason, kept in the audit log and shown while maintenance is on. | `ha.write` |
+| Re-seed the standby | From the active node: the standby archives its data (MariaDB dump and MongoDB's data directory, newest three kept) and the active node seeds it again. No failover is possible until it is done; the active node keeps serving. The request travels in the heartbeats. | `ha.write` |
+| Data archives | This node's archives taken before re-seeds (`/var/lib/easyopen5gs/ha/archive/<UTC time>/` with the reason). | `ha.read` |
+| Force release | The active node gives the core up now, even with no standby able to take over (the service stops then). Type `release node <id>` to confirm. The agent runs it as root; the controller logs it. | `ha.write` |
+| Replace a failed node | Opens Pairing in replace mode (see [Replacing a failed node](#replacing-a-failed-node)). | `ha.write` |
+| Dissolve the pair | **Show the steps** runs a dry run; **Dissolve** (type `dissolve the pair`) turns this active node into a single node that keeps serving, while the peer is powered off. See [Dissolving a pair](#dissolving-a-pair). | `ha.write` |
+
+A forced promotion is not offered on the page: the node to promote has no web UI while it is not
+active. See [Commands for the exceptional case](#commands-for-the-exceptional-case).
+
+### History
+
+Role changes with their reasons and the controller's alerts raised and cleared (from its journal
+on this node), and the HA actions of the audit log with who, the result and the details, newest
+first. Filters: kind (role changes, alerts, actions), text (also alert keys and user names) and
+how far back (1 to 90 days).
 
 ### Alerts
 
@@ -63,10 +113,12 @@ line.
 | Service address outside the active node | critical | A node that is not active still had a service address up, or still announced one: it stopped its services (twice within a minute: it stays in Fault for 10 minutes). |
 | Watchdog not fed, reboot-loop guard, node rebooted itself | critical | See [Watchdogs](#watchdogs). |
 | Maintenance for over an hour, term over 50000, clock not synchronised | warning | |
+| One heartbeat path down | warning | The peer is heard on one path only: failover still works, but a second fault would leave the pair blind. |
+| Replication broken | warning | The standby's replication from the active node fails; it falls behind and cannot take over. Re-seed it if it does not recover. |
 
 `ha.read` (viewer and up) shows the page; `ha.write` is admin only. Every action is written to the
-audit log (`ha.switchover`, `ha.maintenance`) and appears in the System page's
-History.
+audit log (`ha.switchover`, `ha.maintenance`, `ha.reseed`, `ha.force_release`, `ha.dissolve`,
+`ha.settings.*`, `ha.pairing.*`) and appears in the page's History.
 
 ## How split brain is prevented without fencing
 
@@ -160,8 +212,10 @@ MariaDB, MongoDB and the network functions).
 | `easyopen5gs-agent ha promote --force` | Promotes this node now, past eligibility (old data, failed units), but never while another node holds the service addresses. |
 | `easyopen5gs-agent ha promote --force --override-routing --confirm "override routing"` | Also past exclusivity: only for an upstream router that keeps a dead node's router-LSA routed. Make sure the other node is off first. |
 
-Both are refused through the API: only root on the node can run them. The controller logs each
-with the caller, and an overriding promotion raises a critical alert.
+A forced promotion is refused through the API and the agent: only root on the node can run it.
+A forced release is also offered on the Actions tab (admin, typed confirmation); the agent runs it
+as root. The controller logs each with the caller, and an overriding promotion raises a critical
+alert.
 
 ## What survives a failover
 
@@ -180,7 +234,9 @@ The standby's database is a read-only replica, so its API runs in a reduced **st
 runs no migrations and seeds nothing, opens no database connection and starts no background job.
 It serves only the web UI's standby page, `GET /healthz`, `GET /api/v1/ha/role` and the read-only
 `GET /api/v1/ha/status`; the last two need no sign-in because nothing in them is secret (roles,
-terms, health, heartbeat ages, replication positions, the peer's management address). Every other
+terms, health, heartbeat ages, replication positions, the peer's management address). It also
+serves the end of a pairing from the web UI: `GET /api/v1/ha/pairing/progress` (the join's steps,
+no secret) and `POST /api/v1/ha/pairing/peer/retry` (authenticated by the join code). Every other
 API path answers 503 with the code `ha.standby`. When the node becomes active the API restarts
 itself in normal mode, and the other way round.
 
@@ -237,18 +293,60 @@ voting is made non-voting again. Each correction is logged when it happens
 
 ## Pairing
 
-Pairing from the GUI is **being built**. Until it ships, a pair is made on the command line, as
-root, with `easyopen5gs-agent ha`. Every command is idempotent (run it again after a failure and
-it goes on from where it stopped) and takes `--dry-run`, which changes nothing and prints every
-step. No command prints a secret: the files that hold one are named, never shown.
-
 Both nodes run the same EasyOpen5GS version, have the same interface names (management and
 transit), and reach each other on the transit network (WireGuard, UDP 51844) and on management
-(heartbeats, UDP 7843). Node **a** is the node the pair is made from; node **b** is a freshly
-installed host. Adopt and join record each node's own network cards (name and MAC address) as
-`macs` in its `node.yaml`: the pair shares one network configuration, and each node pins those
-names to its own cards. A pair made with an older version records them with
-`easyopen5gs-agent ha set-upstream --upstream-rid <its current upstream router ID>` on each node.
+(heartbeats, UDP 7843; the web UI's port for pairing from the web UI). Node **a** is the node the
+pair is made from; node **b** is a freshly installed host. Adopt and join record each node's own
+network cards (name and MAC address) as `macs` in its `node.yaml`: the pair shares one network
+configuration, and each node pins those names to its own cards. A pair made with an older version
+records them with `easyopen5gs-agent ha set-upstream --upstream-rid <its current upstream router
+ID>` on each node.
+
+### Pairing from the web UI
+
+1. **On node b** (fresh install, signed in as an admin): High availability › Pairing › **Join a
+   pair as standby** › **Make a join code**. The page shows node b's HTTPS certificate fingerprint
+   (SHA-256, as on System › Certificate), its WireGuard public key and a one-time join code: 20
+   letters and digits, valid 15 minutes, used once, burnt after five wrong attempts. The code is
+   shown once; a new code replaces an open one.
+2. **On node a**: High availability › Pairing › **Make a pair**.
+   - *The joining node*: node b's management address (the port of node a's page is assumed),
+     **Read its certificate** (node a connects without trusting it and shows the fingerprint it
+     reads), the fingerprint node b's page shows (pasted, and compared: the page says whether they
+     match) and the code.
+   - *Addresses*: the upstream router ID, and the management, transit, loopback and pair link
+     addresses of both nodes (the same fields as `ha adopt`; the page checks they are IPv4 and
+     distinct).
+   - *Check*: node a greets node b over HTTPS pinned to the confirmed fingerprint and proves the
+     code, then runs the pre-checks (same product and version, node b's WireGuard key, node a
+     carries its transit address, node b has the transit interface of the same name, the
+     management address node b's page was opened at) and `ha adopt --dry-run`, and lists every
+     step. Nothing has changed yet.
+   - **Start** runs adopt on node a (it keeps serving), makes the pair bundle in memory, sends it to
+     node b and follows node b's join. Both pages show the steps as they run; node b's web UI
+     restarts into the standby page at the end and shows the join's steps there too.
+3. If a step fails, the session stops there and shows the error; **Retry** goes on from that
+   stage (a failed join on node b runs again there, within 24 hours of the bundle). **Cancel**
+   forgets a session that is not running.
+
+How the bundle travels: node a and node b both derive two keys from the code and node b's
+certificate fingerprint (HKDF-SHA256). Node a's messages carry an HMAC with the first key, so the
+code itself never crosses the network; node b answers with its own proof and a one-time nonce. The
+bundle (the same file as `ha bundle`, with the secrets) is sealed with AES-256-GCM under the second
+key, bound to that nonce and to node b's fingerprint, and sent over HTTPS pinned to that
+fingerprint. Replays, messages more than two minutes off node b's clock and a second bundle are
+refused, and the peer endpoints are rate limited per source address. Node b writes the opened
+bundle only under `/var/lib/easyopen5gs/ha/pairing/` (root, 0600) for the join and deletes it once
+the join is done. No secret is shown or logged; each step is written to the audit log
+(`ha.pairing.offer`, `ha.pairing.check`, `ha.pairing.start`, `ha.pairing.retry`, and on node b
+`ha.pairing.peer_hello`, `ha.pairing.peer_bundle`). The pairing runs in the agent, as root, so it
+survives the web UI restarts that adopt and join cause.
+
+### Pairing on the command line
+
+As root, with `easyopen5gs-agent ha`. Every command is idempotent (run it again after a failure
+and it goes on from where it stopped) and takes `--dry-run`, which changes nothing and prints
+every step. No command prints a secret: the files that hold one are named, never shown.
 
 | # | Where | Command | What it does |
 |---|---|---|---|
@@ -259,9 +357,16 @@ names to its own cards. A pair made with an older version records them with
 | 5 | node b | `easyopen5gs-agent ha join --bundle FILE` | Makes node b the standby (below). Delete every copy of the bundle afterwards. |
 | 6 | both | `easyopen5gs-agent ha status` | Shows the role, the peer, health, the OSPF reading, the watchdog, alerts and the replication position. |
 
-To change the upstream router later, run `easyopen5gs-agent ha set-upstream --upstream-rid
-ROUTER-ID` on both nodes, maintenance mode on. It refuses a router the node's OSPF walk does not
-reach. Until both nodes carry the same value, neither takes over from the other.
+Other commands:
+
+| Command (root) | Does |
+|---|---|
+| `easyopen5gs-agent ha set-upstream --upstream-rid ROUTER-ID` | Changes this node's upstream router (run on both nodes, maintenance mode on). It refuses a router the node's OSPF walk does not reach. Until both nodes carry the same value, neither takes over from the other. |
+| `easyopen5gs-agent ha transit-bfd --enable\|--disable` | This node's OSPF BFD switch on the transit interface (both nodes). |
+| `easyopen5gs-agent ha reseed` | Re-seeds the standby: it archives its data, then the active node rebuilds it (on either node). |
+| `easyopen5gs-agent ha archives` | Lists this node's data archives. |
+| `easyopen5gs-agent ha replace --peer-wireguard-key KEY [--peer-hostname H]` | (Active node, peer gone) prepares for the replacement of the failed peer. |
+| `easyopen5gs-agent ha dissolve [--yes]` | (Active node, peer gone) turns this node back into a single node. |
 
 **`ha adopt`** converts a node that serves, in this order:
 
@@ -294,19 +399,45 @@ its OSPF to reach the upstream router (a foreign holder seen then fails the join
 starts on the standby. A promotion stops a rendering that is running, before the node takes the
 service addresses, and none starts while the node is active.
 
-There is no `ha leave` yet. To turn the active node back into a single node, as root:
+### Replacing a failed node
 
-1. `systemctl disable --now easyopen5gs-ha.service easyopen5gs-ha-render.timer` (stopping the
-   controller changes nothing on the host). Then `nft delete table inet easyopen5gs-ha-guard` if
-   the table exists, and remove the softdog and unattended-upgrades files listed under
-   [Watchdogs](#watchdogs).
-2. Remove `/etc/easyopen5gs/node.yaml` and `/etc/easyopen5gs/ha/`.
-3. Remove the HA unit drop-ins (`/etc/systemd/system/*.service.d/20-easyopen5gs-ha.conf`),
-   `/etc/systemd/system/easyopen5gs-ha-active.target` and its `.wants` directory, then
-   `systemctl daemon-reload`.
-4. Deploy the core plan again from **Core setup**: the persistent files get the service addresses
-   back, the services are enabled at boot again and the NFs return to the default MongoDB address.
-5. Reboot, so nothing under `/run` remains. The databases keep their pair settings (binary log,
-   replica set `rs0` with one member), which is harmless on one node.
+When one node is gone for good (a dead disk, a lost VM), the active node takes a freshly installed
+replacement, which takes the failed node's identity: its node letter and its four addresses.
 
-Do the same on the standby, or reinstall it.
+1. Power the failed node off. Install EasyOpen5GS on the replacement with the failed node's
+   management and transit addresses and the same interface names.
+2. On the replacement: Pairing › Join a pair as standby › Make a join code.
+3. On the active node: Actions › **Replace the peer** (or Pairing): the replacement's address,
+   fingerprint and code. The check refuses unless the peer is gone (fresh status, this node
+   active and attached, no action running, the peer not announcing anything and silent on both
+   heartbeat paths for 10 seconds), then runs `ha replace --dry-run`. **Start** points the pair
+   link at the replacement's WireGuard key (only `node.yaml`'s peer key and the link files change;
+   the core keeps serving), makes the bundle on this node and sends it; the replacement joins as
+   the standby and is seeded.
+
+On the command line: `easyopen5gs-agent ha keygen` on the replacement; on the active node
+`easyopen5gs-agent ha replace --peer-wireguard-key KEY` and `ha bundle --out FILE`; copy it over;
+`easyopen5gs-agent ha join --bundle FILE` on the replacement.
+
+### Dissolving a pair
+
+Actions › **Dissolve the pair**, or `easyopen5gs-agent ha dissolve` as root, turns the active node
+back into a single node that keeps serving. It runs only on the active node while the peer is
+powered off (the same checks as for a replacement: the peer silent on both paths and announcing
+nothing). In order, each step safe to run again (a `DISSOLVING` marker lets a failed run resume):
+
+1. Checks this node and the peer.
+2. Stops and disables the controller and the rendering timer (the node keeps serving), deletes the
+   egress guard table and removes the softdog and unattended-upgrades files.
+3. Moves the identity and the pair's keys aside into
+   `/var/lib/easyopen5gs/ha/dissolved/<UTC time>/` (nothing is deleted): `node.yaml`,
+   `/etc/easyopen5gs/ha/` and the WireGuard key.
+4. Removes the HA unit drop-ins, `easyopen5gs-ha-active.target` and its `.wants` directory, and
+   the pair link's networkd files; deletes `ha0`.
+5. Redeploys the plan in force for a single node (the web UI restarts): the persistent files carry
+   the service addresses again and the services are enabled at boot.
+6. Clears the role's files under `/run`, and prints a summary.
+
+The databases keep their pair settings (binary log, replica set `rs0` with one member), which is
+harmless on one node. Reinstall the other node before using it again. To pair again, make a new
+pair from the web UI or the command line.
