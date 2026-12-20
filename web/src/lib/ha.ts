@@ -56,6 +56,7 @@ export interface HAStatusLike {
   confirmed_s?: number;
   action?: { kind: string; started: string; deadline: string; reason: string };
   watchdog: HAWatchdog;
+  max_stall_s?: number;
   alerts?: HAAlert[];
   peer: {
     node: string;

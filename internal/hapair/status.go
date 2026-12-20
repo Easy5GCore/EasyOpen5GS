@@ -77,7 +77,7 @@ func PrintStatus(w io.Writer, st ha.Status, stale bool, now time.Time) {
 	if !st.Watchdog.Feeding {
 		wd = "NOT FED: " + st.Watchdog.Starved
 	}
-	p("  watchdog:    %s; softdog %s", wd, orNone(st.Watchdog.Softdog))
+	p("  watchdog:    %s; softdog %s; longest loop stall %.2f s", wd, orNone(st.Watchdog.Softdog), st.MaxStall)
 	for _, a := range st.Alerts {
 		p("  ALERT (%s): %s", a.Level, a.Text)
 	}

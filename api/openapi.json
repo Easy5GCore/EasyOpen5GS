@@ -6280,6 +6280,10 @@
           "maintenance": {
             "type": "boolean"
           },
+          "max_stall_s": {
+            "format": "double",
+            "type": "number"
+          },
           "node": {
             "type": "string"
           },
@@ -6338,7 +6342,8 @@
           "peer",
           "last_transition",
           "eligible",
-          "watchdog"
+          "watchdog",
+          "max_stall_s"
         ],
         "type": "object"
       },

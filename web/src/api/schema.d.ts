@@ -6570,6 +6570,8 @@ export interface components {
             isolated: boolean;
             last_transition: components["schemas"]["HATransition"];
             maintenance: boolean;
+            /** Format: double */
+            max_stall_s: number;
             node: string;
             not_eligible?: string;
             peer: components["schemas"]["HAPeerView"];

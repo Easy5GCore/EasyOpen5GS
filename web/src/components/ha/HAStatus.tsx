@@ -75,6 +75,7 @@ export function HAStatusView({ body }: { body: HAStatusBody }) {
   selfRows.push(
     ["Health", <span className={s.health.ok ? "" : "text-err"}>{healthText(s.health)}</span>],
     ["Watchdog", s.watchdog ? toned(watchdogText(s.watchdog)) : "—"],
+    ["Longest stall", s.max_stall_s !== undefined ? `${s.max_stall_s.toFixed(2)} s since the controller started` : "—"],
     ["Maintenance", s.maintenance ? <Badge tone="warn">On</Badge> : "Off"],
     ["Data position", <span className="mono text-[12px]">{positionText(s.position, now)}</span>],
   );
