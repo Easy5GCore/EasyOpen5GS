@@ -1,10 +1,10 @@
 package hanet
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"net/netip"
 	"os"
@@ -34,6 +34,8 @@ type host struct {
 	// per-command failures
 	failFRR   error
 	daemons   string // the daemons file the last ApplyFRR was given
+	frrConf   string // the conf FRR runs (ApplyFRR of the same is no change)
+	logs      bytes.Buffer
 	failStart error
 	// answers of systemctl is-active, by unit (default "active")
 	state map[string]string
@@ -132,10 +134,15 @@ func (h *host) allAddrs() (map[string][]netip.Prefix, error) {
 	return out, nil
 }
 
-func (h *host) ApplyFRR(_ context.Context, conf, daemons string) error {
+func (h *host) ApplyFRR(_ context.Context, conf, daemons string) (bool, error) {
 	h.events = append(h.events, "frr "+strings.TrimSpace(conf))
 	h.daemons = daemons
-	return h.failFRR
+	if h.failFRR != nil {
+		return false, h.failFRR
+	}
+	changed := conf != h.frrConf
+	h.frrConf = conf
+	return changed, nil
 }
 
 // addrs reads what networkd would have configured from the drop-ins.
@@ -174,7 +181,7 @@ func newHost(t *testing.T) (*host, *Net) {
 	}
 	clock := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	n := New(testNode(), h, h, WithRunner(h), WithPaths(h.paths), WithAddrs(h.addrs), WithAllAddrs(h.allAddrs), WithSettle(time.Second),
-		WithLogger(slog.New(slog.NewTextHandler(io.Discard, nil))), WithClock(func() time.Time { clock = clock.Add(time.Second); return clock }))
+		WithLogger(slog.New(slog.NewTextHandler(&h.logs, nil))), WithClock(func() time.Time { clock = clock.Add(time.Second); return clock }))
 	return h, n
 }
 
@@ -481,5 +488,32 @@ func TestGuard(t *testing.T) {
 	}
 	if s := GuardScript(true, nil); strings.Contains(s, "elements") {
 		t.Fatalf("empty set rendered elements: %q", s)
+	}
+}
+
+// On the throwaway pair the reconcile (every 5 s) logged "applied frr.conf"
+// each time, about 12 lines a minute on both nodes: the line is written only
+// when FRR's configuration changed.
+func TestApplyFRRLogsOnlyChanges(t *testing.T) {
+	h, n := newHost(t)
+	if err := n.Standby(t.Context(), ha.RoleStandby); err != nil {
+		t.Fatal(err)
+	}
+	if c := strings.Count(h.logs.String(), "applied frr.conf"); c != 1 {
+		t.Fatalf("first apply: %d log lines, want 1", c)
+	}
+	for range 3 {
+		if err := n.Standby(t.Context(), ha.RoleStandby); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if c := strings.Count(h.logs.String(), "applied frr.conf"); c != 1 {
+		t.Fatalf("unchanged re-applies logged: %d lines, want 1", c)
+	}
+	if err := n.Activate(t.Context(), promoted); err != nil {
+		t.Fatal(err)
+	}
+	if c := strings.Count(h.logs.String(), "applied frr.conf"); c != 2 {
+		t.Fatalf("a role change: %d lines, want 2", c)
 	}
 }
