@@ -85,10 +85,12 @@ function Value({ label, help, children }: { label: string; help?: string; childr
  */
 export function HAPairingTab({ paired, role, mode: initial }: { paired: boolean; role: string; mode?: "make" | "join" }) {
   const q = useHAPairing(2_000);
-  const [mode, setMode] = useState<"make" | "join">(initial ?? "make");
+  // The chosen side; until a choice, an open join code shows the joining side.
+  const [chosen, setMode] = useState<"make" | "join" | undefined>(initial);
   if (!q.data) return q.error ? <ErrorBox error={q.error} /> : <Spinner />;
   const p = q.data;
   const joining = !!p.offer || (p.join && p.join.state !== "idle");
+  const mode = chosen ?? (joining ? "join" : "make");
   return (
     <SystemTabStack>
       {p.session && <SessionView session={p.session} />}
@@ -96,7 +98,7 @@ export function HAPairingTab({ paired, role, mode: initial }: { paired: boolean;
         <>
           <div className="flex justify-center">
             <Segmented
-              value={joining && mode === "make" && !p.session ? "join" : mode}
+              value={mode}
               onChange={setMode}
               options={[
                 { value: "make", label: "Make a pair (this node is node a)" },
@@ -104,7 +106,7 @@ export function HAPairingTab({ paired, role, mode: initial }: { paired: boolean;
               ]}
             />
           </div>
-          {(joining && mode === "make" ? "join" : mode) === "make" ? <MakePair local={p.local} mode="pair" /> : <JoinPanel p={p} />}
+          {mode === "make" ? <MakePair local={p.local} mode="pair" /> : <JoinPanel p={p} />}
         </>
       )}
       {!p.session && paired && role === "active" && <MakePair local={p.local} mode="replace" />}
