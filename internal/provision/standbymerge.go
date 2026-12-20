@@ -157,8 +157,6 @@ func standbyOf(ctx context.Context) *standbyState {
 	return s
 }
 
-func standbyPlan(ctx context.Context) bool { return standbyOf(ctx) != nil }
-
 // standbyEdits sets f.Content to what the standby writes to one file (see
 // the top of this file) and returns the outcome for the plan.
 func (p *Provisioner) standbyEdits(ctx context.Context, sb *standbyState, f *core.File, live string, liveOK bool) (editOutcome, error) {
