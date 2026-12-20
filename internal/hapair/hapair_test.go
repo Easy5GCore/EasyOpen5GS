@@ -126,7 +126,7 @@ func (h *host) lsdb() (string, string) {
 
 func newHost(t *testing.T) *host {
 	h := &host{t: t, root: t.TempDir(), now: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC), links: map[string][]netip.Addr{}, ctl: "inactive", kek: testKEK,
-		macs: map[string]string{"eth0": "bc:24:11:00:00:01", "ens19": "bc:24:11:00:00:02"}}
+		macs: map[string]string{"eth0": "02:00:00:00:0b:01", "ens19": "02:00:00:00:0b:02"}}
 	return h
 }
 
@@ -1023,7 +1023,7 @@ func TestSetUpstream(t *testing.T) {
 func TestNodeRecordsItsOwnMACs(t *testing.T) {
 	h, b := nodeB(t)
 	h.seedAfter = 3
-	h.macs = map[string]string{"eth0": "bc:24:11:00:00:0b", "ens19": "bc:24:11:00:00:0c"}
+	h.macs = map[string]string{"eth0": "02:00:00:00:0b:01", "ens19": "02:00:00:00:0b:02"}
 	var out bytes.Buffer
 	if err := h.env(&out, false).Join(context.Background(), JoinInput{Bundle: b}); err != nil {
 		t.Fatalf("join: %v\n%s", err, out.String())
