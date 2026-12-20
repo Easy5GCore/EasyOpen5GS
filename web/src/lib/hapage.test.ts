@@ -255,7 +255,7 @@ test("every field the page shows is explained", () => {
   for (const k of [
     "archive-failed", "data-behind", "floating-outside-active", "implausible-cost", "override-routing", "peer-cost", "reseed-archived", "sysrq",
     "bad-peer", "clock", "dr-not-upstream", "foreign-holder", "identity", "isolated", "maintenance-long", "own-cost", "pair-degraded",
-    "peer-silent-routed", "reboot-loop", "term-high", "waiting-routers", "watchdog",
+    "peer-silent-routed", "reboot-loop", "term-high", "waiting-routers", "watchdog", "heartbeat-path", "replication",
   ])
     assert.ok(ALERT_HELP[k], `alert ${k} is not explained`);
 });

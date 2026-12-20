@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"errors"
 	"slices"
 	"testing"
 )
@@ -25,5 +26,27 @@ func TestMissingDaemons(t *testing.T) {
 	}
 	if got := missingDaemons(pkg, ""); len(got) != 0 {
 		t.Fatalf("nothing wanted: missing %q", got)
+	}
+}
+
+// The reconcile applies the role every 5 s; ApplyFRR reloaded FRR each time
+// (three frr-reload.py runs, about 15 % of a CPU on the throwaway pair). It
+// skips the reload only when frr.conf already holds the conf, FRR runs and
+// no daemon the conf needs is off (and then only if the running
+// configuration matches the file).
+func TestFRRUpToDate(t *testing.T) {
+	conf := "router ospf\n ospf router-id 192.0.2.1\n"
+	if !frrUpToDate([]byte(conf), nil, conf, true, false) {
+		t.Fatal("same file, FRR running: must be up to date")
+	}
+	for name, ok := range map[string]bool{
+		"file differs": frrUpToDate([]byte(conf+"!\n"), nil, conf, true, false),
+		"file missing": frrUpToDate(nil, errors.New("no file"), conf, true, false),
+		"FRR stopped":  frrUpToDate([]byte(conf), nil, conf, false, false),
+		"daemon off":   frrUpToDate([]byte(conf), nil, conf, true, true),
+	} {
+		if ok {
+			t.Errorf("%s: reported up to date", name)
+		}
 	}
 }

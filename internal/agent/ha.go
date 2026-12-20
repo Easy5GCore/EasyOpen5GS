@@ -75,7 +75,22 @@ var _ hanet.FRR = FRRApplier{}
 // needs is off (a freshly joined node b, which no deployment ever ran on),
 // the file is written and FRR restarted; otherwise the daemons file is left
 // as it is, so applying a role never restarts FRR on a node that serves.
-func (FRRApplier) ApplyFRR(ctx context.Context, conf, daemons string) error {
+// changed is false when there was nothing to do: frr.conf already held
+// conf and the running FRR matched it (the controller's reconcile applies
+// the role every 5 s; it reloaded FRR each time).
+func (FRRApplier) ApplyFRR(ctx context.Context, conf, daemons string) (changed bool, err error) {
+	err = applyFRR(ctx, conf, daemons, &changed)
+	return changed, err
+}
+
+// frrUpToDate: frr.conf (cur, as read) already holds conf, FRR runs and none
+// of the daemons conf needs is off; only then can a reload be skipped (if
+// the running configuration matches the file, too).
+func frrUpToDate(cur []byte, readErr error, conf string, active, daemonsMissing bool) bool {
+	return readErr == nil && string(cur) == conf && active && !daemonsMissing
+}
+
+func applyFRR(ctx context.Context, conf, daemons string, changed *bool) error {
 	if !frrInstalled() {
 		return errors.New("FRR is not installed")
 	}
@@ -97,6 +112,15 @@ func (FRRApplier) ApplyFRR(ctx context.Context, conf, daemons string) error {
 	if id := pendingID(); id != "" {
 		return fmt.Errorf("network change %s is waiting for confirmation; the role is applied once it is kept or reverted", id)
 	}
+	curDaemons, derr := os.ReadFile(frrDaemons)
+	daemonsMissing := daemons != "" && (derr != nil || len(missingDaemons(string(curDaemons), daemons)) > 0)
+	_, active := unitState(ctx, frrUnit)
+	if cur, err := os.ReadFile(frrConf); frrUpToDate(cur, err, conf, active, daemonsMissing) {
+		if own, _, err := residual(ctx, advancedLines(conf)); err == nil && len(own) == 0 {
+			return nil
+		}
+	}
+	*changed = true
 	chk, err := frrCheck(ctx, conf)
 	if err != nil {
 		return err
@@ -114,13 +138,13 @@ func (FRRApplier) ApplyFRR(ctx context.Context, conf, daemons string) error {
 		return err
 	}
 	restart := false
-	if cur, err := os.ReadFile(frrDaemons); daemons != "" && (err != nil || len(missingDaemons(string(cur), daemons)) > 0) {
+	if daemonsMissing {
 		if _, err := writeFRRFile(frrDaemons, daemons); err != nil {
 			return err
 		}
 		restart = true
 	}
-	switch _, active := unitState(ctx, frrUnit); {
+	switch {
 	case !active:
 		_, _ = run(ctx, "systemctl", "reset-failed", frrUnit)
 		if _, err := run(ctx, "systemctl", "enable", "--now", frrUnit); err != nil {

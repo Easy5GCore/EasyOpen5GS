@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -63,6 +64,7 @@ type host struct {
 	events []string
 	links  map[string][]netip.Addr
 	local  []netip.Addr
+	macs   map[string]string // this host's ethernet interfaces
 	status ha.Status
 	fresh  bool
 	ctl    string // the controller's systemctl is-active answer
@@ -123,7 +125,8 @@ func (h *host) lsdb() (string, string) {
 }
 
 func newHost(t *testing.T) *host {
-	h := &host{t: t, root: t.TempDir(), now: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC), links: map[string][]netip.Addr{}, ctl: "inactive", kek: testKEK}
+	h := &host{t: t, root: t.TempDir(), now: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC), links: map[string][]netip.Addr{}, ctl: "inactive", kek: testKEK,
+		macs: map[string]string{"eth0": "bc:24:11:00:00:01", "ens19": "bc:24:11:00:00:02"}}
 	return h
 }
 
@@ -285,6 +288,7 @@ func (h *host) env(out *bytes.Buffer, dry bool) *Env {
 		Data:       func(hanode.Node) DataSetup { return data{h} },
 		KEK:        h,
 		LocalAddrs: func() ([]netip.Addr, error) { return h.local, nil },
+		LocalMACs:  func() (map[string]string, error) { return h.macs, nil },
 		LinkAddrs: func(iface string) ([]netip.Addr, error) {
 			if a, ok := h.links[iface]; ok {
 				return a, nil
@@ -1010,4 +1014,38 @@ func TestSetUpstream(t *testing.T) {
 		t.Errorf("upstream_rid %s", n.UpstreamRID)
 	}
 	indexOf(t, h.events, "cmd systemctl try-restart "+ControllerUnit)
+}
+
+// Node b's network files pinned node a's NIC MACs (the model is the pair's):
+// at its first reboot node b's management NIC kept the kernel's name and
+// lost its address. node.yaml records this host's own interfaces at join;
+// a node file from before that gets them from set-upstream.
+func TestNodeRecordsItsOwnMACs(t *testing.T) {
+	h, b := nodeB(t)
+	h.seedAfter = 3
+	h.macs = map[string]string{"eth0": "bc:24:11:00:00:0b", "ens19": "bc:24:11:00:00:0c"}
+	var out bytes.Buffer
+	if err := h.env(&out, false).Join(context.Background(), JoinInput{Bundle: b}); err != nil {
+		t.Fatalf("join: %v\n%s", err, out.String())
+	}
+	n, err := hanode.Load(h.path(hanode.Path))
+	if err != nil || !maps.Equal(n.MACs, h.macs) {
+		t.Fatalf("node.yaml macs %v (%v), want %v", n.MACs, err, h.macs)
+	}
+	// A node file without macs (written by an older build).
+	n.MACs = nil
+	nb, _ := marshalNode(n)
+	h.put(hanode.Path, string(nb), 0o644)
+	h.events = nil
+	if err := h.env(&out, false).SetUpstream(context.Background(), n.UpstreamRID); err != nil {
+		t.Fatalf("set-upstream: %v\n%s", err, out.String())
+	}
+	if n, _ := hanode.Load(h.path(hanode.Path)); !maps.Equal(n.MACs, h.macs) {
+		t.Fatalf("set-upstream did not record the macs: %v", n.MACs)
+	}
+	for _, e := range h.events {
+		if strings.Contains(e, "restart") {
+			t.Errorf("recording the macs restarted something: %q", h.events)
+		}
+	}
 }

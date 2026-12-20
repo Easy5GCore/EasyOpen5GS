@@ -147,6 +147,10 @@ export const ALERT_HELP: Record<string, string> = {
   "peer-cost": "The peer announces the service addresses at a cost that does not match its term.",
   "reseed-archived": "The standby archived its data before a re-seed; the archive is listed on Actions.",
   sysrq: "The controller rebooted the host (sysrq) because a role change did not finish in time.",
+  "heartbeat-path":
+    "One heartbeat path is down while the other still works: the pair still fails over correctly, but a second fault would leave it blind. Check the path named (the pair link over the transit network, or the management network).",
+  replication:
+    "Replication from the active node is broken on the standby (MariaDB or MongoDB): its data falls behind and it cannot take over. Re-seed the standby from Actions if it does not recover.",
 };
 
 /** alertHelp is the explanation of an alert key ("" when unknown). */
