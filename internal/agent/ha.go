@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -69,8 +70,12 @@ type FRRApplier struct{}
 
 var _ hanet.FRR = FRRApplier{}
 
-// ApplyFRR writes conf (with its secrets) and reloads FRR to it.
-func (FRRApplier) ApplyFRR(ctx context.Context, conf string) error {
+// ApplyFRR writes conf (with its secrets) and reloads FRR to it. daemons is
+// the /etc/frr/daemons a deployment renders for conf: when a daemon conf
+// needs is off (a freshly joined node b, which no deployment ever ran on),
+// the file is written and FRR restarted; otherwise the daemons file is left
+// as it is, so applying a role never restarts FRR on a node that serves.
+func (FRRApplier) ApplyFRR(ctx context.Context, conf, daemons string) error {
 	if !frrInstalled() {
 		return errors.New("FRR is not installed")
 	}
@@ -108,13 +113,28 @@ func (FRRApplier) ApplyFRR(ctx context.Context, conf string) error {
 	if err := atomicWrite(frrManagedPath(), []byte(confHash(conf)+"\n"), 0o600); err != nil {
 		return err
 	}
-	if _, active := unitState(ctx, frrUnit); !active {
+	restart := false
+	if cur, err := os.ReadFile(frrDaemons); daemons != "" && (err != nil || len(missingDaemons(string(cur), daemons)) > 0) {
+		if _, err := writeFRRFile(frrDaemons, daemons); err != nil {
+			return err
+		}
+		restart = true
+	}
+	switch _, active := unitState(ctx, frrUnit); {
+	case !active:
 		_, _ = run(ctx, "systemctl", "reset-failed", frrUnit)
 		if _, err := run(ctx, "systemctl", "enable", "--now", frrUnit); err != nil {
 			return err
 		}
-	} else if err := frrReload(ctx); err != nil {
-		return err
+	case restart:
+		// A protocol daemon was off: FRR restarts with it (never reload).
+		if _, err := run(ctx, "systemctl", "restart", frrUnit); err != nil {
+			return err
+		}
+	default:
+		if err := frrReload(ctx); err != nil {
+			return err
+		}
 	}
 	advanced := advancedLines(conf)
 	deadline := time.Now().Add(20 * time.Second)
@@ -205,4 +225,27 @@ func disableHA(ctx context.Context, c *sd.Conn, unit string) (bool, error) {
 		return changed, err
 	}
 	return changed, nil
+}
+
+// missingDaemons are the daemons want turns on ("name=yes") that have is
+// missing or has off.
+func missingDaemons(have, want string) []string {
+	on := func(s string) map[string]bool {
+		m := map[string]bool{}
+		for _, l := range strings.Split(s, "\n") {
+			if k, v, ok := strings.Cut(strings.TrimSpace(l), "="); ok && strings.TrimSpace(v) == "yes" {
+				m[strings.TrimSpace(k)] = true
+			}
+		}
+		return m
+	}
+	h := on(have)
+	var out []string
+	for k := range on(want) {
+		if !h[k] {
+			out = append(out, k)
+		}
+	}
+	slices.Sort(out)
+	return out
 }

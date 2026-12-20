@@ -49,6 +49,7 @@ func (s *Service) RoleFiles(ctx context.Context, h HA) (RoleFiles, error) {
 		return RoleFiles{}, fmt.Errorf("routing secrets missing: %v", missing)
 	}
 	out.FRRConf = conf
+	out.Daemons = files.Daemons
 	return out, nil
 }
 

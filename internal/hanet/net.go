@@ -34,9 +34,12 @@ type Source interface {
 }
 
 // FRR applies a complete frr.conf through the product's own FRR path
-// (frr-reload.py's delta: never a restart, never `systemctl reload frr`).
+// (frr-reload.py's delta, never `systemctl reload frr`). daemons is the
+// /etc/frr/daemons a deployment would write for it: it is written, and FRR
+// restarted, only when a daemon the configuration needs is off (a freshly
+// joined node b); it never turns a daemon off.
 type FRR interface {
-	ApplyFRR(ctx context.Context, conf string) error
+	ApplyFRR(ctx context.Context, conf, daemons string) error
 }
 
 // Paths are the files the node's activation touches (tests change them).
@@ -576,7 +579,7 @@ func (n *Net) applyFRR(ctx context.Context, rf network.RoleFiles, what string) e
 	if err := n.node.CheckFRR(rf.FRRConf); err != nil {
 		return err
 	}
-	if err := step(ctx, "apply frr.conf", func() error { return n.frr.ApplyFRR(ctx, rf.FRRConf) }); err != nil {
+	if err := step(ctx, "apply frr.conf", func() error { return n.frr.ApplyFRR(ctx, rf.FRRConf, rf.Daemons) }); err != nil {
 		return fmt.Errorf("apply frr.conf (%s): %w", what, err)
 	}
 	n.log.Info("ha network: applied frr.conf", "role", what)

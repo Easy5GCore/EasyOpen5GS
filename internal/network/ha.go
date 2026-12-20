@@ -313,6 +313,10 @@ type RoleFiles struct {
 	// FRRConf is the complete frr.conf (secrets in it) for the role; empty
 	// when the model has no dynamic routing.
 	FRRConf string
+	// Daemons is /etc/frr/daemons for FRRConf (the protocol daemons it
+	// needs), rendered as a deployment renders it: a freshly joined node b
+	// never had a deployment turn ospfd on.
+	Daemons string
 	// Floating are the floating addresses by persistent .network file.
 	Floating map[string][]string
 }

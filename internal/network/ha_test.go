@@ -530,3 +530,18 @@ func TestFirewallNeverTouchesTheGuard(t *testing.T) {
 		}
 	}
 }
+
+// The role's FRR files carry the daemons file a deployment would write: a
+// standby rendering of an OSPF model turns ospfd on (RoleFiles passes it to
+// the controller's FRR apply; a freshly joined node b had ospfd off).
+func TestHARoleDaemons(t *testing.T) {
+	for name, h := range map[string]*HA{
+		"standby": {Node: haNodeB()},
+		"active":  {Node: haNodeB(), Active: true, Cost: 59999},
+	} {
+		d := RenderFRR(haModelA(), FRRInput{HA: h}).Daemons
+		if !strings.Contains(d, "\nospfd=yes\n") {
+			t.Errorf("%s: daemons without ospfd=yes:\n%s", name, d)
+		}
+	}
+}

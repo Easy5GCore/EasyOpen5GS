@@ -33,6 +33,7 @@ type host struct {
 	events []string
 	// per-command failures
 	failFRR   error
+	daemons   string // the daemons file the last ApplyFRR was given
 	failStart error
 	// answers of systemctl is-active, by unit (default "active")
 	state map[string]string
@@ -113,7 +114,7 @@ func (h *host) Run(_ context.Context, name string, args ...string) (string, erro
 
 func (h *host) RoleFiles(_ context.Context, r network.HA) (network.RoleFiles, error) {
 	conf := fmt.Sprintf("router-conf active=%t cost=%d\n", r.Active, r.Cost)
-	return network.RoleFiles{FRRConf: conf, Floating: h.floating}, nil
+	return network.RoleFiles{FRRConf: conf, Daemons: "ospfd=yes\n", Floating: h.floating}, nil
 }
 
 // allAddrs is every interface's addresses: the drop-ins' and the extra.
@@ -131,8 +132,9 @@ func (h *host) allAddrs() (map[string][]netip.Prefix, error) {
 	return out, nil
 }
 
-func (h *host) ApplyFRR(_ context.Context, conf string) error {
+func (h *host) ApplyFRR(_ context.Context, conf, daemons string) error {
 	h.events = append(h.events, "frr "+strings.TrimSpace(conf))
+	h.daemons = daemons
 	return h.failFRR
 }
 
@@ -326,6 +328,11 @@ func TestStandby(t *testing.T) {
 		}
 		if !h.guardOn() || !strings.Contains(h.guard, "192.0.2.30, 192.0.2.32") {
 			t.Fatalf("guard %q", h.guard)
+		}
+		// The role's daemons file goes with its frr.conf: a freshly joined
+		// node b has ospfd off until it is written (throwaway pair, join).
+		if h.daemons != "ospfd=yes\n" {
+			t.Fatalf("daemons given to FRR: %q", h.daemons)
 		}
 		if _, err := os.Stat(h.paths.Marker); err == nil {
 			t.Fatal("marker left behind")
