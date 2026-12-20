@@ -341,8 +341,13 @@ fi
 # ------------------------------------------------------------------- finish
 
 step "Waiting for the web UI"
+# A node of an HA pair may be the standby, whose API runs in standby mode and
+# answers 503 on everything but the standby page, /healthz and /api/v1/ha/*:
+# there /api/v1/ha/role (served in both modes, no sign-in) says it is up.
+ready_path=/api/v1/setup/status
+[ -f "$HA_NODE" ] && ready_path=/api/v1/ha/role
 for _ in $(seq 1 60); do
-	if curl -sk --max-time 2 -o /dev/null -w '%{http_code}' "https://$listen/api/v1/setup/status" 2>/dev/null | grep -q '^200$'; then
+	if curl -sk --max-time 2 -o /dev/null -w '%{http_code}' "https://$listen$ready_path" 2>/dev/null | grep -q '^200$'; then
 		ready=1
 		break
 	fi
