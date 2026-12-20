@@ -101,7 +101,22 @@ const TAG_TONE: Record<TagKind, string> = {
 
 /** Tag is one identifier as a coloured bubble: a small label and the value.
  * The tooltip names the field. */
-export function Tag({ kind, label, value, tip, className }: { kind: TagKind; label?: string; value: React.ReactNode; tip: React.ReactNode; className?: string }) {
+export function Tag({
+  kind,
+  label,
+  value,
+  tip,
+  className,
+  labelClassName,
+}: {
+  kind: TagKind;
+  label?: string;
+  value: React.ReactNode;
+  tip: React.ReactNode;
+  className?: string;
+  /** labelClassName styles the small label, e.g. to hide it where a column header already names the field. */
+  labelClassName?: string;
+}) {
   return (
     <Tip content={tip}>
       <span
@@ -111,7 +126,7 @@ export function Tag({ kind, label, value, tip, className }: { kind: TagKind; lab
           className,
         )}
       >
-        {label && <span className="text-[10px] font-semibold tracking-wide uppercase opacity-70">{label}</span>}
+        {label && <span className={cn("text-[10px] font-semibold tracking-wide uppercase opacity-70", labelClassName)}>{label}</span>}
         <span className="mono">{value}</span>
       </span>
     </Tip>
