@@ -136,10 +136,14 @@ func TestActivate(t *testing.T) {
 	if err := n.ApplyRole(t.Context(), ha.RoleActive, ha.CostPromoted); err != nil {
 		t.Fatal(err)
 	}
+	// A promotion stops a running standby rendering first, and again once
+	// the marker exists (it cannot start after that).
 	want := []string{
+		"systemctl stop " + hanode.RenderUnit,
 		"frr router-conf active=yes cost=1",
 		"networkctl reload",
 		"networkctl reconfigure dummy-amf dummy-mme",
+		"systemctl stop " + hanode.RenderUnit,
 		"systemctl start " + hanode.ActiveTarget,
 	}
 	if got := h.cmds(); !slices.Equal(got, want) {
@@ -155,7 +159,8 @@ func TestActivate(t *testing.T) {
 	if a, ok := hanode.ReadApplied(h.paths.Applied); !ok || !a.Active || a.Cost != ha.CostPromoted {
 		t.Fatalf("applied: %+v", a)
 	}
-	// Again: nothing for networkd to do, everything else is repeated.
+	// Again (the reconcile of an active node): nothing for networkd to do,
+	// no rendering to stop, everything else is repeated.
 	h.events = nil
 	if err := n.ApplyRole(t.Context(), ha.RoleActive, ha.CostPromoted); err != nil {
 		t.Fatal(err)

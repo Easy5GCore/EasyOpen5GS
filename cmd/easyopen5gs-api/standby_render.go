@@ -11,6 +11,7 @@ import (
 	"github.com/Easy5GCore/EasyOpen5GS/internal/agentapi"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/appconfig"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/db"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/ha"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/hactl"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/hanode"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/jobs"
@@ -35,12 +36,18 @@ func runRenderStandby(cfgPath string) error {
 	defer stop()
 
 	ctl := hactl.Control{}
+	// Active, or on the way to or from it: the controller owns the host
+	// then (it also stops this service when it promotes the node).
 	active := func() bool {
 		if _, err := os.Stat(hanode.ActiveMarker); err == nil {
 			return true
 		}
 		m, err := ctl.Mode()
-		return err != nil || m.Active
+		if err != nil || m.Active {
+			return true
+		}
+		st, fresh, _ := ctl.ReadStatus()
+		return fresh && (st.Role == ha.RolePromoting || st.Role == ha.RoleDemoting)
 	}
 	if !ctl.Paired() {
 		fmt.Println("single node: nothing to render")

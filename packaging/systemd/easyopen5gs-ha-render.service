@@ -16,6 +16,9 @@ Group=easyopen5gs
 # files go through the agent; nothing in the active target is started.
 ExecStart=/usr/bin/easyopen5gs-api -ha-render-standby
 TimeoutStartSec=10min
+# A promotion stops a running rendering (and waits for it): it ends at once
+# on SIGTERM; this bounds the wait.
+TimeoutStopSec=15s
 LoadCredentialEncrypted=easyopen5gs-kek:/etc/easyopen5gs/credentials/easyopen5gs-kek.cred
 NoNewPrivileges=yes
 ProtectSystem=strict

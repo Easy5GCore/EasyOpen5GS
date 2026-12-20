@@ -162,6 +162,20 @@ func (n *Net) activate(ctx context.Context, cost int) error {
 	if err != nil {
 		return fmt.Errorf("render the active role: %w", err)
 	}
+	if rf.FRRConf != "" {
+		if err := n.node.CheckFRR(rf.FRRConf); err != nil {
+			return err
+		}
+	}
+	// A promotion (the marker is not there yet): a standby rendering that
+	// runs now would go on changing units, ogstun and the host network
+	// under the activation. Stopped before anything changes, and again once
+	// the marker exists (no new one starts after that).
+	_, statErr := os.Stat(n.paths.Marker)
+	promoting := statErr != nil
+	if promoting {
+		n.stopRender(ctx)
+	}
 	n.setFloating(rf)
 	if err := hanode.WriteApplied(n.paths.Applied, hanode.Applied{Active: true, Cost: cost}); err != nil {
 		return fmt.Errorf("record the role: %w", err)
@@ -179,11 +193,23 @@ func (n *Net) activate(ctx context.Context, cost int) error {
 		return fmt.Errorf("create the active marker: %w", err)
 	}
 	n.log.Info("ha network: created the active marker", "path", n.paths.Marker)
+	if promoting {
+		n.stopRender(ctx)
+	}
 	if _, err := n.run.Run(ctx, "systemctl", "start", hanode.ActiveTarget); err != nil {
 		return fmt.Errorf("start the active target: %w", err)
 	}
 	n.log.Info("ha network: started the active target")
 	return nil
+}
+
+// stopRender stops a running standby rendering (systemctl stop waits until
+// it is gone; the unit's stop timeout bounds the wait). A failure is logged,
+// not fatal: the rendering itself also stops at its next role check.
+func (n *Net) stopRender(ctx context.Context) {
+	if out, err := n.run.Run(ctx, "systemctl", "stop", hanode.RenderUnit); err != nil {
+		n.log.Warn("ha network: stopping the standby rendering", "err", err, "output", strings.TrimSpace(out))
+	}
 }
 
 // deactivate is the reverse, in the reverse order. Every step runs; the
