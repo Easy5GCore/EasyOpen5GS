@@ -194,6 +194,13 @@ systemctl disable --now iperf3.service >>"$LOG" 2>&1 || true
 step "Setting up crash recording (systemd-coredump, size caps)"
 run bash "$HERE/packaging/coredump/setup-coredump.sh"
 
+# The sctp module, loaded now and at every boot: the net.sctp.* sysctl keys
+# (SCTP path-MTU probing, in 90-easyopen5gs.conf) exist only while it is loaded,
+# and systemd-sysctl runs before the MME or AMF would load it.
+step "Loading the SCTP kernel module (needed for the S1AP/NGAP sysctl)"
+run sh -c "echo sctp > /etc/modules-load.d/easyopen5gs-sctp.conf"
+modprobe sctp >>"$LOG" 2>&1 || note "sctp module not loadable here; SCTP path-MTU probing is applied once it loads"
+
 # MongoDB holds the subscribers every Open5GS NF reads. MongoDB publishes no
 # 26.04 (resolute) suite; the noble build runs fine.
 step "Installing MongoDB 8.0 (the subscriber store)"

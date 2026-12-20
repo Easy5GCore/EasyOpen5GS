@@ -146,3 +146,11 @@ func TestApplyPerformanceCopiesBuffersForBothBackends(t *testing.T) {
 		t.Errorf("file sync: %+v", s.SGWU)
 	}
 }
+
+func TestSysctlSCTPPathMTUProbing(t *testing.T) {
+	s, _ := siteL3Both()
+	got := renderedFile(t, s, "/etc/sysctl.d/90-easyopen5gs.conf")
+	if !strings.Contains(got, "net.sctp.plpmtud_probe_interval = 5000\n") {
+		t.Errorf("SCTP path-MTU probing missing:\n%s", got)
+	}
+}
