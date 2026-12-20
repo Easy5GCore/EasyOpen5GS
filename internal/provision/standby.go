@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/Easy5GCore/EasyOpen5GS/internal/agentapi"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/core"
@@ -20,12 +21,9 @@ import (
 // starts nothing in the active target (its units are only linked there),
 // changes no FRR (the controller applies the role's frr.conf), and writes
 // nothing to the database, which is a read-only replica on the standby.
-
-// standbyKey marks a plan made for the standby: every file is the rendering
-// (the pair's files come from the active node, never from local edits).
-type standbyKey struct{}
-
-func standbyPlan(ctx context.Context) bool { return ctx.Value(standbyKey{}) != nil }
+// The managed files carry the active node's hand edits and keep this node's
+// own (standbymerge.go); the host network follows the replicated network
+// model, as on a single node.
 
 // StandbyNetwork is the part of the network service the standby rendering
 // uses.
@@ -66,7 +64,14 @@ func (p *Provisioner) RenderStandby(ctx context.Context, active func() bool) (*S
 		rep.add("the active node has not deployed a core plan yet: nothing to render")
 		return rep, nil
 	}
-	pl, err := p.plan(context.WithValue(ctx, standbyKey{}, true), st.Applied.Clone(), st, network.Admin{})
+	// Hand edits: the active node's are carried over, this node's own are
+	// kept (standbymerge.go).
+	sb := &standbyState{files: map[string]*standbyFile{}, now: time.Now()}
+	recPath := p.standbyRecordPath()
+	if sb.last, err = loadStandbyRecords(recPath); err != nil {
+		rep.add("this node's record of its standby renderings cannot be read (%v): edits made by hand here are not told apart this time", err)
+	}
+	pl, err := p.plan(context.WithValue(ctx, standbyKey{}, sb), st.Applied.Clone(), st, network.Admin{})
 	if err != nil {
 		return rep, err
 	}
@@ -89,6 +94,7 @@ func (p *Provisioner) RenderStandby(ctx context.Context, active func() bool) (*S
 		return rep, err
 	}
 	rep.add("%d of %d configuration files written", len(changed), len(pl.files))
+	p.recordStandby(rep, sb, pl, recPath)
 	n, err := p.standbySUCI(ctx, pl)
 	if err != nil {
 		return rep, err
@@ -271,4 +277,43 @@ func (p *Provisioner) standbySUCI(ctx context.Context, pl *plan) (int, error) {
 		return 0, err
 	}
 	return len(req.Files), nil
+}
+
+// recordStandby remembers what this rendering wrote as the pair's content of
+// each file (a file left alone keeps its earlier record; files the plan no
+// longer has are forgotten) and reports the hand edits it carried over or
+// kept.
+func (p *Provisioner) recordStandby(rep *StandbyReport, sb *standbyState, pl *plan, recPath string) {
+	next := map[string]string{}
+	var fromActive, own []string
+	for _, f := range pl.files {
+		sf := sb.files[f.Path]
+		switch {
+		case sf != nil && sf.record:
+			next[f.Path] = sf.target
+		case hasKey(sb.last, f.Path):
+			next[f.Path] = sb.last[f.Path]
+		}
+		if sf == nil {
+			continue
+		}
+		if sf.fromActive {
+			fromActive = append(fromActive, f.Path)
+		}
+		if sf.own {
+			own = append(own, f.Path)
+		}
+		for _, n := range sf.notes {
+			rep.add("%s", n)
+		}
+	}
+	if len(fromActive) > 0 {
+		rep.add("%d files carry the active node's hand edits: %s", len(fromActive), strings.Join(fromActive, ", "))
+	}
+	if len(own) > 0 {
+		rep.add("%d files keep edits made by hand on this node: %s", len(own), strings.Join(own, ", "))
+	}
+	if err := saveStandbyRecords(recPath, next); err != nil {
+		rep.add("recording what was written (%s): %v; edits made by hand here are not told apart next time", recPath, err)
+	}
 }

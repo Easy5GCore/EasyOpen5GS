@@ -303,7 +303,7 @@ func (p *Provisioner) deploySpec(req DeployRequest, prev stored, pl *plan) jobs.
 						return err
 					}
 					if live.Content == f.Content {
-						p.recordFileBase(sc, pl, f, prevBases)
+						p.recordFileBase(sc, pl, f, x.SHA256, prevBases)
 						sc.Log.File(jobs.FileDiff{Component: component(f.Path), Path: f.Path, Language: languageOf(f.Path), Unchanged: true, Note: "already as rendered"})
 						continue
 					}
@@ -353,17 +353,13 @@ func (p *Provisioner) deploySpec(req DeployRequest, prev stored, pl *plan) jobs.
 				}
 			}
 			for _, f := range changed {
-				p.recordFileBase(sc, pl, f, prevBases)
+				p.recordFileBase(sc, pl, f, written[f.Path], prevBases)
 			}
 			sc.Detail(fmt.Sprintf("%d of %d files written", len(items), len(pl.files)))
 			return nil
 		}, Undo: func(sc *jobs.StepContext) error {
 			for path, old := range prevBases {
-				if old.ok {
-					_ = p.saveFileBase(sc, path, old.content)
-				} else {
-					_ = p.deleteFileBase(sc, path)
-				}
+				_ = p.restoreFileBase(sc, path, old)
 			}
 			if len(snaps) > 0 {
 				var items []agentapi.FileWrite

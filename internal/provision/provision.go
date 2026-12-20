@@ -85,14 +85,17 @@ type Provisioner struct {
 	db *sql.DB
 	// fileBases records what deployments wrote to files without a component.
 	fileBases fileBaseStore
-	agent     Agent
-	traced    jobs.AgentClient
-	secrets   *secretstore.Store
-	jobs      *jobs.Runner
-	audit     *audit.Logger
-	engine    Engine
-	net       Network
-	log       *slog.Logger
+	// pair reads what the active node of an HA pair recorded of each
+	// managed file (the standby rendering).
+	pair    pairSource
+	agent   Agent
+	traced  jobs.AgentClient
+	secrets *secretstore.Store
+	jobs    *jobs.Runner
+	audit   *audit.Logger
+	engine  Engine
+	net     Network
+	log     *slog.Logger
 	// stateDir holds open5gs-version (written by install.sh).
 	stateDir string
 	// mgmtAddr is the address the web UI listens on.
@@ -144,6 +147,11 @@ func New(o Options) *Provisioner {
 		engine: o.Engine, net: o.Network, log: o.Log, stateDir: o.StateDir, mgmtAddr: host, settle: 15 * time.Second}
 	if o.DB != nil {
 		pr.fileBases = sqlFileBases{o.DB}
+		src := dbPairSource{history: historyOf(o.DB), bases: pr.fileBases}
+		if o.Secrets != nil {
+			src.secrets = o.Secrets
+		}
+		pr.pair = src
 	}
 	return pr
 }

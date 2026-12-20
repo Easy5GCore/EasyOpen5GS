@@ -304,8 +304,14 @@ func (p *Provisioner) plan(ctx context.Context, s core.Site, st stored, admin ne
 				liveContent, liveOK = live.Content, true
 			}
 		}
-		// A standby node of an HA pair takes every file as rendered.
-		e, err := p.mergeEdits(ctx, f, liveContent, liveOK, slices.Contains(overwrite, f.Path) || standbyPlan(ctx), now)
+		// A standby node of an HA pair takes the active node's files, hand
+		// edits included, and keeps its own (standbymerge.go).
+		var e editOutcome
+		if sb := standbyOf(ctx); sb != nil {
+			e, err = p.standbyEdits(ctx, sb, f, liveContent, liveOK)
+		} else {
+			e, err = p.mergeEdits(ctx, f, liveContent, liveOK, slices.Contains(overwrite, f.Path), now)
+		}
 		if err != nil {
 			return nil, err
 		}

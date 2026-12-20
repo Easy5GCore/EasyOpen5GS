@@ -270,6 +270,26 @@ func run(cfgPath string) error {
 		}
 		api.FinishHARedeploy(ctx, prov, runner, log)
 	}()
+	// High availability, active node: the managed files without a
+	// configuration component are recorded as they change (hand edits), so
+	// the standby carries the edits over (the watcher above records the
+	// component files). What this node's standby renderings wrote is
+	// forgotten: its deployments write the files now.
+	if mode.Paired {
+		if err := provision.RemoveStandbyRecords(cfg.StateDir); err != nil {
+			log.Warn("high availability: forgetting the standby renderings' record", "err", err)
+		}
+		bg.Add(1)
+		go func() {
+			defer bg.Done()
+			select {
+			case <-restored:
+			case <-ctx.Done():
+				return
+			}
+			prov.WatchLiveFiles(ctx, 20*time.Second)
+		}()
+	}
 	// Scheduled backups (ADR-0034): starts the jobs of the Backup & restore schedule.
 	bg.Add(1)
 	go func() { defer bg.Done(); apiServer.RunBackupSchedule(ctx) }()
