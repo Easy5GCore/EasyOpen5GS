@@ -96,6 +96,7 @@ func run(cfgPath, serviceUser string) error {
 	log.Info("starting", "version", version.Version, "socket", cfg.Agent.Socket, "allowed_uids", uids)
 	srv := agent.New(log, uids)
 	agent.HAPairEnv = haPairEnv(cfg, log)
+	agent.HAGUIPort = guiPort(cfg.HTTP.Listen)
 	// Full backups and restores (ADR-0032).
 	eng := backup.NewEngine(cfg, version.Version, log)
 	if err := eng.Init(); err != nil {

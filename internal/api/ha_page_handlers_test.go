@@ -1,14 +1,20 @@
 package api
 
 import (
+	"encoding/json"
 	"log/slog"
+	"net"
 	"net/http"
+	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/humatest"
 
+	"github.com/Easy5GCore/EasyOpen5GS/internal/agentapi"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/audit"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/auth"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/ha"
@@ -184,5 +190,138 @@ func TestHATimersHaveReasons(t *testing.T) {
 		if tm.Seconds <= 0 || tm.Label == "" || tm.Meaning == "" || tm.Why == "" {
 			t.Errorf("timer %s is not fully explained: %+v", tm.Key, tm)
 		}
+	}
+}
+
+// probeAgent is a stand-in agent for the certificate probe: it refuses
+// loopback (as the real one does) and answers one peer.
+func probeAgent(t *testing.T, queries *[]string, mu *sync.Mutex) *agentapi.Client {
+	t.Helper()
+	sock := filepath.Join(t.TempDir(), "a.sock")
+	ln, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /v1/ha/pair/peer-certificate", func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		*queries = append(*queries, r.URL.RawQuery)
+		mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Query().Get("address") == "127.0.0.1" {
+			w.WriteHeader(http.StatusBadRequest)
+			_ = json.NewEncoder(w).Encode(agentapi.Error{Code: "refused", Error: "refused pairing target: 127.0.0.1 is a loopback address"})
+			return
+		}
+		_ = json.NewEncoder(w).Encode(agentapi.HACertProbe{Target: r.URL.Query().Get("address") + ":8443", CertSummary: hajoin.CertSummary{Fingerprint: fpB, Subject: "CN=node-b"}})
+	})
+	srv := &http.Server{Handler: mux}
+	go func() { _ = srv.Serve(ln) }()
+	t.Cleanup(func() { _ = srv.Close() })
+	return agentapi.NewClient(sock)
+}
+
+const fpB = "AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99"
+
+// probeAPI is the HA page's API signed in as session (an admin's sign-in).
+func probeAPI(t *testing.T, a *agentapi.Client, audits *[]audit.Entry, session string) humatest.TestAPI {
+	t.Helper()
+	var calls []string
+	c := haFixture(t, ha.RoleActive, &calls)
+	_, api := humatest.New(t)
+	p := &auth.Principal{UserID: 1, Username: "pat", Via: "session", SessionHash: []byte(session), Permissions: map[auth.Permission]bool{auth.PermHARead: true, auth.PermHAWrite: true}}
+	api.UseMiddleware(func(ctx huma.Context, next func(huma.Context)) { next(huma.WithValue(ctx, principalKey, p)) })
+	s := &Server{api: api, d: Deps{Log: slog.New(slog.DiscardHandler), HA: c, Agent: a}, onAudit: func(e audit.Entry) { *audits = append(*audits, e) }}
+	s.registerHA()
+	return api
+}
+
+func TestHAPeerCertificateProbe(t *testing.T) {
+	probeLimiter.Lock()
+	clear(probeLimiter.m)
+	probeLimiter.Unlock()
+	var queries []string
+	var mu sync.Mutex
+	a := probeAgent(t, &queries, &mu)
+	var au []audit.Entry
+	api := probeAPI(t, a, &au, "session-1")
+
+	// A peer: fingerprint and subject only; the agent gets the address and
+	// no port (the agent uses the web UI port).
+	r := api.Get("/ha/pairing/peer-certificate?address=192.0.2.11")
+	if r.Code != http.StatusOK {
+		t.Fatalf("probe: %d %s", r.Code, r.Body)
+	}
+	var got map[string]any
+	_ = json.Unmarshal(r.Body.Bytes(), &got)
+	delete(got, "$schema")
+	if len(got) != 2 || got["fingerprint"] != fpB || got["subject"] != "CN=node-b" {
+		t.Fatalf("answer %v", got)
+	}
+	if len(queries) != 1 || queries[0] != "address=192.0.2.11" {
+		t.Fatalf("agent queries %v", queries)
+	}
+	if len(au) != 1 || au[0].Action != "ha.pairing.peer_certificate" || au[0].Result != audit.ResultSuccess ||
+		au[0].Details["target"] != "192.0.2.11:8443" || au[0].Details["fingerprint"] != fpB {
+		t.Fatalf("audit %+v", au)
+	}
+
+	// A refused target: 400, audited with the target as typed.
+	if r := api.Get("/ha/pairing/peer-certificate?address=127.0.0.1"); r.Code != http.StatusBadRequest || !strings.Contains(r.Body.String(), "loopback") {
+		t.Fatalf("loopback: %d %s", r.Code, r.Body)
+	}
+	if len(au) != 2 || au[1].Result != audit.ResultFailure || au[1].Details["target"] != "127.0.0.1" {
+		t.Fatalf("audit %+v", au[1:])
+	}
+
+	// A port cannot be passed through: there is no port parameter.
+	if r := api.Get("/ha/pairing/peer-certificate?address=192.0.2.11&port=22"); r.Code != http.StatusOK || queries[len(queries)-1] != "address=192.0.2.11" {
+		t.Fatalf("port parameter: %d %v", r.Code, queries)
+	}
+}
+
+func TestHAPeerCertificateProbeRateLimit(t *testing.T) {
+	probeLimiter.Lock()
+	clear(probeLimiter.m)
+	probeLimiter.Unlock()
+	var queries []string
+	var mu sync.Mutex
+	a := probeAgent(t, &queries, &mu)
+	var au []audit.Entry
+	one := probeAPI(t, a, &au, "session-1")
+	ok := 0
+	for range 15 {
+		if r := one.Get("/ha/pairing/peer-certificate?address=192.0.2.11"); r.Code == http.StatusOK {
+			ok++
+		} else if r.Code != http.StatusTooManyRequests {
+			t.Fatalf("probe: %d %s", r.Code, r.Body)
+		}
+	}
+	if ok < 10 || ok > 11 {
+		t.Fatalf("%d of 15 probes at once went through, want the burst of 10", ok)
+	}
+	if len(queries) != ok {
+		t.Fatalf("the agent got %d probes, %d were allowed", len(queries), ok)
+	}
+	// Every probe is audited, the limited ones too.
+	limited := 0
+	for _, e := range au {
+		if e.Action != "ha.pairing.peer_certificate" || e.Details["target"] == nil {
+			t.Fatalf("audit %+v", e)
+		}
+		if e.Result == audit.ResultFailure {
+			limited++
+		}
+	}
+	if len(au) != 15 || limited != 15-ok {
+		t.Fatalf("%d audit entries, %d limited", len(au), limited)
+	}
+	// Another session has its own budget.
+	two := probeAPI(t, a, &au, "session-2")
+	if r := two.Get("/ha/pairing/peer-certificate?address=192.0.2.11"); r.Code != http.StatusOK {
+		t.Fatalf("another session: %d", r.Code)
+	}
+	if probeKey(&auth.Principal{Via: "token", TokenID: 7}) == probeKey(&auth.Principal{Via: "token", TokenID: 8}) {
+		t.Fatal("two API tokens share a budget")
 	}
 }

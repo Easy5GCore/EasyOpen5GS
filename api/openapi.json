@@ -1656,17 +1656,7 @@
             "readOnly": true,
             "type": "string"
           },
-          "address": {
-            "type": "string"
-          },
           "fingerprint": {
-            "type": "string"
-          },
-          "issuer": {
-            "type": "string"
-          },
-          "not_after": {
-            "format": "date-time",
             "type": "string"
           },
           "subject": {
@@ -1674,11 +1664,8 @@
           }
         },
         "required": [
-          "address",
           "fingerprint",
-          "subject",
-          "issuer",
-          "not_after"
+          "subject"
         ],
         "type": "object"
       },
@@ -6494,10 +6481,6 @@
       "HALocal": {
         "additionalProperties": false,
         "properties": {
-          "default_port": {
-            "description": "The port this page was opened at: the joining node's web UI is assumed on the same port",
-            "type": "string"
-          },
           "fingerprint": {
             "description": "SHA-256 fingerprint of this node's HTTPS certificate",
             "type": "string"
@@ -6532,7 +6515,6 @@
           "paired",
           "hostname",
           "management",
-          "default_port",
           "fingerprint",
           "interfaces",
           "identity"
@@ -6883,11 +6865,11 @@
             "description": "pair: the joining node's management, transit, loopback and link addresses"
           },
           "peer_address": {
-            "description": "The joining node's management address (host or host:port) as its page shows it",
+            "description": "The joining node's management IPv4 address as its page shows it (no port: the agent uses this product's web UI port; the certificate probe's refusals apply)",
             "examples": [
               "198.51.100.11"
             ],
-            "maxLength": 255,
+            "maxLength": 64,
             "type": "string"
           },
           "upstream_rid": {
@@ -28952,18 +28934,18 @@
     },
     "/ha/pairing/peer-certificate": {
       "get": {
-        "description": "Connects to the address without trusting the certificate and returns its SHA-256 fingerprint, for the operator to compare with the joining node's page before anything is sent. Needs ha.write.",
+        "description": "The agent connects to the address on this product's web UI port (the caller cannot choose another), runs the TLS handshake only, without trusting the certificate, sends nothing after it and returns the leaf certificate's SHA-256 fingerprint and subject, for the operator to compare with the joining node's page before anything is sent. 5 s timeout. Refused (400): anything but an IPv4 address; loopback, link-local, multicast, unspecified and broadcast addresses; this node's own addresses and the core's service addresses. 10 probes a minute per session (429). Every probe is audited as ha.pairing.peer_certificate with its target. Needs ha.write.",
         "operationId": "getHAPeerCertificate",
         "parameters": [
           {
-            "description": "host or host:port",
+            "description": "The joining node's management IPv4 address (no port: the port is this product's web UI port)",
             "explode": false,
             "in": "query",
             "name": "address",
             "required": true,
             "schema": {
-              "description": "host or host:port",
-              "maxLength": 255,
+              "description": "The joining node's management IPv4 address (no port: the port is this product's web UI port)",
+              "maxLength": 64,
               "type": "string"
             }
           }

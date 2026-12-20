@@ -75,9 +75,12 @@ writes, like a standby, until it is attached again.
 1. On the fresh node (node b): Pairing › Join a pair as standby › **Make a join code**. It shows its
    certificate fingerprint, its WireGuard public key and a code valid 15 minutes, once, burnt
    after five wrong attempts.
-2. On node a: Pairing › Make a pair. Enter node b's management address, **Read its certificate**,
-   paste the fingerprint node b shows (the page compares them), the code; then the upstream router
-   ID and both nodes' management, transit, loopback and pair link addresses.
+2. On node a: Pairing › Make a pair. Enter node b's management IPv4 address (no port: the web UI
+   port is used), **Read its certificate**, paste the fingerprint node b shows (the page compares
+   them), the code; then the upstream router ID and both nodes' management, transit, loopback and
+   pair link addresses. Reading the certificate is a TLS handshake only, 5 seconds at most, 10 a
+   minute per session and audited; loopback, link-local, multicast, broadcast and unspecified
+   addresses, this node's own addresses and the core's service addresses are refused.
 3. **Check the pairing**: node a proves the code to node b over HTTPS pinned to that fingerprint
    (the code never crosses the network), runs the pre-checks and the dry run of every step.
 4. **Start**: adopt on node a (it keeps serving), the bundle sealed with a key derived from the

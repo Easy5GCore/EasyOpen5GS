@@ -80,6 +80,12 @@ var (
 		return &hajoin.Client{Base: base, HTTP: hc, Sender: s}, nil
 	}
 	haLinks = hostLinks
+	// The certificate probe and the target check (tests reach a local
+	// server, which the real check refuses).
+	haProbe         = hajoin.ProbeCertificate
+	haCheckTarget   = checkTarget
+	haLocalPrefixes = localPrefixes
+	haFloating      = floatingAddrs
 	// haJoinPoll is how often node a reads the joining node's progress;
 	// haJoinWait how long it follows the join at most.
 	haJoinPoll = 2 * time.Second
@@ -568,18 +574,82 @@ func (s *Server) handleHAJoinProgress(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, jp)
 }
 
+// HAGUIPort is the product's web UI port (http.listen), set by
+// easyopen5gs-agent from its configuration: the only port a pairing probe or
+// session connects to. The caller never chooses it.
+var HAGUIPort uint16 = 443
+
+// peerTarget reads and checks the joining node's address: an IP address
+// that is not refused (hajoin.CheckTarget), on the web UI port.
+func peerTarget(address string) (netip.AddrPort, error) {
+	a, err := hajoin.ParseTarget(address)
+	if err != nil {
+		return netip.AddrPort{}, err
+	}
+	if err := haCheckTarget(a); err != nil {
+		return netip.AddrPort{}, err
+	}
+	return netip.AddrPortFrom(a, HAGUIPort), nil
+}
+
+// checkTarget refuses loopback, link-local, multicast, unspecified and
+// broadcast addresses, this host's own addresses and the core's service
+// addresses (the pair's floating set when the controller publishes it; on
+// a single node they are on this host's interfaces).
+func checkTarget(a netip.Addr) error {
+	return hajoin.CheckTarget(a, haLocalPrefixes(), haFloating())
+}
+
+// floatingAddrs is the pair's floating set as the controller last
+// published it (none on a single node).
+func floatingAddrs() []netip.Addr {
+	var out []netip.Addr
+	if st, _, err := (hactl.Control{}).ReadStatus(); err == nil {
+		for _, f := range st.Routing.Floating {
+			if p, err := netip.ParsePrefix(f); err == nil {
+				out = append(out, p.Addr())
+			} else if x, err := netip.ParseAddr(f); err == nil {
+				out = append(out, x)
+			}
+		}
+	}
+	return out
+}
+
+// localPrefixes are the host's interface addresses with their prefixes.
+func localPrefixes() []netip.Prefix {
+	var out []netip.Prefix
+	ifs, err := net.Interfaces()
+	if err != nil {
+		return nil
+	}
+	for _, i := range ifs {
+		as, _ := i.Addrs()
+		for _, a := range as {
+			if p, err := netip.ParsePrefix(a.String()); err == nil {
+				out = append(out, p)
+			}
+		}
+	}
+	return out
+}
+
+// handleHAPeerCert is the bounded certificate probe: a checked IP address,
+// the web UI port, a TLS handshake only (nothing sent after it), 5 s.
 func (s *Server) handleHAPeerCert(w http.ResponseWriter, r *http.Request) {
-	base, err := hajoin.BaseURL(r.URL.Query().Get("address"), r.URL.Query().Get("port"))
+	t, err := peerTarget(r.URL.Query().Get("address"))
 	if err != nil {
-		writeErr(w, http.StatusBadRequest, "invalid", err)
+		writeErr(w, http.StatusBadRequest, "refused", err)
 		return
 	}
-	cs, err := hajoin.FetchCertificate(r.Context(), base, 8*time.Second)
+	cs, err := haProbe(r.Context(), t, hajoin.ProbeTimeout)
 	if err != nil {
-		writeErr(w, http.StatusBadGateway, "failed", fmt.Errorf("%s: %w", base, err))
+		s.log.Info("ha pairing: certificate probe failed", "target", t.String(), "err", err)
+		writeErr(w, http.StatusBadGateway, "failed", fmt.Errorf("%s: %w", t, err))
 		return
 	}
-	writeJSON(w, cs)
+	s.log.Info("ha pairing: certificate probe", "target", t.String(), "fingerprint", cs.Fingerprint)
+	writeJSON(w, agentapi.HACertProbe{Target: t.String(), CertSummary: cs})
 }
 
 // ------------------------------------------------------------------ session (making side)
@@ -672,10 +742,11 @@ func (s *Server) newSession(ctx context.Context, req agentapi.HAPairRequest) (*s
 	if err != nil {
 		return nil, http.StatusBadRequest, fmt.Errorf("fingerprint: %w", err)
 	}
-	base, err := hajoin.BaseURL(req.PeerAddress, req.DefaultPort)
+	target, err := peerTarget(req.PeerAddress)
 	if err != nil {
 		return nil, http.StatusBadRequest, err
 	}
+	base := hajoin.TargetBase(target.Addr(), target.Port())
 	n, err := haNode()
 	if err != nil {
 		return nil, http.StatusInternalServerError, err

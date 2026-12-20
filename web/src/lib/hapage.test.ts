@@ -22,6 +22,7 @@ import {
   normFingerprint,
   offerStateText,
   pairFormErrors,
+  peerAddressError,
   pairPicture,
   peerSilentNow,
   progressView,
@@ -157,6 +158,24 @@ const goodForm = (): PairForm => ({
   upstream_rid: "198.51.100.1",
   own: { management: "198.51.100.10", transit: "203.0.113.2", loopback: "203.0.113.30", link: "203.0.113.40" },
   peer: { management: "198.51.100.11", transit: "203.0.113.3", loopback: "203.0.113.31", link: "203.0.113.41" },
+});
+
+test("the joining node's address is an IPv4 address the node will probe", () => {
+  assert.equal(peerAddressError(" 198.51.100.11 "), undefined);
+  for (const [v, want] of [
+    ["", /required/],
+    ["198.51.100.11:8443", /port/],
+    ["node-b.example.net", /IPv4/],
+    ["https://198.51.100.11/", /IPv4/],
+    ["0.0.0.0", /unspecified/],
+    ["127.0.0.1", /loopback/],
+    ["169.254.1.1", /link-local/],
+    ["224.0.0.5", /multicast/],
+    ["239.255.255.250", /multicast/],
+    ["255.255.255.255", /broadcast/],
+  ] as const) {
+    assert.match(peerAddressError(v) ?? "", want, v);
+  }
 });
 
 test("the Make a pair form checks every field before sending", () => {

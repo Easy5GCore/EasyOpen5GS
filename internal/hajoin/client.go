@@ -11,6 +11,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
 	"strings"
 	"time"
 )
@@ -19,66 +20,121 @@ import (
 // one whose fingerprint the operator confirmed.
 var ErrFingerprint = errors.New("the joining node's certificate does not have the confirmed fingerprint: stop, and check that the address is the right node")
 
-// CertSummary is what a node's HTTPS certificate says, for the operator to
-// compare with the joining node's page.
+// CertSummary is what the certificate probe returns: the leaf
+// certificate's fingerprint and subject, for the operator to compare with
+// the joining node's page. Nothing else about the target is returned.
 type CertSummary struct {
-	Address     string    `json:"address"`
-	Fingerprint string    `json:"fingerprint"`
-	Subject     string    `json:"subject"`
-	Issuer      string    `json:"issuer"`
-	NotAfter    time.Time `json:"not_after"`
+	Fingerprint string `json:"fingerprint"`
+	Subject     string `json:"subject"`
 }
 
-// BaseURL makes https://host[:port] from what the operator typed (a host,
-// host:port or a URL), with defPort when none is given.
-func BaseURL(address, defPort string) (string, error) {
+// ProbeTimeout bounds a certificate probe: the TCP connect and the TLS
+// handshake together.
+const ProbeTimeout = 5 * time.Second
+
+// ErrTarget is a pairing target this node refuses to connect to.
+var ErrTarget = errors.New("refused pairing target")
+
+// ParseTarget reads the joining node's management address as the operator
+// typed it: an IP address only. No name (it could resolve anywhere), no
+// port (the port is the product's web UI port), no URL.
+func ParseTarget(address string) (netip.Addr, error) {
 	a := strings.TrimSpace(address)
-	a = strings.TrimPrefix(strings.TrimPrefix(a, "https://"), "http://")
-	a = strings.TrimSuffix(a, "/")
-	if a == "" || strings.ContainsAny(a, "/?#@ ") {
-		return "", fmt.Errorf("%q: give the joining node's management address (host or host:port)", address)
-	}
-	host, port, err := net.SplitHostPort(a)
+	a = strings.TrimSuffix(strings.TrimPrefix(a, "https://"), "/")
+	ip, err := netip.ParseAddr(strings.Trim(a, "[]"))
 	if err != nil {
-		host, port = a, defPort
+		if _, _, perr := net.SplitHostPort(a); perr == nil {
+			return netip.Addr{}, fmt.Errorf("%w: %q: give the address only; the port is the product's web UI port", ErrTarget, address)
+		}
+		return netip.Addr{}, fmt.Errorf("%w: %q: give the joining node's management IP address (not a name or a URL)", ErrTarget, address)
 	}
-	if host == "" {
-		return "", fmt.Errorf("%q: no host", address)
-	}
-	if port == "" || port == "443" {
-		return "https://" + bracket(host), nil
-	}
-	return "https://" + net.JoinHostPort(host, port), nil
+	return ip.Unmap(), nil
 }
 
-func bracket(h string) string {
-	if strings.Contains(h, ":") {
-		return "[" + h + "]"
+// CheckTarget refuses an address a pairing probe or session must never
+// reach: unspecified, loopback, link-local, multicast, broadcast (the
+// limited broadcast and the directed broadcast of every local IPv4 network),
+// this node's own addresses (local holds the host's interface prefixes) and
+// the core's service addresses (floating). The pair is IPv4.
+func CheckTarget(a netip.Addr, local []netip.Prefix, floating []netip.Addr) error {
+	a = a.Unmap()
+	refuse := func(why string) error { return fmt.Errorf("%w: %s is %s", ErrTarget, a, why) }
+	switch {
+	case !a.IsValid():
+		return fmt.Errorf("%w: no address", ErrTarget)
+	case a.IsUnspecified():
+		return refuse("the unspecified address")
+	case a.IsLoopback():
+		return refuse("a loopback address")
+	case a.IsLinkLocalUnicast(), a.IsLinkLocalMulticast():
+		return refuse("a link-local address")
+	case a.IsMulticast(), a.IsInterfaceLocalMulticast():
+		return refuse("a multicast address")
+	case a == netip.AddrFrom4([4]byte{255, 255, 255, 255}):
+		return refuse("the broadcast address")
 	}
-	return h
+	for _, p := range local {
+		if p.Addr().Unmap() == a {
+			return refuse("one of this node's own addresses")
+		}
+		if p.Addr().Is4() && a.Is4() && p.Bits() < 31 && lastAddr(p.Masked()) == a {
+			return refuse("the broadcast address of " + p.Masked().String())
+		}
+	}
+	for _, f := range floating {
+		if f.Unmap() == a {
+			return refuse("a service address of the core")
+		}
+	}
+	if !a.Is4() {
+		return refuse("not an IPv4 address (the pair is IPv4)")
+	}
+	return nil
 }
 
-// FetchCertificate connects to base and returns the leaf certificate's
-// summary, without trusting it: the operator compares the fingerprint.
-func FetchCertificate(ctx context.Context, base string, timeout time.Duration) (CertSummary, error) {
-	host := strings.TrimPrefix(base, "https://")
-	d := tls.Dialer{NetDialer: &net.Dialer{Timeout: timeout}, Config: &tls.Config{InsecureSkipVerify: true, MinVersion: tls.VersionTLS12}} //nolint:gosec // only to read the fingerprint, which the operator confirms
-	if _, _, err := net.SplitHostPort(host); err != nil {
-		host = net.JoinHostPort(strings.Trim(host, "[]"), "443")
+// lastAddr is the last address of an IPv4 prefix.
+func lastAddr(p netip.Prefix) netip.Addr {
+	b := p.Addr().As4()
+	v := uint32(b[0])<<24 | uint32(b[1])<<16 | uint32(b[2])<<8 | uint32(b[3])
+	v |= (1 << (32 - p.Bits())) - 1
+	return netip.AddrFrom4([4]byte{byte(v >> 24), byte(v >> 16), byte(v >> 8), byte(v)})
+}
+
+// TargetBase is the joining node's base URL: its address on the product's
+// web UI port.
+func TargetBase(a netip.Addr, port uint16) string {
+	if port == 443 {
+		return "https://" + a.String()
 	}
+	return "https://" + netip.AddrPortFrom(a, port).String()
+}
+
+// ProbeCertificate connects to target, runs the TLS handshake only and
+// returns the leaf certificate's fingerprint and subject, without trusting
+// it (the operator compares the fingerprint). Nothing is sent after the
+// handshake, not even a close_notify: the TCP connection is closed as soon
+// as the certificate is read. Connect and handshake share timeout.
+func ProbeCertificate(ctx context.Context, target netip.AddrPort, timeout time.Duration) (CertSummary, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	c, err := d.DialContext(ctx, "tcp", host)
+	raw, err := (&net.Dialer{}).DialContext(ctx, "tcp", target.String())
 	if err != nil {
 		return CertSummary{}, err
 	}
-	defer c.Close()
-	st := c.(*tls.Conn).ConnectionState()
+	defer raw.Close()
+	if dl, ok := ctx.Deadline(); ok {
+		_ = raw.SetDeadline(dl)
+	}
+	tc := tls.Client(raw, &tls.Config{InsecureSkipVerify: true, MinVersion: tls.VersionTLS12}) //nolint:gosec // only to read the fingerprint, which the operator confirms
+	if err := tc.HandshakeContext(ctx); err != nil {
+		return CertSummary{}, err
+	}
+	st := tc.ConnectionState()
 	if len(st.PeerCertificates) == 0 {
 		return CertSummary{}, errors.New("no certificate")
 	}
 	leaf := st.PeerCertificates[0]
-	return CertSummary{Address: base, Fingerprint: Fingerprint(leaf.Raw), Subject: leaf.Subject.CommonName, Issuer: leaf.Issuer.CommonName, NotAfter: leaf.NotAfter}, nil
+	return CertSummary{Fingerprint: Fingerprint(leaf.Raw), Subject: leaf.Subject.String()}, nil
 }
 
 // PinnedClient is an HTTPS client that accepts exactly one certificate:

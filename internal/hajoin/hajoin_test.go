@@ -4,10 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -304,9 +307,9 @@ func TestClientAgainstPinnedServer(t *testing.T) {
 	j.o = o
 	ctx := context.Background()
 
-	cs, err := FetchCertificate(ctx, srv.URL, 5*time.Second)
+	cs, err := ProbeCertificate(ctx, netip.MustParseAddrPort(srv.Listener.Addr().String()), ProbeTimeout)
 	if err != nil || cs.Fingerprint != fp {
-		t.Fatalf("fetch: %+v %v", cs, err)
+		t.Fatalf("probe: %+v %v", cs, err)
 	}
 
 	hc, err := PinnedClient(fp, 5*time.Second)
@@ -354,23 +357,119 @@ func TestClientAgainstPinnedServer(t *testing.T) {
 	}
 }
 
-func TestBaseURL(t *testing.T) {
+func TestParseTarget(t *testing.T) {
 	for in, want := range map[string]string{
-		"198.51.100.11":               "https://198.51.100.11:8443",
-		"198.51.100.11:443":           "https://198.51.100.11",
-		"https://198.51.100.11:9443/": "https://198.51.100.11:9443",
-		"core-b.example.net":          "https://core-b.example.net:8443",
-		"[2001:db8::1]:8443":          "https://[2001:db8::1]:8443",
+		"198.51.100.11":          "198.51.100.11",
+		" 198.51.100.11 ":        "198.51.100.11",
+		"https://198.51.100.11/": "198.51.100.11",
+		"::ffff:198.51.100.11":   "198.51.100.11",
 	} {
-		got, err := BaseURL(in, "8443")
-		if err != nil || got != want {
-			t.Errorf("%s: %s %v", in, got, err)
+		got, err := ParseTarget(in)
+		if err != nil || got.String() != want {
+			t.Errorf("%q: %s %v", in, got, err)
 		}
 	}
-	for _, bad := range []string{"", "a/b", "user@host"} {
-		if _, err := BaseURL(bad, "443"); err == nil {
-			t.Errorf("%q accepted", bad)
+	// No port (the product's port is used), no name, no URL path, nothing empty.
+	for _, bad := range []string{"", "198.51.100.11:8443", "198.51.100.11:22", "[2001:db8::1]:443", "core-b.example.net", "core-b.example.net:443", "https://198.51.100.11/x", "user@198.51.100.11"} {
+		if _, err := ParseTarget(bad); !errors.Is(err, ErrTarget) {
+			t.Errorf("%q accepted: %v", bad, err)
 		}
+	}
+}
+
+func TestCheckTarget(t *testing.T) {
+	local := []netip.Prefix{
+		netip.MustParsePrefix("127.0.0.1/8"),
+		netip.MustParsePrefix("198.51.100.10/24"),
+		netip.MustParsePrefix("203.0.113.30/32"),
+	}
+	floating := []netip.Addr{netip.MustParseAddr("203.0.113.40")}
+	refused := map[string]string{
+		"0.0.0.0":         "unspecified",
+		"127.0.0.1":       "loopback",
+		"127.8.9.10":      "loopback",
+		"169.254.1.1":     "link-local",
+		"224.0.0.5":       "link-local", // OSPF's AllSPFRouters: link-local multicast
+		"239.1.2.3":       "multicast",
+		"255.255.255.255": "the broadcast address",
+		"198.51.100.255":  "the broadcast address of 198.51.100.0/24",
+		"198.51.100.10":   "own addresses",
+		"203.0.113.30":    "own addresses",
+		"203.0.113.40":    "service address",
+		"::1":             "loopback",
+		"fe80::1":         "link-local",
+		"ff02::1":         "link-local",
+		"2001:db8::1":     "not an IPv4 address",
+	}
+	for in, why := range refused {
+		err := CheckTarget(netip.MustParseAddr(in), local, floating)
+		if !errors.Is(err, ErrTarget) || !strings.Contains(err.Error(), why) {
+			t.Errorf("%s: %v, want %q", in, err, why)
+		}
+	}
+	if err := CheckTarget(netip.Addr{}, local, floating); !errors.Is(err, ErrTarget) {
+		t.Errorf("no address: %v", err)
+	}
+	for _, ok := range []string{"198.51.100.11", "198.51.100.0", "203.0.113.31", "192.0.2.11"} {
+		if err := CheckTarget(netip.MustParseAddr(ok), local, floating); err != nil {
+			t.Errorf("%s refused: %v", ok, err)
+		}
+	}
+	if got := TargetBase(netip.MustParseAddr("198.51.100.11"), 443); got != "https://198.51.100.11" {
+		t.Errorf("base %s", got)
+	}
+	if got := TargetBase(netip.MustParseAddr("198.51.100.11"), 8443); got != "https://198.51.100.11:8443" {
+		t.Errorf("base %s", got)
+	}
+}
+
+func TestProbeIsHandshakeOnly(t *testing.T) {
+	var requests atomic.Int32
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { requests.Add(1) }))
+	var conns atomic.Int32
+	srv.Config.ConnState = func(_ net.Conn, s http.ConnState) {
+		if s == http.StateNew {
+			conns.Add(1)
+		}
+	}
+	srv.StartTLS()
+	defer srv.Close()
+	cs, err := ProbeCertificate(context.Background(), netip.MustParseAddrPort(srv.Listener.Addr().String()), ProbeTimeout)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cs.Fingerprint != Fingerprint(srv.Certificate().Raw) || cs.Subject == "" {
+		t.Fatalf("probe: %+v", cs)
+	}
+	time.Sleep(100 * time.Millisecond)
+	if conns.Load() != 1 || requests.Load() != 0 {
+		t.Fatalf("connections %d, HTTP requests %d: the probe must send nothing after the handshake", conns.Load(), requests.Load())
+	}
+}
+
+func TestProbeTimesOut(t *testing.T) {
+	// A server that accepts and never answers the handshake.
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			defer c.Close()
+		}
+	}()
+	start := time.Now()
+	_, err = ProbeCertificate(context.Background(), netip.MustParseAddrPort(ln.Addr().String()), 300*time.Millisecond)
+	if err == nil || time.Since(start) > 2*time.Second {
+		t.Fatalf("probe of a silent server: %v after %v", err, time.Since(start))
+	}
+	if ProbeTimeout != 5*time.Second {
+		t.Fatalf("ProbeTimeout %v", ProbeTimeout)
 	}
 }
 

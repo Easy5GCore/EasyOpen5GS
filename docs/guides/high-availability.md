@@ -310,10 +310,17 @@ ID>` on each node.
    letters and digits, valid 15 minutes, used once, burnt after five wrong attempts. The code is
    shown once; a new code replaces an open one.
 2. **On node a**: High availability › Pairing › **Make a pair**.
-   - *The joining node*: node b's management address (the port of node a's page is assumed),
-     **Read its certificate** (node a connects without trusting it and shows the fingerprint it
-     reads), the fingerprint node b's page shows (pasted, and compared: the page says whether they
-     match) and the code.
+   - *The joining node*: node b's management IPv4 address (no port: node a always connects to
+     the product's web UI port, `http.listen`), **Read its certificate**, the fingerprint node b's
+     page shows (pasted, and compared: the page says whether they match) and the code.
+   - **Read its certificate** is a bounded probe. Node a's agent connects to that address on the
+     web UI port, runs the TLS handshake only (without trusting the certificate), sends nothing
+     after it and closes; it returns the leaf certificate's fingerprint and subject, nothing else.
+     It gives up after 5 seconds. It refuses loopback, link-local, multicast, unspecified and
+     broadcast addresses (and the broadcast address of each local network), node a's own
+     addresses and the core's service (floating) addresses; a name or a port is refused too. The
+     pairing session itself obeys the same rules. Each session may probe 10 times a minute, and
+     every probe is in the audit log (`ha.pairing.peer_certificate`, with its target).
    - *Addresses*: the upstream router ID, and the management, transit, loopback and pair link
      addresses of both nodes (the same fields as `ha adopt`; the page checks they are IPv4 and
      distinct).

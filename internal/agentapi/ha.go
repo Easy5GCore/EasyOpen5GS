@@ -73,9 +73,8 @@ type HAOffer struct {
 // that replaces its failed peer): the joining node's address, its
 // confirmed fingerprint and its join code, and the pair's identities.
 type HAPairRequest struct {
-	Mode        string     `json:"mode"` // pair | replace
-	PeerAddress string     `json:"peer_address"`
-	DefaultPort string     `json:"default_port"`
+	Mode        string     `json:"mode"`         // pair | replace
+	PeerAddress string     `json:"peer_address"` // an IP address: the port is the product's web UI port
 	Fingerprint string     `json:"fingerprint"`
 	Code        string     `json:"code"`
 	UpstreamRID string     `json:"upstream_rid"`
@@ -205,10 +204,22 @@ func (c *Client) HAJoinProgress(ctx context.Context) (*hajoin.Progress, error) {
 	return &out, c.do(ctx, http.MethodGet, "/v1/ha/pair/progress", nil, &out)
 }
 
-// HAPeerCertificate reads another node's HTTPS certificate.
-func (c *Client) HAPeerCertificate(ctx context.Context, address, defPort string) (*hajoin.CertSummary, error) {
-	var out hajoin.CertSummary
-	q := url.Values{"address": {address}, "port": {defPort}}
+// HACertProbe is the certificate probe's answer: the target the agent
+// connected to (the address on the product's web UI port) and the leaf
+// certificate's fingerprint and subject.
+type HACertProbe struct {
+	Target string `json:"target"`
+	hajoin.CertSummary
+}
+
+// HAPeerCertificate reads the joining node's HTTPS certificate: the agent
+// refuses targets that are not a plausible peer (hajoin.CheckTarget),
+// connects only to the product's web UI port and runs the TLS handshake only.
+// A refused target answers 400 with the code "refused"; Target is set on a
+// failed probe too.
+func (c *Client) HAPeerCertificate(ctx context.Context, address string) (*HACertProbe, error) {
+	var out HACertProbe
+	q := url.Values{"address": {address}}
 	return &out, c.do(ctx, http.MethodGet, "/v1/ha/pair/peer-certificate?"+q.Encode(), nil, &out)
 }
 

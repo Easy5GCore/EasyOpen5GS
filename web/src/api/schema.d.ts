@@ -1904,7 +1904,7 @@ export interface paths {
         };
         /**
          * Read the joining node's HTTPS certificate fingerprint
-         * @description Connects to the address without trusting the certificate and returns its SHA-256 fingerprint, for the operator to compare with the joining node's page before anything is sent. Needs ha.write.
+         * @description The agent connects to the address on this product's web UI port (the caller cannot choose another), runs the TLS handshake only, without trusting the certificate, sends nothing after it and returns the leaf certificate's SHA-256 fingerprint and subject, for the operator to compare with the joining node's page before anything is sent. 5 s timeout. Refused (400): anything but an IPv4 address; loopback, link-local, multicast, unspecified and broadcast addresses; this node's own addresses and the core's service addresses. 10 probes a minute per session (429). Every probe is audited as ha.pairing.peer_certificate with its target. Needs ha.write.
          */
         get: operations["getHAPeerCertificate"];
         put?: never;
@@ -5179,11 +5179,7 @@ export interface components {
              * @example /api/v1/schemas/CertSummary.json
              */
             readonly $schema?: string;
-            address: string;
             fingerprint: string;
-            issuer: string;
-            /** Format: date-time */
-            not_after: string;
             subject: string;
         };
         Change: {
@@ -7035,8 +7031,6 @@ export interface components {
             wireguard_public_key?: string;
         };
         HALocal: {
-            /** @description The port this page was opened at: the joining node's web UI is assumed on the same port */
-            default_port: string;
             /** @description SHA-256 fingerprint of this node's HTTPS certificate */
             fingerprint: string;
             hostname: string;
@@ -7178,7 +7172,7 @@ export interface components {
             /** @description pair: the joining node's management, transit, loopback and link addresses */
             peer?: components["schemas"]["HAIdentity"];
             /**
-             * @description The joining node's management address (host or host:port) as its page shows it
+             * @description The joining node's management IPv4 address as its page shows it (no port: the agent uses this product's web UI port; the certificate probe's refusals apply)
              * @example 198.51.100.11
              */
             peer_address: string;
@@ -17483,7 +17477,7 @@ export interface operations {
     getHAPeerCertificate: {
         parameters: {
             query: {
-                /** @description host or host:port */
+                /** @description The joining node's management IPv4 address (no port: the port is this product's web UI port) */
                 address: string;
             };
             header?: never;

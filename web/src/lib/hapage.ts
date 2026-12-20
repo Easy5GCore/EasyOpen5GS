@@ -234,14 +234,35 @@ export interface PairForm {
 export const ADDR_KEYS: (keyof AddrSet)[] = ["management", "transit", "loopback", "link"];
 
 /**
+ * peerAddressError mirrors the node's refusals for the joining node's
+ * address (the certificate probe and the pairing session): an IPv4 address
+ * without a port (the node uses this product's web UI port), not loopback,
+ * link-local, multicast, unspecified or broadcast. The node also refuses its
+ * own addresses and the core's service addresses.
+ */
+export function peerAddressError(v: string): string | undefined {
+  const a = v.trim();
+  if (!a) return "The joining node's management address is required.";
+  if (/^\d+(\.\d+){3}:\d+$/.test(a)) return "The address only: the port is this product's web UI port.";
+  if (!isIPv4(a)) return "The joining node's management IPv4 address (not a name or a URL).";
+  const [o1, o2] = a.split(".").map(Number);
+  if (a === "0.0.0.0") return "The unspecified address is not a node.";
+  if (o1 === 127) return "A loopback address is this node.";
+  if (o1 === 169 && o2 === 254) return "A link-local address is refused.";
+  if (o1 >= 224 && o1 <= 239) return "A multicast address is refused.";
+  if (a === "255.255.255.255") return "The broadcast address is refused.";
+  return undefined;
+}
+
+/**
  * pairFormErrors checks the Make a pair form before anything is sent; the
  * node checks everything again. Keys are the form's field paths. In replace
  * mode the addresses are the pair's and are not asked.
  */
 export function pairFormErrors(f: PairForm, mode: "pair" | "replace"): Record<string, string> {
   const e: Record<string, string> = {};
-  if (!f.peer_address.trim()) e.peer_address = "The joining node's management address is required.";
-  else if (/[\s/]/.test(f.peer_address.trim())) e.peer_address = "Host or host:port, without https:// or a path.";
+  const pa = peerAddressError(f.peer_address);
+  if (pa) e.peer_address = pa;
   if (!normFingerprint(f.fingerprint)) e.fingerprint = "Paste the 64-hex-digit SHA-256 fingerprint the joining node's page shows.";
   if (!normCode(f.code)) e.code = "The join code has 20 letters and digits (dashes optional).";
   if (mode === "replace") return e;

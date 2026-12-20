@@ -9,6 +9,7 @@ package api
 
 import (
 	"context"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -177,7 +178,6 @@ type HALocal struct {
 	Node         string                `json:"node,omitempty"`
 	Hostname     string                `json:"hostname"`
 	Management   string                `json:"management" doc:"The address this page was opened at (the wizard's default for this node's management address)"`
-	DefaultPort  string                `json:"default_port" doc:"The port this page was opened at: the joining node's web UI is assumed on the same port"`
 	Fingerprint  string                `json:"fingerprint" doc:"SHA-256 fingerprint of this node's HTTPS certificate"`
 	WireGuardKey string                `json:"wireguard_public_key,omitempty"`
 	Interfaces   []agentapi.HAHostLink `json:"interfaces"`
@@ -195,7 +195,7 @@ type HAPairingBody struct {
 // HAPairStartInput starts a pairing session.
 type HAPairStartInput struct {
 	Mode        string              `json:"mode" enum:"pair,replace" doc:"pair: make a pair from this single node (it becomes node a); replace: this active node pairs with the replacement of its failed peer"`
-	PeerAddress string              `json:"peer_address" maxLength:"255" example:"198.51.100.11" doc:"The joining node's management address (host or host:port) as its page shows it"`
+	PeerAddress string              `json:"peer_address" maxLength:"64" example:"198.51.100.11" doc:"The joining node's management IPv4 address as its page shows it (no port: the agent uses this product's web UI port; the certificate probe's refusals apply)"`
 	Fingerprint string              `json:"fingerprint" maxLength:"128" doc:"The SHA-256 fingerprint the joining node's page shows, as confirmed by the operator"`
 	Code        string              `json:"code" maxLength:"40" doc:"The joining node's one-time join code"`
 	UpstreamRID string              `json:"upstream_rid" required:"false" doc:"pair: the upstream router's OSPF router ID"`
@@ -245,24 +245,45 @@ func haAgentErr(err error) error {
 	return nil
 }
 
-// peerLimiter rate-limits the public peer endpoints per source address.
-var peerLimiter = struct {
+// limiterSet rate-limits by key: a burst of 10, then one every 6 s (10 a
+// minute). Above 1000 keys it starts over.
+type limiterSet struct {
 	sync.Mutex
 	m map[string]*rate.Limiter
-}{m: map[string]*rate.Limiter{}}
+}
 
-func peerAllowed(src string) bool {
-	peerLimiter.Lock()
-	defer peerLimiter.Unlock()
-	l, ok := peerLimiter.m[src]
+func (ls *limiterSet) allow(key string) bool {
+	ls.Lock()
+	defer ls.Unlock()
+	l, ok := ls.m[key]
 	if !ok {
-		if len(peerLimiter.m) > 1000 {
-			peerLimiter.m = map[string]*rate.Limiter{}
+		if len(ls.m) > 1000 {
+			ls.m = map[string]*rate.Limiter{}
 		}
 		l = rate.NewLimiter(rate.Every(6*time.Second), 10)
-		peerLimiter.m[src] = l
+		ls.m[key] = l
 	}
 	return l.Allow()
+}
+
+// peerLimiter rate-limits the public peer endpoints per source address.
+var peerLimiter = &limiterSet{m: map[string]*rate.Limiter{}}
+
+func peerAllowed(src string) bool { return peerLimiter.allow(src) }
+
+// probeLimiter rate-limits the certificate probe per sign-in session (or
+// API token).
+var probeLimiter = &limiterSet{m: map[string]*rate.Limiter{}}
+
+// probeKey is the caller's session: the session hash, or the API token.
+func probeKey(p *auth.Principal) string {
+	if p.Via == "token" {
+		return fmt.Sprintf("token:%d", p.TokenID)
+	}
+	if len(p.SessionHash) > 0 {
+		return "session:" + hex.EncodeToString(p.SessionHash)
+	}
+	return fmt.Sprintf("user:%d", p.UserID)
 }
 
 func splitHostPort(hp string) (string, string) {
@@ -549,8 +570,8 @@ func (s *Server) registerHAPage() {
 			if err != nil {
 				return nil, haAgentErr(err)
 			}
-			host, port := splitHostPort(requestHost(ctx))
-			loc := HALocal{Paired: n.Paired, Node: n.Self.ID, Hostname: n.Hostname, Management: host, DefaultPort: port, WireGuardKey: n.WireGuardKey,
+			host, _ := splitHostPort(requestHost(ctx))
+			loc := HALocal{Paired: n.Paired, Node: n.Self.ID, Hostname: n.Hostname, Management: host, WireGuardKey: n.WireGuardKey,
 				Interfaces: n.Interfaces, Identity: *n}
 			if s.d.TLS != nil {
 				if ci, err := s.d.TLS.Info(); err == nil {
@@ -612,24 +633,41 @@ func (s *Server) registerHAPage() {
 
 	type certOut struct{ Body hajoin.CertSummary }
 	huma.Register(s.api, huma.Operation{OperationID: "getHAPeerCertificate", Method: http.MethodGet, Path: "/ha/pairing/peer-certificate", Tags: tags,
-		Summary:     "Read the joining node's HTTPS certificate fingerprint",
-		Description: "Connects to the address without trusting the certificate and returns its SHA-256 fingerprint, for the operator to compare with the joining node's page before anything is sent. Needs ha.write."},
+		Summary: "Read the joining node's HTTPS certificate fingerprint",
+		Description: "The agent connects to the address on this product's web UI port (the caller cannot choose another), runs the TLS handshake only, without trusting the certificate, " +
+			"sends nothing after it and returns the leaf certificate's SHA-256 fingerprint and subject, for the operator to compare with the joining node's page before anything is sent. " +
+			"5 s timeout. Refused (400): anything but an IPv4 address; loopback, link-local, multicast, unspecified and broadcast addresses; this node's own addresses and the core's service addresses. " +
+			"10 probes a minute per session (429). Every probe is audited as ha.pairing.peer_certificate with its target. Needs ha.write."},
 		func(ctx context.Context, in *struct {
-			Address string `query:"address" maxLength:"255" required:"true" doc:"host or host:port"`
+			Address string `query:"address" maxLength:"64" required:"true" doc:"The joining node's management IPv4 address (no port: the port is this product's web UI port)"`
 		}) (*certOut, error) {
-			if _, err := require(ctx, auth.PermHAWrite); err != nil {
+			p, err := require(ctx, auth.PermHAWrite)
+			if err != nil {
+				return nil, err
+			}
+			details := map[string]any{"target": in.Address}
+			if !probeLimiter.allow(probeKey(p)) {
+				err := huma.Error429TooManyRequests("too many certificate probes from this session; wait a minute")
+				audited(ctx, "ha.pairing.peer_certificate", err, details)
 				return nil, err
 			}
 			a, err := agent()
 			if err != nil {
+				audited(ctx, "ha.pairing.peer_certificate", err, details)
 				return nil, err
 			}
-			_, port := splitHostPort(requestHost(ctx))
-			c, err := a.HAPeerCertificate(ctx, in.Address, port)
+			c, err := a.HAPeerCertificate(ctx, in.Address)
+			if c != nil && c.Target != "" {
+				details["target"] = c.Target
+			}
+			if err == nil {
+				details["fingerprint"] = c.Fingerprint
+			}
+			audited(ctx, "ha.pairing.peer_certificate", err, details)
 			if err != nil {
 				return nil, haAgentErr(err)
 			}
-			return &certOut{Body: *c}, nil
+			return &certOut{Body: c.CertSummary}, nil
 		})
 
 	type sessionOut struct{ Body agentapi.HAPairSession }
@@ -646,9 +684,8 @@ func (s *Server) registerHAPage() {
 			if err != nil {
 				return nil, err
 			}
-			_, port := splitHostPort(requestHost(ctx))
 			b := in.Body
-			sess, err := a.HASessionStart(ctx, agentapi.HAPairRequest{Mode: b.Mode, PeerAddress: b.PeerAddress, DefaultPort: port, Fingerprint: b.Fingerprint, Code: b.Code,
+			sess, err := a.HASessionStart(ctx, agentapi.HAPairRequest{Mode: b.Mode, PeerAddress: b.PeerAddress, Fingerprint: b.Fingerprint, Code: b.Code,
 				UpstreamRID: b.UpstreamRID, Own: b.Own, Peer: b.Peer, Actor: p.Username})
 			audited(ctx, "ha.pairing.check", err, map[string]any{"mode": b.Mode, "peer": b.PeerAddress, "fingerprint": b.Fingerprint})
 			if err != nil {

@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -51,10 +52,12 @@ func newPairRig(t *testing.T) *pairRig {
 	oldHap, oldEnv := hap, HAPairEnv
 	oldKeygen, oldAdopt, oldReplace, oldBundle, oldJoin := haKeygen, haAdopt, haReplace, haBundle, haJoin
 	oldDissolve, oldForce, oldLinks, oldPoll := haDissolve, haForce, haLinks, haJoinPoll
+	oldPort, oldProbe, oldCheck, oldLocal, oldFloating := HAGUIPort, haProbe, haCheckTarget, haLocalPrefixes, haFloating
 	t.Cleanup(func() {
 		hap, HAPairEnv = oldHap, oldEnv
 		haKeygen, haAdopt, haReplace, haBundle, haJoin = oldKeygen, oldAdopt, oldReplace, oldBundle, oldJoin
 		haDissolve, haForce, haLinks, haJoinPoll = oldDissolve, oldForce, oldLinks, oldPoll
+		HAGUIPort, haProbe, haCheckTarget, haLocalPrefixes, haFloating = oldPort, oldProbe, oldCheck, oldLocal, oldFloating
 	})
 	hap = &haPairing{root: t.TempDir(), now: time.Now}
 	HAPairEnv = func(out io.Writer, dry bool) *hapair.Env { return hapair.NewEnv(out, dry, nil, nil) }
@@ -106,6 +109,11 @@ func newPairRig(t *testing.T) *pairRig {
 	r.srv = httptest.NewTLSServer(mux)
 	t.Cleanup(r.srv.Close)
 	r.fp = hajoin.Fingerprint(r.srv.Certificate().Raw)
+	// Node b is this test's local server: its port is the "web UI port",
+	// and the target check (which refuses loopback) is lifted here; the
+	// refusals have their own tests.
+	HAGUIPort = netip.MustParseAddrPort(r.srv.Listener.Addr().String()).Port()
+	haCheckTarget = func(netip.Addr) error { return nil }
 	return r
 }
 
@@ -152,7 +160,7 @@ func (r *pairRig) offer() agentapi.HAOffer {
 }
 
 func (r *pairRig) request(code, fp string) agentapi.HAPairRequest {
-	return agentapi.HAPairRequest{Mode: "pair", PeerAddress: r.srv.Listener.Addr().String(), Fingerprint: fp, Code: code, UpstreamRID: "198.51.100.1",
+	return agentapi.HAPairRequest{Mode: "pair", PeerAddress: netip.MustParseAddrPort(r.srv.Listener.Addr().String()).Addr().String(), Fingerprint: fp, Code: code, UpstreamRID: "198.51.100.1",
 		Own:  agentapi.HAIdentity{Management: "192.0.2.10", Transit: "198.51.100.10", Loopback: "203.0.113.10", Link: "203.0.113.20"},
 		Peer: agentapi.HAIdentity{Management: "192.0.2.11", Transit: "198.51.100.11", Loopback: "203.0.113.11", Link: "203.0.113.21"}}
 }
@@ -467,5 +475,106 @@ func TestHAOperations(t *testing.T) {
 
 	if rr := r.call(r.s.handleHAUpstream, http.MethodPost, agentapi.HAUpstreamRequest{UpstreamRID: "not-an-ip"}); rr.Code != http.StatusBadRequest {
 		t.Errorf("bad upstream: %d", rr.Code)
+	}
+}
+
+// The certificate probe connects only to a checked address on the web UI
+// port, and the pairing session obeys the same refusals.
+func TestHAPeerCertProbeTargets(t *testing.T) {
+	r := newPairRig(t)
+	HAGUIPort = 8443
+	haCheckTarget = checkTarget
+	haLocalPrefixes = func() []netip.Prefix {
+		return []netip.Prefix{netip.MustParsePrefix("127.0.0.1/8"), netip.MustParsePrefix("192.0.2.10/24"), netip.MustParsePrefix("203.0.113.10/32")}
+	}
+	haFloating = func() []netip.Addr { return []netip.Addr{netip.MustParseAddr("203.0.113.40")} }
+	var probed []netip.AddrPort
+	var timeout time.Duration
+	haProbe = func(_ context.Context, t netip.AddrPort, d time.Duration) (hajoin.CertSummary, error) {
+		probed, timeout = append(probed, t), d
+		return hajoin.CertSummary{Fingerprint: r.fp, Subject: "CN=node-b"}, nil
+	}
+	probe := func(address string) *httptest.ResponseRecorder {
+		rr := httptest.NewRecorder()
+		r.s.handleHAPeerCert(rr, httptest.NewRequest(http.MethodGet, "/v1/ha/pair/peer-certificate?"+url.Values{"address": {address}}.Encode(), nil))
+		return rr
+	}
+
+	refused := map[string]string{
+		"loopback":               "127.0.0.1",
+		"loopback, other":        "127.1.2.3",
+		"link-local":             "169.254.10.1",
+		"link-local multicast":   "224.0.0.5",
+		"multicast":              "239.1.2.3",
+		"unspecified":            "0.0.0.0",
+		"broadcast":              "255.255.255.255",
+		"subnet broadcast":       "192.0.2.255",
+		"own address":            "192.0.2.10",
+		"own loopback /32":       "203.0.113.10",
+		"service (floating) /32": "203.0.113.40",
+		"IPv6 loopback":          "::1",
+		"IPv6 link-local":        "fe80::1",
+		"IPv6":                   "2001:db8::11",
+		"another port":           "192.0.2.11:22",
+		"the web UI port given":  "192.0.2.11:8443",
+		"a name":                 "node-b.example.net",
+		"a URL path":             "https://192.0.2.11/admin",
+		"nothing":                "",
+	}
+	for name, addr := range refused {
+		rr := probe(addr)
+		if rr.Code != http.StatusBadRequest || !strings.Contains(rr.Body.String(), "refused") {
+			t.Errorf("%s (%q): %d %s", name, addr, rr.Code, rr.Body)
+		}
+	}
+	if len(probed) != 0 {
+		t.Fatalf("refused targets were contacted: %v", probed)
+	}
+
+	// A plausible peer: the web UI port, 5 s, fingerprint and subject only.
+	rr := probe(" 192.0.2.11 ")
+	if rr.Code != http.StatusOK {
+		t.Fatalf("probe: %d %s", rr.Code, rr.Body)
+	}
+	if len(probed) != 1 || probed[0].String() != "192.0.2.11:8443" || timeout != 5*time.Second {
+		t.Fatalf("probed %v with %v", probed, timeout)
+	}
+	var got map[string]any
+	if err := json.Unmarshal(rr.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 3 || got["target"] != "192.0.2.11:8443" || got["fingerprint"] != r.fp || got["subject"] != "CN=node-b" {
+		t.Fatalf("answer %v", got)
+	}
+
+	// A failed probe names the target and answers 502.
+	haProbe = func(context.Context, netip.AddrPort, time.Duration) (hajoin.CertSummary, error) {
+		return hajoin.CertSummary{}, errors.New("i/o timeout")
+	}
+	if rr := probe("192.0.2.11"); rr.Code != http.StatusBadGateway || !strings.Contains(rr.Body.String(), "192.0.2.11:8443") {
+		t.Fatalf("failed probe: %d %s", rr.Code, rr.Body)
+	}
+
+	// The pairing session refuses the same targets before it connects.
+	o := r.offer()
+	for _, addr := range []string{"127.0.0.1", "203.0.113.40", "192.0.2.10", "192.0.2.11:22"} {
+		req := r.request(o.Code, r.fp)
+		req.PeerAddress = addr
+		if rr := r.call(r.s.handleHASessionStart, http.MethodPost, req); rr.Code != http.StatusBadRequest || !strings.Contains(rr.Body.String(), "refused") {
+			t.Errorf("session to %s: %d %s", addr, rr.Code, rr.Body)
+		}
+	}
+}
+
+func TestCheckTargetReadsTheFloatingSet(t *testing.T) {
+	oldLocal, oldFloating := haLocalPrefixes, haFloating
+	t.Cleanup(func() { haLocalPrefixes, haFloating = oldLocal, oldFloating })
+	haLocalPrefixes = func() []netip.Prefix { return nil }
+	haFloating = func() []netip.Addr { return []netip.Addr{netip.MustParseAddr("198.51.100.40")} }
+	if err := checkTarget(netip.MustParseAddr("198.51.100.40")); !errors.Is(err, hajoin.ErrTarget) {
+		t.Fatalf("floating: %v", err)
+	}
+	if err := checkTarget(netip.MustParseAddr("198.51.100.41")); err != nil {
+		t.Fatalf("peer: %v", err)
 	}
 }

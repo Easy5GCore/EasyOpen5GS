@@ -8,8 +8,10 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/netip"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -378,4 +380,19 @@ func (f *idFlags) identities() (own, peer hapair.Identity, err error) {
 		return own, peer, errors.New(strings.Join(errs, "; "))
 	}
 	return own, peer, nil
+}
+
+// guiPort is the web UI's port from http.listen: the only port the HA
+// pairing probe and session connect to on the joining node (443 when the
+// listen address has none).
+func guiPort(listen string) uint16 {
+	_, p, err := net.SplitHostPort(listen)
+	if err != nil {
+		return 443
+	}
+	n, err := strconv.ParseUint(p, 10, 16)
+	if err != nil || n == 0 {
+		return 443
+	}
+	return uint16(n)
 }

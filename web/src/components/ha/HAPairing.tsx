@@ -281,7 +281,7 @@ function MakePair({ local, mode }: { local: Local; mode: "pair" | "replace" }) {
   }));
   useEffect(() => {
     // The joining node's management address defaults to the one typed.
-    const host = f.peer_address.trim().replace(/:\d+$/, "");
+    const host = f.peer_address.trim();
     if (mode === "pair" && host && !f.peer.management) setF((x) => ({ ...x, peer: { ...x.peer, management: host } }));
   }, [step]);
   const errors = useMemo(() => pairFormErrors(f, mode), [f, mode]);
@@ -341,7 +341,7 @@ function MakePair({ local, mode }: { local: Local; mode: "pair" | "replace" }) {
             <p className="text-fg-muted">
               On the joining node: High availability › Pairing › Join a pair as standby › Make a join code. It shows its fingerprint and the code.
             </p>
-            <Field label="The joining node's management address" error={f.peer_address ? errors.peer_address : undefined} hint="Host or host:port, as its page is opened.">
+            <Field label="The joining node's management address" error={f.peer_address ? errors.peer_address : undefined} hint="Its IPv4 address. The node connects on this product's web UI port, for the TLS handshake only.">
               <div className="flex gap-2">
                 <Input className="mono" value={f.peer_address} placeholder="198.51.100.11" onChange={(e) => setF({ ...f, peer_address: e.target.value })} />
                 <Button variant="outline" disabled={!f.peer_address.trim() || !!errors.peer_address} loading={cert.isPending} onClick={() => cert.mutate()}>
@@ -353,7 +353,7 @@ function MakePair({ local, mode }: { local: Local; mode: "pair" | "replace" }) {
             {read && (
               <div className="rounded-md border border-line p-3">
                 <div className="text-[12px] text-fg-muted">
-                  Fingerprint of the certificate at {cert.data?.address ?? f.peer_address} ({cert.data?.subject || "no subject"}):
+                  Fingerprint of the certificate at {f.peer_address.trim()} ({cert.data?.subject || "no subject"}):
                 </div>
                 <Fingerprint fp={read} />
               </div>
