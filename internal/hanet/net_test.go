@@ -3,6 +3,7 @@ package hanet
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/netip"
@@ -37,6 +38,15 @@ type host struct {
 	state map[string]string
 	// the conf the source renders per role
 	floating map[string][]string
+	// addresses configured outside the drop-ins (by hand, a leftover), by
+	// interface
+	extra map[string][]netip.Prefix
+	// the guard table as nft lists it ("" for none)
+	guard string
+	// answers by command text
+	out map[string]string
+	// own floating stubs reported by vtysh during a kill, for so many reads
+	stubReads int
 }
 
 func (h *host) Run(_ context.Context, name string, args ...string) (string, error) {
@@ -48,6 +58,35 @@ func (h *host) Run(_ context.Context, name string, args ...string) (string, erro
 			h.t.Errorf("the target started without the active marker")
 		}
 		return "", h.failStart
+	case name == "nft" && args[0] == "-f":
+		b, err := os.ReadFile(args[1])
+		if err != nil {
+			return "", err
+		}
+		if strings.Contains(string(b), "chain egress") {
+			h.guard = string(b)
+		} else {
+			h.guard = ""
+		}
+		return "", nil
+	case name == "nft" && args[0] == "list":
+		if h.guard == "" {
+			return "Error: No such file or directory", errors.New("exit status 1")
+		}
+		return h.guard, nil
+	case name == "ip" && slices.Contains(args, "del"):
+		iface := args[len(args)-1]
+		p := netip.MustParsePrefix(args[3])
+		h.extra[iface] = slices.DeleteFunc(h.extra[iface], func(q netip.Prefix) bool { return q == p })
+		return "", nil
+	case cmd == "vtysh -c show ip ospf database router self-originate json":
+		if h.stubReads > 0 {
+			h.stubReads--
+			return `{"routerLinkStates":{"areas":{"0.0.0.0":[{"advertisingRouter":"198.51.100.231","routerLinks":{"link0":{"linkType":"Stub Network","networkAddress":"192.0.2.30","networkMask":"255.255.255.255","tos0Metric":59998}}}]}}}`, nil
+		}
+		return `{"routerLinkStates":{"areas":{"0.0.0.0":[{"advertisingRouter":"198.51.100.231","routerLinks":{}}]}}}`, nil
+	case h.out[cmd] != "":
+		return h.out[cmd], nil
 	case name == "systemctl" && args[0] == "is-active":
 		var out []string
 		for _, u := range args[1:] {
@@ -73,8 +112,23 @@ func (h *host) Run(_ context.Context, name string, args ...string) (string, erro
 }
 
 func (h *host) RoleFiles(_ context.Context, r network.HA) (network.RoleFiles, error) {
-	conf := "router-conf active=" + map[bool]string{true: "yes", false: "no"}[r.Active] + " cost=" + string(rune('0'+r.Cost/5)) + "\n"
+	conf := fmt.Sprintf("router-conf active=%t cost=%d\n", r.Active, r.Cost)
 	return network.RoleFiles{FRRConf: conf, Floating: h.floating}, nil
+}
+
+// allAddrs is every interface's addresses: the drop-ins' and the extra.
+func (h *host) allAddrs() (map[string][]netip.Prefix, error) {
+	out := map[string][]netip.Prefix{}
+	for _, iface := range []string{"dummy-amf", "dummy-mme"} {
+		as, _ := h.addrs(iface)
+		for _, a := range as {
+			out[iface] = append(out[iface], netip.PrefixFrom(a, 32))
+		}
+	}
+	for iface, ps := range h.extra {
+		out[iface] = append(out[iface], ps...)
+	}
+	return out, nil
 }
 
 func (h *host) ApplyFRR(_ context.Context, conf string) error {
@@ -100,9 +154,10 @@ func (h *host) addrs(iface string) ([]netip.Addr, error) {
 func newHost(t *testing.T) (*host, *Net) {
 	t.Helper()
 	dir := t.TempDir()
-	h := &host{t: t, state: map[string]string{}, paths: Paths{
+	h := &host{t: t, state: map[string]string{}, extra: map[string][]netip.Prefix{}, out: map[string]string{}, paths: Paths{
 		Marker: filepath.Join(dir, "run", "active"), DropinDir: filepath.Join(dir, "networkd"),
-		Applied: filepath.Join(dir, "run", "applied.json"), TargetWants: filepath.Join(dir, "wants")}}
+		Applied: filepath.Join(dir, "run", "applied.json"), TargetWants: filepath.Join(dir, "wants"),
+		GuardFile: filepath.Join(dir, "run", "guard.nft")}}
 	h.floating = map[string][]string{
 		network.FilePrefix + "dummy-amf.network": {"192.0.2.32/32"},
 		network.FilePrefix + "dummy-mme.network": {"192.0.2.30/32"},
@@ -116,7 +171,7 @@ func newHost(t *testing.T) (*host, *Net) {
 		}
 	}
 	clock := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	n := New(testNode(), h, h, WithRunner(h), WithPaths(h.paths), WithAddrs(h.addrs), WithSettle(time.Second),
+	n := New(testNode(), h, h, WithRunner(h), WithPaths(h.paths), WithAddrs(h.addrs), WithAllAddrs(h.allAddrs), WithSettle(time.Second),
 		WithLogger(slog.New(slog.NewTextHandler(io.Discard, nil))), WithClock(func() time.Time { clock = clock.Add(time.Second); return clock }))
 	return h, n
 }
@@ -124,23 +179,27 @@ func newHost(t *testing.T) (*host, *Net) {
 func (h *host) cmds() []string {
 	var out []string
 	for _, e := range h.events {
-		if !strings.HasPrefix(e, "systemctl is-active") {
+		if !strings.HasPrefix(e, "systemctl is-active") && !strings.HasPrefix(e, "vtysh") && !strings.HasPrefix(e, "nft list") {
 			out = append(out, e)
 		}
 	}
 	return out
 }
 
+func (h *host) guardOn() bool { return h.guard != "" }
+
+const promoted = 59998 // ha.FloatingCost(2)
+
 func TestActivate(t *testing.T) {
 	h, n := newHost(t)
-	if err := n.ApplyRole(t.Context(), ha.RoleActive, ha.CostPromoted); err != nil {
+	if err := n.Activate(t.Context(), promoted); err != nil {
 		t.Fatal(err)
 	}
 	// A promotion stops a running standby rendering first, and again once
 	// the marker exists (it cannot start after that).
 	want := []string{
 		"systemctl stop " + hanode.RenderUnit,
-		"frr router-conf active=yes cost=1",
+		"frr router-conf active=true cost=59998",
 		"networkctl reload",
 		"networkctl reconfigure dummy-amf dummy-mme",
 		"systemctl stop " + hanode.RenderUnit,
@@ -156,24 +215,30 @@ func TestActivate(t *testing.T) {
 	if _, err := os.Stat(h.paths.Marker); err != nil {
 		t.Fatal("no marker")
 	}
-	if a, ok := hanode.ReadApplied(h.paths.Applied); !ok || !a.Active || a.Cost != ha.CostPromoted {
+	if a, ok := hanode.ReadApplied(h.paths.Applied); !ok || !a.Active || a.Cost != promoted {
 		t.Fatalf("applied: %+v", a)
 	}
 	// Again (the reconcile of an active node): nothing for networkd to do,
-	// no rendering to stop, everything else is repeated.
+	// no rendering to stop; frr.conf is applied again (a hand edit of the
+	// cost is undone).
 	h.events = nil
-	if err := n.ApplyRole(t.Context(), ha.RoleActive, ha.CostPromoted); err != nil {
+	if err := n.Activate(t.Context(), promoted); err != nil {
 		t.Fatal(err)
 	}
-	if got := h.cmds(); !slices.Equal(got, []string{"frr router-conf active=yes cost=1", "systemctl start " + hanode.ActiveTarget}) {
+	if got := h.cmds(); !slices.Equal(got, []string{"frr router-conf active=true cost=59998", "systemctl start " + hanode.ActiveTarget}) {
 		t.Fatalf("second call: %q", got)
+	}
+	for _, c := range []int{0, -1, 60001, 65535} {
+		if err := n.Activate(t.Context(), c); err == nil {
+			t.Errorf("cost %d accepted for an active node", c)
+		}
 	}
 }
 
 func TestActivateFailsClosed(t *testing.T) {
 	h, n := newHost(t)
 	h.failFRR = errors.New("frr-reload failed")
-	if err := n.ApplyRole(t.Context(), ha.RoleActive, ha.CostPromoted); err == nil {
+	if err := n.Activate(t.Context(), promoted); err == nil {
 		t.Fatal("a failed FRR apply must fail the activation")
 	}
 	for _, p := range []string{h.paths.Marker, filepath.Join(h.paths.DropinDir, network.FilePrefix+"dummy-amf.network.d")} {
@@ -193,7 +258,7 @@ func TestActivateRefusesAnotherNodesRouterID(t *testing.T) {
 	n.src = srcFunc(func(network.HA) network.RoleFiles {
 		return network.RoleFiles{FRRConf: "router ospf\n ospf router-id 198.51.100.229\nexit\n"}
 	})
-	if err := n.ApplyRole(t.Context(), ha.RoleActive, 10); err == nil || !strings.Contains(err.Error(), "router id") {
+	if err := n.Activate(t.Context(), promoted); err == nil || !strings.Contains(err.Error(), "router id") {
 		t.Fatalf("got %v", err)
 	}
 	if len(h.events) != 0 {
@@ -207,25 +272,60 @@ func (f srcFunc) RoleFiles(_ context.Context, h network.HA) (network.RoleFiles, 
 	return f(h), nil
 }
 
-func TestDeactivate(t *testing.T) {
+// abandoned is a context whose action the controller abandoned.
+func abandoned(t *testing.T) context.Context {
+	t.Helper()
+	ctx, revoke := ha.NewToken(t.Context())
+	revoke()
+	return ctx
+}
+
+// Every side effect passes the gate: an abandoned action changes nothing.
+func TestAbandonedActionChangesNothing(t *testing.T) {
+	h, n := newHost(t)
+	ctx := abandoned(t)
+	for name, f := range map[string]func() error{
+		"activate": func() error { return n.Activate(ctx, promoted) },
+		"standby":  func() error { return n.Standby(ctx, ha.RoleStandby) },
+		"release":  func() error { return n.Release(ctx) },
+		"kill":     func() error { return n.Kill(ctx) },
+		"guard":    func() error { return n.Guard(ctx, false) },
+	} {
+		if err := f(); !errors.Is(err, ha.ErrAbandoned) {
+			t.Errorf("%s: %v, want ErrAbandoned", name, err)
+		}
+	}
+	if got := h.cmds(); len(got) != 0 {
+		t.Fatalf("an abandoned action ran %q", got)
+	}
+	if _, err := os.Stat(h.paths.Applied); err == nil {
+		t.Fatal("an abandoned action wrote the applied file")
+	}
+}
+
+func TestStandby(t *testing.T) {
 	for _, role := range []ha.Role{ha.RoleStandby, ha.RoleFault} {
 		h, n := newHost(t)
-		if err := n.ApplyRole(t.Context(), ha.RoleActive, ha.CostPromoted); err != nil {
+		if err := n.Activate(t.Context(), promoted); err != nil {
 			t.Fatal(err)
 		}
 		h.events = nil
-		if err := n.ApplyRole(t.Context(), role, ha.CostPromoted); err != nil {
+		if err := n.Standby(t.Context(), role); err != nil {
 			t.Fatal(err)
 		}
 		want := []string{
+			"nft -f " + h.paths.GuardFile, // guard first
 			"systemctl stop " + hanode.ActiveTarget,
 			"systemctl stop open5gs-amfd.service open5gs-mmed.service",
 			"networkctl reload",
 			"networkctl reconfigure dummy-amf dummy-mme",
-			"frr router-conf active=no cost=2", // the standby role, at the normal cost
+			"frr router-conf active=false cost=0", // the standby render: 65535
 		}
 		if got := h.cmds(); !slices.Equal(got, want) {
 			t.Fatalf("%s steps:\n%q\nwant\n%q", role, got, want)
+		}
+		if !h.guardOn() || !strings.Contains(h.guard, "192.0.2.30, 192.0.2.32") {
+			t.Fatalf("guard %q", h.guard)
 		}
 		if _, err := os.Stat(h.paths.Marker); err == nil {
 			t.Fatal("marker left behind")
@@ -233,12 +333,12 @@ func TestDeactivate(t *testing.T) {
 		if ents, _ := filepath.Glob(filepath.Join(h.paths.DropinDir, "*", "ha.conf")); len(ents) != 0 {
 			t.Fatalf("drop-ins left behind: %v", ents)
 		}
-		if a, ok := hanode.ReadApplied(h.paths.Applied); !ok || a.Active || a.Cost != ha.CostNormal {
+		if a, ok := hanode.ReadApplied(h.paths.Applied); !ok || a.Active || a.Cost != ha.CostStandby {
 			t.Fatalf("applied: %+v", a)
 		}
 		// Idempotent.
 		h.events = nil
-		if err := n.ApplyRole(t.Context(), role, 0); err != nil {
+		if err := n.Standby(t.Context(), role); err != nil {
 			t.Fatal(err)
 		}
 		for _, e := range h.events {
@@ -247,16 +347,22 @@ func TestDeactivate(t *testing.T) {
 			}
 		}
 	}
+	_, n := newHost(t)
+	for _, r := range []ha.Role{ha.RoleActive, ha.RolePromoting, ha.RoleDemoting} {
+		if err := n.Standby(t.Context(), r); err == nil {
+			t.Errorf("Standby(%s) accepted", r)
+		}
+	}
 }
 
-// A release that fails is an error, but every step is still taken.
-func TestDeactivateReportsFailureAfterAllSteps(t *testing.T) {
+// A standby step that fails is an error, but every step is still taken.
+func TestStandbyReportsFailureAfterAllSteps(t *testing.T) {
 	h, n := newHost(t)
-	if err := n.ApplyRole(t.Context(), ha.RoleActive, ha.CostPromoted); err != nil {
+	if err := n.Activate(t.Context(), promoted); err != nil {
 		t.Fatal(err)
 	}
 	h.failFRR = errors.New("frr down")
-	err := n.ApplyRole(t.Context(), ha.RoleStandby, ha.CostNormal)
+	err := n.Standby(t.Context(), ha.RoleStandby)
 	if err == nil || !strings.Contains(err.Error(), "frr down") {
 		t.Fatalf("got %v", err)
 	}
@@ -265,11 +371,108 @@ func TestDeactivateReportsFailureAfterAllSteps(t *testing.T) {
 	}
 }
 
-func TestApplyRoleRejectsTransitions(t *testing.T) {
-	_, n := newHost(t)
-	for _, r := range []ha.Role{ha.RolePromoting, ha.RoleDemoting, "bogus"} {
-		if err := n.ApplyRole(t.Context(), r, 10); err == nil {
-			t.Errorf("role %q accepted", r)
-		}
+// Release: the MME and the AMF stop last, then the guard, then the
+// addresses.
+func TestRelease(t *testing.T) {
+	h, n := newHost(t)
+	if err := os.Symlink("/etc/systemd/system/open5gs-smfd.service", filepath.Join(h.paths.TargetWants, "open5gs-smfd.service")); err != nil {
+		t.Fatal(err)
+	}
+	if err := n.Activate(t.Context(), promoted); err != nil {
+		t.Fatal(err)
+	}
+	h.events = nil
+	if err := n.Release(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		"systemctl stop open5gs-smfd.service",
+		"systemctl stop open5gs-amfd.service open5gs-mmed.service",
+		"nft -f " + h.paths.GuardFile,
+		"systemctl stop " + hanode.ActiveTarget,
+		"systemctl stop open5gs-amfd.service open5gs-mmed.service open5gs-smfd.service",
+		"networkctl reload",
+		"networkctl reconfigure dummy-amf dummy-mme",
+		"frr router-conf active=false cost=0",
+	}
+	if got := h.cmds(); !slices.Equal(got, want) {
+		t.Fatalf("steps:\n%q\nwant\n%q", got, want)
+	}
+}
+
+// Kill: guard on, marker off, stop queued and SIGKILL, drop-ins gone, the
+// addresses deleted by netlink (a hand-added one too), then it waits for
+// the own router-LSA to lose its floating stubs.
+func TestKill(t *testing.T) {
+	h, n := newHost(t)
+	if err := n.Activate(t.Context(), promoted); err != nil {
+		t.Fatal(err)
+	}
+	h.extra["ens20"] = []netip.Prefix{netip.MustParsePrefix("192.0.2.30/24"), netip.MustParsePrefix("198.51.100.5/24")}
+	h.stubReads = 2
+	h.state["open5gs-amfd.service"], h.state["open5gs-mmed.service"] = "inactive", "failed"
+	h.events = nil
+	if err := n.Kill(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		"nft -f " + h.paths.GuardFile,
+		"systemctl stop --no-block " + hanode.ActiveTarget + " open5gs-amfd.service open5gs-mmed.service",
+		"systemctl kill --signal=KILL open5gs-amfd.service open5gs-mmed.service",
+		"ip -4 addr del 192.0.2.30/24 dev ens20",
+		"networkctl reload",
+	}
+	if got := h.cmds(); !slices.Equal(got, want) {
+		t.Fatalf("steps:\n%q\nwant\n%q", got, want)
+	}
+	if h.stubReads != 0 {
+		t.Fatal("did not wait for the own router-LSA")
+	}
+	if _, err := os.Stat(h.paths.Marker); err == nil {
+		t.Fatal("marker left behind")
+	}
+	if ents, _ := filepath.Glob(filepath.Join(h.paths.DropinDir, "*", "ha.conf")); len(ents) != 0 {
+		t.Fatalf("drop-ins left behind: %v", ents)
+	}
+	if !slices.Equal(h.extra["ens20"], []netip.Prefix{netip.MustParsePrefix("198.51.100.5/24")}) {
+		t.Fatalf("addresses left: %v", h.extra["ens20"])
+	}
+	// A unit that never stops: the kill does not return before its context
+	// ends (the controller's deadline, then sysrq).
+	h.state["open5gs-amfd.service"] = "deactivating"
+	ctx, cancel := context.WithTimeout(t.Context(), 300*time.Millisecond)
+	defer cancel()
+	if err := n.Kill(ctx); err == nil || !strings.Contains(err.Error(), "open5gs-amfd.service") {
+		t.Fatalf("kill with a unit left: %v", err)
+	}
+}
+
+func TestGuard(t *testing.T) {
+	h, n := newHost(t)
+	if err := n.Guard(t.Context(), true); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(h.guard, "elements = { 192.0.2.30, 192.0.2.32 }") || !strings.Contains(h.guard, `oifname != "lo" ip saddr @floating counter drop`) ||
+		!strings.Contains(h.guard, "hook postrouting priority 300") {
+		t.Fatalf("guard %q", h.guard)
+	}
+	if st := n.guardState(t.Context()); st != "on" {
+		t.Fatalf("state %q", st)
+	}
+	h.guard = strings.Replace(h.guard, "192.0.2.32", "192.0.2.99", 1)
+	if st := n.guardState(t.Context()); st != "partial" {
+		t.Fatalf("state with an address missing %q", st)
+	}
+	if err := n.Guard(t.Context(), false); err != nil {
+		t.Fatal(err)
+	}
+	if h.guardOn() || n.guardState(t.Context()) != "off" {
+		t.Fatal("guard still on")
+	}
+	if s := GuardScript(false, nil); !strings.HasPrefix(s, "add table inet "+GuardTable+"\ndelete table inet "+GuardTable) || strings.Contains(s, "chain") {
+		t.Fatalf("off script %q", s)
+	}
+	if s := GuardScript(true, nil); strings.Contains(s, "elements") {
+		t.Fatalf("empty set rendered elements: %q", s)
 	}
 }

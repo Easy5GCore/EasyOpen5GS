@@ -1,8 +1,11 @@
 // Package hanet is the network and services part of an EasyOpen5GS HA pair:
-// it makes a node's host match a role (internal/ha decides which). The
-// active node holds the floating service addresses and runs the core; the
-// standby holds neither. Everything that makes a node active lives under
-// /run, so a node that boots is never active.
+// it reads the node's routing view and makes its host match a role
+// (internal/ha decides which). The active node holds the floating service
+// addresses and runs the core; the standby holds neither, and its egress
+// guard drops anything sent from a floating source. Everything that makes a
+// node active lives under /run, so a node that boots is never active. Every
+// side effect passes the controller's gate (ha.Permit): an abandoned action
+// changes nothing more.
 package hanet
 
 import (
@@ -46,11 +49,14 @@ type Paths struct {
 	Applied string
 	// TargetWants lists the HA-managed units.
 	TargetWants string
+	// GuardFile is the nftables script of the egress guard.
+	GuardFile string
 }
 
 // DefaultPaths are the production paths.
 func DefaultPaths() Paths {
-	return Paths{Marker: hanode.ActiveMarker, DropinDir: hanode.NetworkDropinDir, Applied: hanode.AppliedFile, TargetWants: hanode.ActiveTargetWants}
+	return Paths{Marker: hanode.ActiveMarker, DropinDir: hanode.NetworkDropinDir, Applied: hanode.AppliedFile,
+		TargetWants: hanode.ActiveTargetWants, GuardFile: hanode.RunDir + "/guard.nft"}
 }
 
 // Net implements ha.Network for one node.
@@ -67,6 +73,9 @@ type Net struct {
 	addrs func(iface string) ([]netip.Addr, error)
 	// settle is how long a link may take to take or lose an address.
 	settle time.Duration
+	// allAddrs lists every interface's addresses (the floating ones found
+	// on a node, the kill's deletions).
+	allAddrs func() (map[string][]netip.Prefix, error)
 
 	mu    sync.Mutex
 	since map[string]time.Time // unit -> first seen not active
@@ -96,10 +105,15 @@ func WithAddrs(f func(iface string) ([]netip.Addr, error)) Option {
 // WithSettle sets how long a link may take to take or lose an address.
 func WithSettle(d time.Duration) Option { return func(n *Net) { n.settle = d } }
 
+// WithAllAddrs replaces the listing of every interface's addresses.
+func WithAllAddrs(f func() (map[string][]netip.Prefix, error)) Option {
+	return func(n *Net) { n.allAddrs = f }
+}
+
 // New returns the network part of the node.
 func New(node hanode.Node, src Source, frr FRR, opts ...Option) *Net {
 	n := &Net{node: node, src: src, frr: frr, run: execRunner{}, paths: DefaultPaths(), log: slog.Default(), now: time.Now,
-		addrs: linkAddrs, settle: 15 * time.Second, since: map[string]time.Time{}}
+		addrs: linkAddrs, allAddrs: hostAddrs, settle: 15 * time.Second, since: map[string]time.Time{}}
 	for _, o := range opts {
 		o(n)
 	}
@@ -126,6 +140,27 @@ func linkAddrs(iface string) ([]netip.Addr, error) {
 	return out, nil
 }
 
+// hostAddrs lists every interface's addresses.
+func hostAddrs() (map[string][]netip.Prefix, error) {
+	ifs, err := net.Interfaces()
+	if err != nil {
+		return nil, err
+	}
+	out := map[string][]netip.Prefix{}
+	for _, ifc := range ifs {
+		as, err := ifc.Addrs()
+		if err != nil {
+			return nil, err
+		}
+		for _, a := range as {
+			if p, err := netip.ParsePrefix(a.String()); err == nil {
+				out[ifc.Name] = append(out[ifc.Name], p)
+			}
+		}
+	}
+	return out, nil
+}
+
 const dropinName = "ha.conf"
 
 // DropinPath is where the floating addresses of the persistent .network file
@@ -137,27 +172,25 @@ func DropinPath(dir, file string) string { return filepath.Join(dir, file+".d", 
 // rewritten by the controller).
 func DropinContent(addrs []string) string { return dropin(addrs) }
 
-// ApplyRole makes the host match role. RoleActive is activation with the
-// given floating-interface OSPF cost; RoleStandby and RoleFault give
-// everything back. It can be called again and again.
-func (n *Net) ApplyRole(ctx context.Context, role ha.Role, cost int) error {
-	switch role {
-	case ha.RoleActive:
-		if cost <= 0 {
-			cost = ha.CostNormal
-		}
-		return n.activate(ctx, cost)
-	case ha.RoleStandby, ha.RoleFault:
-		return n.deactivate(ctx)
+// step runs one side effect through the gate: refused (and nothing done)
+// once the controller abandoned the action it belongs to.
+func step(ctx context.Context, what string, f func() error) error {
+	if err := ha.Permit(ctx); err != nil {
+		return fmt.Errorf("%s: %w", what, err)
 	}
-	return fmt.Errorf("role %q is a transition, not a state the network can match", role)
+	return f()
 }
 
-// activate: frr.conf for the active role and cost, the floating addresses,
-// the marker, the target.
-func (n *Net) activate(ctx context.Context, cost int) error {
+// Activate makes the host active with the given floating cost (60000 -
+// term): frr.conf with the cost, the floating addresses, the marker, the
+// target. The controller turned the guard off just before. It can be
+// called again and again (the active node's reconcile, which also restores
+// a wrong cost).
+func (n *Net) Activate(ctx context.Context, cost int) error {
+	if cost < 1 || cost > ha.FloatingCost(0) {
+		return fmt.Errorf("floating cost %d is not an active node's (1-%d)", cost, ha.FloatingCost(0))
+	}
 	h := network.HA{Node: n.node, Active: true, Cost: cost}
-	n.log.Info("ha network: activating", "cost", cost)
 	rf, err := n.src.RoleFiles(ctx, h)
 	if err != nil {
 		return fmt.Errorf("render the active role: %w", err)
@@ -174,11 +207,16 @@ func (n *Net) activate(ctx context.Context, cost int) error {
 	_, statErr := os.Stat(n.paths.Marker)
 	promoting := statErr != nil
 	if promoting {
-		n.stopRender(ctx)
+		n.log.Info("ha network: activating", "cost", cost)
+		if err := step(ctx, "stop the standby rendering", func() error { n.stopRender(ctx); return nil }); err != nil {
+			return err
+		}
 	}
 	n.setFloating(rf)
-	if err := hanode.WriteApplied(n.paths.Applied, hanode.Applied{Active: true, Cost: cost}); err != nil {
-		return fmt.Errorf("record the role: %w", err)
+	if err := step(ctx, "record the role", func() error {
+		return hanode.WriteApplied(n.paths.Applied, hanode.Applied{Active: true, Cost: cost})
+	}); err != nil {
+		return err
 	}
 	if err := n.applyFRR(ctx, rf, "active role, cost "+fmt.Sprint(cost)); err != nil {
 		return err
@@ -186,20 +224,27 @@ func (n *Net) activate(ctx context.Context, cost int) error {
 	if err := n.writeDropins(ctx, rf.Floating); err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(n.paths.Marker), 0o755); err != nil {
+	if err := step(ctx, "create the active marker", func() error {
+		if err := os.MkdirAll(filepath.Dir(n.paths.Marker), 0o755); err != nil {
+			return err
+		}
+		return os.WriteFile(n.paths.Marker, []byte(n.now().UTC().Format(time.RFC3339)+"\n"), 0o644)
+	}); err != nil {
 		return err
 	}
-	if err := os.WriteFile(n.paths.Marker, []byte(n.now().UTC().Format(time.RFC3339)+"\n"), 0o644); err != nil {
-		return fmt.Errorf("create the active marker: %w", err)
-	}
-	n.log.Info("ha network: created the active marker", "path", n.paths.Marker)
 	if promoting {
+		n.log.Info("ha network: created the active marker", "path", n.paths.Marker)
 		n.stopRender(ctx)
 	}
-	if _, err := n.run.Run(ctx, "systemctl", "start", hanode.ActiveTarget); err != nil {
-		return fmt.Errorf("start the active target: %w", err)
+	if err := step(ctx, "start the active target", func() error {
+		_, err := n.run.Run(ctx, "systemctl", "start", hanode.ActiveTarget)
+		return err
+	}); err != nil {
+		return err
 	}
-	n.log.Info("ha network: started the active target")
+	if promoting {
+		n.log.Info("ha network: started the active target")
+	}
 	return nil
 }
 
@@ -212,43 +257,315 @@ func (n *Net) stopRender(ctx context.Context) {
 	}
 }
 
-// deactivate is the reverse, in the reverse order. Every step runs; the
-// error reports what failed, so a caller never takes a half release for
-// a clean one.
-func (n *Net) deactivate(ctx context.Context) error {
-	n.log.Info("ha network: deactivating")
+// Standby makes a node that holds nothing match its role (standby or
+// fault): guard on first, then the target and the units stopped, no
+// marker, no floating drop-ins or addresses, frr.conf for the standby (cost
+// 65535). Every step runs; the error reports what failed, so a caller never
+// takes a half release for a clean one. Idempotent.
+func (n *Net) Standby(ctx context.Context, role ha.Role) error {
+	if role != ha.RoleStandby && role != ha.RoleFault {
+		return fmt.Errorf("role %q holds the service: not a standby role", role)
+	}
 	var errs []error
-	step := func(what string, err error) {
-		if err != nil {
-			n.log.Error("ha network: "+what+" failed", "err", err)
-			errs = append(errs, fmt.Errorf("%s: %w", what, err))
-			return
+	if err := n.Guard(ctx, true); err != nil {
+		if errors.Is(err, ha.ErrAbandoned) {
+			return err
 		}
-		n.log.Info("ha network: " + what)
+		errs = append(errs, err)
 	}
 	units := n.units()
-	_, err := n.run.Run(ctx, "systemctl", "stop", hanode.ActiveTarget)
-	step("stopped the active target", err)
-	// The units are PartOf the target; anything it did not take along
-	// (started by hand while the target was down) is stopped too.
-	if len(units) > 0 {
-		_, err = n.run.Run(ctx, "systemctl", append([]string{"stop"}, units...)...)
-		step("stopped the HA-managed units", err)
+	if err := n.stopUnits(ctx, units); err != nil {
+		if errors.Is(err, ha.ErrAbandoned) {
+			return err
+		}
+		errs = append(errs, err)
 	}
-	step("removed the active marker", removeIfExists(n.paths.Marker))
-	h := network.HA{Node: n.node, Active: false, Cost: ha.CostNormal}
-	rf, rerr := n.src.RoleFiles(ctx, h)
+	return errors.Join(append(errs, n.giveBack(ctx))...)
+}
+
+// Release gives the service up in release mode: the services stopped in
+// order, the MME and AMF last (their goodbyes go out just before the
+// move), then the guard on, the addresses off and frr.conf for the
+// standby. The controller makes the databases read-only after it.
+func (n *Net) Release(ctx context.Context) error {
+	n.log.Info("ha network: releasing")
+	units := n.units()
+	var first, last []string
+	for _, u := range units {
+		if isGoodbyeUnit(u) {
+			last = append(last, u)
+		} else {
+			first = append(first, u)
+		}
+	}
+	var errs []error
+	for _, group := range [][]string{first, last} {
+		if len(group) == 0 {
+			continue
+		}
+		if err := step(ctx, "stop "+strings.Join(group, " "), func() error {
+			_, err := n.run.Run(ctx, "systemctl", append([]string{"stop"}, group...)...)
+			return err
+		}); err != nil {
+			if errors.Is(err, ha.ErrAbandoned) {
+				return err
+			}
+			errs = append(errs, err)
+		}
+	}
+	if err := n.Guard(ctx, true); err != nil {
+		if errors.Is(err, ha.ErrAbandoned) {
+			return err
+		}
+		errs = append(errs, err)
+	}
+	if err := n.stopUnits(ctx, units); err != nil {
+		if errors.Is(err, ha.ErrAbandoned) {
+			return err
+		}
+		errs = append(errs, err)
+	}
+	return errors.Join(append(errs, n.giveBack(ctx))...)
+}
+
+// isGoodbyeUnit: the MME and the AMF stop last in a release.
+func isGoodbyeUnit(u string) bool {
+	return strings.HasPrefix(u, "open5gs-mmed") || strings.HasPrefix(u, "open5gs-amfd")
+}
+
+// stopUnits stops the active target and anything of it still running
+// (started by hand while the target was down).
+func (n *Net) stopUnits(ctx context.Context, units []string) error {
+	var errs []error
+	if err := step(ctx, "stop the active target", func() error {
+		_, err := n.run.Run(ctx, "systemctl", "stop", hanode.ActiveTarget)
+		return err
+	}); err != nil {
+		if errors.Is(err, ha.ErrAbandoned) {
+			return err
+		}
+		errs = append(errs, err)
+	}
+	if len(units) > 0 {
+		if err := step(ctx, "stop the HA-managed units", func() error {
+			_, err := n.run.Run(ctx, "systemctl", append([]string{"stop"}, units...)...)
+			return err
+		}); err != nil {
+			if errors.Is(err, ha.ErrAbandoned) {
+				return err
+			}
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// giveBack is the end of every demotion: no marker, the standby role
+// recorded, no floating drop-ins (networkd takes the addresses off),
+// frr.conf for the standby.
+func (n *Net) giveBack(ctx context.Context) error {
+	var errs []error
+	do := func(what string, f func() error) bool {
+		err := step(ctx, what, f)
+		switch {
+		case errors.Is(err, ha.ErrAbandoned):
+			errs = append(errs, err)
+			return false
+		case err != nil:
+			n.log.Error("ha network: "+what+" failed", "err", err)
+			errs = append(errs, fmt.Errorf("%s: %w", what, err))
+		}
+		return true
+	}
+	if !do("remove the active marker", func() error { return removeIfExists(n.paths.Marker) }) {
+		return errors.Join(errs...)
+	}
+	rf, rerr := n.src.RoleFiles(ctx, network.HA{Node: n.node})
 	if rerr == nil {
 		n.setFloating(rf)
 	}
-	step("recorded the standby role", hanode.WriteApplied(n.paths.Applied, hanode.Applied{Active: false, Cost: ha.CostNormal}))
-	step("removed the floating addresses", n.writeDropins(ctx, nil))
+	if !do("record the standby role", func() error {
+		return hanode.WriteApplied(n.paths.Applied, hanode.Applied{Active: false, Cost: ha.CostStandby})
+	}) {
+		return errors.Join(errs...)
+	}
+	if !do("remove the floating addresses", func() error { return n.writeDropins(ctx, nil) }) {
+		return errors.Join(errs...)
+	}
 	if rerr != nil {
-		step("rendered the standby role", rerr)
+		errs = append(errs, fmt.Errorf("render the standby role: %w", rerr))
 	} else {
-		step("applied frr.conf for the standby role", n.applyFRR(ctx, rf, "standby role"))
+		do("apply frr.conf for the standby role", func() error { return n.applyFRR(ctx, rf, "standby role") })
 	}
 	return errors.Join(errs...)
+}
+
+// Kill gives the service up in kill mode: guard on, marker removed, the
+// target's processes killed (stop jobs queued so nothing restarts, then
+// SIGKILL to the units' cgroups), the floating drop-ins removed and the
+// addresses deleted by netlink. It returns once no unit of the target is
+// left running and this node's own router-LSA carries no floating stub;
+// the rest (networkd, frr.conf, the databases) is the next reconcile's.
+func (n *Net) Kill(ctx context.Context) error {
+	n.log.Warn("ha network: killing")
+	var errs []error
+	keep := func(err error) bool {
+		if err == nil {
+			return true
+		}
+		errs = append(errs, err)
+		return !errors.Is(err, ha.ErrAbandoned)
+	}
+	if !keep(n.Guard(ctx, true)) {
+		return errors.Join(errs...)
+	}
+	if !keep(step(ctx, "remove the active marker", func() error { return removeIfExists(n.paths.Marker) })) {
+		return errors.Join(errs...)
+	}
+	units := n.units()
+	if len(units) > 0 {
+		if !keep(step(ctx, "queue the stop of the target", func() error {
+			_, err := n.run.Run(ctx, "systemctl", append([]string{"stop", "--no-block", hanode.ActiveTarget}, units...)...)
+			return err
+		})) {
+			return errors.Join(errs...)
+		}
+		if !keep(step(ctx, "kill the target's processes", func() error {
+			_, err := n.run.Run(ctx, "systemctl", append([]string{"kill", "--signal=KILL"}, units...)...)
+			return err
+		})) {
+			return errors.Join(errs...)
+		}
+	}
+	if !keep(step(ctx, "remove the floating drop-ins", n.removeDropins)) {
+		return errors.Join(errs...)
+	}
+	if !keep(n.deleteFloating(ctx)) {
+		return errors.Join(errs...)
+	}
+	if !keep(step(ctx, "record the standby role", func() error {
+		return hanode.WriteApplied(n.paths.Applied, hanode.Applied{Active: false, Cost: ha.CostStandby})
+	})) {
+		return errors.Join(errs...)
+	}
+	// Wait: no unit left running, no floating stub in the own LSA.
+	for {
+		left, stubs := n.running(ctx, units), n.ownStubs(ctx)
+		if len(left) == 0 && !stubs {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			return errors.Join(append(errs, fmt.Errorf("kill not complete (still running: %v; own floating stubs: %t): %w", left, stubs, ctx.Err()))...)
+		case <-time.After(200 * time.Millisecond):
+		}
+	}
+	if !keep(step(ctx, "networkd reload", func() error { _, err := n.run.Run(ctx, "networkctl", "reload"); return err })) {
+		return errors.Join(errs...)
+	}
+	return errors.Join(errs...)
+}
+
+// removeDropins deletes the floating-address drop-ins (files only: the
+// addresses are deleted by netlink).
+func (n *Net) removeDropins() error {
+	paths, _ := filepath.Glob(filepath.Join(n.paths.DropinDir, network.FilePrefix+"*.network.d", dropinName))
+	var errs []error
+	for _, p := range paths {
+		if err := os.Remove(p); err != nil && !errors.Is(err, os.ErrNotExist) {
+			errs = append(errs, err)
+			continue
+		}
+		_ = os.Remove(filepath.Dir(p))
+	}
+	return errors.Join(errs...)
+}
+
+// deleteFloating deletes every floating address found on any interface.
+func (n *Net) deleteFloating(ctx context.Context) error {
+	all, err := n.allAddrs()
+	if err != nil {
+		return fmt.Errorf("list the addresses: %w", err)
+	}
+	var errs []error
+	for _, iface := range sortedKeys(all) {
+		for _, p := range all[iface] {
+			if !n.isFloating(p.Addr()) {
+				continue
+			}
+			err := step(ctx, "delete "+p.String()+" from "+iface, func() error {
+				_, err := n.run.Run(ctx, "ip", "-4", "addr", "del", p.String(), "dev", iface)
+				return err
+			})
+			if errors.Is(err, ha.ErrAbandoned) {
+				return err
+			}
+			if err != nil {
+				errs = append(errs, err)
+			} else {
+				n.log.Warn("ha network: deleted a floating address", "address", p.String(), "interface", iface)
+			}
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// running lists the units still running (or stopping).
+func (n *Net) running(ctx context.Context, units []string) []string {
+	if len(units) == 0 {
+		return nil
+	}
+	out, _ := n.run.Run(ctx, "systemctl", append([]string{"is-active"}, units...)...)
+	states := strings.Fields(out)
+	var left []string
+	for i, u := range units {
+		if i >= len(states) {
+			left = append(left, u)
+			continue
+		}
+		switch states[i] {
+		case "inactive", "failed", "unknown":
+		default:
+			left = append(left, u)
+		}
+	}
+	return left
+}
+
+// ownStubs: this node's own router-LSA still carries a floating stub. A
+// failed reading (ospfd down: its adjacency drops, nothing it announced is
+// routed) counts as no; the addresses are gone by then anyway.
+func (n *Net) ownStubs(ctx context.Context) bool {
+	rj, err := n.run.Run(ctx, vtysh, "-c", "show ip ospf database router self-originate json")
+	if err != nil {
+		n.log.Warn("ha network: reading the own router-LSA during a kill", "err", err)
+		return false
+	}
+	rs, err := ParseRouterLSAs(rj)
+	if err != nil {
+		n.log.Warn("ha network: reading the own router-LSA during a kill", "err", err)
+		return false
+	}
+	for _, r := range rs {
+		if r.Router != n.node.Transit {
+			continue
+		}
+		for _, l := range r.Links {
+			if l.Type == ha.LinkStub && l.Bits == 32 && n.isFloating(l.ID) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func sortedKeys[V any](m map[string]V) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	slices.Sort(out)
+	return out
 }
 
 func (n *Net) applyFRR(ctx context.Context, rf network.RoleFiles, what string) error {
@@ -259,7 +576,7 @@ func (n *Net) applyFRR(ctx context.Context, rf network.RoleFiles, what string) e
 	if err := n.node.CheckFRR(rf.FRRConf); err != nil {
 		return err
 	}
-	if err := n.frr.ApplyFRR(ctx, rf.FRRConf); err != nil {
+	if err := step(ctx, "apply frr.conf", func() error { return n.frr.ApplyFRR(ctx, rf.FRRConf) }); err != nil {
 		return fmt.Errorf("apply frr.conf (%s): %w", what, err)
 	}
 	n.log.Info("ha network: applied frr.conf", "role", what)
@@ -272,6 +589,9 @@ func (n *Net) applyFRR(ctx context.Context, rf network.RoleFiles, what string) e
 func (n *Net) writeDropins(ctx context.Context, floating map[string][]string) error {
 	changed := map[string][]string{} // link -> addresses wanted (empty: none)
 	// Stale first: a drop-in of ours for a file no longer floating.
+	if err := ha.Permit(ctx); err != nil {
+		return err
+	}
 	stale, _ := filepath.Glob(filepath.Join(n.paths.DropinDir, network.FilePrefix+"*.network.d", dropinName))
 	for _, p := range stale {
 		name := strings.TrimSuffix(filepath.Base(filepath.Dir(p)), ".d")
@@ -309,6 +629,9 @@ func (n *Net) writeDropins(ctx context.Context, floating map[string][]string) er
 		links = append(links, l)
 	}
 	slices.Sort(links)
+	if err := ha.Permit(ctx); err != nil {
+		return err
+	}
 	if _, err := n.run.Run(ctx, "networkctl", "reload"); err != nil {
 		return err
 	}

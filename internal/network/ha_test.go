@@ -106,7 +106,7 @@ func firewallModel(m Model) Model {
 
 func TestHARenderNetworkd(t *testing.T) {
 	m := haModelA()
-	h := &HA{Node: haNodeB(), Active: true, Cost: ha.CostPromoted}
+	h := &HA{Node: haNodeB(), Active: true, Cost: ha.FloatingCost(2)}
 	files := named(RenderHA(m, h))
 	for _, f := range []string{"amf", "mme", "scp", "dns"} {
 		c := files[FilePrefix+"dummy-"+f+".network"]
@@ -239,9 +239,9 @@ func diff(a, b string) (onlyA, onlyB []string) {
 func TestHARenderFRRActiveVsStandby(t *testing.T) {
 	m := haModelA()
 	node := haNodeB()
-	active := RenderFRR(m, FRRInput{HA: &HA{Node: node, Active: true, Cost: ha.CostPromoted}}).Conf
-	standby := RenderFRR(m, FRRInput{HA: &HA{Node: node, Active: false, Cost: ha.CostPromoted}}).Conf // a standby never renders the promoted cost
-	normal := RenderFRR(m, FRRInput{HA: &HA{Node: node, Active: true, Cost: ha.CostNormal}}).Conf
+	active := RenderFRR(m, FRRInput{HA: &HA{Node: node, Active: true, Cost: ha.FloatingCost(2)}}).Conf
+	standby := RenderFRR(m, FRRInput{HA: &HA{Node: node, Active: false, Cost: ha.FloatingCost(2)}}).Conf // a standby never renders an active cost
+	noCost := RenderFRR(m, FRRInput{HA: &HA{Node: node, Active: true}}).Conf
 
 	// Identity: this node's router ID, source and BGP update source.
 	for name, conf := range map[string]string{"active": active, "standby": standby} {
@@ -271,8 +271,8 @@ func TestHARenderFRRActiveVsStandby(t *testing.T) {
 		}
 	}
 	onlyActive, onlyStandby := diff(active, standby)
-	wantActive := []string{"  network 203.0.113.128/25", " ip ospf cost 5"}
-	wantStandby := []string{" ip ospf cost 10"}
+	wantActive := []string{"  network 203.0.113.128/25", " ip ospf cost 59998"}
+	wantStandby := []string{" ip ospf cost 65535"}
 	// Four floating interfaces, one cost line each, in the diff once.
 	uniq := func(ls []string) []string { slices.Sort(ls); return slices.Compact(ls) }
 	if got := uniq(onlyActive); !slices.Equal(got, wantActive) {
@@ -281,8 +281,8 @@ func TestHARenderFRRActiveVsStandby(t *testing.T) {
 	if got := uniq(onlyStandby); !slices.Equal(got, wantStandby) {
 		t.Errorf("only in standby: %q, want %q", got, wantStandby)
 	}
-	if n := strings.Count(active, " ip ospf cost 5\n"); n != 4 {
-		t.Errorf("want the promoted cost on the four floating interfaces, got %d", n)
+	if n := strings.Count(active, " ip ospf cost 59998\n"); n != 4 {
+		t.Errorf("want 60000 - term on the four floating interfaces, got %d", n)
 	}
 	if strings.Contains(standby, "\n  network ") {
 		t.Error("a standby announces no UE pool")
@@ -290,15 +290,42 @@ func TestHARenderFRRActiveVsStandby(t *testing.T) {
 	if !strings.Contains(standby, "ip prefix-list EASYOPEN5GS-EXPORT-V4 seq 5 permit 203.0.113.128/25") {
 		t.Error("the export filter exists on both roles")
 	}
-	if !strings.Contains(normal, " ip ospf cost 10\n") || strings.Contains(normal, "cost 5") {
-		t.Error("an active node back at the normal cost renders cost 10")
+	if !strings.Contains(noCost, " ip ospf cost 65535\n") || strings.Contains(noCost, "cost 10\n") {
+		t.Error("an active node without a recorded cost renders 65535, never a default 10 (the controller corrects it)")
 	}
 	// The pair link is guarded from learned routes on both roles.
 	if !strings.Contains(standby, "permit 203.0.113.31/32 le 32") || !strings.Contains(standby, "permit 203.0.113.48/32 le 32") {
 		t.Error("the pair link's /32s are not guarded")
 	}
-	if strings.Contains(standby, "ospf cost 5") {
-		t.Error("a standby never renders the promoted cost")
+	if strings.Contains(standby, "ospf cost 59998") {
+		t.Error("a standby never renders an active cost")
+	}
+}
+
+// On an HA node FRR never runs OSPF graceful restart, and transit BFD
+// needs node.yaml transit_bfd; a single node renders the model as it is.
+func TestHARenderFRRNoGracefulRestartBFDGated(t *testing.T) {
+	m := haModelA()
+	m.Routing.OSPF.GracefulRestart = true
+	m.Routing.Transits[0].OSPF.BFD = true
+	node := haNodeB()
+	conf := RenderFRR(m, FRRInput{HA: &HA{Node: node, Active: true, Cost: ha.FloatingCost(2)}}).Conf
+	if strings.Contains(conf, "\n graceful-restart") {
+		t.Error("an HA node renders OSPF graceful-restart")
+	}
+	if strings.Contains(conf, "ip ospf bfd") {
+		t.Error("transit BFD rendered without transit_bfd")
+	}
+	node.TransitBFD = true
+	if conf := RenderFRR(m, FRRInput{HA: &HA{Node: node, Active: true, Cost: ha.FloatingCost(2)}}).Conf; !strings.Contains(conf, "interface ens19\n") || !strings.Contains(conf, " ip ospf bfd\n") {
+		t.Error("transit_bfd: the transit link runs BFD")
+	}
+	single := RenderFRR(m, FRRInput{}).Conf
+	if !strings.Contains(single, " graceful-restart\n") || !strings.Contains(single, " ip ospf bfd\n") {
+		t.Error("a single node renders the model's graceful restart and BFD")
+	}
+	if !m.Routing.OSPF.GracefulRestart || !m.Routing.Transits[0].OSPF.BFD {
+		t.Error("the render changed the caller's model")
 	}
 }
 
@@ -358,13 +385,13 @@ peer:
 		t.Fatal(err)
 	}
 	h, err := LoadHA()
-	if err != nil || h == nil || h.Active || h.Cost != ha.CostNormal {
+	if err != nil || h == nil || h.Active || h.Cost != 0 || h.costFor() != ha.CostStandby {
 		t.Fatalf("a booted node is a standby: %+v %v", h, err)
 	}
-	if err := hanode.WriteApplied(HAAppliedPath, hanode.Applied{Active: true, Cost: ha.CostPromoted}); err != nil {
+	if err := hanode.WriteApplied(HAAppliedPath, hanode.Applied{Active: true, Cost: ha.FloatingCost(7)}); err != nil {
 		t.Fatal(err)
 	}
-	if h, _ := LoadHA(); !h.Active || h.Cost != ha.CostPromoted {
+	if h, _ := LoadHA(); !h.Active || h.Cost != ha.FloatingCost(7) {
 		t.Fatalf("the applied role is read: %+v", h)
 	}
 	if err := os.WriteFile(HANodePath, []byte("id: c\n"), 0o600); err != nil {
@@ -478,5 +505,28 @@ func TestApplyStandbyRefusesMissingInterfaces(t *testing.T) {
 	}
 	if len(a.applied) != 0 {
 		t.Fatal("applied despite a missing interface")
+	}
+}
+
+// The firewall render owns only its own table: it never flushes the
+// ruleset and never touches the HA controller's egress guard table.
+func TestFirewallNeverTouchesTheGuard(t *testing.T) {
+	m := firewallModel(haModelA())
+	for name, rs := range map[string]string{
+		"single": RenderFirewall(m, nil, nil),
+		"ha":     RenderFirewallHA(m, nil, nil, &HA{Node: haNodeB()}),
+	} {
+		if rs == "" {
+			t.Fatalf("%s: no ruleset", name)
+		}
+		for _, l := range strings.Split(rs, "\n") {
+			l = strings.TrimSpace(l)
+			if strings.HasPrefix(l, "flush ruleset") || strings.Contains(l, "ha-guard") {
+				t.Errorf("%s firewall: %q", name, l)
+			}
+			if (strings.HasPrefix(l, "delete table") || strings.HasPrefix(l, "flush table")) && l != "delete table inet easyopen5gs" {
+				t.Errorf("%s firewall touches another table: %q", name, l)
+			}
+		}
 	}
 }

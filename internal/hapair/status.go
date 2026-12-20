@@ -32,7 +32,10 @@ func PrintStatus(w io.Writer, st ha.Status, stale bool, now time.Time) {
 	if st.Maintenance {
 		role += " (maintenance mode: roles frozen)"
 	}
-	p("Node %s: %s, term %d", st.Node, role, st.Term)
+	if st.Isolated {
+		role += " (ISOLATED: not attached; API writes refused)"
+	}
+	p("Node %s: %s, term %d (floating cost %d), data term %d, newest served term %d", st.Node, role, st.Term, st.Cost, st.DataTerm, st.ServedTerm)
 	if st.Unseeded {
 		p("  databases:   not seeded by the active node yet (this node cannot take over)")
 	}
@@ -47,7 +50,37 @@ func PrintStatus(w io.Writer, st ha.Status, stale bool, now time.Time) {
 	if len(st.Health.Failing) > 0 {
 		p("  failing:     %s", strings.Join(st.Health.Failing, ", "))
 	}
-	p("  OSPF:        Full with DR/BDR %s; peer's floating stubs gone %s", yes(st.OSPF.Full), yes(st.OSPF.PeerStubsGone))
+	rt := st.Routing
+	if !rt.Known {
+		p("  routing:     UNKNOWN (no fresh OSPF reading)")
+	} else {
+		p("  routing:     attached to %s %s (DR %s); exclusive %s; own cost %d", rt.Upstream, yes(rt.Attached), orNone(rt.DR), yes(rt.Exclusive), rt.OwnCost)
+		p("  peer routed: %s; holds the floating /32s %s (cost %d)", yes(rt.PeerRouted), yes(rt.PeerHolds), rt.PeerCost)
+		if len(rt.Foreign) > 0 {
+			p("  FOREIGN:     %s announce a floating /32 (blocks every promotion)", strings.Join(rt.Foreign, ", "))
+		}
+	}
+	if st.Role != ha.RoleActive {
+		e := "yes"
+		if !st.Eligible {
+			e = "no: " + st.NotEligible
+		}
+		p("  eligible:    %s", e)
+	}
+	if st.Trigger != "" {
+		p("  trigger:     %s (confirmed %.1f s)", st.Trigger, st.Confirmed)
+	}
+	if a := st.Action; a != nil {
+		p("  action:      %s since %s, deadline %s: %s", a.Kind, ago(a.Started), a.Deadline.UTC().Format(time.RFC3339), a.Reason)
+	}
+	wd := "fed"
+	if !st.Watchdog.Feeding {
+		wd = "NOT FED: " + st.Watchdog.Starved
+	}
+	p("  watchdog:    %s; softdog %s", wd, orNone(st.Watchdog.Softdog))
+	for _, a := range st.Alerts {
+		p("  ALERT (%s): %s", a.Level, a.Text)
+	}
 	p("  data:        MariaDB %s; MongoDB optime %s", orNone(st.Position.MariaDB), timeOrNone(st.Position.Mongo))
 	t := st.LastTransition
 	if !t.At.IsZero() {
@@ -73,7 +106,7 @@ func PrintStatus(w io.Writer, st ha.Status, stale bool, now time.Time) {
 	if !pv.Health.OK {
 		ph = "NOT OK: " + pv.Health.Detail
 	}
-	p("  health:      %s; OSPF Full %s", ph, yes(pv.OSPF.Full))
+	p("  health:      %s; attached %s; eligible %s; caught up %s; same identity %s", ph, yes(pv.Attached), yes(pv.Eligible), yes(pv.CaughtUp), yes(pv.IdentityOK))
 	p("  data:        MariaDB %s; MongoDB optime %s", orNone(pv.Position.MariaDB), timeOrNone(pv.Position.Mongo))
 	p("Updated %s", ago(st.Updated))
 }

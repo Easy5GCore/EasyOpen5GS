@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
+	"slices"
 	"strings"
 	"time"
 
@@ -55,7 +56,7 @@ func (n *Net) floatingSet(ctx context.Context) (map[netip.Addr]bool, error) {
 	if c.addr != nil && n.now().Sub(c.at) < floatTTL {
 		return c.addr, nil
 	}
-	rf, err := n.src.RoleFiles(ctx, network.HA{Node: n.node, Cost: ha.CostNormal})
+	rf, err := n.src.RoleFiles(ctx, network.HA{Node: n.node})
 	if err != nil {
 		if c.addr != nil {
 			return c.addr, nil
@@ -68,96 +69,54 @@ func (n *Net) floatingSet(ctx context.Context) (map[netip.Addr]bool, error) {
 	return n.float.addr, nil
 }
 
-// OSPF reports this node's OSPF view from vtysh.
-func (n *Net) OSPF(ctx context.Context) (ha.OSPF, error) {
-	nb, err := n.run.Run(ctx, vtysh, "-c", "show ip ospf neighbor json")
-	if err != nil {
-		return ha.OSPF{}, err
+func sortedAddrs(set map[netip.Addr]bool) []netip.Addr {
+	out := make([]netip.Addr, 0, len(set))
+	for a := range set {
+		out = append(out, a)
 	}
-	full, err := FullWithDR(nb, n.node.Transit)
-	if err != nil {
-		return ha.OSPF{}, err
-	}
-	out := ha.OSPF{Full: full}
-	db, err := n.run.Run(ctx, vtysh, "-c", "show ip ospf database router json")
-	if err != nil {
-		return out, err
-	}
-	floating, err := n.floatingSet(ctx)
-	if err != nil {
-		return out, err
-	}
-	out.PeerStubsGone, err = PeerStubsGone(db, n.node.Peer.Transit, floating)
-	return out, err
+	slices.SortFunc(out, func(a, b netip.Addr) int { return a.Compare(b) })
+	return out
 }
 
-type ospfNeighbors struct {
-	Neighbors map[string][]struct {
-		State     string `json:"nbrState"`
-		Role      string `json:"role"`
-		IfaceName string `json:"ifaceName"`
-	} `json:"neighbors"`
-}
-
-// FullWithDR parses `show ip ospf neighbor json`: true when a neighbor on
-// the transit interface (the one with address transit) is Full and is the
-// DR or the BDR. A host with priority 0 is never DR or BDR itself, so the
-// segment's DR and BDR are what it must be adjacent to.
-func FullWithDR(neighborJSON string, transit netip.Addr) (bool, error) {
-	var d ospfNeighbors
-	if err := decodeVtysh(neighborJSON, &d); err != nil {
-		return false, err
+// Routing reads this node's view of the area from vtysh (the router- and
+// network-LSAs, the transit interface's DR), the floating set, and the
+// floating addresses present on this node's interfaces. Any failure is an
+// "unknown" reading.
+func (n *Net) Routing(ctx context.Context) (ha.Routing, error) {
+	rj, err := n.run.Run(ctx, vtysh, "-c", "show ip ospf database router json")
+	if err != nil {
+		return ha.Routing{}, err
 	}
-	for _, list := range d.Neighbors {
-		for _, nb := range list {
-			if !strings.HasSuffix(nb.IfaceName, ":"+transit.String()) || !strings.HasPrefix(nb.State, "Full") {
-				continue
-			}
-			if nb.Role == "DR" || nb.Role == "Backup" {
-				return true, nil
+	nj, err := n.run.Run(ctx, vtysh, "-c", "show ip ospf database network json")
+	if err != nil {
+		return ha.Routing{}, err
+	}
+	db, err := ParseLSDB(rj, nj)
+	if err != nil {
+		return ha.Routing{}, err
+	}
+	fl, err := n.floatingSet(ctx)
+	if err != nil {
+		return ha.Routing{}, err
+	}
+	out := ha.Routing{LSDB: db, Floating: sortedAddrs(fl)}
+	// The DR is informational (an alert when it is not the upstream
+	// router): a failed reading leaves it unknown.
+	if ij, err := n.run.Run(ctx, vtysh, "-c", "show ip ospf interface json"); err == nil {
+		out.DR, _ = ParseTransitDR(ij, n.node.Transit)
+	}
+	all, err := n.allAddrs()
+	if err != nil {
+		return ha.Routing{}, fmt.Errorf("list the addresses: %w", err)
+	}
+	for _, iface := range sortedKeys(all) {
+		for _, p := range all[iface] {
+			if fl[p.Addr()] && !slices.Contains(out.Local, p.Addr()) {
+				out.Local = append(out.Local, p.Addr())
 			}
 		}
 	}
-	return false, nil
-}
-
-type ospfRouterLSAs struct {
-	RouterLinkStates struct {
-		Areas map[string][]struct {
-			AdvertisingRouter string `json:"advertisingRouter"`
-			RouterLinks       map[string]struct {
-				LinkType string `json:"linkType"`
-				Address  string `json:"networkAddress"`
-				Mask     string `json:"networkMask"`
-			} `json:"routerLinks"`
-		} `json:"areas"`
-	} `json:"routerLinkStates"`
-}
-
-// PeerStubsGone parses `show ip ospf database router json`: true when the
-// router-LSA of the peer (advertising router peer) carries none of the
-// floating /32 stub links, or when there is no such LSA.
-func PeerStubsGone(databaseJSON string, peer netip.Addr, floating map[netip.Addr]bool) (bool, error) {
-	var d ospfRouterLSAs
-	if err := decodeVtysh(databaseJSON, &d); err != nil {
-		return false, err
-	}
-	for _, lsas := range d.RouterLinkStates.Areas {
-		for _, lsa := range lsas {
-			if lsa.AdvertisingRouter != peer.String() {
-				continue
-			}
-			for _, l := range lsa.RouterLinks {
-				if l.LinkType != "Stub Network" || l.Mask != "255.255.255.255" {
-					continue
-				}
-				if a, err := netip.ParseAddr(l.Address); err == nil && floating[a] {
-					return false, nil
-				}
-			}
-		}
-	}
-	return true, nil
+	return out, nil
 }
 
 // decodeVtysh decodes vtysh's JSON; an empty answer (ospfd without any

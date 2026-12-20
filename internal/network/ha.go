@@ -12,8 +12,12 @@ package network
 //     is node.yaml's, whatever the replicated model says;
 //   - FRR keeps the per-address OSPF configuration of every floating /32 on
 //     both roles (the address being on the link is what announces it), with
-//     the role's OSPF cost, and announces the UE pools over BGP only while
-//     active;
+//     the role's OSPF cost (active: 60000 - term from the applied file,
+//     standby: 65535; these lines are the HA controller's, a hand edit is
+//     undone), and announces the UE pools over BGP only while active;
+//   - FRR never runs OSPF graceful restart (the upstream router is a GR
+//     helper: grace-LSAs would keep a dead node routed), and VM-side OSPF
+//     BFD on the transit links needs node.yaml transit_bfd;
 //   - the encrypted pair link ha0 (WireGuard) is rendered, and the firewall
 //     opens it to the peer only.
 
@@ -38,7 +42,8 @@ type HA struct {
 	Node hanode.Node
 	// Active is true while the node holds the floating addresses.
 	Active bool
-	// Cost is the OSPF cost of the floating interfaces; 0 is ha.CostNormal.
+	// Cost is the OSPF cost of the floating interfaces while active
+	// (ha.FloatingCost of the term); 0 renders ha.CostStandby.
 	Cost int
 }
 
@@ -60,7 +65,7 @@ func LoadHA() (*HA, error) {
 	if _, err := wgPeerKey(*n); err != nil {
 		return nil, err
 	}
-	h := &HA{Node: *n, Cost: ha.CostNormal}
+	h := &HA{Node: *n}
 	if a, ok := hanode.ReadApplied(HAAppliedPath); ok {
 		h.Active, h.Cost = a.Active, a.Cost
 	}
@@ -78,7 +83,7 @@ func (h *HA) cost() int {
 	if h.Cost > 0 {
 		return h.Cost
 	}
-	return ha.CostNormal
+	return ha.CostStandby
 }
 
 func prefix32(a netip.Addr) string { return netip.PrefixFrom(a, 32).String() }
@@ -246,13 +251,39 @@ func (h *HA) costLines(m Model) map[string]string {
 	return out
 }
 
-// costFor is the cost of the floating interfaces: the role's, where a
-// standby always has the normal cost.
+// costFor is the cost of the floating interfaces: the active node's from
+// the applied file (60000 - term), never a default; a standby's (and an
+// active node without a recorded cost) is ha.CostStandby. The controller
+// checks the active node's own router-LSA against its term and corrects it.
 func (h *HA) costFor() int {
 	if !h.Active {
-		return ha.CostNormal
+		return ha.CostStandby
 	}
 	return h.cost()
+}
+
+// routingPolicy is the routing model as an HA node runs it: no OSPF
+// graceful restart, and OSPF BFD on the transit links only when node.yaml
+// says transit_bfd (and the model asks for it). m.Routing is replaced, not
+// changed.
+func (h *HA) routingPolicy(m Model) Model {
+	if m.Routing == nil || m.Routing.OSPF == nil {
+		return m
+	}
+	r := *m.Routing
+	o := *r.OSPF
+	o.GracefulRestart = false
+	r.OSPF = &o
+	r.Transits = slices.Clone(r.Transits)
+	for i := range r.Transits {
+		if t := r.Transits[i].OSPF; t != nil {
+			c := *t
+			c.BFD = c.BFD && h.Node.TransitBFD
+			r.Transits[i].OSPF = &c
+		}
+	}
+	m.Routing = &r
+	return m
 }
 
 // guardExtra are the pair link's /32s: a learned route may never cover or

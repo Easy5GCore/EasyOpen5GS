@@ -198,8 +198,8 @@ func (e *Env) Adopt(ctx context.Context, in AdoptInput) error {
 	return e.runSteps(ctx, "EasyOpen5GS HA: convert this node into node a", steps)
 }
 
-// markActive records the active role (cost normal: no stale LSA of a peer
-// to win over) and creates the marker, as the controller's activation does.
+// markActive records the active role (term 1: cost 60000 - 1) and creates
+// the marker, as the controller's activation does.
 // A marker in place is left alone with the role file (the controller owns
 // both once it runs).
 func (r *run) markActive() error {
@@ -207,7 +207,7 @@ func (r *run) markActive() error {
 		r.note("unchanged %s (the node is marked active)", hanode.ActiveMarker)
 		return nil
 	}
-	b, _ := json.Marshal(hanode.Applied{Active: true, Cost: ha.CostNormal})
+	b, _ := json.Marshal(hanode.Applied{Active: true, Cost: ha.FloatingCost(1)})
 	if _, err := r.write(file{path: hanode.AppliedFile, data: append(b, '\n'), mode: 0o644}); err != nil {
 		return err
 	}

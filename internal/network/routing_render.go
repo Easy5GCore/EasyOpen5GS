@@ -385,7 +385,7 @@ func (r *Routing) neighbors(v4 bool) []Neighbor {
 func RenderFRR(m Model, in FRRInput) FRRFiles {
 	var costs map[string]string
 	if in.HA != nil {
-		m = in.HA.identity(m)
+		m = in.HA.routingPolicy(in.HA.identity(m))
 		costs = in.HA.costLines(m)
 		in.Guard = append(slices.Clone(in.Guard), in.HA.guardExtra()...)
 	}

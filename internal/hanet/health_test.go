@@ -136,3 +136,41 @@ func TestIsManaged(t *testing.T) {
 		t.Fatal("not managed with the drop-in")
 	}
 }
+
+// The HA invariants: no OSPF graceful restart; the guard matching the role.
+func TestHealthInvariants(t *testing.T) {
+	h, n := newHost(t)
+	got, err := n.Health(t.Context(), ha.RoleStandby, time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Guard != "off" || len(got.Invariants) != 1 || !strings.Contains(got.Invariants[0], "egress guard is off") {
+		t.Fatalf("standby without the guard: %+v", got)
+	}
+	if err := n.Guard(t.Context(), true); err != nil {
+		t.Fatal(err)
+	}
+	h.out["vtysh -c show running-config"] = "frr version 10.5.1\nrouter ospf\n ospf router-id 198.51.100.231\n graceful-restart grace-period 120\nexit\n!\n"
+	got, _ = n.Health(t.Context(), ha.RoleStandby, time.Minute)
+	if got.Guard != "on" || len(got.Invariants) != 1 || !strings.Contains(got.Invariants[0], "graceful-restart") {
+		t.Fatalf("graceful restart: %+v", got)
+	}
+	got, _ = n.Health(t.Context(), ha.RoleActive, time.Minute)
+	if len(got.Invariants) != 2 || !strings.Contains(got.Invariants[1], "guard is on on a node that holds") {
+		t.Fatalf("active with the guard: %+v", got)
+	}
+}
+
+func TestGracefulRestartOn(t *testing.T) {
+	for cfg, want := range map[string]bool{
+		"router ospf\n graceful-restart\nexit\n":                            true,
+		"router ospf6\n graceful-restart grace-period 60\nexit\n":           true,
+		"router bgp 65001\n bgp graceful-restart\nexit\n":                   false,
+		"router ospf\n ospf router-id 1.1.1.1\nexit\n!\ngraceful-restart\n": false,
+		"": false,
+	} {
+		if got := GracefulRestartOn(cfg); got != want {
+			t.Errorf("%q: %t, want %t", cfg, got, want)
+		}
+	}
+}

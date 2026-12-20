@@ -14,7 +14,57 @@ import (
 // active for longer than failWindow, over any number of calls, is failing.
 // On a node that is not active the units are stopped on purpose; they must
 // only be ready to start.
+//
+// It also reports the HA invariants (no graceful-restart under router ospf;
+// the egress guard matching the role) and the guard's state.
 func (n *Net) Health(ctx context.Context, role ha.Role, failWindow time.Duration) (ha.Health, error) {
+	h, err := n.unitHealth(ctx, role, failWindow)
+	if err != nil {
+		return h, err
+	}
+	h.Guard = n.guardState(ctx)
+	h.Invariants = n.invariants(ctx, role, h.Guard)
+	return h, nil
+}
+
+// invariants are the HA invariants that do not hold.
+func (n *Net) invariants(ctx context.Context, role ha.Role, guard string) []string {
+	var out []string
+	if cfg, err := n.run.Run(ctx, vtysh, "-c", "show running-config"); err == nil && GracefulRestartOn(cfg) {
+		out = append(out, "graceful-restart is configured under router ospf (grace-LSAs would keep a dead node routed)")
+	}
+	switch {
+	case holds(role) && guard != "off" && guard != "unknown":
+		out = append(out, "the egress guard is "+guard+" on a node that holds the service")
+	case !holds(role) && guard != "on" && guard != "unknown":
+		out = append(out, "the egress guard is "+guard+" on a node that does not hold the service")
+	}
+	return out
+}
+
+func holds(r ha.Role) bool {
+	return r == ha.RoleActive || r == ha.RolePromoting || r == ha.RoleDemoting
+}
+
+// GracefulRestartOn reports whether a running configuration has
+// graceful-restart under router ospf (or ospf6).
+func GracefulRestartOn(cfg string) bool {
+	in := false
+	for _, l := range strings.Split(cfg, "\n") {
+		t := strings.TrimSpace(l)
+		switch {
+		case strings.HasPrefix(l, "router ospf"):
+			in = true
+		case in && (t == "exit" || t == "!" || (l != "" && l[0] != ' ')):
+			in = false
+		case in && strings.HasPrefix(t, "graceful-restart"):
+			return true
+		}
+	}
+	return false
+}
+
+func (n *Net) unitHealth(ctx context.Context, role ha.Role, failWindow time.Duration) (ha.Health, error) {
 	units := n.units()
 	if len(units) == 0 {
 		n.resetFailures()
