@@ -10,9 +10,8 @@ import {
   nullCiphering,
   plmnLabel,
   poolSize,
-  radioIDTag,
+  radioHex,
   radioLabel,
-  radioName,
   radioUEs,
   sinceTip,
   sliceLabel,
@@ -59,8 +58,8 @@ test("plmn, slice, tac and radio labels", () => {
   assert.equal(sliceLabel(2, "000001"), "2:000001");
   assert.equal(tacLabel(1, "4g"), "1 (0x0001)");
   assert.equal(tacLabel(256, "5g"), "256 (0x000100)");
-  assert.equal(radioLabel({ name: "", id: 264040, rat: "4g" }), "eNB 264040");
-  assert.equal(radioLabel({ name: "gnb-1", id: 1, rat: "5g" }), "gnb-1");
+  assert.equal(radioLabel({ id: 264040, rat: "4g" }), "eNB 264040");
+  assert.equal(radioLabel({ id: 1, rat: "5g" }), "gNB 1");
 });
 
 test("UE states read as words with tones", () => {
@@ -147,9 +146,6 @@ test("liveSessions lists one line per session without repeats", () => {
 });
 
 test('radio name and ID tag follow one rule for 4G and 5G', () => {
-  assert.equal(radioName({ name: '' }), null)
-  assert.equal(radioName({ name: '  ' }), null)
-  assert.equal(radioName({ name: 'gnb-1' }), 'gnb-1')
-  assert.equal(radioIDTag({ id: 50, rat: '4g' }), 'eNB 0x32 / 50')
-  assert.equal(radioIDTag({ id: 123456, rat: '5g' }), 'gNB 0x1e240 / 123456')
+  assert.equal(radioHex({ id: 50 }), '0x32')
+  assert.equal(radioHex({ id: 123456 }), '0x1e240')
 })

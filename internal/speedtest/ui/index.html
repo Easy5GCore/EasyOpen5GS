@@ -38,13 +38,18 @@ function rate(bps){
 var QOS5={1:"conversational voice",2:"conversational video",3:"real-time gaming",4:"buffered video (GBR)",5:"IMS signalling",6:"buffered video",7:"voice, video, gaming",8:"premium data",9:"default data",65:"push-to-talk voice",66:"push-to-talk voice",69:"mission-critical signalling",70:"mission-critical data"};
 var QCI4={1:"conversational voice",2:"conversational video",3:"real-time gaming",4:"buffered video (GBR)",5:"IMS signalling",6:"buffered video",7:"voice, video, gaming",8:"premium data",9:"default data"};
 
+//tagText keeps each part of a value whole ("ECI 122368", "1 Gbit/s"): only the " / " and " · " between parts (and the space before a bracket) may
+//break, so a value too wide for a narrow phone moves its second part to a new line inside the tag instead of spilling out.
+function tagText(value){
+	return String(value).split(/( \/ | · | (?=\())/).map(function(part,i){return i%2?part:part.replace(/ /g,"\u00a0");}).join("");
+}
 //One row: a label and a coloured tag (kind picks the colour, as on the Radio access page).
 function row(group,label,value,kind,tip){
 	if(value===""||value===null||value===undefined)return;
 	var r=el("div","kv");
 	r.appendChild(el("dt","k",label));
 	var dd=el("dd","v");
-	dd.appendChild(el("span","tag t-"+kind,value));
+	dd.appendChild(el("span","tag t-"+kind,tagText(value)));
 	if(tip)dd.title=tip;
 	r.appendChild(dd);
 	group.appendChild(r);
@@ -76,17 +81,15 @@ function renderConn(d){
 		return;
 	}
 	var is5=d.rat==="5g",is4=d.rat==="4g",wifi=d.rat==="wifi";
-	I("rat").textContent=d.label+(d.cell_id?" · cell "+d.cell_id:"")+(d.radio_name?" · "+d.radio_name:"");
+	I("rat").textContent=d.label+(d.cell_id?" · cell "+d.cell_id:"")+(d.radio_id?" · "+(is5?"gNB ":"eNB ")+d.radio_id:"");
 	setChip(d.rat,d.label);
 	var a=group(root,"Access");
 	row(a,"Technology",d.label,"rat-"+d.rat,is5?"5G New Radio, standalone core (AMF)":is4?"4G LTE through the MME":"Wi-Fi Calling through the ePDG");
 	if(!wifi)row(a,"State",d.connected?"connected":"idle","state-"+(d.connected?"on":"off"),d.connected?"A signalling connection is up now":"No signalling connection now (the phone is reached by paging)");
 	if(!wifi){
 		var r=group(root,is5?"Serving gNodeB":"Serving eNodeB");
-		var nm=(d.radio_name||"").trim();
-		row(r,"Name",nm||"unnamed","name"+(nm?"":" t-muted"),"The name the radio sent when it connected to the core");
-		if(d.radio_id)row(r,is5?"gNB ID":"eNB ID",(is5?"gNB ":"eNB ")+hex(d.radio_id)+" / "+d.radio_id,"id","The radio's Global RAN node ID, hex then decimal");
-		if(d.cell_id)row(r,is5?"NR cell ID":"E-UTRAN cell ID",(is5?"NCI ":"ECI ")+hex(d.cell_id)+" / "+d.cell_id,"cell","The cell the phone was last located in");
+		if(d.radio_id)row(r,is5?"gNB ID":"eNB ID",(is5?"gNB ":"eNB ")+d.radio_id+" ("+hex(d.radio_id)+")","id","The radio's Global RAN node ID, the name it goes by on the Radio access page: decimal, then hex");
+		if(d.cell_id)row(r,"Cell ID",(is5?"NCI ":"ECI ")+d.cell_id+" ("+hex(d.cell_id)+")","cell",(is5?"NR cell identity (NCI)":"E-UTRAN cell identity (ECI)")+" of the cell the phone was last located in: decimal, then hex");
 		if(d.tac)row(r,"TAC",d.tac+" ("+hex(d.tac,is5?6:4)+")","tac","Tracking area code of the last location");
 		if(d.plmn)row(r,"PLMN",plmn(d.plmn)||d.plmn,"plmn","Mobile country code and network code");
 		if(d.radio_address)row(r,"Radio IP",d.radio_address,"addr",is5?"Where the gNodeB connects to the AMF from (NGAP over SCTP)":"Where the eNodeB connects to the MME from (S1AP over SCTP)");
@@ -307,15 +310,15 @@ function toggleTheme(){
 	.conn-h{display:flex;align-items:baseline;justify-content:space-between;gap:.75rem;flex-wrap:wrap;margin-bottom:.9rem}
 	.conn-h h2{margin:0;font-size:1.05rem;font-weight:700}
 	.conn-h p{margin:0;font-size:.78rem;color:var(--fg-subtle)}
-	.groups{display:grid;grid-template-columns:repeat(auto-fit,minmax(15.5rem,1fr));gap:1rem}
+	.groups{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(15.5rem,100%),1fr));gap:1rem}
 	.grp{background:var(--glass-hi);border:1px solid var(--glass-line);border-radius:1rem;padding:.8rem .9rem}
 	.grp-h{margin:0 0 .5rem;font-size:.72rem;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--fg-muted)}
 	.kvs{margin:0;display:flex;flex-direction:column}
-	.kv{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.75rem;padding:.4rem 0;border-top:1px solid var(--glass-line)}
+	.kv{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;column-gap:.75rem;row-gap:.3rem;padding:.4rem 0;border-top:1px solid var(--glass-line)}
 	.kv:first-child{border-top:0}
-	.k{font-size:.82rem;color:var(--fg-muted);flex:none}
+	.k{font-size:.82rem;color:var(--fg-muted);white-space:nowrap}
 	.v{margin:0 0 0 auto;min-width:0;max-width:100%;text-align:right}
-	.tag{display:inline-block;max-width:100%;overflow-wrap:anywhere;white-space:nowrap;border-radius:999px;padding:.12rem .6rem;font-size:.8rem;font-weight:600;
+	.tag{display:inline-block;max-width:100%;overflow-wrap:anywhere;border-radius:.85rem;padding:.12rem .6rem;font-size:.8rem;font-weight:600;line-height:1.45;
 		font-family:ui-monospace,SFMono-Regular,"Cascadia Mono",Menlo,Consolas,monospace;box-shadow:inset 0 0 0 1px rgba(127,127,127,.22);
 		background:var(--neutral-soft);color:var(--fg)}
 	.t-id,.t-rat-5g{background:var(--accent-soft);color:var(--accent)}
@@ -343,7 +346,6 @@ function toggleTheme(){
 		.conn{padding:1rem .85rem 1.1rem}
 		.brand-s{display:none}
 		#startStopBtn{width:100%}
-		.kv{flex-wrap:wrap}
 	}
 	@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>

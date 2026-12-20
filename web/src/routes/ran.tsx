@@ -10,9 +10,8 @@ import { useCan } from "@/lib/auth";
 import {
   RAT,
   plmnLabel,
-  radioIDTag,
+  radioHex,
   radioLabel,
-  radioName,
   radioUEs,
   ratOf,
   sinceTip,
@@ -210,7 +209,10 @@ function Kpis({ d, ct }: { d: RANState; ct: string }) {
   );
 }
 
-const ROW_GRID = "md:grid md:grid-cols-[1.25rem_minmax(0,1.5fr)_minmax(0,1.35fr)_minmax(0,1.6fr)_8.5rem_3.5rem] md:items-center md:gap-x-4";
+/** TABLE_GRID sizes the columns once for the whole table; each row is a subgrid of it, so a column is as wide as its widest
+ * content and a radio's ID and tags, and its connection, each stay on one line when the screen has the room. */
+const TABLE_GRID = "md:grid md:grid-cols-[1.25rem_auto_auto_minmax(min-content,1fr)_auto_auto] md:gap-x-3 2xl:gap-x-6";
+const ROW_GRID = "md:col-span-full md:grid md:grid-cols-subgrid md:items-center";
 
 /** RadioRow is one radio (or the ePDG) as a row that stacks on a phone. */
 function RadioRow({
@@ -235,7 +237,7 @@ function RadioRow({
   children: React.ReactNode;
 }) {
   return (
-    <div className={cn("border-b border-line last:border-b-0", open && "bg-surface-2/40")}>
+    <div className={cn("border-b border-line last:border-b-0 md:col-span-full md:grid md:grid-cols-subgrid", open && "bg-surface-2/40")}>
       <div
         role="button"
         tabIndex={0}
@@ -250,21 +252,19 @@ function RadioRow({
         className={cn(ROW_GRID, "relative cursor-pointer space-y-2.5 px-4 py-3 transition-colors hover:bg-surface-2/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus md:space-y-0")}
       >
         <span className="absolute top-3.5 right-4 text-fg-subtle md:static">{open ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}</span>
-        <div className="min-w-0 space-y-1.5 pr-6 md:order-none md:col-start-2 md:pr-0">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5 pr-6 md:pr-0">
           {name}
-          <div className="flex flex-wrap gap-1.5">{tags}</div>
+          {tags}
         </div>
-        <div className="min-w-0 space-y-1.5">{link}</div>
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5">{link}</div>
         <div className="min-w-0 space-y-1.5">{areas}</div>
-        <div className="flex items-center justify-between gap-2 md:flex-col md:items-start md:justify-center md:gap-1">
-          {status}
-        </div>
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">{status}</div>
         <div className="flex items-baseline gap-1.5 md:block md:text-right">
           <span className="text-lg font-semibold tabular-nums md:text-base">{phones}</span>
           <span className="text-[12px] text-fg-subtle md:hidden">{phones === 1 ? "phone" : "phones"}</span>
         </div>
       </div>
-      {open && <div className="border-t border-line bg-surface-2/40 px-4 py-3 md:pl-[3.25rem]">{children}</div>}
+      {open && <div className="border-t border-line bg-surface-2/40 px-4 py-3 md:col-span-full md:pl-[3.25rem]">{children}</div>}
     </div>
   );
 }
@@ -310,6 +310,7 @@ function RadiosTab({ d, ct }: { d: RANState; ct: string }) {
           </>
         }
       />
+      <div className={TABLE_GRID}>
       <div className={cn(ROW_GRID, "hidden border-b border-line bg-surface-2 px-4 py-2")}>
         <span />
         <span className="label-caps">Radio</span>
@@ -324,7 +325,6 @@ function RadiosTab({ d, ct }: { d: RANState; ct: string }) {
         const rr = RAT[rt];
         const nf = r.rat === "5g" ? "NG" : "S1";
         const mine = radioUEs(r, d.ues);
-        const name = radioName(r);
         return (
           <RadioRow
             key={k}
@@ -332,29 +332,29 @@ function RadiosTab({ d, ct }: { d: RANState; ct: string }) {
             onToggle={() => toggle(k)}
             phones={r.ues}
             name={
-              <p className="truncate text-[14px] font-semibold">
-                <Tip content={name ? `The name this ${rr.radio} sent in its ${nf} Setup Request.` : `This ${rr.radio} sent no name in its ${nf} Setup Request.`}>
-                  <span className={cn("cursor-default", !name && "font-normal text-fg-subtle italic")}>{name ?? "unnamed"}</span>
+              <p className="min-w-0 truncate text-[14px] font-semibold">
+                <Tip content={`The ${rr.radio} ID from the Global ${r.rat === "5g" ? "gNB" : "eNB"} ID in its ${nf} Setup Request: decimal, then hex.`}>
+                  <span className="cursor-default">
+                    {radioLabel(r)}
+                    <span className="mono ml-1.5 text-[12px] font-normal text-fg-subtle">{radioHex(r)}</span>
+                  </span>
                 </Tip>
               </p>
             }
             tags={
               <>
                 <RatBadge rat={r.rat} />
-                <Tag kind="id" value={radioIDTag(r)} tip={`The ${rr.radio} ID from its Global ${r.rat === "5g" ? "gNB" : "eNB"} ID: hex, then decimal.`} />
                 <Tag kind="plmn" label="PLMN" value={plmnLabel(r.plmn)} tip="PLMN (MCC-MNC) of the Global RAN node ID." />
               </>
             }
             link={
               <>
-                <p className="mono text-[12.5px]">
+                <p className="mono text-[12.5px] whitespace-nowrap">
                   {r.address}
                   <span className="text-fg-subtle">:{r.port || "—"}</span>
                 </p>
-                <div className="flex flex-wrap gap-1.5">
-                  <Tag kind="streams" label="SCTP" value={`${r.streams} streams`} tip="SCTP outbound streams the association negotiated." />
-                  {r.core && <Tag kind="core" label={rr.core} value={r.core} tip={`The ${rr.core} name the core gave in its ${nf} Setup Response.`} />}
-                </div>
+                <Tag kind="streams" label="SCTP" value={`${r.streams} streams`} tip="SCTP outbound streams the association negotiated." />
+                {r.core && <Tag kind="core" label={rr.core} value={r.core} tip={`The ${rr.core} name the core gave in its ${nf} Setup Response.`} />}
               </>
             }
             areas={
@@ -416,7 +416,7 @@ function RadiosTab({ d, ct }: { d: RANState; ct: string }) {
           onToggle={() => toggle("wifi")}
           phones={wifi.length}
           name={
-            <p className="truncate text-[14px] font-semibold">
+            <p className="min-w-0 truncate text-[14px] font-semibold">
               <Tip content="Not a radio: the evolved packet data gateway Wi-Fi Calling phones reach the core through (IPsec on SWu from the phone, GTP-C on S2b to the SMF). Its phones have no eNodeB or gNodeB.">
                 <span className="cursor-default">ePDG</span>
               </Tip>
@@ -447,6 +447,7 @@ function RadiosTab({ d, ct }: { d: RANState; ct: string }) {
           {d.ues_hidden ? <p className="text-[12.5px] text-fg-subtle">Listing phones needs the subscribers.read permission.</p> : <UETable ues={wifi} compact />}
         </RadioRow>
       )}
+      </div>
     </Card>
   );
 }

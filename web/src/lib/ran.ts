@@ -86,20 +86,15 @@ export function tacLabel(tac: number, rat: Rat): string {
   return `${tac} (0x${hex})`
 }
 
-/** radioLabel names a radio: its setup name, else "eNB 264040". */
-export function radioLabel(r: Pick<RANRadio, 'name' | 'id' | 'rat'>): string {
-  if (r.name) return r.name
+/** radioLabel names a radio by its node ID, "eNB 264040" or "gNB 500078". Not every
+ * radio sends a name in its S1/NG Setup, so the ID is the one name every radio has. */
+export function radioLabel(r: Pick<RANRadio, 'id' | 'rat'>): string {
   return `${r.rat === '5g' ? 'gNB' : 'eNB'} ${r.id}`
 }
 
-/** radioName is the RAN node's own name (an eNodeB's from its S1 Setup, a
- * gNodeB's from its NG Setup), or null when it sent none. The same rule for
- * 4G and 5G: the name column never shows a made-up name. */
-export const radioName = (r: Pick<RANRadio, 'name'>): string | null => r.name?.trim() || null
+/** radioHex is the node ID in hex, as radio configuration screens often print it. */
+export const radioHex = (r: Pick<RANRadio, 'id'>) => `0x${r.id.toString(16)}`
 
-/** radioIDTag is the node ID as radios print it, "eNB 0x32 / 50" or
- * "gNB 0x1e240 / 123456": the kind, hex, then decimal; the same for both. */
-export const radioIDTag = (r: Pick<RANRadio, 'id' | 'rat'>) => `${r.rat === '5g' ? 'gNB' : 'eNB'} 0x${r.id.toString(16)} / ${r.id}`
 
 /** radioIDHex is the radio ID as radios print it. */
 export const radioIDHex = (id: number) => `0x${id.toString(16)}`
