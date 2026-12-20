@@ -80,7 +80,7 @@ Each asks for a confirmation that says what it does to the service.
 | Action | Does | Needs |
 |---|---|---|
 | Switch over | The active node releases (MME and AMF stop last) and the standby takes over once it is eligible and exclusive. Every UE re-attaches; the standby takes over in about 15 seconds. Works in maintenance mode too. Disabled, with the reason, while the standby could not take over. | `ha.write` |
-| Maintenance on / off | Stops automatic failover decisions on both nodes while you work on the pair. Takes a reason, kept in the audit log and shown while maintenance is on. | `ha.write` |
+| Maintenance on / off | Stops automatic failover decisions on both nodes while you work on the pair. Takes a reason, kept in the audit log and shown while maintenance is on. Time in maintenance never counts towards a failover: when it is turned off, every failover clock starts from zero, so an active node whose FRR was stopped for the work has the full 30 seconds to announce again. | `ha.write` |
 | Re-seed the standby | From the active node: the standby archives its data (MariaDB dump and MongoDB's data directory, newest three kept) and the active node seeds it again. No failover is possible until it is done; the active node keeps serving. The request travels in the heartbeats. | `ha.write` |
 | Data archives | This node's archives taken before re-seeds (`/var/lib/easyopen5gs/ha/archive/<UTC time>/` with the reason). | `ha.read` |
 | Force release | The active node gives the core up now, even with no standby able to take over (the service stops then). Type `release node <id>` to confirm. The agent runs it as root; the controller logs it. | `ha.write` |

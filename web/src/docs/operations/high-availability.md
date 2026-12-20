@@ -23,7 +23,7 @@ the standby takes over and every UE re-attaches. A pair needs a routed (L3) inst
 | Attached | The node's own OSPF database has a path from its router-LSA to the upstream router. |
 | Exclusive | Attached, and no other router announces a service address. |
 | Data term | The newest term whose data the node holds in full. |
-| Maintenance | No automatic failover while you work on the pair; a planned switchover still works. |
+| Maintenance | No automatic failover while you work on the pair; a planned switchover still works. Time in maintenance never counts towards a failover: the clocks start from zero when it is turned off. |
 
 ## How split brain is prevented
 
