@@ -1,0 +1,503 @@
+// Pure helpers for the High availability page (Overview, Settings, Actions,
+// Pairing, History) and the standby page: what the pair's state means, the
+// pairing wizards' checks, and the explanation of every field. No React, so
+// `npm test` runs them with node --test. Generic over the product: EasyIMS
+// gets the same page (its own words go through `product`).
+import { ageSeconds, type HAStatusLike, type Tone } from "./ha.ts";
+
+/* ------------------------------------------------------------ tabs */
+
+export type HATab = "overview" | "settings" | "actions" | "pairing" | "history";
+
+export const HA_TAB_LABELS: Record<HATab, string> = {
+  overview: "Overview",
+  settings: "Settings",
+  actions: "Actions",
+  pairing: "Pairing",
+  history: "History",
+};
+
+/**
+ * haTabs lists the tabs a node shows: a single node has nothing to set or act
+ * on yet (Overview says so and Pairing makes the pair); a paired node shows
+ * all five.
+ */
+export function haTabs(paired: boolean): HATab[] {
+  return paired ? ["overview", "settings", "actions", "pairing", "history"] : ["overview", "pairing", "history"];
+}
+
+const TABS: HATab[] = ["overview", "settings", "actions", "pairing", "history"];
+
+/** validateHASearch keeps a known tab from the address (?tab=). */
+export function validateHASearch(s: Record<string, unknown>): { tab?: HATab } {
+  return typeof s.tab === "string" && (TABS as string[]).includes(s.tab) ? { tab: s.tab as HATab } : {};
+}
+
+/* ------------------------------------------------------------ takeover */
+
+/**
+ * takeoverView answers "could the standby take over now, and if not, why",
+ * from either node's status: on the active node from the peer's heartbeat, on
+ * a standby from its own eligibility. Maintenance mode is a reason too: it
+ * stops automatic takeovers (a planned switchover still works).
+ */
+export function takeoverView(s: HAStatusLike, nowMs: number): { ok: boolean; text: string; reasons: string[] } {
+  const reasons: string[] = [];
+  if (s.role === "active") {
+    const p = s.peer;
+    const linkAge = ageSeconds(p.seen_link, nowMs);
+    const mgmtAge = ageSeconds(p.seen_mgmt, nowMs);
+    const heard = (linkAge !== null && linkAge <= 10) || (mgmtAge !== null && mgmtAge <= 10);
+    if (!heard || p.lost) reasons.push("the standby is not heard on either heartbeat path");
+    else {
+      if (p.role !== "standby") reasons.push(`the other node is ${p.role || "in no role"}, not standby`);
+      if (!p.health.ok) reasons.push("the standby is not healthy");
+      if (!p.attached) reasons.push("the standby is not attached to the upstream router");
+      if (!p.identity_ok) reasons.push("the pair settings differ between the nodes (identity)");
+      if (!p.caught_up) reasons.push("the standby's data is behind");
+      if (!p.eligible && reasons.length === 0) reasons.push("the standby reports it is not eligible");
+    }
+  } else if (s.role === "standby" || s.role === "fault") {
+    if (!s.eligible) reasons.push(s.not_eligible || "this node is not eligible");
+    if (s.role === "fault") reasons.push("this node is in FAULT");
+  } else {
+    reasons.push(`this node is ${s.role || "in no known role"}`);
+  }
+  if (s.maintenance) reasons.push("maintenance mode is on: no automatic takeover (a planned switchover still works)");
+  const ok = reasons.length === 0;
+  const who = s.role === "active" ? "The standby" : "This node";
+  return { ok, text: ok ? `${who} can take over now.` : `${who} cannot take over now.`, reasons };
+}
+
+/* ------------------------------------------------------------ picture */
+
+export type Holder = "self" | "peer" | "both" | "none" | "foreign";
+
+export interface PairPicture {
+  upstream: string;
+  dr?: string;
+  self: { id: string; role: string; attached: boolean; cost?: number };
+  peer: { id: string; role: string; attached: boolean; routed: boolean; cost?: number };
+  holder: Holder;
+  addresses: string[];
+  foreign: string[];
+  known: boolean;
+}
+
+/**
+ * pairPicture is the Overview's drawing: the upstream router, the two nodes
+ * and the service addresses with the node that announces them, as this
+ * node's OSPF reading has it.
+ */
+export function pairPicture(s: HAStatusLike): PairPicture {
+  const r = s.routing ?? { known: false, attached: false, upstream: "", exclusive: false, peer_routed: false, peer_holds: false };
+  const own = !!r.own_cost;
+  let holder: Holder = "none";
+  if (r.foreign && r.foreign.length > 0) holder = "foreign";
+  else if (own && r.peer_holds) holder = "both";
+  else if (own) holder = "self";
+  else if (r.peer_holds) holder = "peer";
+  return {
+    upstream: r.upstream || "?",
+    dr: r.dr,
+    self: { id: s.node || "?", role: s.role, attached: r.attached, cost: r.own_cost },
+    peer: { id: s.peer.node || (s.node === "a" ? "b" : "a"), role: s.peer.role, attached: s.peer.attached, routed: r.peer_routed, cost: r.peer_cost },
+    holder,
+    addresses: r.floating?.length ? r.floating : (r.local ?? []),
+    foreign: r.foreign ?? [],
+    known: r.known,
+  };
+}
+
+/** holderTone colours the arrows: one holder is right, none or two is not. */
+export function holderTone(h: Holder, maintenance: boolean): Tone {
+  if (h === "self" || h === "peer") return "ok";
+  if (h === "none") return maintenance ? "warn" : "err";
+  return "err";
+}
+
+/* ------------------------------------------------------------ alerts */
+
+/** ALERT_HELP explains each controller alert: what it means and what to do. */
+export const ALERT_HELP: Record<string, string> = {
+  "peer-silent-routed":
+    "Neither heartbeat path hears the peer, yet the routers still reach it: a split. No node promotes over a routed peer; check the pair link (ha0, WireGuard over the transit network) and the management network.",
+  "foreign-holder":
+    "A router outside the pair announces one of the service addresses. Neither node promotes while it does; find that router (its ID is listed) and remove the route.",
+  "dr-not-upstream":
+    "On the transit network the OSPF DR is not the upstream router set for the pair. The pair reads the routers' view through the upstream router; give it the highest priority there.",
+  "waiting-routers": "This node is not attached to the upstream router: it waits for OSPF. Check the transit interface, OSPF on the router and the upstream router ID.",
+  isolated:
+    "The active node lost the upstream router while the standby still has it. Its API refuses writes; it stops its services after the isolation timer so the standby can take over.",
+  "pair-degraded": "No standby could take over for a while: the pair has no failover right now. The reason is in the text.",
+  "maintenance-long": "Maintenance mode has been on for long. Automatic failover is off while it is: turn it off when the work is done.",
+  "term-high": "The term (one up per promotion) nears the floor of the floating cost. Dissolve and make the pair again before it reaches 59999.",
+  clock: "chrony reports the clock is not synchronised. The heartbeats are refused more than two minutes off; fix NTP.",
+  identity:
+    "The two nodes do not agree on the pair's settings (service addresses, upstream router or router IDs): neither takes over from the other. Set the same upstream router on both and redeploy the same plan.",
+  "bad-peer": "Heartbeats arrive but are refused (authentication, protocol or identity). The pair keys or versions differ; the text says which.",
+  "own-cost": "The active node's router-LSA does not carry every service address at its floating cost. The reconcile corrects it; it is critical when it lasts.",
+  watchdog: "The controller is not feeding the watchdogs: the host reboots when the softdog margin runs out. The text names what stalls.",
+  "reboot-loop": "Three unclean boots within 30 minutes: the softdog is left disarmed so the host stops rebooting. Find the cause in the journal.",
+  "archive-failed": "The standby could not archive its data before a re-seed; the re-seed waits. Free space under /var/lib/easyopen5gs/ha/archive.",
+  "data-behind": "This node took over before its data caught up (the data grace ran out): the last changes on the old active node may be missing.",
+  "floating-outside-active": "A service address is on this node's interfaces while it is not active. The controller removes it.",
+  "implausible-cost": "A floating cost outside the pair's range was read. The controller ignores it; check the routers' configuration.",
+  "override-routing": "A forced promotion overrode the routing check. Make sure the other node really is down.",
+  "peer-cost": "The peer announces the service addresses at a cost that does not match its term.",
+  "reseed-archived": "The standby archived its data before a re-seed; the archive is listed on Actions.",
+  sysrq: "The controller rebooted the host (sysrq) because a role change did not finish in time.",
+};
+
+/** alertHelp is the explanation of an alert key ("" when unknown). */
+export function alertHelp(key: string): string {
+  return ALERT_HELP[key] ?? "";
+}
+
+/* ------------------------------------------------------------ pairing */
+
+/** formatCode groups a join code by four for reading aloud. */
+export function formatCode(code: string): string {
+  const c = code.replace(/[^0-9A-Za-z]/g, "").toUpperCase();
+  return c.replace(/(.{4})(?=.)/g, "$1-");
+}
+
+/** normCode reads a typed code: Crockford base32, dashes and spaces ignored, I/L as 1, O as 0 ("" when not a code). */
+export function normCode(code: string): string {
+  const c = code
+    .toUpperCase()
+    .replace(/[\s-]/g, "")
+    .replace(/[IL]/g, "1")
+    .replace(/O/g, "0");
+  return /^[0-9A-HJKMNP-TV-Z]{20}$/.test(c) ? c : "";
+}
+
+/** normFingerprint reads a SHA-256 fingerprint in any case, with or without colons ("" when not one). */
+export function normFingerprint(fp: string): string {
+  const h = fp.replace(/[\s:]/g, "").toUpperCase();
+  if (!/^[0-9A-F]{64}$/.test(h)) return "";
+  return h.match(/.{2}/g)!.join(":");
+}
+
+/** fingerprintsMatch compares two fingerprints as typed. */
+export function fingerprintsMatch(a: string, b: string): boolean {
+  const x = normFingerprint(a);
+  return x !== "" && x === normFingerprint(b);
+}
+
+/** countdown is the time left on a join code: "14:05", or "expired". */
+export function countdown(expires: string, nowMs: number): string {
+  const left = Math.floor((Date.parse(expires) - nowMs) / 1000);
+  if (!(left > 0)) return "expired";
+  return `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
+}
+
+const IPV4 = /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/;
+
+/** isIPv4 accepts a dotted quad. */
+export function isIPv4(v: string): boolean {
+  return IPV4.test(v.trim());
+}
+
+export interface AddrSet {
+  management: string;
+  transit: string;
+  loopback: string;
+  link: string;
+}
+
+export interface PairForm {
+  peer_address: string;
+  fingerprint: string;
+  code: string;
+  upstream_rid: string;
+  own: AddrSet;
+  peer: AddrSet;
+}
+
+export const ADDR_KEYS: (keyof AddrSet)[] = ["management", "transit", "loopback", "link"];
+
+/**
+ * pairFormErrors checks the Make a pair form before anything is sent; the
+ * node checks everything again. Keys are the form's field paths. In replace
+ * mode the addresses are the pair's and are not asked.
+ */
+export function pairFormErrors(f: PairForm, mode: "pair" | "replace"): Record<string, string> {
+  const e: Record<string, string> = {};
+  if (!f.peer_address.trim()) e.peer_address = "The joining node's management address is required.";
+  else if (/[\s/]/.test(f.peer_address.trim())) e.peer_address = "Host or host:port, without https:// or a path.";
+  if (!normFingerprint(f.fingerprint)) e.fingerprint = "Paste the 64-hex-digit SHA-256 fingerprint the joining node's page shows.";
+  if (!normCode(f.code)) e.code = "The join code has 20 letters and digits (dashes optional).";
+  if (mode === "replace") return e;
+  if (!isIPv4(f.upstream_rid)) e.upstream_rid = "The upstream router's OSPF router ID (IPv4).";
+  const seen = new Map<string, string>();
+  for (const side of ["own", "peer"] as const) {
+    for (const k of ADDR_KEYS) {
+      const path = `${side}.${k}`;
+      const v = f[side][k].trim();
+      if (!isIPv4(v)) {
+        e[path] = "An IPv4 address.";
+        continue;
+      }
+      if (seen.has(v)) e[path] = `Also used for ${seen.get(v)}.`;
+      else seen.set(v, path);
+    }
+  }
+  if (isIPv4(f.upstream_rid) && seen.has(f.upstream_rid.trim())) e.upstream_rid = "The upstream router is not one of the pair's addresses.";
+  return e;
+}
+
+export interface CheckLike {
+  name: string;
+  ok: boolean;
+  warning?: boolean;
+  detail?: string;
+}
+
+/** blockingCheck is the first failed check that stops the pairing (warnings do not). */
+export function blockingCheck(checks: CheckLike[] | undefined): CheckLike | null {
+  return (checks ?? []).find((c) => !c.ok && !c.warning) ?? null;
+}
+
+export interface StepLike {
+  name: string;
+  state: string;
+  disrupts?: string;
+  notes?: string[];
+}
+export interface ProgressLike {
+  kind: string;
+  state: string;
+  dry_run?: boolean;
+  steps: StepLike[];
+  error?: string;
+}
+
+/** progressView sums a step list up: done / total, the step running or failed. */
+export function progressView(p: ProgressLike | undefined | null): { done: number; total: number; pct: number; current?: StepLike; failed?: StepLike } {
+  const steps = p?.steps ?? [];
+  const done = steps.filter((s) => s.state === "done").length;
+  const total = steps.length;
+  return {
+    done,
+    total,
+    pct: total ? Math.round((done / total) * 100) : 0,
+    current: steps.find((s) => s.state === "running"),
+    failed: steps.find((s) => s.state === "failed"),
+  };
+}
+
+/** stepTone colours a step's state. */
+export function stepTone(state: string): Tone {
+  switch (state) {
+    case "done":
+      return "ok";
+    case "running":
+      return "info";
+    case "failed":
+      return "err";
+    default:
+      return "neutral";
+  }
+}
+
+/** STAGE_TEXT words a pairing session's stage. */
+export const STAGE_TEXT: Record<string, string> = {
+  adopt: "making this node the pair's active node (adopt)",
+  replace: "pointing the pair link at the replacement (replace)",
+  bundle: "making the bundle",
+  send: "sending the bundle",
+  join: "the joining node joins as the standby",
+};
+
+/** offerStateText words a join code's state on the joining node. */
+export function offerStateText(state: string): { text: string; tone: Tone } {
+  switch (state) {
+    case "waiting":
+      return { text: "Waiting for the other node", tone: "info" };
+    case "contacted":
+      return { text: "The other node proved the code", tone: "info" };
+    case "accepted":
+      return { text: "Bundle received: joining", tone: "ok" };
+    case "expired":
+      return { text: "Expired: make a new code", tone: "warn" };
+    case "burnt":
+      return { text: "Burnt after five wrong attempts: make a new code", tone: "err" };
+    default:
+      return { text: state, tone: "neutral" };
+  }
+}
+
+/* ------------------------------------------------------------ confirmations */
+
+/** forceReleasePhrase is what the operator types to force a release. */
+export function forceReleasePhrase(node: string): string {
+  return `release node ${node}`;
+}
+
+export const DISSOLVE_PHRASE = "dissolve the pair";
+
+/** typedOK compares a typed confirmation, case and outer spaces ignored. */
+export function typedOK(typed: string, phrase: string): boolean {
+  return typed.trim().toLowerCase() === phrase.toLowerCase();
+}
+
+/* ------------------------------------------------------------ history */
+
+export interface EventLike {
+  at: string;
+  kind: string;
+  level: string;
+  title: string;
+  detail?: string;
+  key?: string;
+  actor?: string;
+  result?: string;
+}
+
+export type EventFilter = "all" | "role" | "alert" | "action";
+
+/** filterEvents keeps the events of a kind whose words contain the text. */
+export function filterEvents<T extends EventLike>(events: T[], kind: EventFilter, text: string): T[] {
+  const q = text.trim().toLowerCase();
+  return events.filter((e) => {
+    if (kind === "alert" && e.kind !== "alert" && e.kind !== "alert_cleared") return false;
+    if (kind !== "all" && kind !== "alert" && e.kind !== kind) return false;
+    if (!q) return true;
+    return [e.title, e.detail, e.key, e.actor].some((s) => s && s.toLowerCase().includes(q));
+  });
+}
+
+/** eventTone colours an event. */
+export function eventTone(e: EventLike): Tone {
+  if (e.kind === "alert_cleared") return "ok";
+  if (e.level === "critical") return "err";
+  if (e.level === "warning") return "warn";
+  return e.kind === "role" ? "info" : "neutral";
+}
+
+/** ACTION_TEXT words the audit log's HA actions. */
+export const ACTION_TEXT: Record<string, string> = {
+  "ha.switchover": "Switchover",
+  "ha.maintenance": "Maintenance mode",
+  "ha.reseed": "Re-seed of the standby",
+  "ha.force_release": "Forced release",
+  "ha.dissolve": "Dissolve the pair",
+  "ha.settings.upstream": "Upstream router set",
+  "ha.settings.transit_bfd": "Transit BFD set",
+  "ha.pairing.offer": "Join code made",
+  "ha.pairing.offer_cancel": "Join code cancelled",
+  "ha.pairing.check": "Pairing checked",
+  "ha.pairing.start": "Pairing started",
+  "ha.pairing.retry": "Pairing resumed",
+  "ha.pairing.cancel": "Pairing session removed",
+  "ha.pairing.peer_hello": "The other node proved the join code",
+  "ha.pairing.peer_bundle": "Pair bundle received",
+  "ha.pairing.peer_retry": "The other node asked to retry the join",
+};
+
+/** maintenanceReason is the reason of the newest maintenance-on entry ("" when none). */
+export function maintenanceReason(events: (EventLike & { data?: unknown })[]): string {
+  for (const e of events) {
+    if (e.kind !== "action" || e.title !== "ha.maintenance") continue;
+    const d = (e.data ?? {}) as { on?: boolean; reason?: string };
+    return d.on ? (d.reason ?? "") : "";
+  }
+  return "";
+}
+
+/* ------------------------------------------------------------ field help */
+
+/**
+ * HA_FIELD_HELP explains every field the page shows or asks for. The keys are
+ * the API's field paths (settings body, pairing form, status rows); the
+ * coverage test checks each one has an explanation.
+ */
+export const HA_FIELD_HELP: Record<string, string> = {
+  // Identity (node.yaml), both nodes.
+  "identity.id": "Node a or b. Node a is the node the pair was made from; the names stay when the roles change.",
+  "identity.hostname": "The host's name, as recorded when the pair was made.",
+  "identity.management": "The address the web UI and SSH use; the second heartbeat path runs between the two management addresses.",
+  "identity.transit": "The node's address on the transit network to the upstream router; OSPF runs here and WireGuard carries the pair link over it.",
+  "identity.loopback": "The node's own /32 on lo, its OSPF router ID; it never moves.",
+  "identity.link": "The node's address inside the pair link (ha0): heartbeats, replication and file sync.",
+  "identity.wireguard_public_key": "The node's WireGuard public key for the pair link. The private key stays on the node, root only.",
+  // Pair-wide settings.
+  upstream_rid:
+    "The OSPF router ID of the router both nodes attach to. The controller reads the routers' view through it: a node promotes only when the walk from this router reaches it and no other node announces the service addresses. Both nodes must carry the same value.",
+  transit_bfd:
+    "This node's switch for OSPF BFD on the transit interface. BFD drops a dead neighbour in under a second; turn it on only after measuring that the hosts never stall longer than BFD's detection time, or a stall moves the core.",
+  "routing_bfd.enabled": "The routing settings' BFD for OSPF on the transit interface (Network > Routing). BFD runs only when this and transit BFD are both on.",
+  "routing_bfd.rx_ms": "BFD's receive interval in milliseconds (Network > Routing > BFD).",
+  "routing_bfd.tx_ms": "BFD's transmit interval in milliseconds.",
+  "routing_bfd.multiplier": "Missed BFD packets before the neighbour counts as down: detection time = multiplier × the slower interval.",
+  "routing_bfd.effective": "Whether BFD runs on this node now: the routing setting and transit BFD both on.",
+  "peer_reported.upstream_rid": "The peer's upstream router, from its heartbeats; it must equal this node's.",
+  "peer_reported.transit_bfd": "The peer's transit BFD switch, from its heartbeats.",
+  // Heartbeats and the pair link.
+  "heartbeat.link": "Heartbeat path 1: inside the encrypted pair link (UDP port shown), over the transit network.",
+  "heartbeat.management": "Heartbeat path 2: between the management addresses, so a transit fault alone never looks like a dead peer.",
+  "heartbeat.port": "The UDP port of the heartbeats on both paths; authenticated with the pair key (HMAC), replay-protected.",
+  "pair_link.port": "WireGuard's UDP port on the transit network, between the two transit addresses.",
+  "pair_link.carries": "What runs inside the pair link.",
+  alert_delivery:
+    "Where the controller's alerts go. This product has no notification channels yet: read them here, on the standby page, in the controller's journal or with the CLI.",
+  timers: "The controller's timers are fixed in the build: together they make the safety argument of the failover (no two active nodes). They are shown, not set.",
+  files: "The files the pairing and the controller write. Hand edits to live files win, except where a file is the controller's: it puts its lines back.",
+  // Pairing form.
+  peer_address: "The joining node's management address, as its page shows it (host or host:port; the port of this page is assumed).",
+  fingerprint:
+    "The SHA-256 fingerprint of the joining node's HTTPS certificate, from its Pairing tab. This node connects only to a server with this certificate: compare it character by character.",
+  code: "The one-time join code from the joining node's Pairing tab: 15 minutes, used once, burnt after five wrong attempts. It never crosses the network: it keys the proof and the sealed bundle.",
+  "own.management": "This node's management address (the address this page was opened at, normally).",
+  "own.transit": "This node's address on the transit network; it must be on one of this host's interfaces.",
+  "own.loopback": "This node's OSPF router ID /32 on lo (its loopback, as in the routing settings).",
+  "own.link": "This node's address inside the pair link: any unused /32, outside every network the core routes.",
+  "peer.management": "The joining node's management address.",
+  "peer.transit": "The joining node's address on the same transit network; the joining node must have the transit interface of the same name.",
+  "peer.loopback": "The joining node's OSPF router ID /32.",
+  "peer.link": "The joining node's address inside the pair link.",
+  // Status rows.
+  "status.role": "The node's role: active serves the core; standby keeps a copy and its services stopped; promoting and demoting are the steps between; fault means it cannot serve until the cause is fixed.",
+  "status.term": "The pair's promotion counter: each promotion takes a higher term. The active node announces the service addresses at floating cost 60000 − term, so the newest active wins at the routers.",
+  "status.data_term": "The term of the data this node holds; behind its term, the data has not caught up with the latest promotion.",
+  "status.health": "The node's critical checks: its units and a database write probe.",
+  "status.failing": "The checks failing now.",
+  "status.watchdog": "Whether the controller feeds systemd's watchdog and the softdog; a starved softdog reboots the host.",
+  "status.maintenance": "Maintenance mode: no automatic failover and no promotion while the pair is worked on. A planned switchover still works.",
+  "status.action": "The role change in progress, with its reason and deadline.",
+  "status.routing.attached": "The walk from the upstream router reaches this node (OSPF adjacency and its router-LSA).",
+  "status.routing.dr": "The OSPF designated router on the transit network: it should be the upstream router.",
+  "status.routing.holders": "Who announces the service /32s and at what cost, as this node reads the routers' database.",
+  "status.routing.exclusive": "No router but this node announces the service addresses: the condition for a promotion.",
+  "status.heartbeats": "How long ago a valid heartbeat came on each path. Fine within 3 s, late within 10 s; the peer counts as lost after 10 s on both.",
+  "status.replication": "MariaDB's binary-log position and MongoDB's optime on each node, and how far apart they are.",
+  "status.takeover": "Whether the standby could take over now, and every reason it could not.",
+  "status.alerts": "The controller's active alerts, each with what it means.",
+};
+
+/** fieldHelp is the explanation of a field key ("" when unknown). */
+export function fieldHelp(key: string): string {
+  return HA_FIELD_HELP[key] ?? "";
+}
+
+/**
+ * settingsFieldKeys flattens a settings body to the field keys the Settings
+ * tab shows (identity fields once for both nodes): the coverage test checks
+ * every one has an explanation.
+ */
+export function settingsFieldKeys(body: Record<string, unknown>): string[] {
+  const keys = new Set<string>();
+  const node = (body.node ?? {}) as { self?: Record<string, unknown> };
+  for (const k of Object.keys(node.self ?? {})) keys.add(`identity.${k}`);
+  for (const k of ["upstream_rid", "transit_bfd"]) keys.add(k);
+  for (const k of Object.keys((body.routing_bfd ?? {}) as object)) if (k !== "interface" && k !== "ospf") keys.add(`routing_bfd.${k}`);
+  for (const k of Object.keys((body.peer_reported ?? {}) as object)) if (k !== "known") keys.add(`peer_reported.${k}`);
+  for (const p of (body.heartbeat_paths ?? []) as { id: string }[]) keys.add(`heartbeat.${p.id}`);
+  keys.add("heartbeat.port");
+  for (const k of Object.keys((body.pair_link ?? {}) as object)) if (k === "port" || k === "carries") keys.add(`pair_link.${k}`);
+  keys.add("alert_delivery");
+  keys.add("timers");
+  keys.add("files");
+  return [...keys];
+}

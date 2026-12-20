@@ -7265,6 +7265,7 @@ export interface components {
             attached: boolean;
             dr?: string;
             exclusive: boolean;
+            floating?: string[];
             foreign?: string[];
             known: boolean;
             local?: string[];

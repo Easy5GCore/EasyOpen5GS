@@ -7133,6 +7133,12 @@
           "exclusive": {
             "type": "boolean"
           },
+          "floating": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "foreign": {
             "items": {
               "type": "string"
@@ -24126,7 +24132,7 @@
   "info": {
     "description": "Management API for EasyOpen5GS, the wizard-driven Open5GS 4G/5G core appliance. The web UI uses only this API.",
     "title": "EasyOpen5GS API",
-    "version": "v0.1.0-69-gee94881-dirty"
+    "version": "dev"
   },
   "openapi": "3.1.0",
   "paths": {

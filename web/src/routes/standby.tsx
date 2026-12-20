@@ -1,9 +1,10 @@
 import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api, unwrap } from "@/lib/api";
-import { Callout, Spinner } from "@/components/ui";
+import { Card, CardHeader, Callout, Spinner } from "@/components/ui";
 import { Logo, ThemeToggle } from "@/components/layout/AppShell";
 import { HAStatusView } from "@/components/ha/HAStatus";
+import { ProgressSteps } from "@/components/ha/shared";
 import { standbyAddress } from "@/lib/ha";
 
 /**
@@ -39,6 +40,16 @@ function StandbyPage({ node, role, peer }: { node: string; role: string; peer: s
     queryFn: () => unwrap(api.GET("/ha/status")),
     refetchInterval: 3_000,
   });
+  // A node that joined from the web UI shows its join's steps (public).
+  const join = useQuery({
+    queryKey: ["ha-standby-join"],
+    queryFn: async () => {
+      const r = await api.GET("/ha/pairing/progress");
+      return r.response.ok ? (r.data ?? null) : null;
+    },
+    refetchInterval: (q) => (q.state.data?.state === "running" ? 2_000 : 30_000),
+    retry: false,
+  });
   const link = standbyAddress(peer, window.location.port);
   return (
     <div className="flex min-h-full flex-col items-center px-4 py-10">
@@ -65,9 +76,22 @@ function StandbyPage({ node, role, peer }: { node: string; role: string; peer: s
             </p>
           )}
         </div>
+        {join.data && join.data.state !== "idle" && (join.data.state !== "done" || recent(join.data.updated)) && (
+          <Card>
+            <CardHeader title="Joining the pair" description="The steps of the join that made this node the standby, run from the web UI." />
+            <div className="px-4 py-3">
+              <ProgressSteps progress={join.data} />
+            </div>
+          </Card>
+        )}
         {status.data?.paired && <HAStatusView body={status.data} />}
         {status.error && <Callout tone="warn">The status could not be read; this node's HA controller may be starting.</Callout>}
       </main>
     </div>
   );
+}
+
+/** recent: within the last hour (a finished join stays shown that long). */
+function recent(ts?: string): boolean {
+  return !!ts && Date.now() - new Date(ts).getTime() < 3_600_000;
 }
