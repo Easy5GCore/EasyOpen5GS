@@ -1,0 +1,291 @@
+// Run: npm --prefix web test. The High availability page's logic: tabs, the
+// takeover answer, the picture, the pairing wizards' checks, confirmations,
+// history filters and the coverage of the field explanations.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import type { HAStatusLike } from "./ha.ts";
+import {
+  ALERT_HELP,
+  HA_FIELD_HELP,
+  blockingCheck,
+  countdown,
+  eventTone,
+  filterEvents,
+  fieldHelp,
+  fingerprintsMatch,
+  forceReleasePhrase,
+  formatCode,
+  haTabs,
+  holderTone,
+  maintenanceReason,
+  normCode,
+  normFingerprint,
+  offerStateText,
+  pairFormErrors,
+  peerAddressError,
+  pairPicture,
+  peerSilentNow,
+  progressView,
+  settingsFieldKeys,
+  takeoverView,
+  typedOK,
+  validateHASearch,
+  DISSOLVE_PHRASE,
+  type PairForm,
+} from "./hapage.ts";
+
+const now = Date.parse("2026-01-02T03:04:05Z");
+const ago = (s: number) => new Date(now - s * 1000).toISOString();
+
+function status(over: Partial<HAStatusLike> = {}, peer: Partial<HAStatusLike["peer"]> = {}): HAStatusLike {
+  return {
+    node: "a",
+    role: "active",
+    term: 3,
+    cost: 59997,
+    data_term: 3,
+    served_term: 3,
+    maintenance: false,
+    isolated: false,
+    updated: ago(1),
+    routing: {
+      known: true,
+      attached: true,
+      upstream: "198.51.100.1",
+      exclusive: true,
+      peer_routed: true,
+      peer_holds: false,
+      own_cost: 59997,
+      floating: ["203.0.113.10", "203.0.113.11"],
+    },
+    health: { ok: true },
+    position: { mariadb: "bin.000003:120", mongo: ago(1) },
+    eligible: false,
+    watchdog: { feeding: true, softdog: "armed" },
+    peer: {
+      node: "b",
+      role: "standby",
+      term: 3,
+      data_term: 3,
+      management: "198.51.100.11",
+      seen_link: ago(1),
+      seen_mgmt: ago(1),
+      bad_mac: false,
+      lost: false,
+      attached: true,
+      eligible: true,
+      caught_up: true,
+      identity_ok: true,
+      position: { mariadb: "bin.000003:120", mongo: ago(1) },
+      health: { ok: true },
+      ...peer,
+    },
+    last_transition: { from: "promoting", to: "active", at: ago(600), reason: "promoted" },
+    ...over,
+  };
+}
+
+test("a single node shows Overview, Pairing and History; a pair all five tabs", () => {
+  assert.deepEqual(haTabs(false), ["overview", "pairing", "history"]);
+  assert.deepEqual(haTabs(true), ["overview", "settings", "actions", "pairing", "history"]);
+  assert.deepEqual(validateHASearch({ tab: "pairing" }), { tab: "pairing" });
+  assert.deepEqual(validateHASearch({ tab: "nope" }), {});
+});
+
+test("takeover: a healthy pair can, and every reason it cannot is listed", () => {
+  assert.equal(takeoverView(status(), now).ok, true);
+  const t = takeoverView(status({}, { caught_up: false, attached: false }), now);
+  assert.equal(t.ok, false);
+  assert.ok(t.reasons.some((r) => r.includes("behind")));
+  assert.ok(t.reasons.some((r) => r.includes("not attached")));
+  const silent = takeoverView(status({}, { seen_link: ago(30), seen_mgmt: ago(40) }), now);
+  assert.deepEqual(silent.reasons, ["the standby is not heard on either heartbeat path"]);
+  const maint = takeoverView(status({ maintenance: true }), now);
+  assert.ok(maint.reasons[0].startsWith("maintenance mode is on"));
+  const standby = takeoverView(status({ role: "standby", eligible: false, not_eligible: "data term behind" }), now);
+  assert.deepEqual(standby.reasons, ["data term behind"]);
+  const fault = takeoverView(status({ role: "fault", eligible: false }), now);
+  assert.ok(fault.reasons.includes("this node is in FAULT"));
+  // Said once, when the eligibility already names the fault.
+  const fault2 = takeoverView(status({ role: "fault", eligible: false, not_eligible: "the node is in FAULT" }), now);
+  assert.deepEqual(fault2.reasons, ["the node is in FAULT"]);
+});
+
+test("the peer is silent when neither path was heard within 10 s", () => {
+  assert.equal(peerSilentNow(status(), now), false);
+  assert.equal(peerSilentNow(status({}, { seen_link: ago(95), seen_mgmt: ago(95) }), now), true);
+  assert.equal(peerSilentNow(status({}, { seen_link: "0001-01-01T00:00:00Z", seen_mgmt: "0001-01-01T00:00:00Z" }), now), true);
+  assert.equal(peerSilentNow(status({}, { seen_link: ago(95), seen_mgmt: ago(3) }), now), false);
+});
+
+test("the picture shows who announces the service addresses", () => {
+  const p = pairPicture(status());
+  assert.equal(p.holder, "self");
+  assert.deepEqual(p.addresses, ["203.0.113.10", "203.0.113.11"]);
+  assert.equal(p.peer.id, "b");
+  const both = pairPicture(status({ routing: { ...status().routing, peer_holds: true, peer_cost: 59998 } }));
+  assert.equal(both.holder, "both");
+  assert.equal(holderTone(both.holder, false), "err");
+  const none = pairPicture(status({ routing: { ...status().routing, own_cost: 0 } }));
+  assert.equal(none.holder, "none");
+  assert.equal(holderTone("none", true), "warn");
+  const foreign = pairPicture(status({ routing: { ...status().routing, foreign: ["198.51.100.99"] } }));
+  assert.equal(foreign.holder, "foreign");
+  // A standby that reads no floating set falls back to its local addresses.
+  const local = pairPicture(status({ routing: { ...status().routing, floating: undefined, local: ["203.0.113.10"] } }));
+  assert.deepEqual(local.addresses, ["203.0.113.10"]);
+});
+
+test("join codes and fingerprints read as typed", () => {
+  assert.equal(formatCode("ABCDEFGH12345678JKMN"), "ABCD-EFGH-1234-5678-JKMN");
+  assert.equal(normCode("abcd-efgh-1234-5678-jkmn"), "ABCDEFGH12345678JKMN");
+  assert.equal(normCode("ABCD EFGH IL0O 5678 JKMN"), "ABCDEFGH11005678JKMN");
+  assert.equal(normCode("short"), "");
+  assert.equal(normCode("ABCDEFGH12345678JKMU"), ""); // U is not Crockford
+  const fp = "ab".repeat(32);
+  assert.equal(normFingerprint(fp), Array(32).fill("AB").join(":"));
+  assert.ok(fingerprintsMatch(fp, Array(32).fill("ab").join(":")));
+  assert.ok(!fingerprintsMatch(fp, "cd".repeat(32)));
+  assert.ok(!fingerprintsMatch("", ""));
+  assert.equal(countdown(new Date(now + 65_000).toISOString(), now), "1:05");
+  assert.equal(countdown(new Date(now - 1000).toISOString(), now), "expired");
+});
+
+const goodForm = (): PairForm => ({
+  peer_address: "198.51.100.11",
+  fingerprint: "AB".repeat(32),
+  code: "ABCD-EFGH-1234-5678-JKMN",
+  upstream_rid: "198.51.100.1",
+  own: { management: "198.51.100.10", transit: "203.0.113.2", loopback: "203.0.113.30", link: "203.0.113.40" },
+  peer: { management: "198.51.100.11", transit: "203.0.113.3", loopback: "203.0.113.31", link: "203.0.113.41" },
+});
+
+test("the joining node's address is an IPv4 address the node will probe", () => {
+  assert.equal(peerAddressError(" 198.51.100.11 "), undefined);
+  for (const [v, want] of [
+    ["", /required/],
+    ["198.51.100.11:8443", /port/],
+    ["node-b.example.net", /IPv4/],
+    ["https://198.51.100.11/", /IPv4/],
+    ["0.0.0.0", /unspecified/],
+    ["127.0.0.1", /loopback/],
+    ["169.254.1.1", /link-local/],
+    ["224.0.0.5", /multicast/],
+    ["239.255.255.250", /multicast/],
+    ["255.255.255.255", /broadcast/],
+  ] as const) {
+    assert.match(peerAddressError(v) ?? "", want, v);
+  }
+});
+
+test("the Make a pair form checks every field before sending", () => {
+  assert.deepEqual(pairFormErrors(goodForm(), "pair"), {});
+  const f = goodForm();
+  f.peer.link = f.own.link;
+  f.own.transit = "not-an-ip";
+  f.fingerprint = "AB:CD";
+  f.code = "x";
+  f.peer_address = "https://198.51.100.11/";
+  const e = pairFormErrors(f, "pair");
+  assert.match(e["peer.link"], /Also used for own.link/);
+  assert.equal(e["own.transit"], "An IPv4 address.");
+  assert.ok(e.fingerprint && e.code && e.peer_address);
+  const g = goodForm();
+  g.upstream_rid = g.own.loopback;
+  assert.ok(pairFormErrors(g, "pair").upstream_rid);
+  // Replace asks no addresses: the pair keeps its own.
+  const r = goodForm();
+  r.own.link = "";
+  r.upstream_rid = "";
+  assert.deepEqual(pairFormErrors(r, "replace"), {});
+});
+
+test("a failed check blocks the pairing, a warning does not", () => {
+  assert.equal(blockingCheck([{ name: "a", ok: true }, { name: "b", ok: false, warning: true }]), null);
+  assert.equal(blockingCheck([{ name: "a", ok: false }])?.name, "a");
+  assert.equal(blockingCheck(undefined), null);
+});
+
+test("progress sums the steps up", () => {
+  const v = progressView({
+    kind: "join",
+    state: "running",
+    steps: [
+      { name: "one", state: "done" },
+      { name: "two", state: "running" },
+      { name: "three", state: "pending" },
+    ],
+  });
+  assert.equal(v.done, 1);
+  assert.equal(v.total, 3);
+  assert.equal(v.pct, 33);
+  assert.equal(v.current?.name, "two");
+  assert.equal(progressView(null).total, 0);
+  assert.equal(offerStateText("burnt").tone, "err");
+});
+
+test("typed confirmations", () => {
+  assert.equal(forceReleasePhrase("a"), "release node a");
+  assert.ok(typedOK("  Release Node A ", forceReleasePhrase("a")));
+  assert.ok(!typedOK("release node b", forceReleasePhrase("a")));
+  assert.ok(typedOK("dissolve the pair", DISSOLVE_PHRASE));
+});
+
+test("history filters by kind and text", () => {
+  const ev = [
+    { at: ago(1), kind: "role", level: "warning", title: "standby → promoting", detail: "peer lost" },
+    { at: ago(2), kind: "alert", level: "critical", title: "no standby", key: "pair-degraded" },
+    { at: ago(3), kind: "alert_cleared", level: "info", title: "cleared: pair-degraded", key: "pair-degraded" },
+    { at: ago(4), kind: "action", level: "info", title: "ha.maintenance", actor: "pat", data: { on: true, reason: "upgrade" } },
+  ];
+  assert.equal(filterEvents(ev, "all", "").length, 4);
+  assert.equal(filterEvents(ev, "alert", "").length, 2);
+  assert.equal(filterEvents(ev, "role", "").length, 1);
+  assert.equal(filterEvents(ev, "all", "PAT").length, 1);
+  assert.equal(filterEvents(ev, "all", "degraded").length, 2);
+  assert.equal(eventTone(ev[1]), "err");
+  assert.equal(eventTone(ev[2]), "ok");
+  assert.equal(maintenanceReason(ev), "upgrade");
+  assert.equal(maintenanceReason([{ ...ev[3], data: { on: false, reason: "done" } }]), "");
+});
+
+test("every field the page shows is explained", () => {
+  // A settings body as GET /ha/settings returns it.
+  const body = {
+    paired: true,
+    node: {
+      hostname: "core-a",
+      paired: true,
+      interfaces: [],
+      self: { id: "a", hostname: "core-a", management: "", transit: "", loopback: "", link: "", wireguard_public_key: "" },
+      peer: { id: "b", hostname: "core-b", management: "", transit: "", loopback: "", link: "", wireguard_public_key: "" },
+      upstream_rid: "198.51.100.1",
+      transit_bfd: false,
+    },
+    peer_reported: { known: true, upstream_rid: "198.51.100.1", transit_bfd: false },
+    routing_bfd: { interface: "eth1", ospf: true, enabled: true, rx_ms: 300, tx_ms: 300, multiplier: 3, effective: false },
+    heartbeat_paths: [{ id: "link" }, { id: "management" }],
+    pair_link: { interface: "ha0", port: 51844, local: "", peer: "", carries: "" },
+    timers: [],
+    files: [],
+    alert_delivery: { channels: [], where: [] },
+  };
+  const missing = settingsFieldKeys(body).filter((k) => !fieldHelp(k));
+  assert.deepEqual(missing, []);
+  // The pairing form.
+  const form = goodForm();
+  const formKeys = ["peer_address", "fingerprint", "code", "upstream_rid", ...["own", "peer"].flatMap((s) => Object.keys(form.own).map((k) => `${s}.${k}`))];
+  assert.deepEqual(
+    formKeys.filter((k) => !fieldHelp(k)),
+    [],
+  );
+  // No explanation is a stub.
+  for (const [k, v] of Object.entries(HA_FIELD_HELP)) assert.ok(v.length >= 20, `${k} is not explained`);
+  // Every controller alert key has its explanation.
+  for (const k of [
+    "archive-failed", "data-behind", "floating-outside-active", "implausible-cost", "override-routing", "peer-cost", "reseed-archived", "sysrq",
+    "bad-peer", "clock", "dr-not-upstream", "foreign-holder", "identity", "isolated", "maintenance-long", "own-cost", "pair-degraded",
+    "peer-silent-routed", "reboot-loop", "term-high", "waiting-routers", "watchdog", "heartbeat-path", "replication",
+  ])
+    assert.ok(ALERT_HELP[k], `alert ${k} is not explained`);
+});

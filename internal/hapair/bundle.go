@@ -64,8 +64,11 @@ func (b Bundle) Validate() error {
 	if b.Product != "easyopen5gs" {
 		return fmt.Errorf("bundle of %q, not of EasyOpen5GS", b.Product)
 	}
-	if b.A.ID != hanode.A || b.B.ID != hanode.B {
-		return errors.New("bundle: node_a must be node a and node_b node b")
+	// node_a is the active node the bundle was made on and node_b the
+	// node that joins: node a and node b at the first pairing, either way
+	// round when a failed node is replaced (ReplacePeer).
+	if b.A.ID == b.B.ID || (b.A.ID != hanode.A && b.A.ID != hanode.B) || (b.B.ID != hanode.A && b.B.ID != hanode.B) {
+		return errors.New("bundle: node_a and node_b must be the pair's nodes a and b")
 	}
 	if err := checkPair(b.B, b.A); err != nil {
 		return fmt.Errorf("bundle: %w", err)
@@ -168,7 +171,11 @@ func (e *Env) MakeBundle(ctx context.Context, out string) error {
 				return fmt.Errorf("node identity: %w", err)
 			}
 			if n.ID != hanode.A {
-				return fmt.Errorf("this is node %s: make the bundle on node a (the active node)", n.ID)
+				// Node b makes a bundle only as the active node, for the
+				// replacement of a failed node a (ReplacePeer).
+				if st, fresh, err := r.env.Status(); err != nil || !fresh || st.Role != ha.RoleActive {
+					return fmt.Errorf("this is node %s: make the bundle on node a (the active node), or on the active node that replaces its failed peer", n.ID)
+				}
 			}
 			pub, err := r.ownWireGuardPublic()
 			if err != nil {

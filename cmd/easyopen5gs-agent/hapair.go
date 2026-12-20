@@ -6,8 +6,12 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
+	"log/slog"
+	"net"
 	"net/netip"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -39,8 +43,19 @@ const haUsage = `easyopen5gs-agent ha: high availability (run as root)
                                        (never past X: another holder, unless --override-routing)
   easyopen5gs-agent ha release --force make this active node give up its role now (no
                                        successor needed; the service stops when none takes over)
+  easyopen5gs-agent ha reseed          re-seed the standby: it archives its data, then the
+                                       active node rebuilds it (run on either node)
+  easyopen5gs-agent ha archives        list the data archives taken before re-seeds
+  easyopen5gs-agent ha transit-bfd --enable|--disable
+                                       OSPF BFD on this node's transit interface (both nodes)
+  easyopen5gs-agent ha replace --peer-wireguard-key KEY [--peer-hostname H]
+                                       (active node, peer gone) prepare for the replacement of
+                                       the failed peer; then ha bundle here and ha join there
+  easyopen5gs-agent ha dissolve        (active node, peer gone) turn this node back into a
+                                       single node that keeps serving
 
-Pairing commands take --dry-run: they change nothing and print every step.
+Pairing commands, replace, dissolve and transit-bfd take --dry-run: they change
+nothing and print every step.
 promote and release are root's, audited in the controller's log.
 Order: ha keygen on node b; ha adopt on node a (with node b's public key);
 ha bundle on node a; copy the bundle to node b (scp); ha join on node b.
@@ -56,13 +71,17 @@ func haPairCommand(ctx context.Context, sub string, args []string) error {
 		return nil
 	case "promote", "release":
 		return haForce(ctx, sub, args)
+	case "reseed":
+		return haReseed(ctx, args)
+	case "archives":
+		return haArchives(args)
 	}
 	fs := flag.NewFlagSet("ha "+sub, flag.ContinueOnError)
 	dry := fs.Bool("dry-run", false, "change nothing; print every step")
 	cfgPath := fs.String("config", "", "configuration file")
 	var id idFlags
-	var out, bundlePath, upstream string
-	var yes, replace bool
+	var out, bundlePath, upstream, peerKey, peerHost string
+	var yes, replace, enable, disable bool
 	switch sub {
 	case "keygen", "render":
 	case "init", "adopt":
@@ -82,6 +101,14 @@ func haPairCommand(ctx context.Context, sub string, args []string) error {
 	case "join":
 		fs.StringVar(&bundlePath, "bundle", "", "the pair bundle made on node a (ha bundle)")
 		fs.BoolVar(&replace, "replace", false, "replace an existing, different node identity")
+	case "dissolve":
+		fs.BoolVar(&yes, "yes", false, "dissolve without asking (the node keeps serving as a single node)")
+	case "replace":
+		fs.StringVar(&peerKey, "peer-wireguard-key", "", "the replacement node's WireGuard public key (ha keygen on it)")
+		fs.StringVar(&peerHost, "peer-hostname", "", "the replacement node's host name (default: the failed node's)")
+	case "transit-bfd":
+		fs.BoolVar(&enable, "enable", false, "turn OSPF BFD on on this node's transit interface")
+		fs.BoolVar(&disable, "disable", false, "turn it off")
 	default:
 		fmt.Fprint(os.Stderr, haUsage)
 		return fmt.Errorf("unknown command ha %s", sub)
@@ -156,6 +183,66 @@ func haPairCommand(ctx context.Context, sub string, args []string) error {
 			return err
 		}
 		return env.Join(ctx, hapair.JoinInput{Bundle: b, Replace: replace})
+	case "dissolve":
+		if !*dry && !yes {
+			if !confirm("Dissolve the pair? This node keeps serving as a single node; the other node must be off or dissolved already.") {
+				return errors.New("cancelled")
+			}
+		}
+		return env.Dissolve(ctx)
+	case "replace":
+		return env.ReplacePeer(ctx, hapair.ReplaceInput{PeerWireGuardKey: strings.TrimSpace(peerKey), PeerHostname: peerHost})
+	case "transit-bfd":
+		if enable == disable {
+			return errors.New("ha transit-bfd: give --enable or --disable")
+		}
+		return env.SetTransitBFD(ctx, enable)
+	}
+	return nil
+}
+
+// haPairEnv is the pairing commands' environment for the agent daemon (the
+// web UI's pairing and HA operations).
+func haPairEnv(cfg appconfig.Config, log *slog.Logger) func(out io.Writer, dry bool) *hapair.Env {
+	return func(out io.Writer, dry bool) *hapair.Env {
+		return hapair.NewEnv(out, dry, func(n hanode.Node) hapair.DataSetup { return hadb.New(n, hadb.Deps{Log: log}) }, kekStore(cfg))
+	}
+}
+
+// haReseed asks the controller for the operator's re-seed of the standby.
+func haReseed(ctx context.Context, args []string) error {
+	if len(args) > 0 {
+		return fmt.Errorf("ha reseed: unexpected argument %q", args[0])
+	}
+	if os.Geteuid() != 0 {
+		return errors.New("run as root (sudo)")
+	}
+	r, err := hactl.Control{}.Reseed(ctx)
+	if err != nil {
+		return err
+	}
+	if !r.Accepted {
+		return fmt.Errorf("the controller refused: %s", r.Reason)
+	}
+	fmt.Printf("accepted: %s\n", orDash(r.Reason))
+	return nil
+}
+
+// haArchives lists the data archives taken before re-seeds.
+func haArchives(args []string) error {
+	if len(args) > 0 {
+		return fmt.Errorf("ha archives: unexpected argument %q", args[0])
+	}
+	as, err := hapair.ListArchives("")
+	if err != nil {
+		return err
+	}
+	if len(as) == 0 {
+		fmt.Println("no archive (" + hadb.ArchiveDir + ")")
+		return nil
+	}
+	for _, a := range as {
+		fmt.Printf("%s  %8.1f MB  %s\n    %s\n", a.At.Format(time.RFC3339), float64(a.Bytes)/1e6, a.Path, orDash(a.Reason))
 	}
 	return nil
 }
@@ -293,4 +380,19 @@ func (f *idFlags) identities() (own, peer hapair.Identity, err error) {
 		return own, peer, errors.New(strings.Join(errs, "; "))
 	}
 	return own, peer, nil
+}
+
+// guiPort is the web UI's port from http.listen: the only port the HA
+// pairing probe and session connect to on the joining node (443 when the
+// listen address has none).
+func guiPort(listen string) uint16 {
+	_, p, err := net.SplitHostPort(listen)
+	if err != nil {
+		return 443
+	}
+	n, err := strconv.ParseUint(p, 10, 16)
+	if err != nil || n == 0 {
+		return 443
+	}
+	return uint16(n)
 }

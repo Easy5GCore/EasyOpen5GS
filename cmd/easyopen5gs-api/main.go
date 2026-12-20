@@ -418,7 +418,7 @@ func runStandby(ctx context.Context, cfg appconfig.Config, log *slog.Logger, ctl
 	if err != nil {
 		return err
 	}
-	handler := api.NewServer(api.Deps{Config: cfg, Log: log, HA: ctl}).StandbyHandler()
+	handler := api.NewServer(api.Deps{Config: cfg, Log: log, HA: ctl, Agent: agentapi.NewClient(cfg.Agent.Socket)}).StandbyHandler()
 	srv := &http.Server{
 		Addr:              cfg.HTTP.Listen,
 		Handler:           handler,

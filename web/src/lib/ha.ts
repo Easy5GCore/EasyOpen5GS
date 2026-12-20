@@ -20,6 +20,8 @@ export interface HARouting {
   own_cost?: number;
   foreign?: string[];
   local?: string[];
+  /** The pair's service addresses (the floating /32 set). */
+  floating?: string[];
 }
 export interface HAAlert {
   key: string;
