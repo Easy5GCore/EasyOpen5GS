@@ -12071,9 +12071,21 @@ export interface components {
         SpeedTestUE: {
             /**
              * Format: int64
+             * @description UE-AMBR downlink in bit/s
+             */
+            ambr_dl?: number;
+            /**
+             * Format: int64
+             * @description UE-AMBR uplink in bit/s
+             */
+            ambr_ul?: number;
+            /**
+             * Format: int64
              * @description Cell the UE was last located in; 0 when unknown
              */
             cell_id: number;
+            /** @description The UE has a signalling connection now */
+            connected?: boolean;
             /** @description The phone's name as EasyIMS reported it over the link; empty when unknown */
             device_name: string;
             /** @description Data network (APN) of the session */
@@ -12085,6 +12097,20 @@ export interface components {
             /** @description The phone's IMEI/IMEISV when the AMF learned it */
             pei: string;
             plmn: string;
+            /**
+             * Format: int64
+             * @description 5QI (5G) or QCI (4G) of the default flow or bearer
+             */
+            qos?: number;
+            /** @description The serving radio's SCTP address */
+            radio_address?: string;
+            /** @description The serving radio's N3 GTP-U address (5G) */
+            radio_gtp?: string;
+            /**
+             * Format: int32
+             * @description eNB/gNB ID of the serving radio; 0 when unknown
+             */
+            radio_id?: number;
             /** @description The serving eNodeB or gNodeB's name */
             radio_name: string;
             /**
@@ -12092,8 +12118,15 @@ export interface components {
              * @enum {string}
              */
             rat: "4g" | "5g" | "wifi" | "";
+            /** @description Slice differentiator (5G) */
+            sd?: string;
             /** Format: int64 */
             session_id: number;
+            /**
+             * Format: int64
+             * @description Slice (5G)
+             */
+            sst?: number;
             /**
              * Format: int32
              * @description Tracking area code of that location
@@ -12831,6 +12864,16 @@ export interface components {
              * @example /api/v1/schemas/UELookup.json
              */
             readonly $schema?: string;
+            /**
+             * Format: int64
+             * @description UE-AMBR downlink in bit/s; 0 when the core reports none
+             */
+            ambr_dl: number;
+            /**
+             * Format: int64
+             * @description UE-AMBR uplink in bit/s; 0 when the core reports none
+             */
+            ambr_ul: number;
             /** Format: int64 */
             cell_id: number;
             checked_at: string;
@@ -12850,9 +12893,16 @@ export interface components {
             qos: number;
             /** @description The serving radio's SCTP address */
             radio_address: string;
+            /** @description The serving radio's user-plane (N3 GTP-U) address for the session (5G); empty when unknown */
+            radio_gtp: string;
             /** Format: int32 */
             radio_id: number;
             radio_name: string;
+            /**
+             * Format: int64
+             * @description The serving radio's SCTP port
+             */
+            radio_port: number;
             /**
              * @description wifi: the session came in through the ePDG (S2b): no radio, no MME/AMF context
              * @enum {string}

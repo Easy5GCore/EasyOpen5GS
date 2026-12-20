@@ -1,10 +1,11 @@
-# The core build: Open5GS (Globex5GS) from a pinned commit
+# The core build: Open5GS from EasyCore-gOpen5GS, at a pinned commit
 
 EasyOpen5GS no longer installs Open5GS from `ppa:open5gs/latest`. The installer
 builds the core on the target, once per version, from **one pinned commit of
 one git repository**, and installs it under EasyOpen5GS's own paths. The source
-today is [Globex5GS](https://github.com/Easy5GCore/EasyCore-gOpen5GS), an Open5GS 2.8
-fork. Its `main` branch carries the four fixes EasyIMS VoWiFi needs and the
+is [EasyCore-gOpen5GS](https://github.com/Easy5GCore/EasyCore-gOpen5GS), the
+EasyCore fork of Globex5GS (itself an Open5GS 2.8 fork), and EasyOpen5GS builds
+from no other repository. Its `main` branch carries the four fixes EasyIMS VoWiFi needs and the
 PPA lacks:
 
 1. the last E-UTRAN PDN connection may hand over to WLAN;

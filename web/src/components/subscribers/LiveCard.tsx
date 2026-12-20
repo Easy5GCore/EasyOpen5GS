@@ -107,10 +107,10 @@ function UEBlock({ u, radios }: { u: RANUE; radios: RANRadio[] }) {
     },
     {
       label: r.radio,
-      tip: `The ${r.radio} the UE's last ${rat === "5g" ? "NGAP" : "S1AP"} message came through: its name from its setup, its ID, and its SCTP address.`,
+      tip: `The ${r.radio} the UE's last ${rat === "5g" ? "NGAP" : "S1AP"} message came through: its node ID and its SCTP address.`,
       value: radio ? (
         <Link to="/ran" className="hover:text-accent">
-          {radioLabel(radio)} <span className="text-fg-subtle">· ID {radio.id} · {radio.address}</span>
+          {radioLabel(radio)} <span className="text-fg-subtle">· {radio.address}</span>
         </Link>
       ) : u.radio_id ? (
         `ID ${u.radio_id}`

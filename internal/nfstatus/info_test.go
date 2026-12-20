@@ -306,3 +306,19 @@ func TestLookupIPAfterMovePicksTheCurrentAccess(t *testing.T) {
 		t.Errorf("connected UE not chosen: %+v", l)
 	}
 }
+
+func TestLookupIPCarriesRadioAndQoS(t *testing.T) {
+	st := &RANState{
+		Radios: []RANRadio{{RAT: "5g", ID: 123456, Name: "gnb-a", Address: "198.51.100.7", Port: 38412}},
+		UEs: []RANUE{{IMSI: "001010000000001", RAT: "5g", MMState: "registered", Connected: true, RadioID: 123456, CellID: 4660,
+			PLMN: "00101", TAC: 1, AMBRUL: 1e9, AMBRDL: 2e9,
+			Sessions: []RANSession{{DNN: "internet", ID: 1, IPv4: "192.0.2.5", SST: 1, SD: "000001", QoS: 9, State: "active", RadioGTP: "198.51.100.8"}}}},
+	}
+	l, err := lookupIP(st, netip.MustParseAddr("192.0.2.5"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l.Radio != "198.51.100.7" || l.RadioPort != 38412 || l.RadioGTP != "198.51.100.8" || l.AMBRUL != 1e9 || l.AMBRDL != 2e9 || l.QoS != 9 || l.RadioName != "gnb-a" {
+		t.Errorf("lookup %+v", l)
+	}
+}

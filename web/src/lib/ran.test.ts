@@ -10,6 +10,7 @@ import {
   nullCiphering,
   plmnLabel,
   poolSize,
+  radioHex,
   radioLabel,
   radioUEs,
   sinceTip,
@@ -57,8 +58,8 @@ test("plmn, slice, tac and radio labels", () => {
   assert.equal(sliceLabel(2, "000001"), "2:000001");
   assert.equal(tacLabel(1, "4g"), "1 (0x0001)");
   assert.equal(tacLabel(256, "5g"), "256 (0x000100)");
-  assert.equal(radioLabel({ name: "", id: 264040, rat: "4g" }), "eNB 264040");
-  assert.equal(radioLabel({ name: "gnb-1", id: 1, rat: "5g" }), "gnb-1");
+  assert.equal(radioLabel({ id: 264040, rat: "4g" }), "eNB 264040");
+  assert.equal(radioLabel({ id: 1, rat: "5g" }), "gNB 1");
 });
 
 test("UE states read as words with tones", () => {
@@ -143,3 +144,8 @@ test("liveSessions lists one line per session without repeats", () => {
   const c = ue({ rat: "wifi", sessions: [s("IMS", "192.0.2.11"), s("ims", "")] });
   assert.equal(liveSessions([a, c]).length, 2);
 });
+
+test('radio name and ID tag follow one rule for 4G and 5G', () => {
+  assert.equal(radioHex({ id: 50 }), '0x32')
+  assert.equal(radioHex({ id: 123456 }), '0x1e240')
+})

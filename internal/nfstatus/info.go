@@ -168,6 +168,10 @@ type UELookup struct {
 	PEI       string   `json:"pei"`
 	Since     string   `json:"since"`
 	CheckedAt string   `json:"checked_at"`
+	AMBRUL    uint64   `json:"ambr_ul" doc:"UE-AMBR uplink in bit/s; 0 when the core reports none"`
+	AMBRDL    uint64   `json:"ambr_dl" doc:"UE-AMBR downlink in bit/s; 0 when the core reports none"`
+	RadioGTP  string   `json:"radio_gtp" doc:"The serving radio's user-plane (N3 GTP-U) address for the session (5G); empty when unknown"`
+	RadioPort int      `json:"radio_port" doc:"The serving radio's SCTP port"`
 }
 
 // ErrNoUE is returned by LookupIP when no session holds the address.
@@ -544,9 +548,9 @@ func lookupIP(st *RANState, ip netip.Addr) (*UELookup, error) {
 		l := &UELookup{IP: ip.String(), IMSI: u.IMSI, MSISDN: append([]string{}, u.MSISDN...), RAT: u.RAT,
 			DNN: x.DNN, SessionID: x.ID, SST: x.SST, SD: x.SD, QoS: x.QoS, MMState: u.MMState,
 			Connected: u.Connected, RadioID: u.RadioID, CellID: u.CellID, PLMN: u.PLMN, TAC: u.TAC,
-			PEI: u.PEI, Since: u.Since, CheckedAt: st.CheckedAt}
+			PEI: u.PEI, Since: u.Since, CheckedAt: st.CheckedAt, AMBRUL: u.AMBRUL, AMBRDL: u.AMBRDL, RadioGTP: x.RadioGTP}
 		if r, ok := radios[u.RAT+"/"+strconv.FormatUint(uint64(u.RadioID), 10)]; ok && u.RadioID != 0 {
-			l.RadioName, l.Radio = r.Name, r.Address
+			l.RadioName, l.Radio, l.RadioPort = r.Name, r.Address, r.Port
 		}
 		return l, nil
 	}
