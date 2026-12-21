@@ -495,3 +495,81 @@ type DiameterCertResponse struct {
 	Identity string `json:"identity"`
 	Result   string `json:"result"` // kept | issued
 }
+
+// ChronyStatus is chronyd's live state for the chrony page: tracking and
+// sources (as TimeState has them), the sources' statistics, the clients
+// that ask this host for the time, and the server's counters.
+type ChronyStatus struct {
+	Active      bool               `json:"active"`
+	Tracking    *TimeTracking      `json:"tracking,omitempty"`
+	Sources     []TimeSource       `json:"sources"`
+	SourceStats []ChronySourceStat `json:"sourcestats"`
+	Clients     []ChronyClient     `json:"clients"`
+	ServerStats *ChronyServerStats `json:"serverstats,omitempty"`
+	// Now is the host's clock when this was read.
+	Now time.Time `json:"now"`
+}
+
+// ChronySourceStat is one chronyc sourcestats line.
+type ChronySourceStat struct {
+	Address   string  `json:"address"`
+	Samples   int     `json:"samples" doc:"NP: sample points kept"`
+	Runs      int     `json:"runs" doc:"NR: runs of residuals with the same sign"`
+	Span      float64 `json:"span" doc:"Seconds between the oldest and newest sample"`
+	Frequency float64 `json:"frequency" doc:"ppm"`
+	FreqSkew  float64 `json:"freq_skew" doc:"ppm"`
+	Offset    float64 `json:"offset" doc:"Seconds"`
+	StdDev    float64 `json:"std_dev" doc:"Seconds"`
+}
+
+// ChronyClient is one chronyc clients line: a host that asked this host
+// for the time (NTP), sent commands, or made NTS-KE connections.
+type ChronyClient struct {
+	Address string `json:"address"`
+	NTP     uint64 `json:"ntp" doc:"NTP requests received"`
+	Dropped uint64 `json:"dropped" doc:"NTP requests dropped by the rate limit"`
+	// Interval is log2 of the average seconds between requests (nil: not
+	// known yet).
+	Interval *int `json:"interval,omitempty"`
+	// LastNTP is seconds since the last NTP request (nil: none).
+	LastNTP *int64 `json:"last_ntp,omitempty"`
+	NTSKE   uint64 `json:"nts_ke" doc:"NTS-KE connections accepted"`
+	Cmd     uint64 `json:"cmd" doc:"Command packets received"`
+}
+
+// ChronyServerStats is chronyc serverstats.
+type ChronyServerStats struct {
+	NTPReceived       uint64 `json:"ntp_received"`
+	NTPDropped        uint64 `json:"ntp_dropped"`
+	CmdReceived       uint64 `json:"cmd_received"`
+	CmdDropped        uint64 `json:"cmd_dropped"`
+	LogRecordsDropped uint64 `json:"log_records_dropped"`
+	NTSKEAccepted     uint64 `json:"nts_ke_accepted"`
+	NTSKEDropped      uint64 `json:"nts_ke_dropped"`
+	AuthNTP           uint64 `json:"auth_ntp"`
+	InterleavedNTP    uint64 `json:"interleaved_ntp"`
+}
+
+// NTSCert is an NTS server certificate EasyOpen5GS installed for chronyd
+// (NTSDir/<name>.crt with its key <name>.key).
+type NTSCert struct {
+	Name      string    `json:"name"`
+	CertPath  string    `json:"cert_path"`
+	KeyPath   string    `json:"key_path"`
+	Subject   string    `json:"subject"`
+	Issuer    string    `json:"issuer"`
+	DNSNames  []string  `json:"dns_names"`
+	IPs       []string  `json:"ips"`
+	NotBefore time.Time `json:"not_before"`
+	NotAfter  time.Time `json:"not_after"`
+	// KeyOK: the key is there and matches the certificate.
+	KeyOK bool `json:"key_ok"`
+}
+
+// NTSCertRequest installs an NTS server certificate (PEM chain) and its
+// key (PEM) under a name.
+type NTSCertRequest struct {
+	Name string `json:"name"`
+	Cert string `json:"cert"`
+	Key  string `json:"key"`
+}

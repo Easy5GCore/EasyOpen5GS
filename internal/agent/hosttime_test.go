@@ -123,8 +123,8 @@ func TestChronyErrAt(t *testing.T) {
 }
 
 // What the validator refuses before chronyd runs: a file that isn't one of
-// chrony's, chrony.conf's removal, and a time settings file with lines the
-// time settings page doesn't write.
+// chrony's, chrony.conf's removal, a line pointing chronyd outside chrony's
+// own places, and a .sources file with a line chronyd would skip.
 func TestValidateChronyRequestRefusals(t *testing.T) {
 	ctx := context.Background()
 	for _, req := range []agentapi.ValidateRequest{
@@ -139,8 +139,9 @@ func TestValidateChronyRequestRefusals(t *testing.T) {
 		t.Errorf("another root: got %v", err)
 	}
 	for want, req := range map[string]agentapi.ValidateRequest{
-		"chrony.conf":             {Remove: []string{"chrony.conf"}},
-		"conf.d/easyopen5gs.conf": {Overlay: map[string]string{"conf.d/easyopen5gs.conf": "makestep 1 3\n"}},
+		"chrony.conf":                   {Remove: []string{"chrony.conf"}},
+		"conf.d/easyopen5gs.conf":       {Overlay: map[string]string{"conf.d/easyopen5gs.conf": "makestep 1 3\ninclude /etc/shadow\n"}},
+		"sources.d/easyopen5gs.sources": {Overlay: map[string]string{"sources.d/easyopen5gs.sources": "server 192.0.2.1 iburst\nrtcsync\n"}},
 	} {
 		resp, err := validateChronyRequest(ctx, chronyDir, req)
 		if err != nil {
@@ -149,8 +150,8 @@ func TestValidateChronyRequestRefusals(t *testing.T) {
 		if resp.OK || len(resp.Issues) != 1 || resp.Issues[0].File != want {
 			t.Errorf("%+v: %+v", req, resp)
 		}
-		if want == "conf.d/easyopen5gs.conf" && !strings.Contains(resp.Output, "time settings page") {
-			t.Errorf("the refusal doesn't say why: %s", resp.Output)
+		if want == "conf.d/easyopen5gs.conf" && (!strings.Contains(resp.Output, "pattern must be under /etc/chrony/") || resp.Issues[0].Line != 2) {
+			t.Errorf("the refusal doesn't say why: %+v", resp)
 		}
 	}
 }
