@@ -153,13 +153,20 @@ func (s *Server) registerCore() {
 		})
 
 	type cpuSuggestIn struct {
-		Avoid string `query:"avoid" doc:"CPUs the other function's workers are pinned to, comma separated (for example the UPF's list when asking for the SGW-U)" example:"4,5,6,7"`
+		Avoid       string `query:"avoid" doc:"CPUs the other function's workers are pinned to, comma separated (for example the UPF's list when asking for the SGW-U)" example:"4,5,6,7"`
+		NF          string `query:"nf" enum:"upf,sgwu" doc:"The function asked for: its NIC's NUMA node comes first (default upf)"`
+		Workers     int    `query:"workers" minimum:"0" maximum:"32" doc:"Workers wanted for nf; 0: up to four"`
+		UPFWorkers  int    `query:"upf_workers" minimum:"0" maximum:"32" doc:"Workers wanted for the UPF in layout; 0: up to four"`
+		SGWUWorkers int    `query:"sgwu_workers" minimum:"0" maximum:"32" doc:"Workers wanted for the SGW-U in layout; 0: up to four"`
 	}
 	huma.Register(s.api, huma.Operation{OperationID: "getCoreCPUSuggestion", Method: http.MethodGet, Path: "/core/cpu-suggestion",
 		Summary: "A worker count and CPU list for a native SGW-U or UPF on this host", Tags: tags,
-		Description: "Uses this host's CPU count. It leaves out the first CPUs kept for the control plane (CPU 0-1 on small hosts, " +
-			"about a quarter on large ones) and the CPUs in avoid, and proposes up to four workers on neighbouring CPUs. " +
-			"For example, 12 CPUs with the UPF on 4-7: the SGW-U gets 8-11."},
+		Description: "Uses this host's physical cores and NUMA nodes (from /sys): one worker per physical core, on the NUMA node " +
+			"of the function's NIC first. It leaves out the cores kept for the control plane (CPU 0's core and the next ones, " +
+			"about a quarter of the CPUs on large hosts, CPU 0-1 on small ones), the CPUs the control plane is pinned to, and " +
+			"the cores holding a CPU in avoid, and proposes up to four workers on neighbouring cores. For example, 12 CPUs " +
+			"without SMT and the UPF on 4-7: the SGW-U gets 8-11. layout places both functions from scratch (Use suggested " +
+			"layout on the System page). When the topology can't be read, the CPU count alone is used (topology false)."},
 		func(ctx context.Context, in *cpuSuggestIn) (*struct{ Body provision.CPUSuggestion }, error) {
 			if _, err := require(ctx, auth.PermConfigRead); err != nil {
 				return nil, err
@@ -178,7 +185,13 @@ func (s *Server) registerCore() {
 				}
 				avoid = append(avoid, n)
 			}
-			sug, err := p.SuggestCPUs(ctx, avoid)
+			snap, ifs := s.cpuSnapshot(ctx)
+			var facts *provision.CPUFacts
+			if f := provision.CPUFactsFrom(snap, ifs); len(f.Cores) > 0 {
+				facts = &f
+			}
+			sug, err := p.SuggestCPUs(ctx, provision.CPUSuggestRequest{Avoid: avoid, NF: in.NF, Workers: in.Workers,
+				UPFWorkers: in.UPFWorkers, SGWUWorkers: in.SGWUWorkers}, facts)
 			if err != nil {
 				return nil, s.coreErr(err)
 			}

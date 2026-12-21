@@ -2,6 +2,8 @@ package provision
 
 import (
 	"context"
+	"reflect"
+	"strings"
 	"time"
 
 	"github.com/Easy5GCore/EasyOpen5GS/internal/core"
@@ -22,6 +24,9 @@ type editOutcome struct {
 	// rendered is the rendering (zone serial settled), recorded as the
 	// base of the next merge.
 	rendered string
+	// notes are what the merge did about edits that are only comments or
+	// whitespace (shown with the file in the review, and logged).
+	notes []string
 }
 
 // mergeEdits keeps the admin's own edits of one file: when the live file
@@ -31,7 +36,15 @@ type editOutcome struct {
 // changes are a conflict unless overwrite. f.Content becomes what the
 // deployment writes. Zone files keep their SOA serial out of the merge and
 // get a newer one when their content changes.
-func (p *Provisioner) mergeEdits(ctx context.Context, f *core.File, live string, exists, overwrite bool, now time.Time) (o editOutcome, err error) {
+//
+// adopted is the file as the plan in force renders it ("" for a file whose
+// performance block the plan doesn't follow, or without a plan in force).
+// When the live performance block is what the plan in force says, the plan
+// adopted it (a hand edit it followed, see FileChanged): its lines count as
+// rendered, so the base takes that block from adopted. A later plan change
+// of those lines then merges cleanly, while the edits the plan did not adopt
+// (a comment, another key) still differ from the base and are kept.
+func (p *Provisioner) mergeEdits(ctx context.Context, f *core.File, live string, exists, overwrite bool, now time.Time, adopted string) (o editOutcome, err error) {
 	zone := core.IsZoneFile(f.Path)
 	c := component(f.Path)
 	base, hasBase := "", false
@@ -51,6 +64,13 @@ func (p *Provisioner) mergeEdits(ctx context.Context, f *core.File, live string,
 			return editOutcome{}, err
 		}
 		base, hasBase = b, ok
+	}
+	if nf := perfNF(c, f.Path); hasBase && exists && adopted != "" && nf != "" {
+		lp, e1 := core.ParsePerformance(nf, live)
+		ap, e2 := core.ParsePerformance(nf, adopted)
+		if e1 == nil && e2 == nil && reflect.DeepEqual(lp, ap) {
+			base = core.WithPerformanceBlockOf(base, adopted, nf)
+		}
 	}
 	ours := live // the live file as compared and merged
 	if zone {
@@ -83,11 +103,27 @@ func (p *Provisioner) mergeEdits(ctx context.Context, f *core.File, live string,
 		f.Content = ours
 	default:
 		merged, conflicts := merge3(base, ours, f.Content)
-		if len(conflicts) > 0 {
-			o.status, o.conflicts = EditsConflict, conflicts
-		} else {
+		switch {
+		case len(conflicts) == 0:
 			o.status = EditsMerged
 			f.Content = merged
+		case textmerge.SameIgnoringComments(ours, f.Content):
+			// Both sides hold the same settings: only comments or blank
+			// lines differ (the same line added by hand and by a newer
+			// rendering). The rendering's wording wins.
+			o.status = EditsMerged
+			o.notes = append(o.notes, "Your version of "+f.Path+" has the same settings as the new rendering and differs only in comments or blank lines: the new rendering's comments are used.")
+		default:
+			m, dropped, ok := textmerge.MergeKeepingComments(base, ours, f.Content)
+			if !ok {
+				o.status, o.conflicts = EditsConflict, conflicts
+				break
+			}
+			o.status = EditsMerged
+			f.Content = m
+			if len(dropped) > 0 {
+				o.notes = append(o.notes, "Your comments in "+f.Path+" could not stay where they were, because the line changed: "+strings.Join(dropped, " | "))
+			}
 		}
 	}
 	return o, nil

@@ -69,6 +69,8 @@ If any step fails, the previous files are restored and the services restarted au
 
 Your hand edits are respected: EasyOpen5GS never writes back the old content of a file that was changed outside your draft.
 
+**Hand edits that are only comments.** A deployment never stops for an edit that only adds or changes comments or blank lines. If your file and the new rendering hold the same settings and differ only in comments, the rendering's comments are used. If your comment sits next to a line the plan changed, it is kept where its line (or the line before it) still exists; otherwise it is dropped and the review lists it in the file's notes. Only a changed value that the new plan also changes to something else is a conflict.
+
 **A file changed after you started editing.** When the live file changes under an unapplied draft (a hand edit in a terminal, a core deployment that rendered it again, a rollback), the draft follows it. EasyOpen5GS compares three versions, line by line: the file your draft started from (taken from the revision history), your draft, and the live file. A line only one side changed takes that side's version. So a draft that changes `backend` merges cleanly with a hand edit of the `workers` and `cpu_affinity` lines next to it. The draft is saved with the new live file as its base, and the file page and Review show "This file was changed outside EasyOpen5GS after you started editing; your edits were merged onto it." with a link to the revision history. Nothing needs confirming.
 
 **A real conflict** is a line that both your draft and the live file changed, differently. The draft is then left as it was, the file is marked, and Review lists each such place with two choices:

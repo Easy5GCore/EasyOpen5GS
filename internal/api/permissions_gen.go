@@ -144,6 +144,7 @@ var operationAuth = map[string]opAuth{
 	"getSubscriberKeys":            {Permissions: []string{"subscribers.keys"}},
 	"getSubscriberSessionDefaults": {Permissions: []string{"subscribers.read"}},
 	"getSystem":                    {Permissions: []string{"system.read"}},
+	"getSystemCPU":                 {Permissions: []string{"system.read"}},
 	"getSystemVersions":            {Permissions: []string{"system.read"}},
 	"getTLS":                       {Permissions: []string{"system.read"}},
 	"getUser":                      {Permissions: []string{"users.manage"}},

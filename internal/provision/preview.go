@@ -77,6 +77,7 @@ type PreviewFile struct {
 	// (replaced by the rendering, as asked). Empty: no edits.
 	Edits     string   `json:"edits,omitempty" required:"false" enum:"kept,merged,conflict,overwrite"`
 	Conflicts []string `json:"conflicts,omitempty" required:"false" doc:"The conflicting places (line ranges) when edits is conflict"`
+	Notes     []string `json:"notes,omitempty" required:"false" doc:"Information about how the merge treated edits that are only comments or blank lines"`
 }
 
 // Edit outcomes.
@@ -291,6 +292,11 @@ func (p *Provisioner) plan(ctx context.Context, s core.Site, st stored, admin ne
 		exists[x.Path] = x.Exists
 	}
 	now := time.Now()
+	// Plan fields a hand edit of a data-plane file replaced in the draft
+	// since it was saved: said, never silent.
+	for _, n := range st.FollowNotes {
+		pv.Problems = append(pv.Problems, core.Problem{Field: n.Field, Severity: core.SeverityWarning, Message: n.Message})
+	}
 	for i := range files {
 		f := &files[i]
 		pf := PreviewFile{Path: f.Path, Language: languageOf(f.Path), Status: StatusNew}
@@ -310,13 +316,20 @@ func (p *Provisioner) plan(ctx context.Context, s core.Site, st stored, admin ne
 		if sb := standbyOf(ctx); sb != nil {
 			e, err = p.standbyEdits(ctx, sb, f, liveContent, liveOK)
 		} else {
-			e, err = p.mergeEdits(ctx, f, liveContent, liveOK, slices.Contains(overwrite, f.Path), now)
+			adopted := ""
+			if liveOK && perfNF(component(f.Path), f.Path) != "" {
+				adopted = p.appliedRendering(ctx, st, h, f.Path)
+			}
+			e, err = p.mergeEdits(ctx, f, liveContent, liveOK, slices.Contains(overwrite, f.Path), now, adopted)
 		}
 		if err != nil {
 			return nil, err
 		}
 		pl.rendered[f.Path] = e.rendered
-		pf.Modified, pf.Edits, pf.Conflicts = f.Content, e.status, e.conflicts
+		pf.Modified, pf.Edits, pf.Conflicts, pf.Notes = f.Content, e.status, e.conflicts, e.notes
+		for _, n := range e.notes {
+			p.log.Info("core: " + n)
+		}
 		if e.status == EditsConflict {
 			pv.Problems = append(pv.Problems, core.Problem{Field: "files", Severity: core.SeverityError,
 				Message: fmt.Sprintf("Your edits in %s conflict with the new configuration (%s): fix the file, or choose to replace your edits.", f.Path, strings.Join(e.conflicts, "; "))})
@@ -522,4 +535,28 @@ func mgmtTouched(files []network.FileChange, iface string) bool {
 func riskID(msg string) string {
 	h := sha256.Sum256([]byte(msg))
 	return "net-" + hex.EncodeToString(h[:5])
+}
+
+// appliedRendering is path as the plan in force renders it ("" when there is
+// none or it can't be rendered): what the deployment would have written had
+// the plan's data-plane fields been the file's.
+func (p *Provisioner) appliedRendering(ctx context.Context, st stored, h core.HostFacts, path string) string {
+	if st.Applied == nil {
+		return ""
+	}
+	a := st.Applied.Clone()
+	if err := p.withSecrets(ctx, &a); err != nil {
+		return ""
+	}
+	core.Resolve(&a, h)
+	files, err := core.Render(a)
+	if err != nil {
+		return ""
+	}
+	for _, f := range files {
+		if f.Path == path {
+			return f.Content
+		}
+	}
+	return ""
 }

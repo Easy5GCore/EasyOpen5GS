@@ -275,6 +275,10 @@ func (s *Server) handler() http.Handler {
 			if strings.HasSuffix(t.PkgPath(), "/internal/backupfmt") && !strings.HasPrefix(name, "Backup") {
 				return "Backup" + name
 			}
+			// The CPU & NUMA view: CpuTopology, CpuNode, CpuThread...
+			if strings.HasSuffix(t.PkgPath(), "/internal/cputopo") && !strings.HasPrefix(name, "CPU") {
+				return "Cpu" + name
+			}
 			return name
 		})
 		s.api = humachi.New(ar, cfg)

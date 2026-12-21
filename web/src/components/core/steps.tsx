@@ -1608,7 +1608,7 @@ function UpfCard({ site, set, problems, facts }: Pick<StepProps, "site" | "set" 
               const backend = e.target.value as UPF["backend"];
               setUpf((u) => void (u.backend = backend));
               if (backend === "native" && needsHelp) {
-                fetchCpuSuggestion(otherCpus)
+                fetchCpuSuggestion(otherCpus, "upf")
                   .then((r) => setUpf((u) => void ((u.workers = r.workers), (u.cpu_affinity = r.cpu_affinity ?? []))))
                   .catch(() => undefined);
               }
@@ -1653,6 +1653,7 @@ function UpfCard({ site, set, problems, facts }: Pick<StepProps, "site" | "set" 
               {showSuggest && (
                 <SuggestCpus
                   avoid={otherCpus}
+                  nf="upf"
                   reason={whySuggest(upf.cpu_affinity, cpus, otherCpus)}
                   onPick={(w, c) => setUpf((u) => void ((u.workers = w), (u.cpu_affinity = c)))}
                 />
@@ -1685,14 +1686,14 @@ function UpfCard({ site, set, problems, facts }: Pick<StepProps, "site" | "set" 
 
 
 /** Asks the server for a worker count and CPU list that avoids the other function's CPUs. */
-function fetchCpuSuggestion(avoid: number[]): Promise<CpuSuggestion> {
-  return unwrap(api.GET("/core/cpu-suggestion", { params: { query: { avoid: avoidQuery(avoid) } } }));
+function fetchCpuSuggestion(avoid: number[], nf: "upf" | "sgwu"): Promise<CpuSuggestion> {
+  return unwrap(api.GET("/core/cpu-suggestion", { params: { query: { avoid: avoidQuery(avoid), nf } } }));
 }
 
 /** The "Use suggested CPUs" action under a worker CPU list. */
-function SuggestCpus({ reason, avoid, onPick }: { reason: string; avoid: number[]; onPick: (workers: number, cpus: number[]) => void }) {
+function SuggestCpus({ reason, avoid, nf, onPick }: { reason: string; avoid: number[]; nf: "upf" | "sgwu"; onPick: (workers: number, cpus: number[]) => void }) {
   const ask = useMutation({
-    mutationFn: () => fetchCpuSuggestion(avoid),
+    mutationFn: () => fetchCpuSuggestion(avoid, nf),
     onSuccess: (r) => onPick(r.workers, r.cpu_affinity ?? []),
   });
   return (
@@ -1758,7 +1759,7 @@ function SgwuCard({ site, set, problems, facts }: Pick<StepProps, "site" | "set"
               setSgwu((g) => void (g.backend = backend));
               // Native needs CPUs of its own: fill them in when the list is empty or can't work.
               if (backend === "native" && needsHelp) {
-                fetchCpuSuggestion(otherCpus)
+                fetchCpuSuggestion(otherCpus, "sgwu")
                   .then((r) => setSgwu((g) => void ((g.workers = r.workers), (g.cpu_affinity = r.cpu_affinity ?? []))))
                   .catch(() => undefined);
               }
@@ -1803,6 +1804,7 @@ function SgwuCard({ site, set, problems, facts }: Pick<StepProps, "site" | "set"
               {showSuggest && (
                 <SuggestCpus
                   avoid={otherCpus}
+                  nf="sgwu"
                   reason={whySuggest(sgwu.cpu_affinity, cpus, otherCpus)}
                   onPick={(w, c) => setSgwu((g) => void ((g.workers = w), (g.cpu_affinity = c)))}
                 />

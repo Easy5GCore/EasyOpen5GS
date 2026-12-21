@@ -80,6 +80,17 @@ the core's side of the Wi-Fi calling connection (the AAA peers, the ePDG address
 | Internet access during install | Required | The installer uses the Ubuntu archive, MongoDB's package repository (`repo.mongodb.org`), GitHub (the pinned Open5GS source and its build dependencies) and `apt.grafana.com`. |
 | Host role | A dedicated host | EasyOpen5GS takes over the host's network configuration, its nftables firewall, BIND, chrony, MariaDB and FRR. Treat it as an appliance. |
 
+#### CPUs, NUMA and virtual machines
+
+**System → CPU & NUMA** in the GUI shows the host's sockets, NUMA nodes, physical cores and logical CPUs, each NIC on its
+NUMA node, per-CPU load and where the UPF's workers, the SGW-U's relays and the control plane run. There you can drag
+the workers onto other CPUs; **Use suggested layout** puts one worker per physical core on the NIC's NUMA node. The change
+goes into the core plan and is deployed like any other (the UPF and SGW-U restart for a few seconds).
+
+Inside a VM the page shows the topology the hypervisor presents: pinning a worker to a vCPU only helps when that vCPU stays
+on one host core. Pin the VM's vCPUs, give it the host's NUMA layout (or one host node) and place its NICs on the
+hypervisor; EasyOpen5GS reads only its own `/sys` and `/proc` and never calls the hypervisor.
+
 ### Network interfaces and addresses
 
 | Address | Purpose | Requirement |
