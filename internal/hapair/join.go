@@ -139,11 +139,20 @@ func (e *Env) Join(ctx context.Context, in JoinInput) error {
 		}},
 		{name: JoinSteps[3], disrupts: "MariaDB and mongod restart on this node (it serves nothing yet)", do: func(ctx context.Context, r *run) error {
 			if r.dry {
+				r.note("would set aside a MongoDB copy released by an earlier dissolve or leave (archive, never deleted)")
 				r.note("would write the MariaDB drop-in (binary log, GTID, server_id 2, read_only) and set replSetName rs0 and the link address in mongod.conf, restarting what changed")
 				r.note("would create the MariaDB accounts ha_repl and ha_admin for the peer's link address %s", peer.Link)
 				return nil
 			}
 			d := e.Data(node)
+			// Before mongod listens on the pair link: a copy released by an
+			// earlier dissolve or leave would hand its config to the active
+			// node (hadb.SetAsideReleased).
+			if dir, err := d.SetAsideReleased(ctx); err != nil {
+				return fmt.Errorf("set aside this node's released MongoDB copy: %w", err)
+			} else if dir != "" {
+				r.note("this node's MongoDB copy (released by an earlier dissolve or leave) is set aside in %s: the active node's set must not take its config; this node syncs from scratch", dir)
+			}
 			changed, err := d.Install(ctx)
 			if err != nil {
 				return err

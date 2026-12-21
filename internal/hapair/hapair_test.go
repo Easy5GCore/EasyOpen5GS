@@ -279,6 +279,10 @@ func (d data) EnsureSecrets(ctx context.Context) error {
 func (d data) Install(ctx context.Context) (bool, error) { d.h.event("data Install"); return true, nil }
 func (d data) ProvisionUsers(ctx context.Context) error  { d.h.event("data ProvisionUsers"); return nil }
 func (d data) Release(ctx context.Context) error         { d.h.event("data Release"); return nil }
+func (d data) SetAsideReleased(ctx context.Context) (string, error) {
+	d.h.event("data SetAsideReleased")
+	return "", nil
+}
 func (d data) Promote(ctx context.Context, forced bool) error {
 	d.h.event("data Promote forced=%t", forced)
 	return nil
@@ -729,7 +733,7 @@ func TestJoin(t *testing.T) {
 		t.Errorf("node b: upstream %s, host settings missing", n.UpstreamRID)
 	}
 	ev := h.events
-	order := []string{"cmd networkctl reload", "data Install", "data ProvisionUsers", "cmd systemctl start " + ControllerUnit,
+	order := []string{"cmd networkctl reload", "data SetAsideReleased", "data Install", "data ProvisionUsers", "cmd systemctl start " + ControllerUnit,
 		"cmd systemctl restart " + APIUnit, "cmd systemctl start " + RenderUnit, "cmd systemctl enable --now " + RenderTimer}
 	last := -1
 	for _, e := range order {

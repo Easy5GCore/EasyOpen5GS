@@ -468,7 +468,9 @@ dissolve** button (the same as running `ha dissolve` again).
 The databases keep their data and binary log. MongoDB keeps its replica set `rs0`, reconfigured
 to this node alone at `127.0.0.1:27017` (the release step): the set's old members were the pair
 link's addresses, which no client can reach once the link is gone. A new pairing gives the member
-its pair-link address again. The other node still holds a copy of the core:
+its pair-link address again. A node that joins a pair with such a copy has it set aside first
+(an archive under `/var/lib/easyopen5gs/ha/archive`, never deleted) and syncs from scratch: the
+copy still carries the pair's set id, and the active node would otherwise take its config over. The other node still holds a copy of the core:
 before using it again, take it out of the pair (next section) or reinstall it. To pair again,
 make a new pair from the web UI or the command line.
 

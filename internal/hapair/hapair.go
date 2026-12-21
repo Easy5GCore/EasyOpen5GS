@@ -91,6 +91,10 @@ type DataSetup interface {
 	// Release gives the databases a single node's settings after the node
 	// left its pair (dissolve, leave); the data stays.
 	Release(ctx context.Context) error
+	// SetAsideReleased (join) archives a MongoDB copy that a dissolve or a
+	// leave released before mongod listens on the pair link; it returns
+	// the archive ("" if there was none).
+	SetAsideReleased(ctx context.Context) (string, error)
 }
 
 // KEKStore reads and seals the key-encryption key (backup.SystemdCreds).
