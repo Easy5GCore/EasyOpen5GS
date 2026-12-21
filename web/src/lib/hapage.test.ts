@@ -29,6 +29,8 @@ import {
   pairFormErrors,
   peerAddressError,
   pairPicture,
+  pairDiagramModel,
+  pairNotices,
   peerSilentNow,
   progressView,
   settingsFieldKeys,
@@ -344,4 +346,61 @@ test("liveJoin: a finished join (the node left since) does not block a new code"
   assert.equal(liveJoin(null), "");
   assert.equal(liveJoin({ state: "running" }), "running");
   assert.equal(liveJoin({ state: "failed" }), "failed");
+});
+
+test("pairDiagramModel puts node a left and the addresses on the announcing node", () => {
+  const m = pairDiagramModel(status());
+  assert.equal(m.nodes[0].id, "a");
+  assert.equal(m.nodes[0].self, true);
+  assert.equal(m.nodes[0].holds, true);
+  assert.equal(m.nodes[1].holds, false);
+  assert.deepEqual(m.nodes[1].addresses, []);
+  assert.equal(m.holderTone, "ok");
+  assert.match(m.holderWords, /node a/);
+  // node b's own view: itself on the right
+  const b = pairDiagramModel(status({ node: "b", role: "standby", routing: { ...status().routing, own_cost: 0, peer_holds: true, peer_cost: 59997 } }, { node: "a" }));
+  assert.equal(b.nodes[0].id, "a");
+  assert.equal(b.nodes[0].self, false);
+  assert.equal(b.nodes[0].holds, true);
+  assert.equal(b.nodes[1].self, true);
+});
+
+test("pairDiagramModel flags a double or missing announcement", () => {
+  const both = pairDiagramModel(status({ routing: { ...status().routing, peer_holds: true, peer_cost: 59998 } }));
+  assert.equal(both.holderTone, "err");
+  assert.equal(both.nodes[0].holdsOk, false);
+  const none = pairDiagramModel(status({ maintenance: true, routing: { ...status().routing, own_cost: 0, peer_holds: false } }));
+  assert.equal(none.holderTone, "warn");
+  assert.match(none.holderWords, /no node/);
+  const foreign = pairDiagramModel(status({ routing: { ...status().routing, foreign: ["203.0.113.9"] } }));
+  assert.match(foreign.holderWords, /203\.0\.113\.9/);
+});
+
+test("pairDiagramModel carries each node's /32, ha0 and management addresses by node id", () => {
+  const ids = [
+    { id: "a", loopback: "192.0.2.10", link: "10.99.0.1", management: "198.51.100.1" },
+    { id: "b", loopback: "192.0.2.11", link: "10.99.0.2", management: "198.51.100.2" },
+  ];
+  const m = pairDiagramModel(status(), ids);
+  assert.equal(m.nodes[0].loopback, "192.0.2.10");
+  assert.equal(m.nodes[0].link, "10.99.0.1");
+  assert.equal(m.nodes[0].management, "198.51.100.1");
+  assert.equal(m.nodes[1].link, "10.99.0.2");
+  // without identities the addresses are empty, never invented
+  assert.equal(pairDiagramModel(status()).nodes[0].loopback, "");
+});
+
+test("pairNotices calls out failover, a lost peer, maintenance, ineligibility and isolation", () => {
+  assert.deepEqual(pairNotices(status()), []);
+  const f = pairNotices(status({ action: { kind: "promote", started: "", deadline: "", reason: "peer silent" } }));
+  assert.equal(f[0].tone, "warn");
+  assert.match(f[0].text, /Failover in progress: promote \(peer silent\)/);
+  const lost = pairNotices(status({}, { lost: true }));
+  assert.equal(lost[0].tone, "err");
+  assert.match(lost[0].text, /Peer lost/);
+  assert.match(pairNotices(status({ maintenance: true }))[0].text, /Maintenance/);
+  const inel = pairNotices(status({ role: "standby", eligible: false, not_eligible: "mongo behind" }));
+  assert.match(inel[0].text, /cannot take over: mongo behind/);
+  assert.match(pairNotices(status({ isolated: true }))[0].text, /Isolated/);
+  assert.equal(pairDiagramModel(status({ maintenance: true })).notices.length, 1);
 });

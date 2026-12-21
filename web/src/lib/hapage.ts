@@ -3,7 +3,7 @@
 // pairing wizards' checks, and the explanation of every field. No React, so
 // `npm test` runs them with node --test. Generic over the product: EasyIMS
 // gets the same page (its own words go through `product`).
-import { ageSeconds, type HAStatusLike, type Tone } from "./ha.ts";
+import { ageSeconds, healthText, type HAStatusLike, type Tone } from "./ha.ts";
 
 /* ------------------------------------------------------------ tabs */
 
@@ -609,4 +609,156 @@ export function unfinishedTakeOut(archives?: { kind: string; unfinished?: boolea
  */
 export function liveJoin(join?: { state: string } | null): "" | "running" | "failed" {
   return join?.state === "running" || join?.state === "failed" ? join.state : "";
+}
+
+/* ------------------------------------------------------------ diagram model */
+
+export interface DiagramNode {
+  id: string;
+  self: boolean;
+  role: string;
+  attached: boolean;
+  term: number;
+  dataTerm: number;
+  cost?: number;
+  healthWords: string;
+  management?: string;
+  mariadb: string;
+  mongo: string;
+  /** This node announces the service addresses. */
+  holds: boolean;
+  /** Announcing is right (one holder) as opposed to a double announcement. */
+  holdsOk: boolean;
+  /** The other node announces them (so this one showing none is right). */
+  otherHolds: boolean;
+  addresses: string[];
+  known: boolean;
+  /** The node's own addresses (from the node identity); empty strings when unknown. */
+  loopback: string;
+  link: string;
+  /** Not eligible to take over (standby or fault), with the reason when known. */
+  notEligible?: string;
+}
+
+/** The addresses of one node (node.yaml): its /32, the ha0 pair-link address and management. */
+export interface DiagramIdentity {
+  id: string;
+  loopback?: string;
+  link?: string;
+  management?: string;
+}
+
+export interface DiagramNotice {
+  tone: Tone;
+  text: string;
+}
+
+export interface PairDiagramModel {
+  upstream: string;
+  dr?: string;
+  /** Node a first, node b second, whichever is this node. */
+  nodes: [DiagramNode, DiagramNode];
+  holder: Holder;
+  holderTone: Tone;
+  holderWords: string;
+  /** Pair-wide conditions worth a banner: failover, lost peer, maintenance, not eligible. */
+  notices: DiagramNotice[];
+}
+
+/** pairNotices lists the conditions the drawing calls out, worst first. */
+export function pairNotices(s: HAStatusLike): DiagramNotice[] {
+  const out: DiagramNotice[] = [];
+  if (s.action && s.action.kind) out.push({ tone: "warn", text: `Failover in progress: ${s.action.kind}${s.action.reason ? ` (${s.action.reason})` : ""}` });
+  if (s.peer?.lost) out.push({ tone: "err", text: `Peer lost: node ${s.peer.node || (s.node === "a" ? "b" : "a")} is silent on both heartbeat paths` });
+  if (s.maintenance) out.push({ tone: "warn", text: "Maintenance mode: no automatic failover" });
+  if (s.role === "standby" && s.eligible === false) out.push({ tone: "warn", text: `This standby cannot take over${s.not_eligible ? `: ${s.not_eligible}` : ""}` });
+  else if (s.peer?.role === "standby" && s.peer.eligible === false && !s.peer.lost) out.push({ tone: "warn", text: "The standby cannot take over right now" });
+  if (s.isolated) out.push({ tone: "err", text: "Isolated: this node lost the upstream router" });
+  return out;
+}
+
+const mongoTime = (ts: string): string => {
+  const t = new Date(ts);
+  return isNaN(t.getTime()) || t.getFullYear() < 1971 ? "—" : t.toISOString().slice(11, 19) + "Z";
+};
+
+/**
+ * pairDiagramModel turns the live status into what the Overview drawing
+ * shows: node a on the left, node b on the right (whichever is this node),
+ * each with its figures, the node(s) announcing the service addresses, and
+ * the one-line verdict. Pure, so it is tested without a browser.
+ */
+export function pairDiagramModel(s: HAStatusLike, ids: DiagramIdentity[] = []): PairDiagramModel {
+  const p = pairPicture(s);
+  const selfIsB = s.node === "b";
+  const idOf = (id: string) => ids.find((i) => i.id === id);
+  const holdsSelf = p.holder === "self" || p.holder === "both";
+  const holdsPeer = p.holder === "peer" || p.holder === "both";
+  const single = p.holder === "self" || p.holder === "peer";
+  const self: DiagramNode = {
+    id: p.self.id,
+    self: true,
+    role: s.role,
+    attached: p.self.attached,
+    term: s.term,
+    dataTerm: s.data_term,
+    cost: p.self.cost,
+    healthWords: healthText(s.health),
+    mariadb: s.position.mariadb,
+    mongo: mongoTime(s.position.mongo),
+    holds: holdsSelf,
+    holdsOk: single,
+    otherHolds: holdsPeer,
+    addresses: holdsSelf ? p.addresses : [],
+    known: p.known,
+    loopback: idOf(p.self.id)?.loopback ?? "",
+    link: idOf(p.self.id)?.link ?? "",
+    notEligible: s.role === "standby" || s.role === "fault" ? (s.eligible === false ? s.not_eligible || "not eligible" : undefined) : undefined,
+  };
+  if (!self.management) self.management = idOf(p.self.id)?.management || undefined;
+  const peer: DiagramNode = {
+    id: p.peer.id,
+    self: false,
+    role: s.peer.role,
+    attached: p.peer.attached,
+    term: s.peer.term,
+    dataTerm: s.peer.data_term,
+    cost: p.peer.cost,
+    healthWords: healthText(s.peer.health),
+    management: s.peer.management || undefined,
+    mariadb: s.peer.position.mariadb,
+    mongo: mongoTime(s.peer.position.mongo),
+    holds: holdsPeer,
+    holdsOk: single,
+    otherHolds: holdsSelf,
+    addresses: holdsPeer ? p.addresses : [],
+    known: p.known,
+    loopback: idOf(p.peer.id)?.loopback ?? "",
+    link: idOf(p.peer.id)?.link ?? "",
+    notEligible: s.peer.role === "standby" || s.peer.role === "fault" ? (s.peer.eligible === false ? "not eligible" : undefined) : undefined,
+  };
+  if (!peer.management) peer.management = idOf(p.peer.id)?.management || undefined;
+  let holderWords: string;
+  switch (p.holder) {
+    case "none":
+      holderWords = p.known ? "announced by no node" : "unknown, no fresh OSPF reading";
+      break;
+    case "both":
+      holderWords = "announced by both nodes (the lower cost wins)";
+      break;
+    case "foreign":
+      holderWords = `also announced outside the pair: ${p.foreign.join(", ")}`;
+      break;
+    default:
+      holderWords = `announced by node ${holdsSelf ? self.id : peer.id}`;
+  }
+  return {
+    upstream: p.upstream,
+    dr: p.dr,
+    nodes: selfIsB ? [peer, self] : [self, peer],
+    holder: p.holder,
+    holderTone: p.known ? holderTone(p.holder, s.maintenance) : "neutral",
+    holderWords,
+    notices: pairNotices(s),
+  };
 }

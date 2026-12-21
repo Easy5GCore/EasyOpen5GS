@@ -4,6 +4,7 @@ import type { Schemas } from "@/lib/api";
 import { fmtTime } from "@/lib/utils";
 import { Badge, Callout, Card, CardHeader, Tip } from "@/components/ui";
 import { SystemTabStack } from "@/components/system/SystemTabStack";
+import { useHASettings } from "@/components/ha/shared";
 import { PairDiagram } from "@/components/ha/PairDiagram";
 import {
   ageText,
@@ -98,6 +99,8 @@ function NodePanel({ title, role, rows, self }: { title: string; role: string; r
  */
 export function HAStatusView({ body, maintenanceReason }: { body: HAStatusBody; maintenanceReason?: string }) {
   const now = useNow();
+  const settings = useHASettings();
+  const idents = settings.data ? [settings.data.node.self, settings.data.node.peer] : undefined;
   const s = body.status as unknown as HAStatusLike;
   const peerName = s.peer.node || (s.node === "a" ? "b" : "a");
   const r = s.routing ?? { known: false, attached: false, upstream: "", exclusive: false, peer_routed: false, peer_holds: false };
@@ -138,9 +141,9 @@ export function HAStatusView({ body, maintenanceReason }: { body: HAStatusBody; 
         </Callout>
       ))}
       <Card>
-        <CardHeader title="The pair at a glance" description="The upstream router, the two nodes, and the node that announces the service addresses, as this node reads the routers' database." />
+        <CardHeader title="The pair at a glance" description="The upstream router, the two nodes with their figures, the node that announces the service addresses, and the pair link, heartbeat and replication between them, as this node reads it." />
         <div className="p-4">
-          <PairDiagram status={s} />
+          <PairDiagram status={s} now={now} identities={idents} />
         </div>
       </Card>
       <Card>
