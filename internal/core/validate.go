@@ -55,6 +55,13 @@ func onlyHostRoutes(hi HostIf) bool {
 	return true
 }
 
+// expectedInBlock reports host interfaces whose addresses sit inside the
+// service block on purpose: the HA pair link (ha0) and the BGP loopback.
+// The IP planner already skips them when it proposes service addresses.
+func expectedInBlock(name string) bool {
+	return name == "ha0" || name == "dummy-bgp" || name == "dummy-loopback"
+}
+
 func hostAddrs(h HostFacts) []hostAddr {
 	var out []hostAddr
 	for _, hi := range h.Interfaces {
@@ -716,7 +723,7 @@ func validateL3(p *problems, s Site, h HostFacts) {
 			p.err(f+"block", "Service block overlaps the transit subnet %s.", transit.Masked())
 		}
 		for _, ha := range hostAddrs(h) {
-			if ha.iface != l3.TransitInterface && ha.p.Overlaps(block) {
+			if ha.iface != l3.TransitInterface && !expectedInBlock(ha.iface) && ha.p.Overlaps(block) {
 				p.warn(f+"block", "Service block overlaps %s on interface %s.", ha.p.Masked(), ha.iface)
 			}
 		}

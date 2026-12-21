@@ -320,3 +320,27 @@ func TestBGPUpdateSourceOnAdminLoopback(t *testing.T) {
 		t.Errorf("Render refused an update source on an admin loopback: %v", err)
 	}
 }
+
+// The HA link and the BGP loopback sit inside the service block on purpose:
+// no overlap warning for them, still one for any other interface.
+func TestBlockOverlapIgnoresHALinkAndLoopback(t *testing.T) {
+	s, h := siteL3Both()
+	s.Network.L3.Block = "192.0.2.96/27"
+	has := func(ps []Problem) bool {
+		for _, p := range ps {
+			if p.Field == "network.l3.block" && p.Severity == SeverityWarning {
+				return true
+			}
+		}
+		return false
+	}
+	h.Interfaces = append(h.Interfaces, HostIf{Name: "ha0", Kind: "wireguard", Addresses: []string{"192.0.2.110/32"}, Up: true},
+		HostIf{Name: "dummy-bgp", Kind: "dummy", Addresses: []string{"192.0.2.111/24"}, Up: true})
+	if ps := Validate(s, h); has(ps) {
+		t.Errorf("HA link / BGP loopback raised an overlap warning: %v", ps)
+	}
+	h.Interfaces = append(h.Interfaces, HostIf{Name: "ens20", Kind: "ethernet", Addresses: []string{"192.0.2.112/24"}, Up: true})
+	if ps := Validate(s, h); !has(ps) {
+		t.Errorf("an ordinary interface in the block raised no warning: %v", ps)
+	}
+}
