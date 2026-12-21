@@ -39,6 +39,30 @@
       "icon": "external link",
       "tooltip": "",
       "url": ""
+    },
+    {
+      "title": "SGW-C",
+      "type": "link",
+      "url": "/grafana/d/eo5gs-sgwc",
+      "icon": "dashboard",
+      "asDropdown": false,
+      "includeVars": false,
+      "keepTime": true,
+      "targetBlank": false,
+      "tooltip": "",
+      "tags": []
+    },
+    {
+      "title": "SGW-U",
+      "type": "link",
+      "url": "/grafana/d/eo5gs-sgwu",
+      "icon": "dashboard",
+      "asDropdown": false,
+      "includeVars": false,
+      "keepTime": true,
+      "targetBlank": false,
+      "tooltip": "",
+      "tags": []
     }
   ],
   "templating": {

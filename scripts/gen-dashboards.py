@@ -86,6 +86,21 @@ class Board:
         self.y = 0
         self.rowh = 0
 
+    def link(self, title, uid):
+        """A link in the dashboard's header to another provisioned dashboard."""
+        self.d["links"].append({"title": title, "type": "link", "url": f"/grafana/d/{uid}", "icon": "dashboard",
+                                "asDropdown": False, "includeVars": False, "keepTime": True, "targetBlank": False,
+                                "tooltip": "", "tags": []})
+
+    def instance_var(self, nf):
+        """A node picker: an HA pair runs each function on both nodes."""
+        self.d["templating"]["list"].append({
+            "name": "instance", "label": "Node", "type": "query", "datasource": DS,
+            "query": {"query": f'label_values(up{{job="open5gs",nf="{nf}"}}, instance)', "refId": "instance"},
+            "definition": f'label_values(up{{job="open5gs",nf="{nf}"}}, instance)',
+            "refresh": 2, "sort": 1, "multi": True, "includeAll": True, "allValue": ".*",
+            "current": {"selected": True, "text": "All", "value": "$__all"}, "hide": 0, "options": []})
+
     def _place(self, w, h):
         if self.x + w > 24:
             self.y += self.rowh
@@ -355,6 +370,11 @@ b.ts("UE packets (ogstun)", "Packets per second to and from the UEs on ogstun, a
 b.save("10-core-overview.json")
 
 
+# The per-function boards (see the end of this file), linked from the 5GC and EPC boards.
+NF5GC_BOARDS = [("eo5gs-nrf", "NRF"), ("eo5gs-scp", "SCP"), ("eo5gs-ausf", "AUSF"), ("eo5gs-udm", "UDM"),
+                ("eo5gs-udr", "UDR"), ("eo5gs-nssf", "NSSF"), ("eo5gs-bsf", "BSF")]
+NFEPC_BOARDS = [("eo5gs-sgwc", "SGW-C"), ("eo5gs-sgwu", "SGW-U")]
+
 # ---------------------------------------------------------------- 5GC
 b = Board("eo5gs-5gc", "5GC: AMF, SMF, PCF and the SBI functions",
           "The 5G core's control plane in detail: the AMF's registrations, authentication, paging and configuration "
@@ -516,6 +536,8 @@ b.ts("BSF bindings", "PCF binding registrations and deregistrations, discovery r
     (rate("fivegs_bsffunction_discovery_req"), "discovery"),
     (rate("fivegs_bsffunction_discovery_notfound"), "discovery, not found"),
 ], unit="reqps", w=12, palette={"registered": "ok", "deregistered": "warn", "discovery": "accent", "discovery, not found": "err"})
+for _u, _t in NF5GC_BOARDS:
+    b.link(_t, _u)
 b.save("20-5gc.json")
 
 
@@ -605,6 +627,8 @@ b.ts("S11 Create Session", "Create Session Requests the SGW-C received from the 
     (rate("sgwc_s11_create_session_requests"), "requests"),
     (rate("sgwc_s11_create_session_failures"), "failures"),
 ], unit="reqps", w=24, palette={"requests": "accent", "failures": "err"})
+for _u, _t in NFEPC_BOARDS:
+    b.link(_t, _u)
 b.save("30-epc.json")
 
 
@@ -1050,3 +1074,359 @@ b.ts("Storage", "Size of the persisted blocks, and the size limit (0: no limit).
     ("sum(prometheus_tsdb_retention_limit_bytes)", "limit"),
 ], unit="bytes", w=8, palette={"blocks": "accent", "limit": "muted"})
 b.save("80-host.json")
+
+
+# ---------------------------------------------------------------- per-function boards
+# One board for each function that exports its own metrics server in the
+# Globex5GS fork (names from src/<nf>/metrics.c at the pinned core, and
+# src/sgwu/dataplane/relay.c for the SGW-U). Every board has a node picker
+# (an HA pair runs the function on both nodes), the function's gauges, the
+# rate of each counter, ratios where a request/success/failure set exists,
+# and the process collector libprom exports on every metrics server.
+def nfsel(nf):
+    return f'{OPEN5GS},nf="{nf}",instance=~"$instance"'
+
+
+def nfboard(uid, title, desc, nf, domain, tags):
+    b = Board(uid, title, desc, ["core", domain, nf] + tags)
+    b.instance_var(nf)
+    if domain == "5gc":
+        b.link("5GC board", "eo5gs-5gc")
+    else:
+        b.link("EPC board", "eo5gs-epc")
+    b.link("Core overview", "eo5gs-overview")
+    return b
+
+
+def g(nf, m):
+    """A gauge summed over the picked nodes."""
+    return f"sum({m}{{{nfsel(nf)}}})"
+
+
+def r(nf, m, by=""):
+    """A counter's rate summed over the picked nodes."""
+    grp = f" by ({by})" if by else ""
+    return f"sum{grp}(rate({m}{{{nfsel(nf)}}}[{RI}]))"
+
+
+def ratio(nf, num, den):
+    return f"{r(nf, num)} / {r(nf, den)}"
+
+
+def head(b, nf, label):
+    """The first stats: is the metrics server up, and for how long has the process run."""
+    up(b, f"{label} metrics", nfsel(nf), f"Prometheus can read the {label}'s metrics server on the picked nodes. "
+       "No data means the function is not running or not deployed on this core.", w=6)
+    b.stat(f"{label} uptime", f"How long the {label} process has run since it last started (process_start_time_seconds). "
+           "One value per picked node.", [(f"time() - process_start_time_seconds{{{nfsel(nf)}}}", "{{instance}}")],
+           unit="s", w=6, decimals=0)
+
+
+def process_row(b, nf, label):
+    b.row(f"{label} process")
+    b.ts(f"{label} CPU", f"CPU the {label} process uses, as a share of one core (process_cpu_seconds_total), per node.", [
+        (f"sum by (instance) (rate(process_cpu_seconds_total{{{nfsel(nf)}}}[{RI}]))", "{{instance}}"),
+    ], unit="percentunit", w=6)
+    b.ts(f"{label} memory", f"Resident and virtual memory of the {label} process (process_resident_memory_bytes, "
+         "process_virtual_memory_bytes), per node.", [
+        (f"max by (instance) (process_resident_memory_bytes{{{nfsel(nf)}}})", "resident {{instance}}"),
+        (f"max by (instance) (process_virtual_memory_bytes{{{nfsel(nf)}}})", "virtual {{instance}}"),
+    ], unit="bytes", w=6)
+    b.ts(f"{label} open files", f"File descriptors the {label} process holds (process_open_fds) against its limit "
+         "(process_max_fds). A climb toward the limit means a leak.", [
+        (f"max by (instance) (process_open_fds{{{nfsel(nf)}}})", "open {{instance}}"),
+        (f"max by (instance) (process_max_fds{{{nfsel(nf)}}})", "limit {{instance}}"),
+    ], unit="short", w=6)
+    b.ts(f"{label} restarts", f"The {label} process's start time (process_start_time_seconds), as the number of times it "
+         "restarted in the dashboard's time range: a value above 0 means it restarted.", [
+        (f"sum by (instance) (changes(process_start_time_seconds{{{nfsel(nf)}}}[$__range]))", "{{instance}}"),
+    ], unit="short", w=6, bars=True)
+
+
+WARN1 = [{"color": C["ok"], "value": None}, {"color": C["warn"], "value": 1}]
+PCT = [{"color": C["ok"], "value": None}, {"color": C["warn"], "value": 0.01}, {"color": C["err"], "value": 0.1}]
+
+# ---- NRF
+b = nfboard("eo5gs-nrf", "NRF: NF registry", "The NRF's registered network function instances and the registrations, "
+            "discovery and subscription requests it handles. From the NRF's own metrics server (Globex5GS fork).",
+            "nrf", "5gc", ["sbi"])
+head(b, "nrf", "NRF")
+b.stat("NF instances", "NF instances registered at the NRF right now (fivegs_nrffunction_nf_instances).",
+       g("nrf", "fivegs_nrffunction_nf_instances"), w=6, graph=True)
+b.stat("Registrations (1 h)", "NF registrations the NRF accepted in the last hour (fivegs_nrffunction_nfregistrations).",
+       f"sum(increase(fivegs_nrffunction_nfregistrations{{{nfsel('nrf')}}}[1h]))", w=6)
+b.row("Requests")
+b.ts("NF instances over time", "NF instances registered at the NRF. A drop means a function deregistered or its "
+     "heartbeat lapsed.", [(g("nrf", "fivegs_nrffunction_nf_instances"), "instances")], w=8, palette={"instances": "accent"})
+b.ts("Registrations", "NF registrations and deregistrations per second (fivegs_nrffunction_nfregistrations, "
+     "_nfderegistrations). Steady registrations mean functions keep re-registering, often a sign of a restart loop.", [
+    (r("nrf", "fivegs_nrffunction_nfregistrations"), "registrations"),
+    (r("nrf", "fivegs_nrffunction_nfderegistrations"), "deregistrations"),
+], unit="reqps", w=8, palette={"registrations": "ok", "deregistrations": "warn"})
+b.ts("Discovery and subscriptions", "NF discovery requests, subscription requests and subscription cancellations the NRF "
+     "handled, per second (fivegs_nrffunction_nfdiscoveryreq, _nfsubscriptionreq, _nfunsubscriptionreq).", [
+    (r("nrf", "fivegs_nrffunction_nfdiscoveryreq"), "discovery"),
+    (r("nrf", "fivegs_nrffunction_nfsubscriptionreq"), "subscribe"),
+    (r("nrf", "fivegs_nrffunction_nfunsubscriptionreq"), "unsubscribe"),
+], unit="reqps", w=8, palette={"discovery": "accent", "subscribe": "info", "unsubscribe": "violet"})
+b.ts("Requests by kind", "Requests the NRF handled in each rate window, stacked, as a view of what the NRF spends "
+     "its time on.", [
+    (f"sum(increase(fivegs_nrffunction_nfdiscoveryreq{{{nfsel('nrf')}}}[{RI}]))", "discovery"),
+    (f"sum(increase(fivegs_nrffunction_nfregistrations{{{nfsel('nrf')}}}[{RI}]))", "registrations"),
+    (f"sum(increase(fivegs_nrffunction_nfsubscriptionreq{{{nfsel('nrf')}}}[{RI}]))", "subscribe"),
+], unit="short", w=24, stack=True, bars=True, h=7)
+process_row(b, "nrf", "NRF")
+b.save("21-nrf.json")
+
+# ---- SCP
+b = nfboard("eo5gs-scp", "SCP: service communication proxy", "The SCP's requests received and forwarded, the "
+            "discoveries it sent to the NRF and its routing errors. From the SCP's own metrics server (Globex5GS fork).",
+            "scp", "5gc", ["sbi"])
+head(b, "scp", "SCP")
+b.stat("Received (1 h)", "Requests the SCP received in the last hour (fivegs_scpfunction_requestsreceived).",
+       f"sum(increase(fivegs_scpfunction_requestsreceived{{{nfsel('scp')}}}[1h]))", w=6)
+b.stat("Errors (1 h)", "Requests the SCP could not route or forward in the last hour (fivegs_scpfunction_errors).",
+       f"sum(increase(fivegs_scpfunction_errors{{{nfsel('scp')}}}[1h]))", w=6, steps=WARN1)
+b.row("Requests")
+b.ts("Requests", "Requests the SCP received and forwarded, and discoveries it sent to the NRF, per second "
+     "(fivegs_scpfunction_requestsreceived, _requestsforwarded, _discoveriessent).", [
+    (r("scp", "fivegs_scpfunction_requestsreceived"), "received"),
+    (r("scp", "fivegs_scpfunction_requestsforwarded"), "forwarded"),
+    (r("scp", "fivegs_scpfunction_discoveriessent"), "discoveries"),
+], unit="reqps", w=12, palette={"received": "accent", "forwarded": "ok", "discoveries": "info"})
+b.ts("Forwarded ratio", "Share of received requests the SCP forwarded (requestsforwarded / requestsreceived). "
+     "Below 100% means requests were answered by the SCP itself or dropped.", [
+    (ratio("scp", "fivegs_scpfunction_requestsforwarded", "fivegs_scpfunction_requestsreceived"), "forwarded"),
+], unit="percentunit", w=6, maxv=1, palette={"forwarded": "ok"})
+b.ts("Error ratio", "Share of received requests that ended in an SCP error (errors / requestsreceived).", [
+    (ratio("scp", "fivegs_scpfunction_errors", "fivegs_scpfunction_requestsreceived"), "errors"),
+], unit="percentunit", w=6, palette={"errors": "err"})
+b.row("Errors")
+b.ts("Errors", "Requests the SCP could not route or forward, per second (fivegs_scpfunction_errors). Any steady "
+     "rate means a function the SCP routes to is unreachable or has not registered at the NRF.", [
+    (r("scp", "fivegs_scpfunction_errors"), "errors"),
+], unit="reqps", w=24, h=7, palette={"errors": "err"})
+process_row(b, "scp", "SCP")
+b.save("22-scp.json")
+
+# ---- AUSF
+b = nfboard("eo5gs-ausf", "AUSF: authentication server", "5G authentication at the AUSF: UE authentication "
+            "requests, successes and failures, and the UE contexts it holds. From the AUSF's own metrics server "
+            "(Globex5GS fork).", "ausf", "5gc", ["sbi", "auth"])
+head(b, "ausf", "AUSF")
+b.stat("UE contexts", "UE authentication contexts the AUSF holds (fivegs_ausffunction_ue_contexts).",
+       g("ausf", "fivegs_ausffunction_ue_contexts"), w=6, graph=True)
+b.stat("Failures (1 h)", "UE authentications that failed in the last hour (fivegs_ausffunction_ue_auth_fail).",
+       f"sum(increase(fivegs_ausffunction_ue_auth_fail{{{nfsel('ausf')}}}[1h]))", w=6, steps=WARN1)
+b.row("Authentication")
+b.ts("Authentications", "UE authentication requests the AUSF received, and those that succeeded or failed, per second.", [
+    (r("ausf", "fivegs_ausffunction_ue_auth_req"), "requested"),
+    (r("ausf", "fivegs_ausffunction_ue_auth_succ"), "succeeded"),
+    (r("ausf", "fivegs_ausffunction_ue_auth_fail"), "failed"),
+], unit="reqps", w=12, palette={"requested": "accent", "succeeded": "ok", "failed": "err"})
+b.ts("Success and failure ratio", "Share of authentication requests that succeeded and that failed (succ / req, "
+     "fail / req). A falling success ratio usually means wrong keys (K, OPc) or an out-of-sync SQN on some SIMs.", [
+    (ratio("ausf", "fivegs_ausffunction_ue_auth_succ", "fivegs_ausffunction_ue_auth_req"), "success"),
+    (ratio("ausf", "fivegs_ausffunction_ue_auth_fail", "fivegs_ausffunction_ue_auth_req"), "failure"),
+], unit="percentunit", w=12, maxv=1, palette={"success": "ok", "failure": "err"})
+b.ts("UE contexts over time", "UE authentication contexts the AUSF holds.", [
+    (g("ausf", "fivegs_ausffunction_ue_contexts"), "contexts")], w=12, palette={"contexts": "accent"})
+b.ts("Failures", "UE authentications that failed, per second (fivegs_ausffunction_ue_auth_fail).", [
+    (r("ausf", "fivegs_ausffunction_ue_auth_fail"), "failed")], unit="reqps", w=12, palette={"failed": "err"})
+process_row(b, "ausf", "AUSF")
+b.save("23-ausf.json")
+
+# ---- UDM
+b = nfboard("eo5gs-udm", "UDM: unified data management", "The UDM's authentication-info requests, AMF "
+            "registrations and subscription data gets, with their failures, and the UE contexts and sessions it "
+            "holds. From the UDM's own metrics server (Globex5GS fork).", "udm", "5gc", ["sbi"])
+head(b, "udm", "UDM")
+b.stat("UE contexts", "UE contexts the UDM holds (fivegs_udmfunction_ue_contexts).",
+       g("udm", "fivegs_udmfunction_ue_contexts"), w=6, graph=True)
+b.stat("Sessions", "Sessions the UDM holds (fivegs_udmfunction_sessions).",
+       g("udm", "fivegs_udmfunction_sessions"), w=6, graph=True)
+b.stat("Failures (1 h)", "Authentication-info and AMF-registration requests that failed in the last hour "
+       "(ueau_get_fail, uecm_amfreg_fail).",
+       f"sum(increase(fivegs_udmfunction_ueau_get_fail{{{nfsel('udm')}}}[1h])) + "
+       f"sum(increase(fivegs_udmfunction_uecm_amfreg_fail{{{nfsel('udm')}}}[1h]))", w=6, steps=WARN1)
+b.row("Requests")
+b.ts("Requests", "Authentication-info requests (ueau_get), AMF registrations (uecm_amfreg) and subscription data gets "
+     "(sdm_get) the UDM handled, per second.", [
+    (r("udm", "fivegs_udmfunction_ueau_get_req"), "auth info"),
+    (r("udm", "fivegs_udmfunction_uecm_amfreg_req"), "AMF registration"),
+    (r("udm", "fivegs_udmfunction_sdm_get_req"), "SDM get"),
+], unit="reqps", w=12, palette={"auth info": "accent", "AMF registration": "ok", "SDM get": "info"})
+b.ts("Failure ratio", "Share of authentication-info and AMF-registration requests that failed (ueau_get_fail / "
+     "ueau_get_req, uecm_amfreg_fail / uecm_amfreg_req).", [
+    (ratio("udm", "fivegs_udmfunction_ueau_get_fail", "fivegs_udmfunction_ueau_get_req"), "auth info"),
+    (ratio("udm", "fivegs_udmfunction_uecm_amfreg_fail", "fivegs_udmfunction_uecm_amfreg_req"), "AMF registration"),
+], unit="percentunit", w=12, maxv=1, palette={"auth info": "err", "AMF registration": "warn"})
+b.ts("Contexts and sessions", "UE contexts and sessions the UDM holds.", [
+    (g("udm", "fivegs_udmfunction_ue_contexts"), "UE contexts"), (g("udm", "fivegs_udmfunction_sessions"), "sessions"),
+], w=12, palette={"UE contexts": "accent", "sessions": "info"})
+b.row("Errors")
+b.ts("Failures", "Authentication-info and AMF-registration requests that failed, per second. Authentication-info "
+     "failures are usually subscribers missing from the database or with bad keys.", [
+    (r("udm", "fivegs_udmfunction_ueau_get_fail"), "auth info"),
+    (r("udm", "fivegs_udmfunction_uecm_amfreg_fail"), "AMF registration"),
+], unit="reqps", w=12, palette={"auth info": "err", "AMF registration": "warn"})
+process_row(b, "udm", "UDM")
+b.save("24-udm.json")
+
+# ---- UDR
+b = nfboard("eo5gs-udr", "UDR: unified data repository", "The UDR's data queries (authentication, context, "
+            "subscription, policy) and lookups that found no subscriber in MongoDB. From the UDR's own metrics "
+            "server (Globex5GS fork).", "udr", "5gc", ["sbi", "mongodb"])
+head(b, "udr", "UDR")
+b.stat("Queries (1 h)", "Data queries the UDR answered in the last hour (authdata, contextdata, subsdata and "
+       "policydata requests).",
+       " + ".join(f"sum(increase(fivegs_udrfunction_{m}{{{nfsel('udr')}}}[1h]))"
+                  for m in ("authdata_req", "contextdata_req", "subsdata_req", "policydata_req")), w=6)
+b.stat("Not found (1 h)", "Lookups in the last hour that found no subscriber in the database "
+       "(fivegs_udrfunction_db_notfound).", f"sum(increase(fivegs_udrfunction_db_notfound{{{nfsel('udr')}}}[1h]))",
+       w=6, steps=WARN1)
+b.row("Queries")
+b.ts("Queries", "Authentication, context, subscription and policy data queries the UDR answered, per second.", [
+    (r("udr", "fivegs_udrfunction_authdata_req"), "auth data"),
+    (r("udr", "fivegs_udrfunction_contextdata_req"), "context data"),
+    (r("udr", "fivegs_udrfunction_subsdata_req"), "subscription data"),
+    (r("udr", "fivegs_udrfunction_policydata_req"), "policy data"),
+], unit="reqps", w=12, palette={"auth data": "accent", "context data": "info", "subscription data": "ok", "policy data": "violet"})
+b.ts("Not-found ratio", "Share of authentication data queries that found no subscriber (db_notfound / authdata_req). "
+     "A steady share means SIMs that are not provisioned in MongoDB are trying to attach.", [
+    (ratio("udr", "fivegs_udrfunction_db_notfound", "fivegs_udrfunction_authdata_req"), "not found"),
+], unit="percentunit", w=12, palette={"not found": "warn"})
+b.row("Errors")
+b.ts("Subscribers not found", "Lookups that found no subscriber in the database, per second "
+     "(fivegs_udrfunction_db_notfound).", [
+    (r("udr", "fivegs_udrfunction_db_notfound"), "not found")], unit="reqps", w=24, h=7, palette={"not found": "warn"})
+process_row(b, "udr", "UDR")
+b.save("25-udr.json")
+
+# ---- NSSF
+b = nfboard("eo5gs-nssf", "NSSF: network slice selection", "The NSSF's slice selection requests, successes and "
+            "failures. From the NSSF's own metrics server (Globex5GS fork).", "nssf", "5gc", ["sbi", "slicing"])
+head(b, "nssf", "NSSF")
+b.stat("Selections (1 h)", "Slice selection requests the NSSF handled in the last hour.",
+       f"sum(increase(fivegs_nssffunction_nsselection_req{{{nfsel('nssf')}}}[1h]))", w=6)
+b.stat("Failures (1 h)", "Slice selections that failed in the last hour (fivegs_nssffunction_nsselection_fail).",
+       f"sum(increase(fivegs_nssffunction_nsselection_fail{{{nfsel('nssf')}}}[1h]))", w=6, steps=WARN1)
+b.row("Slice selection")
+b.ts("Slice selections", "Network slice selection requests the NSSF received, and those that succeeded or failed, per second.", [
+    (r("nssf", "fivegs_nssffunction_nsselection_req"), "requested"),
+    (r("nssf", "fivegs_nssffunction_nsselection_succ"), "succeeded"),
+    (r("nssf", "fivegs_nssffunction_nsselection_fail"), "failed"),
+], unit="reqps", w=12, palette={"requested": "accent", "succeeded": "ok", "failed": "err"})
+b.ts("Success and failure ratio", "Share of slice selection requests that succeeded and that failed. Failures mean "
+     "a UE asked for a slice (S-NSSAI) the core does not offer.", [
+    (ratio("nssf", "fivegs_nssffunction_nsselection_succ", "fivegs_nssffunction_nsselection_req"), "success"),
+    (ratio("nssf", "fivegs_nssffunction_nsselection_fail", "fivegs_nssffunction_nsselection_req"), "failure"),
+], unit="percentunit", w=12, maxv=1, palette={"success": "ok", "failure": "err"})
+b.row("Errors")
+b.ts("Failures", "Slice selections that failed, per second (fivegs_nssffunction_nsselection_fail).", [
+    (r("nssf", "fivegs_nssffunction_nsselection_fail"), "failed")], unit="reqps", w=24, h=7, palette={"failed": "err"})
+process_row(b, "nssf", "NSSF")
+b.save("26-nssf.json")
+
+# ---- BSF
+b = nfboard("eo5gs-bsf", "BSF: binding support function", "The BSF's PCF session bindings, registrations, "
+            "deregistrations and discovery requests. From the BSF's own metrics server (Globex5GS fork).",
+            "bsf", "5gc", ["sbi", "policy"])
+head(b, "bsf", "BSF")
+b.stat("Active bindings", "PCF session bindings the BSF holds (fivegs_bsffunction_active_bindings).",
+       g("bsf", "fivegs_bsffunction_active_bindings"), w=6, graph=True)
+b.stat("Not found (1 h)", "Discoveries in the last hour that found no binding (fivegs_bsffunction_discovery_notfound).",
+       f"sum(increase(fivegs_bsffunction_discovery_notfound{{{nfsel('bsf')}}}[1h]))", w=6, steps=WARN1)
+b.row("Bindings")
+b.ts("Active bindings over time", "PCF session bindings the BSF holds.", [
+    (g("bsf", "fivegs_bsffunction_active_bindings"), "bindings")], w=8, palette={"bindings": "accent"})
+b.ts("Binding changes", "Binding registrations and deregistrations per second.", [
+    (r("bsf", "fivegs_bsffunction_binding_registrations"), "registered"),
+    (r("bsf", "fivegs_bsffunction_binding_deregistrations"), "deregistered"),
+], unit="reqps", w=8, palette={"registered": "ok", "deregistered": "warn"})
+b.ts("Discovery", "Discovery requests the BSF received, and those that found no binding, per second.", [
+    (r("bsf", "fivegs_bsffunction_discovery_req"), "discovery"),
+    (r("bsf", "fivegs_bsffunction_discovery_notfound"), "not found"),
+], unit="reqps", w=8, palette={"discovery": "accent", "not found": "err"})
+b.row("Errors")
+b.ts("Not-found ratio", "Share of discovery requests that found no binding (discovery_notfound / discovery_req).", [
+    (ratio("bsf", "fivegs_bsffunction_discovery_notfound", "fivegs_bsffunction_discovery_req"), "not found")],
+    unit="percentunit", w=24, h=7, maxv=1, palette={"not found": "err"})
+process_row(b, "bsf", "BSF")
+b.save("27-bsf.json")
+
+# ---- SGW-C
+b = nfboard("eo5gs-sgwc", "SGW-C: serving gateway control plane", "The SGW-C's UEs, PDN sessions and bearers, and "
+            "the S11 Create Session Requests it received from the MME with their failures. From the SGW-C's own "
+            "metrics server (Globex5GS fork).", "sgwc", "epc", ["s11"])
+head(b, "sgwc", "SGW-C")
+b.stat("UEs", "UEs the SGW-C holds a context for (sgwc_ues).", g("sgwc", "sgwc_ues"), w=6, graph=True)
+b.stat("Sessions", "PDN sessions the SGW-C holds (sgwc_sessions).", g("sgwc", "sgwc_sessions"), w=6, graph=True)
+b.stat("Bearers", "Bearers the SGW-C holds (sgwc_bearers).", g("sgwc", "sgwc_bearers"), w=6, graph=True)
+b.stat("Create failures (1 h)", "S11 Create Session Requests that failed in the last hour (sgwc_s11_create_session_failures).",
+       f"sum(increase(sgwc_s11_create_session_failures{{{nfsel('sgwc')}}}[1h]))", w=8, steps=WARN1)
+b.row("Sessions")
+b.ts("UEs, sessions and bearers", "UE contexts, PDN sessions and bearers the SGW-C holds.", [
+    (g("sgwc", "sgwc_ues"), "UEs"), (g("sgwc", "sgwc_sessions"), "sessions"), (g("sgwc", "sgwc_bearers"), "bearers"),
+], w=12, palette={"UEs": "accent", "sessions": "info", "bearers": "violet"})
+b.ts("S11 Create Session", "Create Session Requests the SGW-C received from the MME on S11, and those that failed, per second.", [
+    (r("sgwc", "sgwc_s11_create_session_requests"), "requests"),
+    (r("sgwc", "sgwc_s11_create_session_failures"), "failures"),
+], unit="reqps", w=12, palette={"requests": "accent", "failures": "err"})
+b.row("Errors")
+b.ts("Create Session failure ratio", "Share of S11 Create Session Requests that failed "
+     "(sgwc_s11_create_session_failures / sgwc_s11_create_session_requests).", [
+    (ratio("sgwc", "sgwc_s11_create_session_failures", "sgwc_s11_create_session_requests"), "failed")],
+    unit="percentunit", w=12, h=7, maxv=1, palette={"failed": "err"})
+b.ts("Create Session failures", "S11 Create Session Requests that failed, per second.", [
+    (r("sgwc", "sgwc_s11_create_session_failures"), "failures")], unit="reqps", w=12, h=7, palette={"failures": "err"})
+process_row(b, "sgwc", "SGW-C")
+b.save("31-sgwc.json")
+
+# ---- SGW-U
+SW = "globex5gs_sgwu_relay_"
+b = nfboard("eo5gs-sgwu", "SGW-U: serving gateway user plane", "The SGW-U relay's packets and bytes in each "
+            "direction, its transmit path (batches, send buffer full, waits, drops, errors) and exception packets, "
+            "per worker. From the SGW-U's own metrics server (Globex5GS fork).", "sgwu", "epc", ["s1u", "userplane"])
+head(b, "sgwu", "SGW-U")
+b.stat("Uplink (pps)", "G-PDUs per second toward the PGW-U/UPF.", r("sgwu", SW + "uplink_packets"), unit="pps", w=6)
+b.stat("Downlink (pps)", "G-PDUs per second toward the eNodeB.", r("sgwu", SW + "downlink_packets"), unit="pps", w=6)
+b.stat("Drops (1 h)", "Datagrams the relay did not send in the last hour (globex5gs_sgwu_relay_drops).",
+       f"sum(increase({SW}drops{{{nfsel('sgwu')}}}[1h]))", w=6, steps=WARN1)
+b.row("Traffic")
+b.ts("Packets", "G-PDUs the relay forwarded per second toward the PGW-U/UPF (uplink) and the eNodeB (downlink).", [
+    (r("sgwu", SW + "uplink_packets"), "uplink"), (r("sgwu", SW + "downlink_packets"), "downlink"),
+], unit="pps", w=8, palette={"uplink": "accent", "downlink": "info"})
+b.ts("Throughput", "Payload bytes the relay forwarded per second, as bits (uplink_bytes, downlink_bytes).", [
+    (f"{r('sgwu', SW + 'uplink_bytes')} * 8", "uplink"), (f"{r('sgwu', SW + 'downlink_bytes')} * 8", "downlink"),
+], unit="bps", w=8, palette={"uplink": "accent", "downlink": "info"})
+b.ts("Packets by worker", "Packets per second each relay worker handled, both directions. An uneven spread means "
+     "the traffic hashes onto few workers.", [
+    (f"sum by (worker) (rate({SW}uplink_packets{{{nfsel('sgwu')}}}[{RI}]) + rate({SW}downlink_packets{{{nfsel('sgwu')}}}[{RI}]))",
+     "worker {{worker}}")], unit="pps", w=8)
+b.row("Transmit path")
+b.ts("Datagrams sent", "Datagrams the transmit path sent per second, per worker (transmit_sent).", [
+    (r("sgwu", SW + "transmit_sent", "worker"), "worker {{worker}}")], unit="pps", w=8)
+b.ts("Send buffer pressure", "How often the socket's send buffer was full (transmit_eagain), the worker waited for "
+     "room (transmit_waits) and the wait timed out (transmit_wait_timeouts), per second. EAGAIN and waits are "
+     "normal under load; timeouts are not.", [
+    (r("sgwu", SW + "transmit_eagain"), "EAGAIN"), (r("sgwu", SW + "transmit_waits"), "waits"),
+    (r("sgwu", SW + "transmit_wait_timeouts"), "wait timeouts"),
+], unit="ops", w=8, palette={"EAGAIN": "warn", "waits": "info", "wait timeouts": "err"})
+b.ts("Batch size", "Datagrams per transmit batch and per receive batch (sent / batches): a higher number means "
+     "fewer system calls per packet.", [
+    (f"{r('sgwu', SW + 'transmit_sent')} / {r('sgwu', SW + 'transmit_batches')}", "transmit"),
+    (f"({r('sgwu', SW + 'uplink_packets')} + {r('sgwu', SW + 'downlink_packets')}) / {r('sgwu', SW + 'receive_batches')}", "receive"),
+], unit="short", w=8, palette={"transmit": "accent", "receive": "info"})
+b.row("Errors")
+b.ts("Drops and errors", "Datagrams not sent (transmit_drops, errors included), datagrams the kernel refused "
+     "(transmit_errors) and all packet drops (drops), per second. Any steady rate needs a look.", [
+    (r("sgwu", SW + "transmit_drops"), "transmit drops"), (r("sgwu", SW + "transmit_errors"), "transmit errors"),
+    (r("sgwu", SW + "drops"), "all drops"),
+], unit="pps", w=12, h=7, palette={"transmit drops": "warn", "transmit errors": "err", "all drops": "violet"})
+b.ts("Drops by worker", "Datagrams each worker could not send (transmit_drops), per second.", [
+    (r("sgwu", SW + "transmit_drops", "worker"), "worker {{worker}}")], unit="pps", w=6, h=7)
+b.ts("Exception packets", "Packets the relay handed to the reference path (exception_packets), per second.", [
+    (r("sgwu", SW + "exception_packets"), "exceptions")], unit="pps", w=6, h=7, palette={"exceptions": "warn"})
+process_row(b, "sgwu", "SGW-U")
+b.save("32-sgwu.json")
