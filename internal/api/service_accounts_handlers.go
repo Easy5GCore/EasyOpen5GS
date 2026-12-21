@@ -69,8 +69,8 @@ func (s *Server) registerServiceAccounts() {
 			if _, err := require(ctx, auth.PermUsersManage); err != nil {
 				return nil, err
 			}
-			if strings.HasPrefix(in.Body.Name, "link:") || slices.Contains(in.Body.Roles, auth.RoleIMSLink) {
-				return nil, problem(http.StatusUnprocessableEntity, "invalid", "link: names and the ims-link role belong to the EasyIMS link (pair from the IMS page)",
+			if strings.HasPrefix(in.Body.Name, "link:") || slices.ContainsFunc(in.Body.Roles, isLinkRole) {
+				return nil, problem(http.StatusUnprocessableEntity, "invalid", "link: names and the ims-link and dns-link roles belong to the EasyIMS and EasyDNS links (pair from the IMS page)",
 					&huma.ErrorDetail{Location: "body.name", Message: "reserved", Value: in.Body.Name})
 			}
 			id, err := s.d.Auth.CreateServiceAccount(ctx, in.Body.Name, in.Body.Description, in.Body.Roles)
@@ -100,7 +100,7 @@ func (s *Server) registerServiceAccounts() {
 				return nil, err
 			}
 			if a.Link {
-				return nil, problem(http.StatusConflict, "link.managed", "the EasyIMS link manages this account: unlink EasyIMS instead")
+				return nil, problem(http.StatusConflict, "link.managed", "a link (EasyIMS or EasyDNS) manages this account: unlink it instead")
 			}
 			if err := s.d.Auth.DeleteServiceAccount(ctx, in.ID); err != nil {
 				return nil, s.internal(err)
@@ -127,11 +127,11 @@ func (s *Server) registerServiceAccounts() {
 				return nil, err
 			}
 			if a.Link {
-				return nil, problem(http.StatusConflict, "link.managed", "the EasyIMS link manages this account: change the link on the IMS & voice page")
+				return nil, problem(http.StatusConflict, "link.managed", "a link (EasyIMS or EasyDNS) manages this account: change the link on the IMS & voice page")
 			}
-			if in.Body.Roles != nil && slices.Contains(in.Body.Roles, auth.RoleIMSLink) {
-				return nil, problem(http.StatusUnprocessableEntity, "invalid", "the ims-link role belongs to the EasyIMS link (pair from the IMS page)",
-					&huma.ErrorDetail{Location: "body.roles", Message: "reserved", Value: auth.RoleIMSLink})
+			if i := slices.IndexFunc(in.Body.Roles, isLinkRole); i >= 0 {
+				return nil, problem(http.StatusUnprocessableEntity, "invalid", "the "+in.Body.Roles[i]+" role belongs to a link (pair from the IMS page)",
+					&huma.ErrorDetail{Location: "body.roles", Message: "reserved", Value: in.Body.Roles[i]})
 			}
 			if in.Body.Roles != nil && len(in.Body.Roles) == 0 {
 				return nil, problem(http.StatusUnprocessableEntity, "invalid", "give the account at least one role",
@@ -173,7 +173,7 @@ func (s *Server) registerServiceAccounts() {
 				return nil, err
 			}
 			if a.Link {
-				return nil, problem(http.StatusConflict, "link.managed", "the EasyIMS link issues its own tokens")
+				return nil, problem(http.StatusConflict, "link.managed", "a link (EasyIMS or EasyDNS) issues its own tokens")
 			}
 			var perms []auth.Permission
 			for _, p := range in.Body.Permissions {
@@ -237,7 +237,7 @@ func (s *Server) registerServiceAccounts() {
 				return nil, err
 			}
 			if a.Link {
-				return nil, problem(http.StatusConflict, "link.managed", "the EasyIMS link rotates its own token (POST /link/token/rotate from EasyIMS)")
+				return nil, problem(http.StatusConflict, "link.managed", "a link rotates its own token (POST /link/token/rotate from the paired EasyIMS or EasyDNS)")
 			}
 			var old *auth.APIToken
 			for i := range a.Tokens {
@@ -327,3 +327,6 @@ func rotation(old auth.APIToken, now time.Time, graceMinutes int) (auth.TokenOpt
 	}
 	return o, &until, nil
 }
+
+// isLinkRole: a role only pairing grants (ims-link, dns-link).
+func isLinkRole(r string) bool { return slices.Contains(auth.LinkRoles, r) }

@@ -2151,15 +2151,15 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * The EasyIMS link as the core's IMS card shows it
-         * @description State (pairing, linked, subscribers_only, out_of_step, unreachable, overridden, unlinked), the peer, scopes, policy, allowed sources, the stored intent, the core's status and checks, EasyIMS's last heartbeat and the newest changes.
+         * A link as the core's IMS & voice page shows it
+         * @description The link of a peer kind (kind=easyims, the default, or easydns): state (pairing, linked, subscribers_only, out_of_step, unreachable, overridden, unlinked), the peer, scopes, policy, allowed sources, the stored intent, the core's status and checks, the peer's last heartbeat and the newest changes. pairing: a code of that kind is open.
          */
         get: operations["getLink"];
         put?: never;
         post?: never;
         /**
-         * Unlink EasyIMS from the core side
-         * @description detach (default): 200 {state:unlinked}; the link token is revoked at once and the IMS settings stay as ordinary settings. remove without acknowledge_impact: 200 with the removal plan; with acknowledge_impact=disruptive and the plan's expect: 202 with the change (the token is revoked when it finishes). 404 link.not_linked when not linked.
+         * Unlink EasyIMS or EasyDNS from the core side
+         * @description kind=easyims (the default): detach (default): 200 {state:unlinked}; the link token is revoked at once and the IMS settings stay as ordinary settings. remove without acknowledge_impact: 200 with the removal plan; with acknowledge_impact=disruptive and the plan's expect: 202 with the change (the token is revoked when it finishes). kind=easydns: 200 {state:unlinked}, the token is revoked at once. 404 link.not_linked when not linked.
          */
         delete: operations["deleteLink"];
         options?: never;
@@ -2176,7 +2176,7 @@ export interface paths {
         };
         /**
          * Link changes, newest first
-         * @description The link token or a session with config.read. Filter by intent_revision to find the change a lost apply reply started.
+         * @description The EasyIMS link token or a session with config.read (the EasyIMS link's changes). Filter by intent_revision to find the change a lost apply reply started.
          */
         get: operations["listLinkChanges"];
         put?: never;
@@ -2196,7 +2196,7 @@ export interface paths {
         };
         /**
          * One link change with its job
-         * @description status: pending_approval, running, succeeded, failed, rolled_back, partial, rejected or expired (a pending approval expires after 24 h). core_version_id is the core version the deployment recorded (History). draft_rebase says how the administrator's draft was brought in line (ok, not_needed, conflict).
+         * @description status: pending_approval, running, succeeded, failed, rolled_back, partial, rejected or expired (a pending approval expires after 24 h). core_version_id is the core version the deployment recorded (History). draft_rebase says how the administrator's draft was brought in line (ok, not_needed, conflict). The EasyIMS link token or a session with config.read.
          */
         get: operations["getLinkChange"];
         put?: never;
@@ -2258,7 +2258,7 @@ export interface paths {
         put?: never;
         /**
          * Run the core-side link checks now
-         * @description Same answer as GET /link/status, computed now. At most one run per 10 s (429 link.rate_limited with Retry-After).
+         * @description Same answer as GET /link/status, computed now. The EasyIMS link token, or a session with config.read for the link of kind (easyims by default). At most one run per 10 s (429 link.rate_limited with Retry-After).
          */
         post: operations["runLinkChecks"];
         delete?: never;
@@ -2317,8 +2317,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * EasyIMS's status exchange (every 60 s)
-         * @description Link token. Records EasyIMS's revision and status (shown on the core's IMS card; time.skew from sent_at) and answers with the core's status: when core_revision changed, GET /link/manifest.
+         * The peer's status exchange (every 60 s)
+         * @description Link token (EasyIMS or EasyDNS). Records the peer's revision and status (shown on the core's IMS & voice page; time.skew from sent_at) and answers with the core's status: when core_revision changed, GET /link/manifest; for EasyDNS, when dns_revision changed, GET /link/dns.
          */
         post: operations["linkHeartbeat"];
         delete?: never;
@@ -2335,8 +2335,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Greet EasyIMS before pairing (public)
-         * @description Public. Product, instance ID, supported link API versions and the appliance CA (PEM) with its pin, so EasyIMS can verify the pairing link's pin before it sends the code. No version string (no unauthenticated fingerprinting).
+         * Greet EasyIMS or EasyDNS before pairing (public)
+         * @description Public. Product, instance ID, supported link API versions, the peer kinds linked, and the appliance CA (PEM) with its pin, so the peer can verify the pairing link's pin before it sends the code. No version string (no unauthenticated fingerprinting).
          */
         get: operations["linkHello"];
         put?: never;
@@ -2356,7 +2356,7 @@ export interface paths {
         };
         /**
          * The stored IMS manifest (intent) with its current plan
-         * @description The link token or a session with config.read. plan is null when the core already matches (in_sync) or no intent is stored.
+         * @description The EasyIMS link token or a session with config.read. plan is null when the core already matches (in_sync) or no intent is stored.
          */
         get: operations["getLinkIMS"];
         /**
@@ -2420,7 +2420,7 @@ export interface paths {
         };
         /**
          * The core manifest (what EasyIMS derives its half from)
-         * @description The link token or a session with config.read. Domains, DNS zones and delegations, Rx (PCRF), N5 (SCP/PCF), HSS, DNNs with pools and NAT exemption, BGP, egress sources, capabilities, metrics URLs, core_build and pending restarts. revision increases whenever the content changes. If-None-Match with the ETag answers 304.
+         * @description A link token (EasyIMS or EasyDNS) or a session with config.read. Domains, DNS zones and delegations, Rx (PCRF), N5 (SCP/PCF), HSS, DNNs with pools and NAT exemption, BGP, egress sources, capabilities, metrics URLs, core_build and pending restarts. revision increases whenever the content changes. If-None-Match with the ETag answers 304.
          */
         get: operations["getLinkManifest"];
         put?: never;
@@ -2442,7 +2442,7 @@ export interface paths {
         put?: never;
         /**
          * Exchange a pairing code for the link token (public)
-         * @description Public; the one-time code is the credential. Answers 201 with the link token (bound to the request's source address, scoped to /link/*), the core manifest, and, when ims_manifest is sent, the stored intent and its plan. A retry by the same EasyIMS instance within 10 minutes returns the same answer. Errors: 401 link.code_invalid (wrong, expired, used or burnt: one uniform answer), 404 link.pairing_closed, 409 link.already_linked, 422 link.invalid or link.schema_unsupported, 429 link.rate_limited (10 per minute per address; Retry-After). Five wrong codes burn every open code.
+         * @description Public; the one-time code is the credential. Answers 201 with the link token (bound to the request's source address, scoped to /link/*), the core manifest, and, when ims_manifest is sent, the stored intent and its plan. A retry by the same EasyIMS instance within 10 minutes returns the same answer. Errors: 401 link.code_invalid (wrong, expired, used, burnt or minted for another peer kind: one uniform answer), 404 link.pairing_closed, 409 link.already_linked (one link per peer kind: an EasyIMS and an EasyDNS link coexist), 422 link.invalid or link.schema_unsupported, 429 link.rate_limited (10 per minute per address; Retry-After). Five wrong codes burn every open code. peer.kind must equal the code's peer_kind.
          */
         post: operations["linkPair"];
         delete?: never;
@@ -2461,13 +2461,13 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Make a pairing link for EasyIMS
-         * @description The core's administrator mints a one-time pairing link (eo5glink://host?v=1&code=…&pin=sha256:…&exp=…) to paste on EasyIMS. It carries the scopes the link token gets (link.peer plus the ones listed) and the policy (what EasyIMS may apply without a person). The code is shown once and stored as a hash; it expires after ttl_minutes (default 15). Errors: 409 link.no_appliance_ca, 422 link.invalid.
+         * Make a pairing link for EasyIMS or EasyDNS
+         * @description The core's administrator mints a one-time pairing link (eo5glink://host?v=1&code=…&pin=sha256:…&exp=…, EasyDNS: …&kind=easydns) to paste on the peer. peer_kind (easyims, the default, or easydns) is the only kind it pairs. It carries the scopes the link token gets (link.peer plus the ones listed; EasyDNS: dns.read, always) and, for EasyIMS, the policy (what it may apply without a person). The code is shown once and stored as a hash; it expires after ttl_minutes (default 15). Errors: 409 link.no_appliance_ca, 422 link.invalid.
          */
         post: operations["linkMintPairingCode"];
         /**
          * Revoke the open pairing links
-         * @description Every unused, unexpired pairing code stops working at once (EasyIMS then gets 401 link.code_invalid). A link already made with a code is not affected: unlink it with DELETE /link. 200 with the number revoked (0 when none was open).
+         * @description Every unused, unexpired pairing code of every peer kind stops working at once (the peer then gets 401 link.code_invalid). A link already made with a code is not affected: unlink it with DELETE /link. 200 with the number revoked (0 when none was open).
          */
         delete: operations["linkRevokePairingCodes"];
         options?: never;
@@ -2485,7 +2485,7 @@ export interface paths {
         get?: never;
         /**
          * Change the link's policy, allowed sources or ownership
-         * @description policy: what EasyIMS may apply on its own. allowed_sources: where the link token works from. override=true: the core's administrator takes the IMS settings over (the IMS form unlocks; link writes get 409 link.overridden); override=false gives them back (EasyIMS's next sync plans its intent again). 404 link.not_linked without a link.
+         * @description policy: what EasyIMS may apply on its own. allowed_sources: where the link token works from. override=true: the core's administrator takes the IMS settings over (the IMS form unlocks; link writes get 409 link.overridden); override=false gives them back (EasyIMS's next sync plans its intent again). kind=easydns: allowed_sources only (422 link.invalid for policy or override). 404 link.not_linked without a link of that kind.
          */
         put: operations["putLinkSettings"];
         post?: never;
@@ -2504,7 +2504,7 @@ export interface paths {
         };
         /**
          * The core's link status and checks
-         * @description The heartbeat's answer without sending one: link_state, core revision and ETag, applied intent revision, pending changes, core status, the core-side checks (§7.2), drift, pending restart and core_build.
+         * @description The heartbeat's answer without sending one: link_state, core revision and ETag, applied intent revision, pending changes, core status, the core-side checks (§7.2), drift, pending restart and core_build. A link token gets its own link's (EasyDNS: with dns_revision and dns_etag); a session with config.read the link of kind (easyims by default).
          */
         get: operations["getLinkStatus"];
         put?: never;
@@ -2586,7 +2586,7 @@ export interface paths {
         put?: never;
         /**
          * Rotate the link token
-         * @description Link token. A new token with the same scopes and sources; the old one keeps working for 10 minutes.
+         * @description Link token (EasyIMS or EasyDNS). A new token with the same scopes and sources; the old one keeps working for 10 minutes.
          */
         post: operations["rotateLinkToken"];
         delete?: never;
@@ -2625,8 +2625,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Unlink from the EasyIMS side
-         * @description Link token. detach: 200 {state:unlinked}, the token is revoked at once (the next call gets 401 link.token_revoked with link_state=unlinked). remove: without acknowledge_impact 200 with the removal plan; with acknowledge_impact=disruptive and its expect 202 with the change; the token is revoked when it finishes.
+         * Unlink from the peer's side (EasyIMS or EasyDNS)
+         * @description Link token. detach: 200 {state:unlinked}, the token is revoked at once (the next call gets 401 link.token_revoked with link_state=unlinked). remove (EasyIMS): without acknowledge_impact 200 with the removal plan; with acknowledge_impact=disruptive and its expect 202 with the change; the token is revoked when it finishes. EasyDNS: every mode unlinks at once.
          */
         post: operations["linkUnpair"];
         delete?: never;
@@ -5658,6 +5658,8 @@ export interface components {
             edits?: "kept" | "merged" | "conflict" | "overwrite";
             language: string;
             modified: string;
+            /** @description Information about how the merge treated edits that are only comments or blank lines */
+            notes?: string[];
             original: string;
             path: string;
             /** @enum {string} */
@@ -8271,16 +8273,16 @@ export interface components {
             readonly $schema?: string;
             /**
              * Format: int64
-             * @description The revision of EasyIMS's current IMS manifest
+             * @description EasyIMS: the revision of its current IMS manifest. EasyDNS: 0 or absent
              * @example 17
              */
-            ims_revision: number;
+            ims_revision?: number;
             /**
              * Format: date-time
-             * @description EasyIMS's clock when it sent this (time.skew)
+             * @description The peer's clock when it sent this (time.skew)
              */
             sent_at: string;
-            /** @description EasyIMS's status: deployed, registered_ues, calls_active, rx, n5, bgp, dns_forward, checks[] (kept as sent and shown on the core's IMS card) */
+            /** @description The peer's status, kept as sent and shown on the core's IMS & voice page. EasyIMS: deployed, registered_ues, calls_active, rx, n5, bgp, dns_forward, checks[]; EasyDNS: its own summary (zones served, checks[]) */
             status?: {
                 [key: string]: unknown;
             };
@@ -8302,6 +8304,13 @@ export interface components {
             link_api: number[];
             /** @description The core is linked to an EasyIMS */
             linked: boolean;
+            /**
+             * @description The peer kinds the core is linked to (easyims, easydns): one link per kind
+             * @example [
+             *       "easyims"
+             *     ]
+             */
+            linked_kinds: string[];
             /** @description An unexpired pairing code exists */
             pairing_open: boolean;
             /** @example EasyOpen5GS */
@@ -8693,14 +8702,20 @@ export interface components {
              */
             readonly $schema?: string;
             /**
-             * @description host[:port] EasyIMS reaches this core at (in the pairing link); absent: the address this request came to
+             * @description host[:port] the peer reaches this core at (in the pairing link); absent: the address this request came to
              * @example core.example.net:8443
              */
             host?: string;
-            /** @description What EasyIMS may apply on its own; absent: auto_apply brief, no core approval, metrics shared */
+            /**
+             * @description The peer the code pairs: easyims (absent: the default) or easydns. Only that kind's POST /link/pair accepts it
+             * @example easyims
+             * @enum {string}
+             */
+            peer_kind?: "easyims" | "easydns";
+            /** @description EasyIMS only: what it may apply on its own; absent: auto_apply brief, no core approval, metrics shared. Ignored for EasyDNS (it applies nothing) */
             policy?: components["schemas"]["LinkPolicy"] | null;
             /**
-             * @description Optional scopes granted on top of link.peer: subscribers.read, subscribers.keys (SIM keys; off unless listed), subscribers.ims_access, core.restart_mobility. Absent: the defaults (all but subscribers.keys)
+             * @description Optional scopes granted on top of link.peer. EasyIMS: subscribers.read, subscribers.keys (SIM keys; off unless listed), subscribers.ims_access, core.restart_mobility; absent: the defaults (all but subscribers.keys). EasyDNS: dns.read, always granted
              * @example [
              *       "subscribers.read",
              *       "subscribers.ims_access",
@@ -8730,10 +8745,16 @@ export interface components {
             /** Format: date-time */
             expires_at: string;
             /**
-             * @description Paste on EasyIMS's Packet core page
+             * @description Paste on EasyIMS's Packet core page (EasyDNS: its core pairing; the link then ends in &kind=easydns)
              * @example eo5glink://core.example.net:8443?v=1&code=K7QF-9MZD-2WXC-HT4N-PV8R-6JLA&pin=sha256:3q2-7wQ9uYdM0kW1Z1o1n7b6q6m1e9cX0kq2b3b4d5c&exp=2026-12-17T08:15:00Z
              */
             pairing_link: string;
+            /**
+             * @description The peer the code pairs
+             * @example easyims
+             * @enum {string}
+             */
+            peer_kind: "easyims" | "easydns";
             /** @example sha256:3q2-7wQ9uYdM0kW1Z1o1n7b6q6m1e9cX0kq2b3b4d5c */
             pin: string;
             policy: components["schemas"]["LinkPolicy"];
@@ -8772,7 +8793,7 @@ export interface components {
              * @example K7QF-9MZD-2WXC-HT4N-PV8R-6JLA
              */
             code: string;
-            /** @description Optional: stored as the first intent; the answer then carries its plan */
+            /** @description EasyIMS only, optional: stored as the first intent; the answer then carries its plan */
             ims_manifest?: components["schemas"]["LinkIMSManifest"] | null;
             peer: components["schemas"]["LinkPeer"];
         };
@@ -8810,8 +8831,12 @@ export interface components {
         LinkPeer: {
             /** @example 2b7f1e0a-58e4-4f0f-8a5e-0d4b1f6c9e77 */
             instance_id: string;
-            /** @example easyims */
-            kind: string;
+            /**
+             * @description easyims or easydns: the pairing code's peer kind (a mismatch answers 401 link.code_invalid)
+             * @example easyims
+             * @enum {string}
+             */
+            kind: "easyims" | "easydns";
             /**
              * @example [
              *       1
@@ -8819,7 +8844,7 @@ export interface components {
              */
             link_api: number[];
             /**
-             * @description EasyIMS's name (its host name); the link's principal is link:<name>
+             * @description The peer's name (its host name); the link's principal is link:<name> (EasyDNS: link:dns-<name>)
              * @example ims.example.net
              */
             name: string;
@@ -9090,6 +9115,12 @@ export interface components {
              */
             link_state: "pairing" | "linked" | "subscribers_only" | "out_of_step" | "unreachable" | "overridden" | "unlinked";
             overridden: boolean;
+            /**
+             * @description The linked peer's kind
+             * @example easyims
+             * @enum {string}
+             */
+            peer_kind: "easyims" | "easydns";
             pending: components["schemas"]["LinkPendingView"];
             /** @description Changes running or waiting for the core's approval */
             pending_changes: components["schemas"]["LinkChangeSummary"][];
@@ -9169,7 +9200,7 @@ export interface components {
             /** @description remove: the reviewed plan's expect */
             expect?: string;
             /**
-             * @description detach: the core keeps its IMS settings (now managed by hand) and the token is revoked at once; remove: a plan that turns the IMS settings off (disruptive): sent without acknowledge_impact it is returned for review, with it the change runs and the token is revoked when it finishes
+             * @description detach: the core keeps its IMS settings (now managed by hand) and the token is revoked at once; remove: a plan that turns the IMS settings off (disruptive): sent without acknowledge_impact it is returned for review, with it the change runs and the token is revoked when it finishes. EasyDNS: every mode unlinks at once (it owns nothing on the core)
              * @example detach
              * @enum {string}
              */
@@ -9208,7 +9239,7 @@ export interface components {
             /** Format: date-time */
             created_at: string | null;
             intent: components["schemas"]["LinkIntentRef"] | null;
-            /** @description EasyIMS's last status report */
+            /** @description The peer's last status report */
             last_heartbeat: components["schemas"]["LinkHeartbeat"] | null;
             link_id?: string;
             overridden: boolean;
@@ -9219,6 +9250,12 @@ export interface components {
             pairing_expires_at: string | null;
             pairing_open: boolean;
             peer: components["schemas"]["LinkPeer"] | null;
+            /**
+             * @description The peer kind this view is about (GET /link?kind=)
+             * @example easyims
+             * @enum {string}
+             */
+            peer_kind: "easyims" | "easydns";
             policy: components["schemas"]["LinkPolicy"];
             scopes: string[];
             /** @enum {string} */
@@ -17159,7 +17196,10 @@ export interface operations {
     };
     getLink: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The link's peer kind: easyims (the default) or easydns */
+                kind?: "easyims" | "easydns";
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -17189,7 +17229,9 @@ export interface operations {
     deleteLink: {
         parameters: {
             query?: {
-                /** @description detach: keep the IMS settings (now managed by hand); remove: turn them off (a disruptive plan; review it first without acknowledge_impact) */
+                /** @description The link's peer kind: easyims (the default) or easydns */
+                kind?: "easyims" | "easydns";
+                /** @description detach: keep the IMS settings (now managed by hand); remove: turn them off (a disruptive plan; review it first without acknowledge_impact). EasyDNS: both just unlink */
                 mode?: "detach" | "remove";
                 /** @description remove: accept the removal's impact */
                 acknowledge_impact?: "" | "disruptive";
@@ -17357,7 +17399,10 @@ export interface operations {
     };
     runLinkChecks: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The link's peer kind: easyims (the default) or easydns */
+                kind?: "easyims" | "easydns";
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -17795,7 +17840,10 @@ export interface operations {
     };
     putLinkSettings: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The link's peer kind: easyims (the default) or easydns */
+                kind?: "easyims" | "easydns";
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -17828,7 +17876,10 @@ export interface operations {
     };
     getLinkStatus: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The link's peer kind: easyims (the default) or easydns */
+                kind?: "easyims" | "easydns";
+            };
             header?: never;
             path?: never;
             cookie?: never;

@@ -25,9 +25,9 @@ const (
 
 // Peer is the paired EasyIMS.
 type Peer struct {
-	Kind       string `json:"kind" example:"easyims"`
+	Kind       string `json:"kind" enum:"easyims,easydns" example:"easyims" doc:"easyims or easydns: the pairing code's peer kind (a mismatch answers 401 link.code_invalid)"`
 	InstanceID string `json:"instance_id" example:"2b7f1e0a-58e4-4f0f-8a5e-0d4b1f6c9e77"`
-	Name       string `json:"name" example:"ims.example.net" doc:"EasyIMS's name (its host name); the link's principal is link:<name>"`
+	Name       string `json:"name" example:"ims.example.net" doc:"The peer's name (its host name); the link's principal is link:<name> (EasyDNS: link:dns-<name>)"`
 	UIURL      string `json:"ui_url" example:"https://ims.example.net:8443/"`
 	Version    string `json:"version" example:"1.0.0"`
 	LinkAPI    []int  `json:"link_api" example:"[1]"`
@@ -79,7 +79,10 @@ type Link struct {
 
 // PairingCode is a minted, one-time pairing code (stored as a hash).
 type PairingCode struct {
-	Hash      []byte     `json:"-"`
+	Hash []byte `json:"-"`
+	// PeerKind is the peer the code pairs: easyims ("" in codes minted
+	// before peer kinds) or easydns.
+	PeerKind  string     `json:"peer_kind,omitempty"`
 	Scopes    []string   `json:"scopes"`
 	Policy    Policy     `json:"policy"`
 	ExpiresAt time.Time  `json:"expires_at"`
@@ -123,7 +126,9 @@ type ChangeRec struct {
 
 // Store keeps links, pairing codes and changes.
 type Store interface {
-	ActiveLink(ctx context.Context) (*Link, error)
+	// ActiveLink is the link of a peer kind that isn't unlinked (one per
+	// kind: an EasyIMS link and an EasyDNS link coexist).
+	ActiveLink(ctx context.Context, kind string) (*Link, error)
 	GetLink(ctx context.Context, id string) (*Link, error)
 	SaveLink(ctx context.Context, l *Link) error
 	PutCode(ctx context.Context, c *PairingCode) error
@@ -139,6 +144,35 @@ type Store interface {
 	// BumpManifest records the core manifest's content hash and returns
 	// its revision (increased when the hash changed).
 	BumpManifest(ctx context.Context, hash string) (int64, error)
+}
+
+// Peer kinds: the appliances that pair with this core.
+const (
+	PeerEasyIMS = "easyims"
+	PeerEasyDNS = "easydns"
+)
+
+// PeerKinds are the peer kinds, in the order the core lists their links.
+var PeerKinds = []string{PeerEasyIMS, PeerEasyDNS}
+
+// peerKind is a stored kind with the default ("": easyims, from before
+// peer kinds).
+func peerKind(k string) string {
+	if k == "" {
+		return PeerEasyIMS
+	}
+	return k
+}
+
+// kindOf is a link's peer kind.
+func kindOf(l *Link) string { return peerKind(l.Peer.Kind) }
+
+// peerTitle names a peer kind for people.
+func peerTitle(kind string) string {
+	if peerKind(kind) == PeerEasyDNS {
+		return "EasyDNS"
+	}
+	return "EasyIMS"
 }
 
 func newUUID() string {
@@ -167,9 +201,32 @@ func (s SQLStore) scanLink(row *sql.Row) (*Link, error) {
 	return l, json.Unmarshal(doc, l)
 }
 
-// ActiveLink is the link that isn't unlinked (nil, ErrNotFound: none).
-func (s SQLStore) ActiveLink(ctx context.Context) (*Link, error) {
-	return s.scanLink(s.DB.QueryRowContext(ctx, `SELECT doc FROM links WHERE state <> 'unlinked' ORDER BY created_at DESC LIMIT 1`))
+// ActiveLink is the kind's link that isn't unlinked (nil, ErrNotFound:
+// none). The kind is in the document: the few active rows are read and
+// filtered here.
+func (s SQLStore) ActiveLink(ctx context.Context, kind string) (*Link, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT doc FROM links WHERE state <> 'unlinked' ORDER BY created_at DESC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var doc []byte
+		if err := rows.Scan(&doc); err != nil {
+			return nil, err
+		}
+		l := &Link{}
+		if err := json.Unmarshal(doc, l); err != nil {
+			return nil, err
+		}
+		if kindOf(l) == peerKind(kind) {
+			return l, nil
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return nil, ErrNotFound
 }
 
 // GetLink returns a link by ID.
@@ -389,12 +446,12 @@ func clone[T any](v T) T {
 }
 
 // ActiveLink implements Store.
-func (m *MemStore) ActiveLink(_ context.Context) (*Link, error) {
+func (m *MemStore) ActiveLink(_ context.Context, kind string) (*Link, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	var best *Link
 	for _, l := range m.links {
-		if l.State != StateUnlinked && (best == nil || l.CreatedAt.After(best.CreatedAt)) {
+		if l.State != StateUnlinked && kindOf(&l) == peerKind(kind) && (best == nil || l.CreatedAt.After(best.CreatedAt)) {
 			c := clone(l)
 			best = &c
 		}

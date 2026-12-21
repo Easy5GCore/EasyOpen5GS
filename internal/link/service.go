@@ -146,13 +146,38 @@ func (s *Service) audit(ctx context.Context, action, actor string, details map[s
 	}
 }
 
-// active returns the active link (nil when none).
-func (s *Service) active(ctx context.Context) (*Link, error) {
-	l, err := s.d.Store.ActiveLink(ctx)
+// active returns a peer kind's active link (nil when none).
+func (s *Service) active(ctx context.Context, kind string) (*Link, error) {
+	l, err := s.d.Store.ActiveLink(ctx, peerKind(kind))
 	if errors.Is(err, ErrNotFound) {
 		return nil, nil
 	}
 	return l, err
+}
+
+// ActiveLink is a peer kind's active link (404 link.not_linked when none).
+func (s *Service) ActiveLink(ctx context.Context, kind string) (*Link, error) {
+	if !slices.Contains(PeerKinds, peerKind(kind)) {
+		return nil, &Error{Status: 422, Code: "link.invalid", Detail: "unknown peer kind",
+			Errors: []FieldError{{Location: "query.kind", Message: strings.Join(PeerKinds, " or "), Value: kind}}}
+	}
+	l, err := s.active(ctx, kind)
+	if err != nil {
+		return nil, err
+	}
+	if l == nil {
+		return nil, errf(404, "link.not_linked", "this core isn't linked to an %s", peerTitle(kind))
+	}
+	return l, nil
+}
+
+// principalName is a link's service account: link:<name> for EasyIMS,
+// link:dns-<name> for EasyDNS (so the two never share an account).
+func principalName(kind, name string) string {
+	if peerKind(kind) == PeerEasyDNS {
+		return "link:dns-" + name
+	}
+	return "link:" + name
 }
 
 // Owner says who owns the core's EasyIMS settings: "link:<id>" while a
@@ -160,7 +185,7 @@ func (s *Service) active(ctx context.Context) (*Link, error) {
 // "" without a link, or while the link has no IMS settings yet (EasyIMS
 // paired only to read subscribers: the IMS section stays editable).
 func (s *Service) Owner(ctx context.Context) string {
-	l, err := s.active(ctx)
+	l, err := s.active(ctx, PeerEasyIMS)
 	if err != nil || l == nil {
 		return ""
 	}
@@ -252,6 +277,7 @@ type Hello struct {
 	LinkAPI     []int    `json:"link_api" example:"[1]"`
 	PairingOpen bool     `json:"pairing_open" doc:"An unexpired pairing code exists"`
 	Linked      bool     `json:"linked" doc:"The core is linked to an EasyIMS"`
+	LinkedKinds []string `json:"linked_kinds" example:"[\"easyims\"]" doc:"The peer kinds the core is linked to (easyims, easydns): one link per kind"`
 	TLS         HelloTLS `json:"tls"`
 }
 
@@ -268,7 +294,7 @@ func (s *Service) Hello(ctx context.Context) (*Hello, error) {
 	if err != nil {
 		return nil, err
 	}
-	h := &Hello{Product: "EasyOpen5GS", InstanceID: id, LinkAPI: slices.Clone(APIVersions), TLS: HelloTLS{Mode: "none"}}
+	h := &Hello{Product: "EasyOpen5GS", InstanceID: id, LinkAPI: slices.Clone(APIVersions), LinkedKinds: []string{}, TLS: HelloTLS{Mode: "none"}}
 	codes, err := s.d.Store.OpenCodes(ctx, s.now())
 	if err != nil {
 		return nil, err
@@ -278,8 +304,11 @@ func (s *Service) Hello(ctx context.Context) (*Hello, error) {
 			h.PairingOpen = true
 		}
 	}
-	if l, err := s.active(ctx); err == nil && l != nil {
-		h.Linked = true
+	for _, k := range PeerKinds {
+		if l, err := s.active(ctx, k); err == nil && l != nil {
+			h.Linked = h.Linked || k == PeerEasyIMS
+			h.LinkedKinds = append(h.LinkedKinds, k)
+		}
 	}
 	if s.d.CAPEM != nil {
 		if ca, err := s.d.CAPEM(); err == nil {
@@ -295,15 +324,17 @@ func (s *Service) Hello(ctx context.Context) (*Hello, error) {
 
 // MintRequest asks for a pairing link.
 type MintRequest struct {
-	Scopes     []string `json:"scopes" required:"false" example:"[\"subscribers.read\",\"subscribers.ims_access\",\"core.restart_mobility\"]" doc:"Optional scopes granted on top of link.peer: subscribers.read, subscribers.keys (SIM keys; off unless listed), subscribers.ims_access, core.restart_mobility. Absent: the defaults (all but subscribers.keys)"`
-	Policy     *Policy  `json:"policy" required:"false" nullref:"true" doc:"What EasyIMS may apply on its own; absent: auto_apply brief, no core approval, metrics shared"`
+	PeerKind   string   `json:"peer_kind" required:"false" enum:"easyims,easydns" example:"easyims" doc:"The peer the code pairs: easyims (absent: the default) or easydns. Only that kind's POST /link/pair accepts it"`
+	Scopes     []string `json:"scopes" required:"false" example:"[\"subscribers.read\",\"subscribers.ims_access\",\"core.restart_mobility\"]" doc:"Optional scopes granted on top of link.peer. EasyIMS: subscribers.read, subscribers.keys (SIM keys; off unless listed), subscribers.ims_access, core.restart_mobility; absent: the defaults (all but subscribers.keys). EasyDNS: dns.read, always granted"`
+	Policy     *Policy  `json:"policy" required:"false" nullref:"true" doc:"EasyIMS only: what it may apply on its own; absent: auto_apply brief, no core approval, metrics shared. Ignored for EasyDNS (it applies nothing)"`
 	TTLMinutes int      `json:"ttl_minutes" required:"false" minimum:"0" maximum:"60" example:"15" doc:"How long the code is valid (1-60; 0 or absent: 15)"`
-	Host       string   `json:"host" required:"false" example:"core.example.net:8443" doc:"host[:port] EasyIMS reaches this core at (in the pairing link); absent: the address this request came to"`
+	Host       string   `json:"host" required:"false" example:"core.example.net:8443" doc:"host[:port] the peer reaches this core at (in the pairing link); absent: the address this request came to"`
 }
 
 // Minted is a pairing link.
 type Minted struct {
-	PairingLink string    `json:"pairing_link" example:"eo5glink://core.example.net:8443?v=1&code=K7QF-9MZD-2WXC-HT4N-PV8R-6JLA&pin=sha256:3q2-7wQ9uYdM0kW1Z1o1n7b6q6m1e9cX0kq2b3b4d5c&exp=2026-12-17T08:15:00Z" doc:"Paste on EasyIMS's Packet core page"`
+	PeerKind    string    `json:"peer_kind" enum:"easyims,easydns" example:"easyims" doc:"The peer the code pairs"`
+	PairingLink string    `json:"pairing_link" example:"eo5glink://core.example.net:8443?v=1&code=K7QF-9MZD-2WXC-HT4N-PV8R-6JLA&pin=sha256:3q2-7wQ9uYdM0kW1Z1o1n7b6q6m1e9cX0kq2b3b4d5c&exp=2026-12-17T08:15:00Z" doc:"Paste on EasyIMS's Packet core page (EasyDNS: its core pairing; the link then ends in &kind=easydns)"`
 	Code        string    `json:"code" example:"K7QF-9MZD-2WXC-HT4N-PV8R-6JLA" doc:"One-time code (shown once; stored as a hash)"`
 	Pin         string    `json:"pin" example:"sha256:3q2-7wQ9uYdM0kW1Z1o1n7b6q6m1e9cX0kq2b3b4d5c"`
 	URL         string    `json:"url" example:"https://core.example.net:8443"`
@@ -317,6 +348,10 @@ var DefaultScopes = []string{string(auth.PermSubscribersRead), string(auth.PermS
 
 var grantable = []string{string(auth.PermSubscribersRead), string(auth.PermSubscribersKeys), string(auth.PermSubscribersIMSAccess),
 	string(auth.PermCoreRestartMobility)}
+
+// DNSScopes are an EasyDNS link's scopes on top of link.peer: always all of
+// them.
+var DNSScopes = []string{string(auth.PermDNSRead)}
 
 func checkPolicy(p Policy) *Error {
 	switch p.AutoApply {
@@ -333,8 +368,21 @@ func checkPolicy(p Policy) *Error {
 // Mint makes a pairing link (POST /link/pairing-codes). host is where
 // the request came to (host[:port]).
 func (s *Service) Mint(ctx context.Context, in MintRequest, host, by string) (*Minted, error) {
+	kind := peerKind(in.PeerKind)
+	if !slices.Contains(PeerKinds, kind) {
+		return nil, &Error{Status: 422, Code: "link.invalid", Detail: "unknown peer kind",
+			Errors: []FieldError{{Location: "body.peer_kind", Message: strings.Join(PeerKinds, " or "), Value: in.PeerKind}}}
+	}
 	scopes := DefaultScopes
-	if in.Scopes != nil {
+	if kind == PeerEasyDNS {
+		for i, sc := range in.Scopes {
+			if sc != string(auth.PermLinkPeer) && !slices.Contains(DNSScopes, sc) {
+				return nil, &Error{Status: 422, Code: "link.invalid", Detail: "unknown scope for an EasyDNS link",
+					Errors: []FieldError{{Location: fmt.Sprintf("body.scopes[%d]", i), Message: strings.Join(DNSScopes, ", "), Value: sc}}}
+			}
+		}
+		scopes = DNSScopes
+	} else if in.Scopes != nil {
 		scopes = nil
 		for i, sc := range in.Scopes {
 			if sc == string(auth.PermLinkPeer) {
@@ -351,7 +399,7 @@ func (s *Service) Mint(ctx context.Context, in MintRequest, host, by string) (*M
 	}
 	scopes = append([]string{string(auth.PermLinkPeer)}, scopes...)
 	pol := DefaultPolicy
-	if in.Policy != nil {
+	if in.Policy != nil && kind == PeerEasyIMS {
 		pol = *in.Policy
 	}
 	if e := checkPolicy(pol); e != nil {
@@ -365,7 +413,7 @@ func (s *Service) Mint(ctx context.Context, in MintRequest, host, by string) (*M
 		host = in.Host
 	}
 	if host == "" {
-		return nil, errf(422, "link.invalid", "give the host EasyIMS reaches this core at")
+		return nil, errf(422, "link.invalid", "give the host the peer reaches this core at")
 	}
 	pin := ""
 	if s.d.CAPEM != nil {
@@ -378,15 +426,19 @@ func (s *Service) Mint(ctx context.Context, in MintRequest, host, by string) (*M
 	}
 	code := newCode()
 	now := s.now()
-	pc := &PairingCode{Hash: codeHash(code), Scopes: scopes, Policy: pol, ExpiresAt: now.Add(time.Duration(ttl) * time.Minute), CreatedAt: now, CreatedBy: by}
+	pc := &PairingCode{Hash: codeHash(code), PeerKind: kind, Scopes: scopes, Policy: pol, ExpiresAt: now.Add(time.Duration(ttl) * time.Minute), CreatedAt: now, CreatedBy: by}
 	if err := s.d.Store.PutCode(ctx, pc); err != nil {
 		return nil, err
 	}
 	_ = s.d.Store.PurgeCodes(ctx, now.Add(-24*time.Hour))
 	exp := pc.ExpiresAt.Format(time.RFC3339)
-	m := &Minted{Code: code, Pin: pin, URL: "https://" + host, ExpiresAt: pc.ExpiresAt, Scopes: scopes, Policy: pol,
+	m := &Minted{PeerKind: kind, Code: code, Pin: pin, URL: "https://" + host, ExpiresAt: pc.ExpiresAt, Scopes: scopes, Policy: pol,
 		PairingLink: "eo5glink://" + host + "?v=1&code=" + code + "&pin=" + pin + "&exp=" + exp}
-	s.audit(ctx, "link.pairing_code", by, map[string]any{"scopes": scopes, "policy": pol, "expires_at": exp}, nil)
+	if kind != PeerEasyIMS {
+		// EasyIMS's links are unchanged; others name their peer.
+		m.PairingLink += "&kind=" + kind
+	}
+	s.audit(ctx, "link.pairing_code", by, map[string]any{"peer_kind": kind, "scopes": scopes, "policy": pol, "expires_at": exp}, nil)
 	return m, nil
 }
 
@@ -426,7 +478,7 @@ func (s *Service) RevokeCodes(ctx context.Context, by string) (*RevokeResult, er
 type PairRequest struct {
 	Code        string       `json:"code" example:"K7QF-9MZD-2WXC-HT4N-PV8R-6JLA" doc:"The pairing link's code"`
 	Peer        Peer         `json:"peer"`
-	IMSManifest *IMSManifest `json:"ims_manifest" required:"false" nullref:"true" doc:"Optional: stored as the first intent; the answer then carries its plan"`
+	IMSManifest *IMSManifest `json:"ims_manifest" required:"false" nullref:"true" doc:"EasyIMS only, optional: stored as the first intent; the answer then carries its plan"`
 }
 
 // IntentRef identifies a stored intent.
@@ -484,7 +536,7 @@ func (s *Service) failAttempt(ctx context.Context) {
 	}
 }
 
-var errCodeInvalid = &Error{Status: 401, Code: "link.code_invalid", Detail: "the pairing code is wrong, expired or already used: make a new pairing link on EasyOpen5GS"}
+var errCodeInvalid = &Error{Status: 401, Code: "link.code_invalid", Detail: "the pairing code is wrong, expired, already used or for another kind of peer: make a new pairing link on EasyOpen5GS"}
 
 // Pair exchanges a pairing code for a link token (POST /link/pair). src is
 // the request's source address: the token is bound to it.
@@ -506,7 +558,7 @@ func (s *Service) Pair(ctx context.Context, in PairRequest, src string) (*PairRe
 			}
 		}
 		if !open {
-			return nil, errf(404, "link.pairing_closed", "pairing isn't open on this core: make a pairing link on EasyOpen5GS (IMS → Pair with EasyIMS)")
+			return nil, errf(404, "link.pairing_closed", "pairing isn't open on this core: make a pairing link on EasyOpen5GS (IMS & voice → Pair)")
 		}
 		s.failAttempt(ctx)
 		return nil, errCodeInvalid
@@ -516,7 +568,7 @@ func (s *Service) Pair(ctx context.Context, in PairRequest, src string) (*PairRe
 	}
 	// A retry within 10 minutes of the same pairing gets the same answer.
 	if pc.UsedAt != nil {
-		if pc.PeerInstance == in.Peer.InstanceID && now.Sub(*pc.UsedAt) < 10*time.Minute && len(pc.TokenSealed) > 0 && s.d.Sealer != nil {
+		if pc.PeerInstance == in.Peer.InstanceID && in.Peer.Kind == peerKind(pc.PeerKind) && now.Sub(*pc.UsedAt) < 10*time.Minute && len(pc.TokenSealed) > 0 && s.d.Sealer != nil {
 			tok, err := s.d.Sealer.Open("link.pair."+pc.LinkID, pc.TokenSealed)
 			if err == nil {
 				l, err := s.d.Store.GetLink(ctx, pc.LinkID)
@@ -533,20 +585,28 @@ func (s *Service) Pair(ctx context.Context, in PairRequest, src string) (*PairRe
 	// The peer.
 	p := in.Peer
 	var ferr []FieldError
-	if p.Kind != "easyims" {
-		ferr = append(ferr, FieldError{Location: "body.peer.kind", Message: "easyims", Value: p.Kind})
+	if !slices.Contains(PeerKinds, p.Kind) {
+		ferr = append(ferr, FieldError{Location: "body.peer.kind", Message: strings.Join(PeerKinds, " or "), Value: p.Kind})
 	}
 	if p.InstanceID == "" || len(p.InstanceID) > 64 {
-		ferr = append(ferr, FieldError{Location: "body.peer.instance_id", Message: "EasyIMS's instance ID (1-64 characters)"})
+		ferr = append(ferr, FieldError{Location: "body.peer.instance_id", Message: "the peer's instance ID (1-64 characters)"})
 	}
-	if !rePeerName.MatchString(p.Name) {
-		ferr = append(ferr, FieldError{Location: "body.peer.name", Message: "EasyIMS's host name: letters, digits, '.', '_' or '-' (at most 59)", Value: p.Name})
+	if !rePeerName.MatchString(p.Name) || len(principalName(p.Kind, p.Name)) > 64 {
+		ferr = append(ferr, FieldError{Location: "body.peer.name", Message: "the peer's host name: letters, digits, '.', '_' or '-' (at most 59; EasyDNS 55)", Value: p.Name})
+	}
+	if p.Kind == PeerEasyDNS && in.IMSManifest != nil {
+		ferr = append(ferr, FieldError{Location: "body.ims_manifest", Message: "EasyIMS only"})
 	}
 	if len(ferr) > 0 {
 		return nil, &Error{Status: 422, Code: "link.invalid", Detail: "the peer description is invalid", Errors: ferr}
 	}
+	// A code pairs the kind it was minted for: any other gets the same
+	// answer as a wrong code (the code stays usable by its own kind).
+	if p.Kind != peerKind(pc.PeerKind) {
+		return nil, errCodeInvalid
+	}
 	if !slices.Contains(p.LinkAPI, 1) {
-		return nil, &Error{Status: 422, Code: "link.schema_unsupported", Detail: "this core speaks link API 1; EasyIMS offers none of it"}
+		return nil, &Error{Status: 422, Code: "link.schema_unsupported", Detail: "this core speaks link API 1; the peer offers none of it"}
 	}
 	plans, err := s.d.Core.Plans(ctx)
 	if err != nil {
@@ -561,16 +621,16 @@ func (s *Service) Pair(ctx context.Context, in PairRequest, src string) (*PairRe
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	cur, err := s.active(ctx)
+	cur, err := s.active(ctx, p.Kind)
 	if err != nil {
 		return nil, err
 	}
 	if cur != nil && cur.Peer.InstanceID != p.InstanceID {
 		return nil, &Error{Status: 409, Code: "link.already_linked",
-			Detail: fmt.Sprintf("this core is linked to another EasyIMS (%s): unlink it there first", cur.Peer.Name)}
+			Detail: fmt.Sprintf("this core is linked to another %s (%s): unlink it there first", peerTitle(p.Kind), cur.Peer.Name)}
 	}
-	// The service principal (reused when the same EasyIMS pairs again).
-	name := "link:" + p.Name
+	// The service principal (reused when the same peer pairs again).
+	name := principalName(p.Kind, p.Name)
 	var principal uint64
 	if accts, err := s.d.Principals.ServiceAccounts(ctx); err == nil {
 		for _, a := range accts {
@@ -586,7 +646,11 @@ func (s *Service) Pair(ctx context.Context, in PairRequest, src string) (*PairRe
 		}
 	}
 	if principal == 0 {
-		principal, err = s.d.Principals.CreateServiceAccount(ctx, name, "EasyIMS link ("+p.Name+")", []string{auth.RoleIMSLink})
+		role := auth.RoleIMSLink
+		if p.Kind == PeerEasyDNS {
+			role = auth.RoleDNSLink
+		}
+		principal, err = s.d.Principals.CreateServiceAccount(ctx, name, peerTitle(p.Kind)+" link ("+p.Name+")", []string{role})
 		if err != nil {
 			return nil, err
 		}
@@ -599,7 +663,7 @@ func (s *Service) Pair(ctx context.Context, in PairRequest, src string) (*PairRe
 	for _, sc := range pc.Scopes {
 		perms = append(perms, auth.Permission(sc))
 	}
-	tok, err := s.d.Principals.CreateToken(ctx, principal, "EasyIMS link", auth.TokenOptions{Perms: perms, LinkScopes: true, AllowedSources: sources})
+	tok, err := s.d.Principals.CreateToken(ctx, principal, peerTitle(p.Kind)+" link", auth.TokenOptions{Perms: perms, LinkScopes: true, AllowedSources: sources})
 	if err != nil {
 		return nil, err
 	}
@@ -637,7 +701,7 @@ func (s *Service) Pair(ctx context.Context, in PairRequest, src string) (*PairRe
 		}
 		l, _ = s.d.Store.GetLink(ctx, l.ID)
 	}
-	s.audit(ctx, "link.pair", name, map[string]any{"link_id": l.ID, "peer": p.Name, "peer_instance": p.InstanceID, "scopes": l.Scopes,
+	s.audit(ctx, "link.pair", name, map[string]any{"link_id": l.ID, "peer_kind": p.Kind, "peer": p.Name, "peer_instance": p.InstanceID, "scopes": l.Scopes,
 		"allowed_sources": sources}, nil)
 	return s.pairResult(ctx, l, tok.Token, plan, warns)
 }
@@ -690,15 +754,22 @@ func (s *Service) checkManifest(m IMSManifest, plans *provision.Plans) *Error {
 	return nil
 }
 
-// LinkFor returns the active link of a link principal (401
-// link.token_revoked when it has none).
+// LinkFor returns the active link of a link principal, whatever its peer
+// kind (401 link.token_revoked when it has none).
 func (s *Service) LinkFor(ctx context.Context, principalID uint64) (*Link, error) {
-	l, err := s.active(ctx)
-	if err != nil {
-		return nil, err
+	var l *Link
+	for _, k := range PeerKinds {
+		cur, err := s.active(ctx, k)
+		if err != nil {
+			return nil, err
+		}
+		if cur != nil && cur.PrincipalID == principalID {
+			l = cur
+			break
+		}
 	}
-	if l == nil || l.PrincipalID != principalID {
-		return nil, &Error{Status: 401, Code: "link.token_revoked", Detail: "this EasyIMS is not linked to the core (unlinked)", LinkState: StateUnlinked}
+	if l == nil {
+		return nil, &Error{Status: 401, Code: "link.token_revoked", Detail: "this EasyIMS or EasyDNS is not linked to the core (unlinked)", LinkState: StateUnlinked}
 	}
 	// The pairing retry window ends at the token's first use.
 	s.forgetSealed(ctx, l.ID)
@@ -767,7 +838,7 @@ func (s *Service) putIntentLocked(ctx context.Context, l *Link, m IMSManifest, _
 		if err := s.d.Store.SaveLink(ctx, l); err != nil {
 			return nil, err
 		}
-		s.audit(ctx, "link.intent", "link:"+l.Peer.Name, map[string]any{"link_id": l.ID, "revision": m.Revision}, nil)
+		s.audit(ctx, "link.intent", principalName(kindOf(l), l.Peer.Name), map[string]any{"link_id": l.ID, "revision": m.Revision}, nil)
 	}
 	out := &IntentResult{Intent: IntentRef{Revision: m.Revision, ETag: etag, StoredAt: *l.IntentStoredAt}}
 	if !plans.Deployed || plans.Applied == nil {

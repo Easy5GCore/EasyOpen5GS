@@ -416,7 +416,7 @@ func (r *rig) pair(t *testing.T, src string, m *IMSManifest) *PairResult {
 
 func (r *rig) link(t *testing.T) *Link {
 	t.Helper()
-	l, err := r.store.ActiveLink(context.Background())
+	l, err := r.store.ActiveLink(context.Background(), PeerEasyIMS)
 	if err != nil {
 		t.Fatal(err)
 	}

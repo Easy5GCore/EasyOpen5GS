@@ -16,11 +16,13 @@ import (
 	"github.com/Easy5GCore/EasyOpen5GS/internal/nfstatus"
 )
 
-// The EasyIMS link API (/link/*): EasyIMS pairs with the core, sends its
-// IMS manifest (the intent), reads the core manifest and applies the
-// plan through the core's normal preview → job → history pipeline. The
-// core's administrator mints the pairing link and may approve, override
-// or unlink. Every response is Cache-Control: no-store.
+// The link API (/link/*): EasyIMS pairs with the core, sends its IMS
+// manifest (the intent), reads the core manifest and applies the plan
+// through the core's normal preview → job → history pipeline. EasyDNS
+// pairs the same way, beside it (one link per peer kind), and only reads:
+// the core and DNS manifests. The core's administrator mints the pairing
+// links and may approve, override or unlink. Every response is
+// Cache-Control: no-store.
 
 var linkTags = []string{"link"}
 
@@ -48,8 +50,8 @@ func (s *Server) linkSvc() (*link.Service, error) {
 	return s.d.Link, nil
 }
 
-// linkPeer requires the EasyIMS link's token and returns the link it
-// belongs to.
+// linkPeer requires a link's token (EasyIMS or EasyDNS) and returns the
+// link it belongs to.
 func (s *Server) linkPeer(ctx context.Context) (*link.Link, error) {
 	p, err := require(ctx, auth.PermLinkPeer)
 	if err != nil {
@@ -65,6 +67,23 @@ func (s *Server) linkPeer(ctx context.Context) (*link.Link, error) {
 	}
 	return l, nil
 }
+
+// imsPeer requires the EasyIMS link's token: an EasyDNS link's gets 403
+// link.scope_missing (it may call hello, heartbeat, status, token rotate,
+// unpair, manifest and dns only).
+func (s *Server) imsPeer(ctx context.Context) (*link.Link, error) {
+	l, err := s.linkPeer(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if l.Peer.Kind == link.PeerEasyDNS {
+		return nil, errNotForDNS
+	}
+	return l, nil
+}
+
+var errNotForDNS = problem(http.StatusForbidden, "link.scope_missing",
+	"an EasyIMS operation: the EasyDNS link's token may call hello, heartbeat, status, token rotate, unpair, manifest and dns only")
 
 // scopeMissing is the 403 for a link token without a scope.
 func scopeMissing(err error, scope auth.Permission) error {
@@ -89,20 +108,29 @@ func (s *Server) linkOrRead(ctx context.Context) (*link.Link, error) {
 	return nil, nil
 }
 
-// activeLink is the active link for a core-side caller (404 when none).
-func (s *Server) activeLink(ctx context.Context, svc *link.Service) (*link.Link, error) {
-	v, err := svc.View(ctx)
-	if err != nil {
-		return nil, s.linkErr(err)
+// imsOrRead: the EasyIMS link's token, or a session with config.read.
+func (s *Server) imsOrRead(ctx context.Context) (*link.Link, error) {
+	l, err := s.linkOrRead(ctx)
+	if err == nil && l != nil && l.Peer.Kind == link.PeerEasyDNS {
+		return nil, errNotForDNS
 	}
-	if v.LinkID == "" {
-		return nil, problem(http.StatusNotFound, "link.not_linked", "this core isn't linked to an EasyIMS")
-	}
-	l, err := svc.LinkByID(ctx, v.LinkID)
+	return l, err
+}
+
+// activeLink is a peer kind's active link for a core-side caller ("":
+// EasyIMS; 404 link.not_linked when none).
+func (s *Server) activeLink(ctx context.Context, svc *link.Service, kind string) (*link.Link, error) {
+	l, err := svc.ActiveLink(ctx, kind)
 	if err != nil {
 		return nil, s.linkErr(err)
 	}
 	return l, nil
+}
+
+// KindQuery picks the peer kind a core-side call is about (exported: huma
+// reads the query parameters of embedded structs only when exported).
+type KindQuery struct {
+	Kind string `query:"kind" enum:"easyims,easydns" default:"easyims" doc:"The link's peer kind: easyims (the default) or easydns"`
 }
 
 // requestHost is the host[:port] the request came to.
@@ -129,9 +157,9 @@ func (s *Server) registerLink() {
 		Body *link.Hello
 	}
 	huma.Register(s.api, huma.Operation{OperationID: "linkHello", Method: http.MethodGet, Path: "/link/hello", Tags: linkTags,
-		Summary: "Greet EasyIMS before pairing (public)",
-		Description: "Public. Product, instance ID, supported link API versions and the appliance CA (PEM) with its pin, so EasyIMS can " +
-			"verify the pairing link's pin before it sends the code. No version string (no unauthenticated fingerprinting).",
+		Summary: "Greet EasyIMS or EasyDNS before pairing (public)",
+		Description: "Public. Product, instance ID, supported link API versions, the peer kinds linked, and the appliance CA (PEM) with its " +
+			"pin, so the peer can verify the pairing link's pin before it sends the code. No version string (no unauthenticated fingerprinting).",
 		Security: []map[string][]string{}},
 		func(ctx context.Context, _ *struct{}) (*helloOut, error) {
 			svc, err := s.linkSvc()
@@ -159,8 +187,9 @@ func (s *Server) registerLink() {
 		Description: "Public; the one-time code is the credential. Answers 201 with the link token (bound to the request's source " +
 			"address, scoped to /link/*), the core manifest, and, when ims_manifest is sent, the stored intent and its plan. A retry " +
 			"by the same EasyIMS instance within 10 minutes returns the same answer. Errors: 401 link.code_invalid (wrong, expired, " +
-			"used or burnt: one uniform answer), 404 link.pairing_closed, 409 link.already_linked, 422 link.invalid or " +
-			"link.schema_unsupported, 429 link.rate_limited (10 per minute per address; Retry-After). Five wrong codes burn every open code.",
+			"used, burnt or minted for another peer kind: one uniform answer), 404 link.pairing_closed, 409 link.already_linked (one link " +
+			"per peer kind: an EasyIMS and an EasyDNS link coexist), 422 link.invalid or link.schema_unsupported, 429 link.rate_limited " +
+			"(10 per minute per address; Retry-After). Five wrong codes burn every open code. peer.kind must equal the code's peer_kind.",
 		DefaultStatus: http.StatusCreated, Security: []map[string][]string{}},
 		func(ctx context.Context, in *pairIn) (*pairOut, error) {
 			svc, err := s.linkSvc()
@@ -183,11 +212,12 @@ func (s *Server) registerLink() {
 		Body *link.Minted
 	}
 	huma.Register(s.api, huma.Operation{OperationID: "linkMintPairingCode", Method: http.MethodPost, Path: "/link/pairing-codes", Tags: linkTags,
-		Summary: "Make a pairing link for EasyIMS",
-		Description: "The core's administrator mints a one-time pairing link (eo5glink://host?v=1&code=…&pin=sha256:…&exp=…) to paste " +
-			"on EasyIMS. It carries the scopes the link token gets (link.peer plus the ones listed) and the policy (what EasyIMS may " +
-			"apply without a person). The code is shown once and stored as a hash; it expires after ttl_minutes (default 15). " +
-			"Errors: 409 link.no_appliance_ca, 422 link.invalid.",
+		Summary: "Make a pairing link for EasyIMS or EasyDNS",
+		Description: "The core's administrator mints a one-time pairing link (eo5glink://host?v=1&code=…&pin=sha256:…&exp=…, EasyDNS: " +
+			"…&kind=easydns) to paste on the peer. peer_kind (easyims, the default, or easydns) is the only kind it pairs. It carries " +
+			"the scopes the link token gets (link.peer plus the ones listed; EasyDNS: dns.read, always) and, for EasyIMS, the policy " +
+			"(what it may apply without a person). The code is shown once and stored as a hash; it expires after ttl_minutes (default " +
+			"15). Errors: 409 link.no_appliance_ca, 422 link.invalid.",
 		DefaultStatus: http.StatusCreated},
 		func(ctx context.Context, in *mintIn) (*mintOut, error) {
 			if _, err := require(ctx, auth.PermLinkManage); err != nil {
@@ -210,8 +240,9 @@ func (s *Server) registerLink() {
 	}
 	huma.Register(s.api, huma.Operation{OperationID: "linkRevokePairingCodes", Method: http.MethodDelete, Path: "/link/pairing-codes", Tags: linkTags,
 		Summary: "Revoke the open pairing links",
-		Description: "Every unused, unexpired pairing code stops working at once (EasyIMS then gets 401 link.code_invalid). A link already " +
-			"made with a code is not affected: unlink it with DELETE /link. 200 with the number revoked (0 when none was open)."},
+		Description: "Every unused, unexpired pairing code of every peer kind stops working at once (the peer then gets 401 " +
+			"link.code_invalid). A link already made with a code is not affected: unlink it with DELETE /link. 200 with the number " +
+			"revoked (0 when none was open)."},
 		func(ctx context.Context, _ *struct{}) (*revokeOut, error) {
 			if _, err := require(ctx, auth.PermLinkManage); err != nil {
 				return nil, err
@@ -232,10 +263,11 @@ func (s *Server) registerLink() {
 		Body *link.LinkView
 	}
 	huma.Register(s.api, huma.Operation{OperationID: "getLink", Method: http.MethodGet, Path: "/link", Tags: linkTags,
-		Summary: "The EasyIMS link as the core's IMS card shows it",
-		Description: "State (pairing, linked, subscribers_only, out_of_step, unreachable, overridden, unlinked), the peer, scopes, policy, allowed " +
-			"sources, the stored intent, the core's status and checks, EasyIMS's last heartbeat and the newest changes."},
-		func(ctx context.Context, _ *struct{}) (*viewOut, error) {
+		Summary: "A link as the core's IMS & voice page shows it",
+		Description: "The link of a peer kind (kind=easyims, the default, or easydns): state (pairing, linked, subscribers_only, " +
+			"out_of_step, unreachable, overridden, unlinked), the peer, scopes, policy, allowed sources, the stored intent, the core's " +
+			"status and checks, the peer's last heartbeat and the newest changes. pairing: a code of that kind is open."},
+		func(ctx context.Context, in *KindQuery) (*viewOut, error) {
 			if _, err := require(ctx, auth.PermConfigRead); err != nil {
 				return nil, err
 			}
@@ -243,7 +275,7 @@ func (s *Server) registerLink() {
 			if err != nil {
 				return nil, err
 			}
-			v, err := svc.View(ctx)
+			v, err := svc.View(ctx, in.Kind)
 			if err != nil {
 				return nil, s.linkErr(err)
 			}
@@ -251,13 +283,15 @@ func (s *Server) registerLink() {
 		})
 
 	type settingsIn struct {
+		KindQuery
 		Body link.Settings
 	}
 	huma.Register(s.api, huma.Operation{OperationID: "putLinkSettings", Method: http.MethodPut, Path: "/link/settings", Tags: linkTags,
 		Summary: "Change the link's policy, allowed sources or ownership",
 		Description: "policy: what EasyIMS may apply on its own. allowed_sources: where the link token works from. override=true: the " +
 			"core's administrator takes the IMS settings over (the IMS form unlocks; link writes get 409 link.overridden); " +
-			"override=false gives them back (EasyIMS's next sync plans its intent again). 404 link.not_linked without a link."},
+			"override=false gives them back (EasyIMS's next sync plans its intent again). kind=easydns: allowed_sources only (422 " +
+			"link.invalid for policy or override). 404 link.not_linked without a link of that kind."},
 		func(ctx context.Context, in *settingsIn) (*viewOut, error) {
 			if _, err := require(ctx, auth.PermLinkManage); err != nil {
 				return nil, err
@@ -266,13 +300,13 @@ func (s *Server) registerLink() {
 			if err != nil {
 				return nil, err
 			}
-			if _, err := svc.UpdateSettings(ctx, in.Body, actorOf(ctx)); err != nil {
+			if _, err := svc.UpdateSettings(ctx, in.Kind, in.Body, actorOf(ctx)); err != nil {
 				if le := (*link.Error)(nil); errors.As(err, &le) && le.Code == "not_found" {
-					return nil, problem(http.StatusNotFound, "link.not_linked", "this core isn't linked to an EasyIMS")
+					return nil, problem(http.StatusNotFound, "link.not_linked", "this core isn't linked to that peer")
 				}
 				return nil, s.linkErr(err)
 			}
-			v, err := svc.View(ctx)
+			v, err := svc.View(ctx, in.Kind)
 			if err != nil {
 				return nil, s.linkErr(err)
 			}
@@ -280,7 +314,8 @@ func (s *Server) registerLink() {
 		})
 
 	type deleteIn struct {
-		Mode              string `query:"mode" enum:"detach,remove" default:"detach" doc:"detach: keep the IMS settings (now managed by hand); remove: turn them off (a disruptive plan; review it first without acknowledge_impact)"`
+		KindQuery
+		Mode              string `query:"mode" enum:"detach,remove" default:"detach" doc:"detach: keep the IMS settings (now managed by hand); remove: turn them off (a disruptive plan; review it first without acknowledge_impact). EasyDNS: both just unlink"`
 		AcknowledgeImpact string `query:"acknowledge_impact" enum:",disruptive" doc:"remove: accept the removal's impact"`
 		Expect            string `query:"expect" doc:"remove: the reviewed plan's expect"`
 	}
@@ -296,10 +331,11 @@ func (s *Server) registerLink() {
 		return http.StatusOK
 	}
 	huma.Register(s.api, huma.Operation{OperationID: "deleteLink", Method: http.MethodDelete, Path: "/link", Tags: linkTags,
-		Summary: "Unlink EasyIMS from the core side",
-		Description: "detach (default): 200 {state:unlinked}; the link token is revoked at once and the IMS settings stay as ordinary " +
-			"settings. remove without acknowledge_impact: 200 with the removal plan; with acknowledge_impact=disruptive and the " +
-			"plan's expect: 202 with the change (the token is revoked when it finishes). 404 link.not_linked when not linked."},
+		Summary: "Unlink EasyIMS or EasyDNS from the core side",
+		Description: "kind=easyims (the default): detach (default): 200 {state:unlinked}; the link token is revoked at once and the IMS " +
+			"settings stay as ordinary settings. remove without acknowledge_impact: 200 with the removal plan; with " +
+			"acknowledge_impact=disruptive and the plan's expect: 202 with the change (the token is revoked when it finishes). " +
+			"kind=easydns: 200 {state:unlinked}, the token is revoked at once. 404 link.not_linked when not linked."},
 		func(ctx context.Context, in *deleteIn) (*unpairOut, error) {
 			if _, err := require(ctx, auth.PermLinkManage); err != nil {
 				return nil, err
@@ -308,7 +344,7 @@ func (s *Server) registerLink() {
 			if err != nil {
 				return nil, err
 			}
-			l, err := s.activeLink(ctx, svc)
+			l, err := s.activeLink(ctx, svc, in.Kind)
 			if err != nil {
 				return nil, err
 			}
@@ -387,9 +423,9 @@ func (s *Server) registerLink() {
 	}
 	huma.Register(s.api, huma.Operation{OperationID: "listLinkChanges", Method: http.MethodGet, Path: "/link/changes", Tags: linkTags,
 		Summary:     "Link changes, newest first",
-		Description: "The link token or a session with config.read. Filter by intent_revision to find the change a lost apply reply started."},
+		Description: "The EasyIMS link token or a session with config.read (the EasyIMS link's changes). Filter by intent_revision to find the change a lost apply reply started."},
 		func(ctx context.Context, in *changesIn) (*changesOut, error) {
-			l, err := s.linkOrRead(ctx)
+			l, err := s.imsOrRead(ctx)
 			if err != nil {
 				return nil, err
 			}
@@ -404,9 +440,9 @@ func (s *Server) registerLink() {
 		Summary: "One link change with its job",
 		Description: "status: pending_approval, running, succeeded, failed, rolled_back, partial, rejected or expired (a pending approval " +
 			"expires after 24 h). core_version_id is the core version the deployment recorded (History). draft_rebase says how the " +
-			"administrator's draft was brought in line (ok, not_needed, conflict)."},
+			"administrator's draft was brought in line (ok, not_needed, conflict). The EasyIMS link token or a session with config.read."},
 		func(ctx context.Context, in *changeIDPath) (*changeOut, error) {
-			l, err := s.linkOrRead(ctx)
+			l, err := s.imsOrRead(ctx)
 			if err != nil {
 				return nil, err
 			}
@@ -428,7 +464,7 @@ func (s *Server) registerLink() {
 	}
 	huma.Register(s.api, huma.Operation{OperationID: "getLinkManifest", Method: http.MethodGet, Path: "/link/manifest", Tags: linkTags,
 		Summary: "The core manifest (what EasyIMS derives its half from)",
-		Description: "The link token or a session with config.read. Domains, DNS zones and delegations, Rx (PCRF), N5 (SCP/PCF), HSS, " +
+		Description: "A link token (EasyIMS or EasyDNS) or a session with config.read. Domains, DNS zones and delegations, Rx (PCRF), N5 (SCP/PCF), HSS, " +
 			"DNNs with pools and NAT exemption, BGP, egress sources, capabilities, metrics URLs, core_build and pending restarts. " +
 			"revision increases whenever the content changes. If-None-Match with the ETag answers 304."},
 		func(ctx context.Context, in *manifestIn) (*manifestOut, error) {
@@ -455,14 +491,14 @@ func (s *Server) registerLink() {
 	}
 	huma.Register(s.api, huma.Operation{OperationID: "getLinkIMS", Method: http.MethodGet, Path: "/link/ims", Tags: linkTags,
 		Summary:     "The stored IMS manifest (intent) with its current plan",
-		Description: "The link token or a session with config.read. plan is null when the core already matches (in_sync) or no intent is stored."},
+		Description: "The EasyIMS link token or a session with config.read. plan is null when the core already matches (in_sync) or no intent is stored."},
 		func(ctx context.Context, in *intentGetIn) (*intentOut, error) {
-			l, err := s.linkOrRead(ctx)
+			l, err := s.imsOrRead(ctx)
 			if err != nil {
 				return nil, err
 			}
 			if l == nil {
-				if l, err = s.activeLink(ctx, s.d.Link); err != nil {
+				if l, err = s.activeLink(ctx, s.d.Link, link.PeerEasyIMS); err != nil {
 					return nil, err
 				}
 			}
@@ -480,14 +516,15 @@ func (s *Server) registerLink() {
 	huma.Register(s.api, huma.Operation{OperationID: "getLinkStatus", Method: http.MethodGet, Path: "/link/status", Tags: linkTags,
 		Summary: "The core's link status and checks",
 		Description: "The heartbeat's answer without sending one: link_state, core revision and ETag, applied intent revision, pending " +
-			"changes, core status, the core-side checks (§7.2), drift, pending restart and core_build."},
-		func(ctx context.Context, _ *struct{}) (*statusOut, error) {
+			"changes, core status, the core-side checks (§7.2), drift, pending restart and core_build. A link token gets its own " +
+			"link's (EasyDNS: with dns_revision and dns_etag); a session with config.read the link of kind (easyims by default)."},
+		func(ctx context.Context, in *KindQuery) (*statusOut, error) {
 			l, err := s.linkOrRead(ctx)
 			if err != nil {
 				return nil, err
 			}
 			if l == nil {
-				if l, err = s.activeLink(ctx, s.d.Link); err != nil {
+				if l, err = s.activeLink(ctx, s.d.Link, in.Kind); err != nil {
 					return nil, err
 				}
 			}
@@ -500,9 +537,9 @@ func (s *Server) registerLink() {
 
 	huma.Register(s.api, huma.Operation{OperationID: "runLinkChecks", Method: http.MethodPost, Path: "/link/checks/run", Tags: linkTags,
 		Summary:     "Run the core-side link checks now",
-		Description: "Same answer as GET /link/status, computed now. At most one run per 10 s (429 link.rate_limited with Retry-After)."},
-		func(ctx context.Context, _ *struct{}) (*statusOut, error) {
-			l, err := s.linkOrRead(ctx)
+		Description: "Same answer as GET /link/status, computed now. The EasyIMS link token, or a session with config.read for the link of kind (easyims by default). At most one run per 10 s (429 link.rate_limited with Retry-After)."},
+		func(ctx context.Context, in *KindQuery) (*statusOut, error) {
+			l, err := s.imsOrRead(ctx)
 			if err != nil {
 				return nil, err
 			}
@@ -514,7 +551,7 @@ func (s *Server) registerLink() {
 			checksRun.last = time.Now()
 			checksRun.Unlock()
 			if l == nil {
-				if l, err = s.activeLink(ctx, s.d.Link); err != nil {
+				if l, err = s.activeLink(ctx, s.d.Link, in.Kind); err != nil {
 					return nil, err
 				}
 			}
@@ -546,7 +583,7 @@ func (s *Server) registerLink() {
 			"link.core_not_deployed stores the intent but plans nothing yet; 409 link.overridden while the core's administrator " +
 			"manages the IMS settings."},
 		func(ctx context.Context, in *putIntentIn) (*putIntentOut, error) {
-			l, err := s.linkPeer(ctx)
+			l, err := s.imsPeer(ctx)
 			if err != nil {
 				return nil, err
 			}
@@ -570,7 +607,7 @@ func (s *Server) registerLink() {
 		Description: "Link token. The same plan PUT /link/ims would return, nothing stored: EasyIMS shows the core-side impact in its own " +
 			"IMS setup review before deploying."},
 		func(ctx context.Context, in *previewIn) (*previewOut, error) {
-			l, err := s.linkPeer(ctx)
+			l, err := s.imsPeer(ctx)
 			if err != nil {
 				return nil, err
 			}
@@ -595,7 +632,7 @@ func (s *Server) registerLink() {
 			"409 link.plan_has_errors, link.busy (Retry-After), link.no_intent, link.overridden.",
 		DefaultStatus: http.StatusAccepted},
 		func(ctx context.Context, in *applyIn) (*applyOut, error) {
-			l, err := s.linkPeer(ctx)
+			l, err := s.imsPeer(ctx)
 			if err != nil {
 				return nil, err
 			}
@@ -614,9 +651,10 @@ func (s *Server) registerLink() {
 		Body link.HeartbeatRequest
 	}
 	huma.Register(s.api, huma.Operation{OperationID: "linkHeartbeat", Method: http.MethodPost, Path: "/link/heartbeat", Tags: linkTags,
-		Summary: "EasyIMS's status exchange (every 60 s)",
-		Description: "Link token. Records EasyIMS's revision and status (shown on the core's IMS card; time.skew from sent_at) and " +
-			"answers with the core's status: when core_revision changed, GET /link/manifest."},
+		Summary: "The peer's status exchange (every 60 s)",
+		Description: "Link token (EasyIMS or EasyDNS). Records the peer's revision and status (shown on the core's IMS & voice page; " +
+			"time.skew from sent_at) and answers with the core's status: when core_revision changed, GET /link/manifest; for EasyDNS, " +
+			"when dns_revision changed, GET /link/dns."},
 		func(ctx context.Context, in *heartbeatIn) (*statusOut, error) {
 			l, err := s.linkPeer(ctx)
 			if err != nil {
@@ -635,7 +673,7 @@ func (s *Server) registerLink() {
 	}
 	huma.Register(s.api, huma.Operation{OperationID: "rotateLinkToken", Method: http.MethodPost, Path: "/link/token/rotate", Tags: linkTags,
 		Summary:     "Rotate the link token",
-		Description: "Link token. A new token with the same scopes and sources; the old one keeps working for 10 minutes."},
+		Description: "Link token (EasyIMS or EasyDNS). A new token with the same scopes and sources; the old one keeps working for 10 minutes."},
 		func(ctx context.Context, _ *struct{}) (*rotateOut, error) {
 			l, err := s.linkPeer(ctx)
 			if err != nil {
@@ -652,10 +690,11 @@ func (s *Server) registerLink() {
 		Body link.UnpairRequest
 	}
 	huma.Register(s.api, huma.Operation{OperationID: "linkUnpair", Method: http.MethodPost, Path: "/link/unpair", Tags: linkTags,
-		Summary: "Unlink from the EasyIMS side",
+		Summary: "Unlink from the peer's side (EasyIMS or EasyDNS)",
 		Description: "Link token. detach: 200 {state:unlinked}, the token is revoked at once (the next call gets 401 link.token_revoked " +
-			"with link_state=unlinked). remove: without acknowledge_impact 200 with the removal plan; with " +
-			"acknowledge_impact=disruptive and its expect 202 with the change; the token is revoked when it finishes."},
+			"with link_state=unlinked). remove (EasyIMS): without acknowledge_impact 200 with the removal plan; with " +
+			"acknowledge_impact=disruptive and its expect 202 with the change; the token is revoked when it finishes. EasyDNS: every " +
+			"mode unlinks at once."},
 		func(ctx context.Context, in *unpairIn) (*unpairOut, error) {
 			l, err := s.linkPeer(ctx)
 			if err != nil {
@@ -683,7 +722,7 @@ func (s *Server) registerLink() {
 		Description: "Link token with subscribers.read. IMSI, MSISDN, DNNs, key type and a per-link HMAC digest that changes with the " +
 			"subscriber (never reveals keys). Cursor paging. 503 link.subscribers_unavailable (Retry-After) when MongoDB is down."},
 		func(ctx context.Context, in *subsIn) (*subsOut, error) {
-			l, err := s.linkPeer(ctx)
+			l, err := s.imsPeer(ctx)
 			if err != nil {
 				return nil, err
 			}
@@ -710,7 +749,7 @@ func (s *Server) registerLink() {
 			"GET /core/ue-lookup does for the core's own users. Matches a session's IPv4 address, or an IPv6 address inside its /64. " +
 			"404 when no session holds the address; 403 link.scope_missing without subscribers.read."},
 		func(ctx context.Context, in *ueLookupIn) (*ueLookupOut, error) {
-			if _, err := s.linkPeer(ctx); err != nil {
+			if _, err := s.imsPeer(ctx); err != nil {
 				return nil, err
 			}
 			if _, err := require(ctx, auth.PermSubscribersRead); err != nil {
@@ -736,7 +775,7 @@ func (s *Server) registerLink() {
 		Description: "Link token with subscribers.keys (granted only when the pairing link lists it). K, OPc, OP and AMF per IMSI; " +
 			"unknown IMSIs in missing. Every IMSI is audited."},
 		func(ctx context.Context, in *keysIn) (*keysOut, error) {
-			l, err := s.linkPeer(ctx)
+			l, err := s.imsPeer(ctx)
 			if err != nil {
 				return nil, err
 			}
@@ -764,7 +803,7 @@ func (s *Server) registerLink() {
 			"(QCI 9, ARP 8). Idempotent. Restarts nothing: restart_required stays true until POST /link/core/restart-mobility ran " +
 			"(Open5GS's MME and AMF cache subscriber profiles)."},
 		func(ctx context.Context, in *imsAccessIn) (*imsAccessOut, error) {
-			l, err := s.linkPeer(ctx)
+			l, err := s.imsPeer(ctx)
 			if err != nil {
 				return nil, err
 			}
@@ -797,7 +836,7 @@ func (s *Server) registerLink() {
 			"409 link.busy during a deployment.",
 		DefaultStatus: http.StatusAccepted},
 		func(ctx context.Context, in *restartIn) (*restartOut, error) {
-			l, err := s.linkPeer(ctx)
+			l, err := s.imsPeer(ctx)
 			if err != nil {
 				return nil, err
 			}

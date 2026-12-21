@@ -232,14 +232,14 @@ func TestRevokePairingCodes(t *testing.T) {
 	}
 	mint, _ := r.svc.Mint(ctx, MintRequest{}, "core.example.net:8443", "admin")
 	_, _ = r.svc.Mint(ctx, MintRequest{}, "core.example.net:8443", "admin")
-	if v, _ := r.svc.View(ctx); v.State != LinkPairing || !v.PairingOpen {
+	if v, _ := r.svc.View(ctx, ""); v.State != LinkPairing || !v.PairingOpen {
 		t.Fatalf("before revoke: %s open=%v", v.State, v.PairingOpen)
 	}
 	res, err := r.svc.RevokeCodes(ctx, "admin")
 	if err != nil || res.Revoked != 2 {
 		t.Fatalf("revoke: %+v %v", res, err)
 	}
-	if v, _ := r.svc.View(ctx); v.State != LinkUnlinked || v.PairingOpen {
+	if v, _ := r.svc.View(ctx, ""); v.State != LinkUnlinked || v.PairingOpen {
 		t.Errorf("after revoke: %s open=%v", v.State, v.PairingOpen)
 	}
 	peer := Peer{Kind: "easyims", InstanceID: "x", Name: "ims", LinkAPI: []int{1}}
@@ -492,7 +492,7 @@ func TestOverrideBlocksLinkWrites(t *testing.T) {
 	ctx := context.Background()
 	r.pair(t, "192.0.2.10", nil)
 	on := true
-	if _, err := r.svc.UpdateSettings(ctx, Settings{Override: &on}, audit.Actor{Name: "admin"}); err != nil {
+	if _, err := r.svc.UpdateSettings(ctx, PeerEasyIMS, Settings{Override: &on}, audit.Actor{Name: "admin"}); err != nil {
 		t.Fatal(err)
 	}
 	if r.svc.Owner(ctx) != "local" {

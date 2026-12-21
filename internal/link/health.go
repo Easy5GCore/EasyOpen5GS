@@ -64,6 +64,7 @@ type Drift struct {
 type StatusResult struct {
 	LinkState             string          `json:"link_state" enum:"pairing,linked,subscribers_only,out_of_step,unreachable,overridden,unlinked" example:"linked"`
 	LinkID                string          `json:"link_id" example:"lnk_01JFX3M7Q2"`
+	PeerKind              string          `json:"peer_kind" enum:"easyims,easydns" example:"easyims" doc:"The linked peer's kind"`
 	CoreRevision          int64           `json:"core_revision" example:"42"`
 	CoreETag              string          `json:"core_etag" example:"\"m42-9b0e1c2d\""`
 	IntentRevision        *int64          `json:"intent_revision" nullable:"true" example:"17"`
@@ -82,9 +83,9 @@ type StatusResult struct {
 
 // HeartbeatRequest is EasyIMS's status report.
 type HeartbeatRequest struct {
-	IMSRevision int64          `json:"ims_revision" example:"17" doc:"The revision of EasyIMS's current IMS manifest"`
-	SentAt      time.Time      `json:"sent_at" doc:"EasyIMS's clock when it sent this (time.skew)"`
-	Status      map[string]any `json:"status" required:"false" doc:"EasyIMS's status: deployed, registered_ues, calls_active, rx, n5, bgp, dns_forward, checks[] (kept as sent and shown on the core's IMS card)"`
+	IMSRevision int64          `json:"ims_revision" required:"false" example:"17" doc:"EasyIMS: the revision of its current IMS manifest. EasyDNS: 0 or absent"`
+	SentAt      time.Time      `json:"sent_at" doc:"The peer's clock when it sent this (time.skew)"`
+	Status      map[string]any `json:"status" required:"false" doc:"The peer's status, kept as sent and shown on the core's IMS & voice page. EasyIMS: deployed, registered_ues, calls_active, rx, n5, bgp, dns_forward, checks[]; EasyDNS: its own summary (zones served, checks[])"`
 }
 
 // state computes the API link state.
@@ -97,6 +98,10 @@ func (s *Service) state(ctx context.Context, l *Link) string {
 	}
 	if l.LastHeartbeatAt != nil && s.now().Sub(*l.LastHeartbeatAt) > 3*time.Minute {
 		return LinkUnreachable
+	}
+	if kindOf(l) == PeerEasyDNS {
+		// EasyDNS only reads: it has no intent to be out of step with.
+		return LinkLinked
 	}
 	if l.Intent == nil {
 		// EasyIMS paired without IMS settings (it only reads subscribers).
@@ -124,7 +129,7 @@ func (s *Service) Status(ctx context.Context, l *Link) (*StatusResult, error) {
 	if cur, err := s.d.Store.GetLink(ctx, l.ID); err == nil {
 		l = cur
 	}
-	out := &StatusResult{LinkState: s.state(ctx, l), LinkID: l.ID, CoreRevision: m.Revision, CoreETag: etag, ServerTime: s.now(),
+	out := &StatusResult{LinkState: s.state(ctx, l), LinkID: l.ID, PeerKind: kindOf(l), CoreRevision: m.Revision, CoreETag: etag, ServerTime: s.now(),
 		PendingChanges: []ChangeSummary{}, CoreBuild: core.CoreBuild, Policy: l.Policy, Overridden: l.Overridden, LastHeartbeatAt: l.LastHeartbeatAt}
 	if l.Intent != nil {
 		r := l.Intent.Revision
@@ -149,6 +154,10 @@ func (s *Service) Status(ctx context.Context, l *Link) (*StatusResult, error) {
 		out.CoreStatus.NFsDown = []string{}
 	}
 	out.Pending = PendingView{RestartMobility: l.PendingRestartSince != nil, Since: l.PendingRestartSince, IMSIs: l.PendingRestartIMSIs}
+	if kindOf(l) == PeerEasyDNS {
+		out.Checks = s.dnsChecks(ctx, l)
+		return out, nil
+	}
 	out.Checks, out.Drift = s.checks(ctx, l, m)
 	return out, nil
 }
@@ -201,17 +210,8 @@ func (s *Service) checks(ctx context.Context, l *Link, m *CoreManifest) ([]Check
 			out = append(out, check("plmn.match", "Same PLMN", "fail", fmt.Sprintf("EasyIMS %s/%s, core %s/%s", intent.PLMN.MCC, intent.PLMN.MNC, site.Identity.MCC, site.Identity.MNC), "Change one side's PLMN"))
 		}
 	}
-	// time.skew from the last heartbeat.
-	if hb := l.LastHeartbeat; hb != nil && l.LastHeartbeatAt != nil && !hb.SentAt.IsZero() {
-		skew := math.Abs(float64(l.LastHeartbeatAt.Sub(hb.SentAt).Milliseconds()))
-		res := "pass"
-		switch {
-		case skew > 5000:
-			res = "fail"
-		case skew > 500:
-			res = "warn"
-		}
-		out = append(out, check("time.skew", "Clocks agree", res, fmt.Sprintf("%.0f ms (heartbeat; includes the network delay)", skew), "Synchronise both hosts to the same NTP sources"))
+	if c, ok := skewCheck(l); ok {
+		out = append(out, c)
 	}
 	ims := site.IMS
 	var dnnIMS, dnnUt *core.DNN
@@ -367,6 +367,38 @@ func (s *Service) checks(ctx context.Context, l *Link, m *CoreManifest) ([]Check
 	return out, drift
 }
 
+// skewCheck is time.skew from the last heartbeat (ok false before one).
+func skewCheck(l *Link) (Check, bool) {
+	hb := l.LastHeartbeat
+	if hb == nil || l.LastHeartbeatAt == nil || hb.SentAt.IsZero() {
+		return Check{}, false
+	}
+	skew := math.Abs(float64(l.LastHeartbeatAt.Sub(hb.SentAt).Milliseconds()))
+	res := "pass"
+	switch {
+	case skew > 5000:
+		res = "fail"
+	case skew > 500:
+		res = "warn"
+	}
+	return check("time.skew", "Clocks agree", res, fmt.Sprintf("%.0f ms (heartbeat; includes the network delay)", skew), "Synchronise both hosts to the same NTP sources"), true
+}
+
+// dnsChecks are the core's side of an EasyDNS link's checks: the core is
+// deployed, the clocks agree.
+func (s *Service) dnsChecks(ctx context.Context, l *Link) []Check {
+	out := []Check{}
+	if plans, err := s.d.Core.Plans(ctx); err != nil || !plans.Deployed || plans.Applied == nil {
+		out = append(out, check("core.deployed", "The core is deployed", "fail", "no core plan is in force", "Deploy the core on EasyOpen5GS (Core setup)"))
+	} else {
+		out = append(out, check("core.deployed", "The core is deployed", "pass", "", ""))
+	}
+	if c, ok := skewCheck(l); ok {
+		out = append(out, c)
+	}
+	return out
+}
+
 func orNone(s string) string {
 	if s == "" {
 		return "(none)"
@@ -394,6 +426,7 @@ func AnnouncedOf(s core.Site) []string { return core.AnnouncedPools(s) }
 // LinkView is the link as the core's IMS card shows it (GET /link).
 type LinkView struct {
 	State          string          `json:"state" enum:"pairing,linked,subscribers_only,out_of_step,unreachable,overridden,unlinked"`
+	PeerKind       string          `json:"peer_kind" enum:"easyims,easydns" example:"easyims" doc:"The peer kind this view is about (GET /link?kind=)"`
 	LinkID         string          `json:"link_id,omitempty" required:"false"`
 	Peer           *Peer           `json:"peer" nullref:"true"`
 	Scopes         []string        `json:"scopes"`
@@ -407,23 +440,29 @@ type LinkView struct {
 	PairingExpires *time.Time      `json:"pairing_expires_at" nullable:"true"`
 	Intent         *IntentRef      `json:"intent" nullref:"true"`
 	Status         *StatusResult   `json:"status" nullref:"true"`
-	Heartbeat      *Heartbeat      `json:"last_heartbeat" nullref:"true" doc:"EasyIMS's last status report"`
+	Heartbeat      *Heartbeat      `json:"last_heartbeat" nullref:"true" doc:"The peer's last status report"`
 	Changes        []ChangeSummary `json:"changes" doc:"The newest changes"`
 }
 
-// View answers GET /link for the core's administrator.
-func (s *Service) View(ctx context.Context) (*LinkView, error) {
-	out := &LinkView{State: LinkUnlinked, Scopes: []string{}, AllowedSources: []string{}, Changes: []ChangeSummary{}, Policy: DefaultPolicy}
+// View answers GET /link for the core's administrator: a peer kind's
+// link (easyims, easydns; "" is easyims) and its open pairing codes.
+func (s *Service) View(ctx context.Context, kind string) (*LinkView, error) {
+	kind = peerKind(kind)
+	if !slices.Contains(PeerKinds, kind) {
+		return nil, &Error{Status: 422, Code: "link.invalid", Detail: "unknown peer kind",
+			Errors: []FieldError{{Location: "query.kind", Message: strings.Join(PeerKinds, " or "), Value: kind}}}
+	}
+	out := &LinkView{State: LinkUnlinked, PeerKind: kind, Scopes: []string{}, AllowedSources: []string{}, Changes: []ChangeSummary{}, Policy: DefaultPolicy}
 	if codes, err := s.d.Store.OpenCodes(ctx, s.now()); err == nil {
 		for _, c := range codes {
-			if c.UsedAt == nil && !c.Burnt {
+			if c.UsedAt == nil && !c.Burnt && peerKind(c.PeerKind) == kind {
 				out.PairingOpen = true
 				e := c.ExpiresAt
 				out.PairingExpires = &e
 			}
 		}
 	}
-	l, err := s.active(ctx)
+	l, err := s.active(ctx, kind)
 	if err != nil {
 		return nil, err
 	}
