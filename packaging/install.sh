@@ -156,13 +156,19 @@ fi
 # A node of an HA pair (it has a node identity): freeze the pair's roles for
 # the upgrade, through the HA controller's control socket. The mode reaches
 # the peer with the next heartbeat and is lifted at the end. If the
-# controller is not running there is nothing to freeze.
+# controller is not running there is nothing to freeze. A pair the operator
+# had already put in maintenance mode stays in it: the upgrade lifts only
+# the mode it set.
 HA_NODE=/etc/easyopen5gs/node.yaml
 HA_SOCK=/run/easyopen5gs/ha/control.sock
 HA_MAINT=0
 ha_maintenance() {
 	curl -sf --max-time 10 --unix-socket "$HA_SOCK" -X POST -H 'Content-Type: application/json' \
 		-d "{\"on\": $1}" http://ha/maintenance >>"$LOG" 2>&1
+}
+# ha_in_maintenance: the pair is in maintenance mode already (the operator's).
+ha_in_maintenance() {
+	curl -sf --max-time 10 --unix-socket "$HA_SOCK" http://ha/status 2>>"$LOG" | grep -q '"maintenance": *true'
 }
 ha_note_on_exit() {
 	local rc=$?
@@ -174,9 +180,13 @@ ha_note_on_exit() {
 }
 trap ha_note_on_exit EXIT
 if [ -f "$HA_NODE" ] && [ -S "$HA_SOCK" ]; then
-	step "HA pair: maintenance mode for the upgrade (roles frozen)"
-	ha_maintenance true || die "the HA controller did not accept maintenance mode: fix it (journalctl -u easyopen5gs-ha) or stop easyopen5gs-ha.service first"
-	HA_MAINT=1
+	if ha_in_maintenance; then
+		step "HA pair: already in maintenance mode (it stays on after the upgrade)"
+	else
+		step "HA pair: maintenance mode for the upgrade (roles frozen)"
+		ha_maintenance true || die "the HA controller did not accept maintenance mode: fix it (journalctl -u easyopen5gs-ha) or stop easyopen5gs-ha.service first"
+		HA_MAINT=1
+	fi
 fi
 # The controller runs the agent binary: restart it only when that or its
 # unit changes (a restart is harmless, but there is no reason for one).
