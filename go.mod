@@ -61,5 +61,3 @@ require (
 	golang.org/x/text v0.45.0 // indirect
 	gopkg.in/ini.v1 v1.67.3 // indirect
 )
-
-replace github.com/Easy5GCore/EasyCore-HA => ../EasyCore-HA
