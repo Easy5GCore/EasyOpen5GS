@@ -75,8 +75,8 @@ type Arg struct {
 	Note string `json:"note,omitempty"`
 }
 
-// Option is a keyword option after a directive's arguments.
-type Option struct {
+// OptionSpec is a keyword option after a directive's arguments.
+type OptionSpec struct {
 	Name string `json:"name"`
 	// Value is nil for a flag.
 	Value *Arg `json:"value,omitempty"`
@@ -87,9 +87,9 @@ type Option struct {
 // Driver is a refclock driver: its parameter and the parameter's own
 // options (written "parameter:option" or "parameter:option=value").
 type Driver struct {
-	Name    string   `json:"name"`
-	Param   Arg      `json:"param"`
-	Options []Option `json:"options,omitempty"`
+	Name    string       `json:"name"`
+	Param   Arg          `json:"param"`
+	Options []OptionSpec `json:"options,omitempty"`
 }
 
 // Directive is one chrony.conf directive.
@@ -99,10 +99,10 @@ type Directive struct {
 	Group string `json:"group"`
 	// Forms are the argument lists the directive accepts (tempcomp has
 	// two; every other one has one).
-	Forms   [][]Arg  `json:"forms"`
-	Options []Option `json:"options,omitempty"`
-	Drivers []Driver `json:"drivers,omitempty"`
-	Repeat  string   `json:"repeat"`
+	Forms   [][]Arg      `json:"forms"`
+	Options []OptionSpec `json:"options,omitempty"`
+	Drivers []Driver     `json:"drivers,omitempty"`
+	Repeat  string       `json:"repeat"`
 	// Sources: the directive may also be in a sources.d file.
 	Sources bool `json:"sources,omitempty"`
 	// DocsFrom names the directive whose manual text documents the
@@ -146,9 +146,9 @@ func pathArg(name string, dir bool, paths ...string) Arg {
 	return Arg{Name: name, Type: TPath, Dir: dir, Paths: paths}
 }
 
-func opt(name string, v *Arg) Option { return Option{Name: name, Value: v} }
-func flag(name string) Option        { return Option{Name: name} }
-func ref(a Arg) *Arg                 { return &a }
+func opt(name string, v *Arg) OptionSpec { return OptionSpec{Name: name, Value: v} }
+func flag(name string) OptionSpec        { return OptionSpec{Name: name} }
+func ref(a Arg) *Arg                     { return &a }
 
 // Where paths may point. chronyd starts as root, so a path is confined to
 // chrony's own directories (and the few system files a directive is meant
@@ -164,10 +164,10 @@ var (
 // ntsserverkey may name only these.
 const NTSDir = "/etc/chrony/nts"
 
-func serverOptions(peer bool) []Option {
+func serverOptions(peer bool) []OptionSpec {
 	poll := intArg("poll", -32, 32, "log2 s")
 	poll.Placeholder = "6"
-	o := []Option{
+	o := []OptionSpec{
 		opt("minpoll", ref(poll)),
 		opt("maxpoll", ref(Arg{Name: "poll", Type: TInt, Min: num(-32), Max: num(32), Unit: "log2 s", Placeholder: "10"})),
 	}
@@ -209,15 +209,15 @@ func serverOptions(peer bool) []Option {
 		o = append(o, flag("copy"))
 	}
 	o = append(o,
-		Option{Name: "extfield", Repeat: true, Value: ref(Arg{Name: "type", Type: TEnum, Values: []string{"F323", "F324"},
+		OptionSpec{Name: "extfield", Repeat: true, Value: ref(Arg{Name: "type", Type: TEnum, Values: []string{"F323", "F324"},
 			ValueLabels: map[string]string{"F323": "NTPv5 proposals: root delay/dispersion, monotonic timestamp", "F324": "Precision Time Protocol correction"}})},
 		flag("ipv4"), flag("ipv6"),
 	)
 	return o
 }
 
-func rateOptions(kod bool) []Option {
-	o := []Option{
+func rateOptions(kod bool) []OptionSpec {
+	o := []OptionSpec{
 		opt("interval", ref(intArg("interval", -32, 32, "log2 s"))),
 		opt("burst", ref(intArg("responses", -32, 32, ""))),
 		opt("leak", ref(intArg("rate", -32, 32, "log2"))),
@@ -262,17 +262,17 @@ var directives = []Directive{
 		{Name: "parameter", Type: TPath},
 	}}, Drivers: []Driver{
 		{Name: "PPS", Param: Arg{Name: "device", Type: TPath, Paths: []string{"/dev/pps*"}, Placeholder: "/dev/pps0"},
-			Options: []Option{flag("clear")}},
+			Options: []OptionSpec{flag("clear")}},
 		{Name: "SOCK", Param: Arg{Name: "socket", Type: TPath, Paths: []string{"/run/chrony.*.sock", "/var/run/chrony.*.sock", "/run/chrony/*.sock", "/var/run/chrony/*.sock"},
 			Placeholder: "/run/chrony.ttyS0.sock", Note: "gpsd connects to /run/chrony.<device>.sock"}},
 		{Name: "SHM", Param: intArg("segment", 0, 255, ""),
-			Options: []Option{opt("perm", ref(Arg{Name: "mode", Type: TEnum, Values: []string{"0600", "0640", "0660", "0644", "0664", "0666"}}))}},
+			Options: []OptionSpec{opt("perm", ref(Arg{Name: "mode", Type: TEnum, Values: []string{"0600", "0640", "0660", "0644", "0664", "0666"}}))}},
 		{Name: "PHC", Param: Arg{Name: "device", Type: TPath, Paths: []string{"/dev/ptp*"}, Placeholder: "/dev/ptp0"},
-			Options: []Option{flag("nocrossts"), flag("extpps"), opt("pin", ref(intArg("index", 0, intMax, ""))),
+			Options: []OptionSpec{flag("nocrossts"), flag("extpps"), opt("pin", ref(intArg("index", 0, intMax, ""))),
 				opt("channel", ref(intArg("index", 0, intMax, ""))), flag("clear")}},
 		{Name: "RTC", Param: Arg{Name: "device", Type: TPath, Paths: []string{"/dev/rtc", "/dev/rtc*"}, Placeholder: "/dev/rtc0"},
-			Options: []Option{flag("utc")}},
-	}, Options: []Option{
+			Options: []OptionSpec{flag("utc")}},
+	}, Options: []OptionSpec{
 		opt("poll", ref(intArg("poll", -32, 32, "log2 s"))),
 		opt("dpoll", ref(intArg("dpoll", -32, 32, "log2 s"))),
 		opt("refid", ref(Arg{Name: "refid", Type: TRefid})),
@@ -326,7 +326,7 @@ var directives = []Directive{
 	one("clockprecision", "System clock", floatArg("precision", "s")),
 	one("corrtimeratio", "System clock", floatArg("ratio", "")),
 	{Name: "driftfile", Group: "System clock", Repeat: RepeatOnce, Forms: [][]Arg{{pathArg("file", false, pathsStateFile...)}},
-		Options: []Option{opt("interval", ref(intArg("interval", noMin, intMax, "s")))}},
+		Options: []OptionSpec{opt("interval", ref(intArg("interval", noMin, intMax, "s")))}},
 	one("fallbackdrift", "System clock", intArg("min-interval", -32, 32, "log2 s"), intArg("max-interval", -32, 32, "log2 s")),
 	one("leapsecmode", "System clock", Arg{Name: "mode", Type: TEnum, Values: []string{"system", "step", "slew", "ignore"}}),
 	one("leapsectz", "System clock", Arg{Name: "timezone", Type: TTimezone, Placeholder: "right/UTC"}),
@@ -355,7 +355,7 @@ var directives = []Directive{
 	}}},
 	one("clientloglimit", "NTP server", intArg("limit", 0, 1<<53, "bytes")),
 	flagDirective("noclientlog", "NTP server"),
-	{Name: "local", Group: "NTP server", Repeat: RepeatOnce, Forms: [][]Arg{{}}, Options: []Option{
+	{Name: "local", Group: "NTP server", Repeat: RepeatOnce, Forms: [][]Arg{{}}, Options: []OptionSpec{
 		opt("stratum", ref(intArg("stratum", 1, 15, ""))),
 		opt("distance", ref(floatArg("distance", "s"))),
 		opt("activate", ref(floatArg("distance", "s"))),
@@ -402,7 +402,7 @@ var directives = []Directive{
 	flagDirective("rtcsync", "Real-time clock (RTC)"),
 
 	// --- Logging ---
-	{Name: "log", Group: "Logging", Repeat: RepeatFlags, Forms: [][]Arg{{}}, Options: []Option{
+	{Name: "log", Group: "Logging", Repeat: RepeatFlags, Forms: [][]Arg{{}}, Options: []OptionSpec{
 		flag("rawmeasurements"), flag("measurements"), flag("statistics"), flag("selection"), flag("tracking"),
 		flag("rtc"), flag("refclocks"), flag("tempcomp"),
 	}},
@@ -419,7 +419,7 @@ var directives = []Directive{
 	{Name: "include", Group: "Miscellaneous", Repeat: RepeatAdd, Forms: [][]Arg{{
 		{Name: "pattern", Type: TPath, Glob: true, Paths: pathsEtcChrony, Placeholder: "/etc/chrony/site/*.conf"}}}},
 	{Name: "hwtimestamp", Group: "Miscellaneous", Repeat: RepeatAdd, Forms: [][]Arg{{
-		{Name: "interface", Type: TInterface, Note: "\"*\" enables every interface that supports it."}}}, Options: []Option{
+		{Name: "interface", Type: TInterface, Note: "\"*\" enables every interface that supports it."}}}, Options: []OptionSpec{
 		opt("minpoll", ref(intArg("poll", -32, 32, "log2 s"))),
 		opt("maxpoll", ref(intArg("poll", -32, 32, "log2 s"))),
 		opt("minsamples", ref(intArg("samples", 0, intMax, ""))),
@@ -478,7 +478,7 @@ func lower(s string) string {
 }
 
 // Option returns the directive's option of that name.
-func (d *Directive) Option(name string) (*Option, bool) {
+func (d *Directive) Option(name string) (*OptionSpec, bool) {
 	for i := range d.Options {
 		if d.Options[i].Name == lower(name) {
 			return &d.Options[i], true

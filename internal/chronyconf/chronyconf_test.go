@@ -57,7 +57,7 @@ func TestTableMatchesTheManual(t *testing.T) {
 					continue
 				}
 				for _, s := range o.Sub {
-					if !slices.ContainsFunc(drv.Options, func(x Option) bool { return x.Name == s.Name }) {
+					if !slices.ContainsFunc(drv.Options, func(x OptionSpec) bool { return x.Name == s.Name }) {
 						t.Errorf("refclock %s: option %s missing", o.Name, s.Name)
 					}
 				}
@@ -270,14 +270,14 @@ func TestReadOrder(t *testing.T) {
 	if !slices.Equal(order, want) {
 		t.Fatalf("reading order\n got %q\nwant %q", order, want)
 	}
-	find := func(file, text string) Entry {
+	find := func(file, text string) ConfEntry {
 		for _, e := range cfg.Entries {
 			if strings.HasSuffix(e.File, file) && e.Text == text {
 				return e
 			}
 		}
 		t.Fatalf("no %s %q", file, text)
-		return Entry{}
+		return ConfEntry{}
 	}
 	// makestep in conf.d is overridden by chrony.conf's, read after it.
 	ms := find("easyopen5gs.conf", "makestep 0.1 -1")
@@ -330,7 +330,7 @@ func TestApply(t *testing.T) {
 	files := ubuntu()
 	// A new server goes to EasyOpen5GS's .sources file.
 	srv := Line{Directive: "server", Args: []string{"time.example.net"}, Options: []Opt{{Name: "iburst"}, {Name: "minpoll", Value: "4"}}}
-	out, err := Apply(files, []Change{{Op: OpAdd, Value: &srv}})
+	out, err := Apply(files, []LineChange{{Op: OpAdd, Value: &srv}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -339,7 +339,7 @@ func TestApply(t *testing.T) {
 	}
 	// Adding a setting that is set edits the line that counts.
 	ms := Line{Directive: "makestep", Args: []string{"0.5", "-1"}}
-	out, err = Apply(files, []Change{{Op: OpAdd, Value: &ms}})
+	out, err = Apply(files, []LineChange{{Op: OpAdd, Value: &ms}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -349,7 +349,7 @@ func TestApply(t *testing.T) {
 	// A new setting goes to EasyOpen5GS's conf.d file, created if needed.
 	delete(files, OwnConf)
 	ls := Line{Directive: "local", Args: []string{}, Options: []Opt{{Name: "stratum", Value: "10"}, {Name: "orphan"}}}
-	out, err = Apply(files, []Change{{Op: OpAdd, Value: &ls}})
+	out, err = Apply(files, []LineChange{{Op: OpAdd, Value: &ls}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -358,7 +358,7 @@ func TestApply(t *testing.T) {
 	}
 	files = ubuntu()
 	// Removing from Ubuntu's file comments the line out; from our own it goes.
-	out, err = Apply(files, []Change{
+	out, err = Apply(files, []LineChange{
 		{Op: OpRemove, File: MainFile, Line: 16, Expect: "makestep 1 3"},
 		{Op: OpRemove, File: OwnConf, Line: 2, Expect: "allow 192.0.2.0/24"},
 	})
@@ -369,29 +369,29 @@ func TestApply(t *testing.T) {
 		t.Errorf("remove:\n%s\n%s", out[MainFile], out[OwnConf])
 	}
 	// Enable a commented-out line; a line that moved is found by its text.
-	out, err = Apply(files, []Change{{Op: OpEnable, File: MainFile, Line: 3, Expect: "log tracking measurements statistics"}})
+	out, err = Apply(files, []LineChange{{Op: OpEnable, File: MainFile, Line: 3, Expect: "log tracking measurements statistics"}})
 	if err != nil || !strings.Contains(out[MainFile], "\nlog tracking measurements statistics\n") {
 		t.Errorf("enable: %v\n%s", err, out[MainFile])
 	}
 	// A line that is gone is a conflict.
-	_, err = Apply(files, []Change{{Op: OpRemove, File: MainFile, Line: 16, Expect: "makestep 9 9"}})
+	_, err = Apply(files, []LineChange{{Op: OpRemove, File: MainFile, Line: 16, Expect: "makestep 9 9"}})
 	if !errors.Is(err, ErrConflict) {
 		t.Errorf("conflict: %v", err)
 	}
 	// An invalid line is refused with its field.
 	bad := Line{Directive: "server", Args: []string{"time.example.net"}, Options: []Opt{{Name: "minpoll", Value: "99"}}}
-	_, err = Apply(files, []Change{{Op: OpAdd, Value: &bad}})
+	_, err = Apply(files, []LineChange{{Op: OpAdd, Value: &bad}})
 	var ce *ChangeError
 	if !errors.As(err, &ce) || ce.Errors[0].Field != "options.minpoll" {
 		t.Errorf("invalid: %v", err)
 	}
 	// refclock never goes to a .sources file.
 	rc := Line{Directive: "refclock", Args: []string{"PHC", "/dev/ptp0"}}
-	out, err = Apply(files, []Change{{Op: OpAdd, Value: &rc}})
+	out, err = Apply(files, []LineChange{{Op: OpAdd, Value: &rc}})
 	if err != nil || !strings.Contains(out[OwnConf], "refclock PHC /dev/ptp0") {
 		t.Errorf("refclock: %v %v", err, out)
 	}
-	if _, err := Apply(files, []Change{{Op: OpSet, File: OwnSources, Line: 1, Expect: "server 198.51.100.1 iburst", Value: &rc}}); err == nil {
+	if _, err := Apply(files, []LineChange{{Op: OpSet, File: OwnSources, Line: 1, Expect: "server 198.51.100.1 iburst", Value: &rc}}); err == nil {
 		t.Error("refclock set into a .sources file")
 	}
 }

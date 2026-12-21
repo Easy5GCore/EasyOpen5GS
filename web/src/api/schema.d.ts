@@ -845,6 +845,135 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/chrony/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The chrony configuration in chronyd's reading order: every directive line, which one counts, and the draft */
+        get: operations["getChronyConfig"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chrony/config/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Change, add, remove, enable or disable directive lines in the draft
+         * @description Each new line is checked field by field (422 names the field); a line that changed meanwhile is a 409. A set edits the line where it is (a hand-edited file keeps its shape); new lines go to EasyOpen5GS's own files; removing a line of a file EasyOpen5GS doesn't own comments it out. Review and apply the draft with the configuration editor (chronyd checks the staged files first).
+         */
+        post: operations["changeChronyConfig"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chrony/nts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The NTS server certificates in /etc/chrony/nts */
+        get: operations["listNTSCerts"];
+        put?: never;
+        /**
+         * Install an NTS server certificate (PEM chain) and its key
+         * @description The pair must match, be valid now and name the server (SANs). The key is readable by chronyd only.
+         */
+        post: operations["uploadNTSCert"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chrony/nts/issue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Issue an NTS server certificate from the appliance CA and install it
+         * @description Clients must trust the appliance CA (Settings → HTTPS certificate offers it for download).
+         */
+        post: operations["issueNTSCert"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chrony/nts/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove an NTS server certificate and its key (refused while a chrony line names them) */
+        delete: operations["removeNTSCert"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chrony/spec": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every chrony.conf directive with its arguments, options and manual text */
+        get: operations["getChronySpec"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chrony/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** chronyc's view: tracking, sources, source statistics, NTP clients (the base stations) and server statistics */
+        get: operations["getChronyStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/config/catalog/{project}": {
         parameters: {
             query?: never;
@@ -4731,6 +4860,27 @@ export interface components {
             /** @description The IDs of the plan's network risks the core's administrator accepts (every one is required) */
             acknowledge_risks?: string[];
         };
+        Arg: {
+            dir?: boolean;
+            glob?: boolean;
+            literal?: string;
+            /** Format: double */
+            max?: number;
+            /** Format: double */
+            min?: number;
+            name: string;
+            note?: string;
+            optional?: boolean;
+            paths?: string[];
+            placeholder?: string;
+            repeat?: boolean;
+            type: string;
+            unit?: string;
+            value_labels?: {
+                [key: string]: string;
+            };
+            values?: string[];
+        };
         BackupChanges: {
             /** @description The core build installed where the backup was made */
             backup_build: string;
@@ -5373,6 +5523,170 @@ export interface components {
             /** Format: date-time */
             ts: string;
         };
+        ChronyChangesRequest: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/ChronyChangesRequest.json
+             */
+            readonly $schema?: string;
+            changes: components["schemas"]["LineChange"][];
+        };
+        ChronyClient: {
+            address: string;
+            /**
+             * Format: int64
+             * @description Command packets received
+             */
+            cmd: number;
+            /**
+             * Format: int64
+             * @description NTP requests dropped by the rate limit
+             */
+            dropped: number;
+            /** Format: int64 */
+            interval?: number;
+            /** Format: int64 */
+            last_ntp?: number;
+            /**
+             * Format: int64
+             * @description NTP requests received
+             */
+            ntp: number;
+            /**
+             * Format: int64
+             * @description NTS-KE connections accepted
+             */
+            nts_ke: number;
+        };
+        ChronyConfigView: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/ChronyConfigView.json
+             */
+            readonly $schema?: string;
+            draft: string[];
+            entries: components["schemas"]["ConfEntry"][];
+            external?: string[];
+            files: components["schemas"]["ConfFile"][];
+            ntp: components["schemas"]["ChronyNTP"];
+        };
+        ChronyDirectiveDoc: {
+            alias?: string;
+            description: string;
+            docs: components["schemas"]["Option"][];
+            docs_from?: string;
+            drivers?: components["schemas"]["Driver"][];
+            forms: components["schemas"]["Arg"][][];
+            group: string;
+            intro: string;
+            name: string;
+            note?: string;
+            obsolete?: string;
+            options?: components["schemas"]["OptionSpec"][];
+            repeat: string;
+            sources?: boolean;
+            syntax?: string;
+            url?: string;
+        };
+        ChronyNTP: {
+            address: string;
+            draft: string;
+            file: string;
+            /** @description l2 or l3 */
+            mode: string;
+        };
+        ChronyServerStats: {
+            /** Format: int64 */
+            auth_ntp: number;
+            /** Format: int64 */
+            cmd_dropped: number;
+            /** Format: int64 */
+            cmd_received: number;
+            /** Format: int64 */
+            interleaved_ntp: number;
+            /** Format: int64 */
+            log_records_dropped: number;
+            /** Format: int64 */
+            ntp_dropped: number;
+            /** Format: int64 */
+            ntp_received: number;
+            /** Format: int64 */
+            nts_ke_accepted: number;
+            /** Format: int64 */
+            nts_ke_dropped: number;
+        };
+        ChronySourceStat: {
+            address: string;
+            /**
+             * Format: double
+             * @description ppm
+             */
+            freq_skew: number;
+            /**
+             * Format: double
+             * @description ppm
+             */
+            frequency: number;
+            /**
+             * Format: double
+             * @description Seconds
+             */
+            offset: number;
+            /**
+             * Format: int64
+             * @description NR: runs of residuals with the same sign
+             */
+            runs: number;
+            /**
+             * Format: int64
+             * @description NP: sample points kept
+             */
+            samples: number;
+            /**
+             * Format: double
+             * @description Seconds between the oldest and newest sample
+             */
+            span: number;
+            /**
+             * Format: double
+             * @description Seconds
+             */
+            std_dev: number;
+        };
+        ChronySpec: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/ChronySpec.json
+             */
+            readonly $schema?: string;
+            directives: components["schemas"]["ChronyDirectiveDoc"][];
+            groups: string[];
+            ntp_role_file: string;
+            nts_dir: string;
+            own_conf: string;
+            own_sources: string;
+            /** @description The chrony release whose manual the catalog holds */
+            version: string;
+        };
+        ChronyStatus: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/ChronyStatus.json
+             */
+            readonly $schema?: string;
+            active: boolean;
+            clients: components["schemas"]["ChronyClient"][];
+            /** Format: date-time */
+            now: string;
+            serverstats?: components["schemas"]["ChronyServerStats"];
+            sources: components["schemas"]["TimeSource"][];
+            sourcestats: components["schemas"]["ChronySourceStat"][];
+            tracking?: components["schemas"]["TimeTracking"];
+        };
         ComponentInfo: {
             /**
              * Format: uri
@@ -5413,6 +5727,26 @@ export interface components {
             /** @enum {string} */
             source: "gui" | "core_deploy" | "rollback" | "external" | "initial" | "upgrade";
         };
+        ConfEntry: {
+            effective: boolean;
+            enabled: boolean;
+            error?: string;
+            file: string;
+            /** Format: int64 */
+            line: number;
+            /** Format: int64 */
+            order?: number;
+            overridden_by?: components["schemas"]["Ref"];
+            parsed?: components["schemas"]["Line"];
+            read: boolean;
+            text: string;
+        };
+        ConfFile: {
+            path: string;
+            read: boolean;
+            sources?: boolean;
+            via?: components["schemas"]["Ref"];
+        };
         CoreAAAPeer: {
             /**
              * @description Its IPv4 address (freeDiameter ConnectTo)
@@ -5447,10 +5781,14 @@ export interface components {
              * @enum {string}
              */
             core_type: "4g" | "5g" | "both";
+            /** @description BIND's address the plan has: kept when it is a free host of the block */
+            dns_address?: string;
             /** @description NF -> IPv4 addresses to keep (user overrides) */
             keep?: {
                 [key: string]: string;
             };
+            /** @description The NTP service address the plan has: kept when it is a free host of the block */
+            ntp_address?: string;
             /**
              * @description L2 per-NF plan: allocate from this address of the block (the planner never assumes .1) and report BIND's address after the functions'. Empty: from the block's first host (L3)
              * @example 10.0.51.30
@@ -5476,6 +5814,8 @@ export interface components {
             };
             /** @description BIND's service address (/32), the first free address of the block after the NFs' (network.l3.dns_address gets it when empty); "" when the block has no room left */
             dns_address: string;
+            /** @description The NTP service address the planner proposes: the first free address of the block after the NFs' and BIND's; "" when the block has no room left */
+            ntp_address: string;
             problems: components["schemas"]["CoreProblem"][];
         };
         CoreBGP: {
@@ -6033,6 +6373,11 @@ export interface components {
                 [key: string]: string;
             };
             /**
+             * @description The NTP service address (no prefix) on the interface: chrony serves the time there to the RAN's base stations (BBUs), and the firewall opens UDP 123 on it. Empty: no NTP service address (the planner proposes the next free address after BIND's)
+             * @example 10.0.51.48
+             */
+            ntp_address?: string;
+            /**
              * @description The first address handed to a function (never assumed to be .1: the router and other hosts use that). Functions get consecutive free addresses from here, in the order of the table
              * @example 10.0.51.30
              */
@@ -6058,6 +6403,11 @@ export interface components {
             nf_addresses: {
                 [key: string]: string;
             };
+            /**
+             * @description The NTP service address (/32 on the dummy interface dummy-ntp, advertised into OSPF like the NF /32s): chrony serves the time there to the RAN's base stations (BBUs), and the firewall opens UDP 123 on it. On an HA pair it moves with the active node. Empty: no NTP service address (the planner proposes the first free address of the block after BIND's)
+             * @example 198.51.100.114
+             */
+            ntp_address?: string;
             /** Format: int64 */
             ospf_priority: number;
             /** @description NF whose /32 is the source of this host's traffic to OSPF-learned destinations (FRR set src); none: the transit address. Default scp */
@@ -6909,6 +7259,11 @@ export interface components {
             /** @description The live file changed after the draft was started and the draft's edits were merged onto it */
             merged?: boolean;
         };
+        Driver: {
+            name: string;
+            options?: components["schemas"]["OptionSpec"][];
+            param: components["schemas"]["Arg"];
+        };
         Entry: {
             aliases?: string[];
             default?: string;
@@ -6922,6 +7277,7 @@ export interface components {
             kind: string;
             multi?: boolean;
             name: string;
+            options?: components["schemas"]["Option"][];
             pattern?: boolean;
             range?: string;
             roles?: string[];
@@ -8793,6 +9149,23 @@ export interface components {
             readonly $schema?: string;
             /** @description Absent when this host was never restored */
             restore?: components["schemas"]["RestoreStatus"];
+        };
+        Line: {
+            args: string[];
+            directive: string;
+            driver_options?: components["schemas"]["Opt"][];
+            /** Format: int64 */
+            form?: number;
+            options?: components["schemas"]["Opt"][];
+        };
+        LineChange: {
+            expect?: string;
+            file?: string;
+            /** Format: int64 */
+            line?: number;
+            /** @enum {string} */
+            op: "set" | "add" | "remove" | "enable" | "disable";
+            value?: components["schemas"]["Line"];
         };
         LinkApplyRequest: {
             /**
@@ -10690,6 +11063,51 @@ export interface components {
             /** @description Services with crashes nobody acknowledged yet */
             units: string[];
         };
+        NTSCert: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/NTSCert.json
+             */
+            readonly $schema?: string;
+            cert_path: string;
+            dns_names: string[];
+            ips: string[];
+            issuer: string;
+            key_ok: boolean;
+            key_path: string;
+            name: string;
+            /** Format: date-time */
+            not_after: string;
+            /** Format: date-time */
+            not_before: string;
+            subject: string;
+        };
+        NTSCertRequest: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/NTSCertRequest.json
+             */
+            readonly $schema?: string;
+            cert: string;
+            key: string;
+            name: string;
+        };
+        NTSIssueRequest: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/NTSIssueRequest.json
+             */
+            readonly $schema?: string;
+            /** @description Names clients use for the NTS-KE server */
+            dns_names?: string[];
+            /** @description Addresses clients use (an NTS client checks the name or address it was given) */
+            ips?: string[];
+            /** @description File name: <name>.crt and <name>.key in /etc/chrony/nts */
+            name: string;
+        };
         NetAddr: {
             cidr: string;
             dynamic: boolean;
@@ -11591,6 +12009,22 @@ export interface components {
             /** @description The live file changed since the draft was made: applying the draft would revert that change; rebase or discard it */
             stale: boolean;
         };
+        Opt: {
+            name: string;
+            value?: string;
+        };
+        Option: {
+            arg?: string;
+            default_text?: string;
+            description?: string;
+            name: string;
+            sub?: components["schemas"]["Option"][];
+        };
+        OptionSpec: {
+            name: string;
+            repeat?: boolean;
+            value?: components["schemas"]["Arg"];
+        };
         OverviewEPC: {
             /**
              * Format: int64
@@ -12265,6 +12699,11 @@ export interface components {
             target_type: string;
             /** Format: date-time */
             ts: string;
+        };
+        Ref: {
+            file: string;
+            /** Format: int64 */
+            line: number;
         };
         RefreshInBody: {
             /**
@@ -15813,6 +16252,250 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RestoreStatus"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getChronyConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChronyConfigView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    changeChronyConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChronyChangesRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChronyConfigView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    listNTSCerts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NTSCert"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    uploadNTSCert: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NTSCertRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NTSCert"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    issueNTSCert: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NTSIssueRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NTSCert"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    removeNTSCert: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getChronySpec: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChronySpec"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getChronyStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChronyStatus"];
                 };
             };
             /** @description Error */

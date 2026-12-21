@@ -58,3 +58,11 @@ Treat as PPS.`, "\n")
 		t.Errorf("pps: %+v", flag)
 	}
 }
+
+// Items listed together share the text after the last of them.
+func TestChronyOptionsShareText(t *testing.T) {
+	got := chronyOptions(strings.Split("*ipv4*:::\n*ipv6*:::\nThese options force IPv4 or IPv6.\n\n{blank}:::\n", "\n"))
+	if len(got) != 2 || got[0].Description != "These options force IPv4 or IPv6." || got[1].Description != got[0].Description {
+		t.Fatalf("%+v", got)
+	}
+}

@@ -50,7 +50,7 @@ func Validate(l Line) []FieldError {
 			seen := map[string]bool{}
 			for _, o := range l.DriverOptions {
 				f := "driver_options." + o.Name
-				var spec *Option
+				var spec *OptionSpec
 				for i := range drv.Options {
 					if drv.Options[i].Name == o.Name {
 						spec = &drv.Options[i]

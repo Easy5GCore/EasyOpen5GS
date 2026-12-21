@@ -17,8 +17,8 @@ type Ref struct {
 	Line int    `json:"line"`
 }
 
-// Entry is a directive line of a file, enabled or commented out.
-type Entry struct {
+// ConfEntry is a directive line of a file, enabled or commented out.
+type ConfEntry struct {
 	File string `json:"file"`
 	Line int    `json:"line"`
 	// Text is the line as written, without leading white space (and,
@@ -39,8 +39,8 @@ type Entry struct {
 	OverriddenBy *Ref `json:"overridden_by,omitempty"`
 }
 
-// FileInfo is a configuration file and how chronyd comes to read it.
-type FileInfo struct {
+// ConfFile is a configuration file and how chronyd comes to read it.
+type ConfFile struct {
 	Path string `json:"path"`
 	// Read: chronyd reads it (chrony.conf, or reached by confdir, include
 	// or sourcedir).
@@ -53,8 +53,8 @@ type FileInfo struct {
 
 // Config is chrony's configuration as chronyd reads it.
 type Config struct {
-	Files   []FileInfo `json:"files"`
-	Entries []Entry    `json:"entries"`
+	Files   []ConfFile  `json:"files"`
+	Entries []ConfEntry `json:"entries"`
 	// External are directories and patterns chronyd reads that are not in
 	// the files given (DHCP sources, a site's own directory).
 	External []string `json:"external,omitempty"`
@@ -70,14 +70,14 @@ type Config struct {
 // and deny rules, directories and log flags add up.
 func Read(files map[string]string) Config {
 	var cfg Config
-	info := map[string]*FileInfo{}
+	info := map[string]*ConfFile{}
 	var names []string
 	for p := range files {
 		names = append(names, p)
 	}
 	sort.Strings(names)
 	for _, p := range names {
-		info[p] = &FileInfo{Path: p, Sources: strings.HasSuffix(p, ".sources")}
+		info[p] = &ConfFile{Path: p, Sources: strings.HasSuffix(p, ".sources")}
 	}
 	order := 0
 	var sourceFiles []string
@@ -194,8 +194,8 @@ func dirFiles(names, dirs []string, suffix string) []string {
 
 // fileEntries lists a file's directive lines: enabled ones (with any
 // problem), and commented-out lines that read as a valid directive.
-func fileEntries(p, content string, sources bool) []Entry {
-	var out []Entry
+func fileEntries(p, content string, sources bool) []ConfEntry {
+	var out []ConfEntry
 	lines := strings.Split(content, "\n")
 	unterminated := !strings.HasSuffix(content, "\n")
 	for i, raw := range lines {
@@ -206,7 +206,7 @@ func fileEntries(p, content string, sources bool) []Entry {
 		if t == "" {
 			continue
 		}
-		e := Entry{File: p, Line: i + 1}
+		e := ConfEntry{File: p, Line: i + 1}
 		if strings.ContainsRune(CommentChars, rune(t[0])) {
 			c := strings.TrimSpace(strings.TrimLeft(t, CommentChars))
 			if c == "" || strings.HasSuffix(c, ".") || strings.HasSuffix(c, ":") {
@@ -276,7 +276,7 @@ func SettingKey(l Line) string {
 }
 
 // resolve marks which read lines count.
-func resolve(entries []Entry) {
+func resolve(entries []ConfEntry) {
 	last := map[string]int{}
 	for i, e := range entries {
 		if !e.Read {
@@ -304,13 +304,13 @@ func resolve(entries []Entry) {
 }
 
 // Effective returns the line that counts for a setting key, if any.
-func (c Config) Effective(key string) (Entry, bool) {
+func (c Config) Effective(key string) (ConfEntry, bool) {
 	for _, e := range c.Entries {
 		if e.Effective && e.Parsed != nil && SettingKey(*e.Parsed) == key {
 			return e, true
 		}
 	}
-	return Entry{}, false
+	return ConfEntry{}, false
 }
 
 // String renders a reference.

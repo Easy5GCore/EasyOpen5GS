@@ -472,7 +472,11 @@ func chronyOptions(body []string) []catalog.Option {
 	flush := func() {
 		if cur != nil && len(text) > 0 {
 			d := chronyBody(text, nil)
-			if cur.Description != "" && d != "" {
+			switch {
+			case d == "":
+				// Blank lines after a "{blank}:::" keep the item's text.
+				d = cur.Description
+			case cur.Description != "":
 				d = cur.Description + "\n\n" + d
 			}
 			cur.Description = d
@@ -513,7 +517,22 @@ func chronyOptions(body []string) []catalog.Option {
 		}
 	}
 	flush()
+	shareText(out)
 	return out
+}
+
+// shareText gives items listed together without text of their own
+// ("*ipv4*:::" right before "*ipv6*::: These options force...") the text
+// of the next item of the group.
+func shareText(os []catalog.Option) {
+	for i := len(os) - 2; i >= 0; i-- {
+		if os[i].Description == "" && len(os[i].Sub) == 0 {
+			os[i].Description, os[i].DefaultText = os[i+1].Description, os[i+1].DefaultText
+		}
+	}
+	for i := range os {
+		shareText(os[i].Sub)
+	}
 }
 
 // chronyBody turns an asciidoc directive body into plain paragraphs; option

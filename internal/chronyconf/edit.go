@@ -28,8 +28,8 @@ const (
 	OpDisable = "disable"
 )
 
-// Change is one edit of the configuration.
-type Change struct {
+// LineChange is one edit of the configuration.
+type LineChange struct {
 	Op string `json:"op" enum:"set,add,remove,enable,disable"`
 	// File and Line point at the line a set, remove, enable or disable
 	// changes; Expect is its text as shown (Entry.Text), so a change to a
@@ -66,7 +66,7 @@ func AddTarget(l Line) string {
 // changed. Every new line is validated. An "add" of a setting of which the
 // last line counts edits that line instead when there is one, so a
 // setting is never given twice by the page.
-func Apply(files map[string]string, changes []Change) (map[string]string, error) {
+func Apply(files map[string]string, changes []LineChange) (map[string]string, error) {
 	out := map[string]string{}
 	get := func(p string) (string, bool) {
 		if c, ok := out[p]; ok {
@@ -103,7 +103,7 @@ func Apply(files map[string]string, changes []Change) (map[string]string, error)
 			}
 			if k := SettingKey(*ch.Value); k != "" {
 				if e, ok := Read(cur).Effective(k); ok {
-					ch = Change{Op: OpSet, File: e.File, Line: e.Line, Expect: e.Text, Value: ch.Value}
+					ch = LineChange{Op: OpSet, File: e.File, Line: e.Line, Expect: e.Text, Value: ch.Value}
 				}
 			}
 		}
@@ -167,7 +167,7 @@ func Apply(files map[string]string, changes []Change) (map[string]string, error)
 
 // locate finds the line a change names: at its line number when the text
 // there is the one expected, otherwise the only line with that text.
-func locate(lines []string, ch Change) (int, error) {
+func locate(lines []string, ch LineChange) (int, error) {
 	match := func(l string) bool {
 		t := strings.TrimSpace(l)
 		if t == "" {
