@@ -303,6 +303,7 @@ func RenderWith(s Site, o RenderOptions) ([]File, error) {
 		out = append(out, File{Path: m.dst, Content: content, Mode: 0o644, Units: m.units})
 	}
 	out = append(out, dnsFiles(s, am)...)
+	out = append(out, ntpFile(s))
 	if s.SpeedTest.On() {
 		out = append(out, File{Path: SpeedTestUnitPath, Content: renderSpeedTestUnit(s), Mode: 0o644, Units: []string{SpeedTestUnit}})
 	}

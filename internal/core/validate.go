@@ -614,6 +614,9 @@ func validatePerNF(p *problems, s Site, h HostFacts) {
 	case v != "":
 		check(f+"dns_address", "BIND", v)
 	}
+	if v := pn.NTPAddress; v != "" {
+		check(f+"ntp_address", "the NTP service", v)
+	}
 	// S1-U (SGW-U) and N3 (UPF) both bind UDP 2152: each is its function's
 	// own address, so they differ (a hand edit making them equal is caught
 	// above as a duplicate).
@@ -791,6 +794,41 @@ func validateL3(p *problems, s Site, h HostFacts) {
 			}
 		}
 	}
+
+	// The NTP service /32 (optional; the planner proposes one).
+	nf := f + "ntp_address"
+	nv := strings.TrimSpace(l3.NTPAddress)
+	na, nok := parseV4(nv)
+	switch {
+	case nv == "":
+	case !nok:
+		p.err(nf, "%q is not an IPv4 address.", nv)
+	case badHost(na) != "":
+		p.err(nf, "%s %s.", na, badHost(na))
+	default:
+		if who, dup := owner[na]; dup {
+			p.err(nf, "%s is already assigned to %s; the NTP service needs its own /32.", na, strings.ToUpper(who))
+		}
+		if ok && na == a {
+			p.err(nf, "%s is BIND's /32; the NTP service needs its own.", na)
+		}
+		if blockOK && !block.Contains(na) {
+			p.warn(nf, "%s is outside the service block %s.", na, block.Masked())
+		}
+		if transitOK && transit.Contains(na) {
+			p.err(nf, "%s is inside the transit subnet %s.", na, transit.Masked())
+		}
+		for _, ha := range hostAddrs(h) {
+			if ha.p.Addr() == na {
+				p.err(nf, "%s is already on host interface %s.", na, ha.iface)
+			}
+		}
+		for i, d := range s.DNNs {
+			if sub, ok := parseV4Prefix(d.Subnet); ok && sub.Contains(na) {
+				p.err(nf, "%s is inside the UE pool of DNN %q.", na, s.DNNs[i].Name)
+			}
+		}
+	}
 }
 
 func validArea(a string) bool {
@@ -841,6 +879,9 @@ func planAddrs(s Site, h HostFacts) []netip.Prefix {
 				}
 			}
 			if a := DNSServiceAddress(s); a != "" {
+				out = append(out, netip.MustParsePrefix(a+"/32"))
+			}
+			if a := NTPServiceAddress(s); a != "" {
 				out = append(out, netip.MustParsePrefix(a+"/32"))
 			}
 		}

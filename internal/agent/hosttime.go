@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -32,20 +33,17 @@ const (
 )
 
 var (
-	sourceLineRe = regexp.MustCompile(`^(server|pool) [A-Za-z0-9.:\-\[\]]{1,253}( (iburst|nts|prefer|maxsources [1-9]|minpoll -?[0-9]{1,2}|maxpoll [0-9]{1,2}))*$`)
-	confLineRe   = regexp.MustCompile(`^(allow|deny) [0-9A-Fa-f.:/]{1,64}$|^(allow|deny) all$|^bindaddress [0-9A-Fa-f.:]{2,45}$|^local stratum (1[0-5]|[1-9])$`)
-	hostnameRe   = regexp.MustCompile(`^[a-zA-Z0-9]([a-zA-Z0-9\-]{0,61}[a-zA-Z0-9])?$`)
-	tzRe         = regexp.MustCompile(`^[A-Za-z0-9_+\-]+(/[A-Za-z0-9_+\-]+)*$`)
+	hostnameRe = regexp.MustCompile(`^[a-zA-Z0-9]([a-zA-Z0-9\-]{0,61}[a-zA-Z0-9])?$`)
+	tzRe       = regexp.MustCompile(`^[A-Za-z0-9_+\-]+(/[A-Za-z0-9_+\-]+)*$`)
 )
 
-func checkLines(content string, re *regexp.Regexp, what string) error {
-	for i, l := range strings.Split(content, "\n") {
-		l = strings.TrimSpace(l)
-		if l == "" || strings.HasPrefix(l, "#") {
-			continue
-		}
-		if !re.MatchString(l) {
-			return badReq{fmt.Errorf("%s line %d %q is not allowed", what, i+1, l)}
+// checkOwnChrony checks EasyOpen5GS's chrony files as a write would leave
+// them, against what is on disk now (checkChronyContent).
+func checkOwnChrony(overlay map[string]string) error {
+	for rel, content := range overlay {
+		cur, _ := os.ReadFile(filepath.Join(chronyDir, rel))
+		if err := checkChronyContent(rel, content, string(cur)); err != nil {
+			return err
 		}
 	}
 	return nil
@@ -213,6 +211,17 @@ func validateChrony(ctx context.Context, overlay map[string]string, remove []str
 	return nil
 }
 
+// lineOf is the line number in a checkChronyContent message ("x line 3 ...").
+func lineOf(msg string) int {
+	if m := lineNoRe.FindStringSubmatch(msg); m != nil {
+		n, _ := strconv.Atoi(m[1])
+		return n
+	}
+	return 0
+}
+
+var lineNoRe = regexp.MustCompile(` line (\d+) "`)
+
 // chronyErrAt returns the file (relative to /etc/chrony) and line chronyd's
 // message names, or chrony.conf when it names none.
 func chronyErrAt(msg string) (string, int) {
@@ -254,18 +263,16 @@ func validateChronyRequest(ctx context.Context, root string, req agentapi.Valida
 		resp.OK, resp.ExitCode, resp.Output = false, 1, err.Error()
 		resp.Issues = []agentapi.Issue{{File: file, Line: line, Severity: "error", Message: err.Error()}}
 	}
-	own := []struct {
-		rel, what string
-		re        *regexp.Regexp
-	}{
-		{"sources.d/easyopen5gs.sources", "source", sourceLineRe},
-		{"conf.d/easyopen5gs.conf", "chrony", confLineRe},
-	}
-	for _, f := range own {
-		if c, ok := overlay[f.rel]; ok && resp.OK {
-			if err := checkLines(c, f.re, f.what); err != nil {
-				fail(f.rel, 0, fmt.Errorf("%w: easyopen5gs.sources and easyopen5gs.conf belong to the time settings page; put other directives in a file of your own in conf.d or sources.d", err))
-			}
+	// Every line the change brings in: a directive EasyOpen5GS may write
+	// (paths confined to chrony's places, .sources files with sources
+	// only). Lines already on disk are left to chronyd's own check.
+	for _, rel := range slices.Sorted(maps.Keys(overlay)) {
+		if !resp.OK {
+			break
+		}
+		cur, _ := os.ReadFile(filepath.Join(chronyDir, rel))
+		if err := checkChronyContent(rel, overlay[rel], string(cur)); err != nil {
+			fail(rel, lineOf(err.Error()), err)
 		}
 	}
 	if resp.OK && slices.Contains(req.Remove, "chrony.conf") {
@@ -282,13 +289,11 @@ func validateChronyRequest(ctx context.Context, root string, req agentapi.Valida
 }
 
 func (s *Server) timeApply(ctx context.Context, req agentapi.TimeApplyRequest) (*agentapi.TimeState, error) {
-	if err := checkLines(req.Sources, sourceLineRe, "source"); err != nil {
+	overlay := map[string]string{"sources.d/easyopen5gs.sources": req.Sources, "conf.d/easyopen5gs.conf": req.Conf}
+	if err := checkOwnChrony(overlay); err != nil {
 		return nil, err
 	}
-	if err := checkLines(req.Conf, confLineRe, "chrony"); err != nil {
-		return nil, err
-	}
-	if err := validateChrony(ctx, map[string]string{"sources.d/easyopen5gs.sources": req.Sources, "conf.d/easyopen5gs.conf": req.Conf}, nil); err != nil {
+	if err := validateChrony(ctx, overlay, nil); err != nil {
 		return nil, err
 	}
 	snaps := snap(chronySources, chronyConf, ubuntuPools, ubuntuPoolsOff)

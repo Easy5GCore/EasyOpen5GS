@@ -281,3 +281,27 @@ func (c *Client) Reboot(ctx context.Context, req RebootRequest) (*RebootResult, 
 	var out RebootResult
 	return &out, c.do(ctx, "POST", "/v1/host/reboot", req, &out)
 }
+
+// ChronyStatus is chronyd's live state (tracking, sources, sourcestats,
+// clients, serverstats).
+func (c *Client) ChronyStatus(ctx context.Context) (*ChronyStatus, error) {
+	var out ChronyStatus
+	return &out, c.do(ctx, "GET", "/v1/host/chrony/status", nil, &out)
+}
+
+// NTSCerts lists the NTS server certificates installed for chronyd.
+func (c *Client) NTSCerts(ctx context.Context) ([]NTSCert, error) {
+	var out []NTSCert
+	return out, c.do(ctx, "GET", "/v1/host/chrony/nts", nil, &out)
+}
+
+// NTSCertInstall installs (or replaces) an NTS server certificate and key.
+func (c *Client) NTSCertInstall(ctx context.Context, req NTSCertRequest) (*NTSCert, error) {
+	var out NTSCert
+	return &out, c.do(ctx, "POST", "/v1/host/chrony/nts", req, &out)
+}
+
+// NTSCertRemove removes an NTS server certificate no chrony line uses.
+func (c *Client) NTSCertRemove(ctx context.Context, name string) error {
+	return c.do(ctx, "DELETE", "/v1/host/chrony/nts?name="+url.QueryEscape(name), nil, nil)
+}

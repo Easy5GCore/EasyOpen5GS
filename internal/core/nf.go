@@ -49,6 +49,9 @@ const DummyPrefix = "dummy-"
 // of DummyName for it).
 const DummyDNS = "dns"
 
+// DummyNTP names the dummy interface holding the NTP service /32.
+const DummyNTP = "ntp"
+
 // DummyName is the dummy interface that holds the /32 of an NF (or of BIND
 // for DummyDNS) in L3 mode.
 func DummyName(nf string) string { return DummyPrefix + nf }
@@ -59,7 +62,7 @@ func IsCoreDummy(name string) bool {
 	if name == LegacyDummyInterface {
 		return true
 	}
-	if name == DummyName(DummyDNS) {
+	if name == DummyName(DummyDNS) || name == DummyName(DummyNTP) {
 		return true
 	}
 	for _, n := range nfTable {

@@ -209,7 +209,7 @@ Applying runs a job that snapshots the files, writes them, restarts or reloads t
 
 ## Chrony: the Time view
 
-The Chrony page opens on **Time**, a simple form for the host clock; **Configuration files** shows the usual file list and views. Accurate time matters in a core: 4G and 5G authentication checks a sequence number (SQN) that depends on it, and so do TLS (Transport Layer Security) certificates, logs and charging records.
+The Chrony page (Settings, Chrony) has centred tabs **Time**, **Status**, **Settings** and **Configuration files**. **Time** is a simple form for the host clock; **Status** shows what chrony measures; **Settings** edits every chrony directive; **Configuration files** shows the usual file list and views (Settings and Advanced per file). Each is described below. Accurate time matters in a core: 4G and 5G authentication checks a sequence number (SQN) that depends on it, and so do TLS (Transport Layer Security) certificates, logs and charging records.
 
 **Clock card:**
 
@@ -241,7 +241,27 @@ The Chrony page opens on **Time**, a simple form for the host clock; **Configura
 
 **Sources now** lists every server chrony is using, as `chronyc sources` reports it, every 5 seconds: **Server**, **State**, **Stratum**, **Reach** (of the last 8 polls, how many got an answer), **Last sample**, **Offset**, and an **NTS** badge.
 
-**Save** applies the time servers at once, without the draft: chrony checks the new settings, restarts with them, and if it doesn't start the previous settings come back. It is recorded in History as a Chrony version (reason "Time settings"). **Discard** drops unsaved changes. The Time view writes `sources.d/easyopen5gs.sources` and `conf.d/easyopen5gs.conf` (and switches Ubuntu's pool file on or off); put other chrony directives in a file of your own in `conf.d` or `sources.d`, because those two files accept only what the Time view writes. Changing time settings needs `system.write`; seeing them `system.read`.
+**Save** applies the time servers at once, without the draft: chrony checks the new settings, restarts with them, and if it doesn't start the previous settings come back. It is recorded in History as a Chrony version (reason "Time settings"). **Discard** drops unsaved changes. The Time view writes `sources.d/easyopen5gs.sources` and `conf.d/easyopen5gs.conf` (and switches Ubuntu's pool file on or off); put other chrony directives in a file of your own in `conf.d` or `sources.d`, because those two files accept only what the Time view writes. Saving the Time view **merges** into those two files: it changes only the lines it shows, keeps options it does not show (for example `minpoll` or `orphan`) and leaves every other line alone.
+
+Changing time settings needs `system.write`; seeing them `system.read`.
+
+### Serving time to the base stations
+
+When the core plan has an NTP service address (`network.l3.ntp_address` in L3, `network.l2.per_nf.ntp_address` in L2; the planner proposes it as the first free address after the functions' and BIND's), the base stations use it as their time server. The core deployment renders `/etc/chrony/conf.d/easyopen5gs-ntp.conf` (part of the Chrony component) with an `allow` line so chronyd serves NTP; chronyd answers on every address the host has (no `bindaddress`), and a changed file restarts chrony. The firewall opens UDP 123 (NTP) and TCP 4460 (NTS key establishment) on the NTP address only, to any source. To narrow who is answered, add `allow` and `deny` lines on this page; they go to `conf.d/easyopen5gs.conf`, which chrony reads after the NTP file, so they win for the same network.
+
+### Status
+
+**Status** shows `chronyc tracking`, `sources` and source statistics, **NTP clients** (the base stations polling this host, with their last poll and interval) and the server statistics. To check a base station is served, look for it under **NTP clients**.
+
+### Settings: every chrony directive
+
+**Settings** covers every `chrony.conf` directive of the installed chrony (4.8), grouped as in chrony.conf(5): time sources, source selection, system clock, NTP server, command and monitoring access, real-time clock, logging, NTS and so on. Each directive has a form for its arguments and options, with the manual's explanation of every field.
+
+- **All lines, in chronyd's reading order.** It lists every line of the configuration: `chrony.conf`, then the `conf.d` files in name order where `confdir` stands, `sources.d` files after. It marks which line counts and which are **overridden** (chronyd keeps the last of a single-value directive).
+- **Change, add, disable or enable, remove.** A change edits the line where it is, so a hand-edited file keeps its shape. New lines go to EasyOpen5GS's own files: `server`, `pool` and `peer` to `sources.d/easyopen5gs.sources`, everything else to `conf.d/easyopen5gs.conf`. Removing a line from a file EasyOpen5GS does not own (Ubuntu's `chrony.conf`) comments it out instead of deleting it.
+- **Draft and apply.** Changes go to the shared draft (**Save to draft**); **Review & apply** shows the diff. chronyd checks the staged files (`chronyd -p`) before they are applied, and a failed check applies nothing.
+- **Validation.** Fields are checked on the server. Path directives are confined: `keyfile` to `/etc/chrony/*.keys`, `driftfile` under `/var/lib/chrony`, `logdir` to `/var/log/chrony`, `include` and `confdir` under `/etc/chrony`; reference-clock devices to `/dev/pps*`, `/dev/ptp*`, `/dev/rtc*` and chrony sockets.
+- **NTS server certificates.** Certificates live in `/etc/chrony/nts`. Add one by uploading a PEM chain and key, or issue one from the appliance CA (clients must trust that CA). A certificate used by an `ntsservercert` or `ntsserverkey` line cannot be removed.
 
 ## Permissions
 

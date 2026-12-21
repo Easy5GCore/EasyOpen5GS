@@ -186,6 +186,18 @@ Destination=203.0.113.48/32
 	if len(ff) != 4 {
 		t.Errorf("want 4 floating files, got %v", ff)
 	}
+	// The interfaces' persistent files go with them (the activation
+	// creates those a node lacks): exactly the floating interfaces', as
+	// rendered (no address).
+	links := floatingLinks(RenderHA(m, h), ff)
+	if len(links) != 8 {
+		t.Errorf("want the netdev and network of 4 interfaces, got %d", len(links))
+	}
+	for name, c := range links {
+		if c != files[name] || strings.Contains(name, "bgp") || strings.Contains(name, "ha0") {
+			t.Errorf("link file %s:\n%s", name, c)
+		}
+	}
 }
 
 // The node whose model it is gets it back as it was.

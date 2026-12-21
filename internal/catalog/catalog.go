@@ -81,6 +81,20 @@ type Entry struct {
 	Pattern bool `json:"pattern,omitempty"`
 	// Source names where the entry comes from, e.g. "Open5GS 2.8 sample configs".
 	Source string `json:"source,omitempty"`
+	// Options documents the options a directive takes after its arguments
+	// (chrony: "server ... minpoll 6 iburst"), each with its own text.
+	Options []Option `json:"options,omitempty"`
+}
+
+// Option is one documented option of a directive: a keyword, the
+// placeholder of its value ("" for a flag) and what it does. Sub holds the
+// option's own options (a chrony refclock driver's parameters).
+type Option struct {
+	Name        string   `json:"name"`
+	Arg         string   `json:"arg,omitempty"`
+	Description string   `json:"description,omitempty"`
+	DefaultText string   `json:"default_text,omitempty"`
+	Sub         []Option `json:"sub,omitempty"`
 }
 
 // DataFile is the generated catalog of one upstream project.

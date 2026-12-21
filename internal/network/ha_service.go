@@ -29,6 +29,7 @@ func (s *Service) RoleFiles(ctx context.Context, h HA) (RoleFiles, error) {
 		return RoleFiles{}, ErrNoModel
 	}
 	out := RoleFiles{Floating: h.FloatingFiles(*m)}
+	out.Links = floatingLinks(RenderHA(*m, &h), out.Floating)
 	if m.Routing == nil {
 		return out, nil
 	}

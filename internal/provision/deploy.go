@@ -135,7 +135,7 @@ func (p *Provisioner) Deploy(ctx context.Context, req DeployRequest) (uint64, er
 	}
 	release := func() {}
 	if p.engine != nil {
-		comps := []string{"freediameter", core.DNSComponent}
+		comps := []string{"freediameter", core.DNSComponent, "chrony"}
 		comps = append(comps, core.AllNFs()...)
 		r, err := p.engine.Reserve(comps...)
 		if err != nil {
@@ -562,6 +562,24 @@ func (p *Provisioner) deploySpec(req DeployRequest, prev stored, pl *plan) jobs.
 				tc := jobs.Tolerant(sc)
 				_, _ = p.traced.UnitAction(tc, core.Unit("upf"), "stop")
 				_, _ = p.agent.TunSync(tc, !s.UPF.Native(), false)
+			}
+			return nil
+		}},
+		{Name: "Apply the NTP service (chrony)", Do: func(sc *jobs.StepContext) error {
+			// chrony runs on every node (it is not one of the core's
+			// services): a changed NTP service file restarts it.
+			if !changedUnits(core.NTPChronyFile) {
+				sc.Detail("the NTP service file is unchanged")
+				return nil
+			}
+			touched = append(touched, core.NTPUnit)
+			if _, err := p.traced.UnitAction(sc, core.NTPUnit, "restart"); err != nil {
+				return err
+			}
+			if x := core.NTPServiceAddress(s); x != "" {
+				sc.Detail(fmt.Sprintf("chrony restarted: it serves NTP at %s (UDP %d)", x, core.NTPPort))
+			} else {
+				sc.Detail("chrony restarted: no NTP service address (the host's time only)")
 			}
 			return nil
 		}},

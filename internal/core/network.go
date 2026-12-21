@@ -139,6 +139,41 @@ func DNSAllocate(block string, nfAddrs map[string]string, cur string) string {
 	return DNSAllocateFrom(block, "", nfAddrs, cur)
 }
 
+// NTPAllocate is the NTP service address of a plan: cur when it is a
+// usable host of block nobody else holds, else the first free usable host
+// of block after the NFs' and BIND's addresses (from start, when start is
+// an address of block; else after the highest of them, so a plan whose
+// functions start at .30 gets the next address, never .1). "" when none
+// is left.
+func NTPAllocate(block, start string, nfAddrs map[string]string, dns, cur string) string {
+	taken := map[string]string{}
+	for k, v := range nfAddrs {
+		taken[k] = v
+	}
+	if dns != "" {
+		taken["\x00dns"] = dns
+	}
+	if _, ok := parseV4(start); !ok {
+		start = ""
+		if p, ok := parseV4Prefix(block); ok {
+			var hi netip.Addr
+			for _, v := range taken {
+				if a, ok := parseV4(v); ok && p.Masked().Contains(a) && (!hi.IsValid() || a.Compare(hi) > 0) {
+					hi = a
+				}
+			}
+			if hi.IsValid() {
+				start = hi.Next().String()
+			}
+		}
+	}
+	if a := DNSAllocateFrom(block, start, taken, cur); a != "" || start == "" {
+		return a
+	}
+	// Nothing free after them: any free host of the block.
+	return DNSAllocateFrom(block, "", taken, cur)
+}
+
 // DNSAllocateFrom is DNSAllocate searching from start (an address of block).
 func DNSAllocateFrom(block, start string, nfAddrs map[string]string, cur string) string {
 	cur = strings.TrimSpace(cur)
@@ -200,7 +235,12 @@ func Network(s Site) NetIntent {
 			all = append(all, a+"/32")
 			n.Dummies = append(n.Dummies, DummyIntent{Name: DummyName(DummyDNS), NF: DummyDNS, Addresses: []string{a + "/32"}})
 		}
-		// Only the service /32s (NFs and BIND) go into OSPF; UE pools
+		// The NTP service /32: chrony answers the RAN's base stations there.
+		if a := NTPServiceAddress(s); a != "" && !slices.Contains(all, a+"/32") {
+			all = append(all, a+"/32")
+			n.Dummies = append(n.Dummies, DummyIntent{Name: DummyName(DummyNTP), NF: DummyNTP, Addresses: []string{a + "/32"}})
+		}
+		// Only the service /32s (NFs, BIND and NTP) go into OSPF; UE pools
 		// never do.
 		n.Advertise = slices.Clone(all)
 		n.Transit = &TransitIntent{

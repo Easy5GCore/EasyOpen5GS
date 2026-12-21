@@ -330,4 +330,26 @@ type RoleFiles struct {
 	Daemons string
 	// Floating are the floating addresses by persistent .network file.
 	Floating map[string][]string
+	// Links are the persistent networkd files (.netdev and .network, by
+	// base name in NetworkDir) of the interfaces that carry floating
+	// addresses, as this node renders them (the floating addresses left
+	// out). A standby renders them from the replicated plan within minutes
+	// of a change (easyopen5gs-ha-render.timer); an address added on the
+	// active node just before a failover (a new service /32) may not have
+	// its interface on the standby yet, so the activation creates the
+	// missing ones (never replaces one).
+	Links map[string]string
+}
+
+// floatingLinks are the rendered files of the interfaces in floating.
+func floatingLinks(rendered []Rendered, floating map[string][]string) map[string]string {
+	out := map[string]string{}
+	for _, r := range rendered {
+		for name := range floating {
+			if r.Name == name || r.Name == strings.TrimSuffix(name, ".network")+".netdev" {
+				out[r.Name] = r.Content
+			}
+		}
+	}
+	return out
 }

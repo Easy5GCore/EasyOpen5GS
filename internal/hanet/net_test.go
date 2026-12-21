@@ -41,6 +41,7 @@ type host struct {
 	state map[string]string
 	// the conf the source renders per role
 	floating map[string][]string
+	links    map[string]string
 	// addresses configured outside the drop-ins (by hand, a leftover), by
 	// interface
 	extra map[string][]netip.Prefix
@@ -116,7 +117,7 @@ func (h *host) Run(_ context.Context, name string, args ...string) (string, erro
 
 func (h *host) RoleFiles(_ context.Context, r network.HA) (network.RoleFiles, error) {
 	conf := fmt.Sprintf("router-conf active=%t cost=%d\n", r.Active, r.Cost)
-	return network.RoleFiles{FRRConf: conf, Daemons: "ospfd=yes\n", Floating: h.floating}, nil
+	return network.RoleFiles{FRRConf: conf, Daemons: "ospfd=yes\n", Floating: h.floating, Links: h.links}, nil
 }
 
 // allAddrs is every interface's addresses: the drop-ins' and the extra.
@@ -241,6 +242,69 @@ func TestActivate(t *testing.T) {
 		if err := n.Activate(t.Context(), c); err == nil {
 			t.Errorf("cost %d accepted for an active node", c)
 		}
+	}
+}
+
+// A floating address added on the active node just before a failover (the
+// NTP service /32): this node's standby rendering has not created its
+// interface yet. The activation creates the missing files (never one that
+// exists), reloads networkd, then writes the drop-ins.
+func TestActivateCreatesMissingFloatingInterfaces(t *testing.T) {
+	h, n := newHost(t)
+	dir := filepath.Join(t.TempDir(), "network")
+	n.paths.NetworkDir = dir
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	own := filepath.Join(dir, network.FilePrefix+"dummy-amf.netdev")
+	if err := os.WriteFile(own, []byte("deployed\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	h.floating[network.FilePrefix+"dummy-ntp.network"] = []string{"192.0.2.34/32"}
+	h.links = map[string]string{
+		network.FilePrefix + "dummy-amf.netdev":  "rendered amf\n",
+		network.FilePrefix + "dummy-ntp.netdev":  "[NetDev]\nName=dummy-ntp\nKind=dummy\n",
+		network.FilePrefix + "dummy-ntp.network": "[Match]\nName=dummy-ntp\n",
+	}
+	if err := n.Activate(t.Context(), promoted); err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]string{
+		"dummy-amf.netdev":  "deployed\n",
+		"dummy-ntp.netdev":  "[NetDev]\nName=dummy-ntp\nKind=dummy\n",
+		"dummy-ntp.network": "[Match]\nName=dummy-ntp\n",
+	} {
+		if b, err := os.ReadFile(filepath.Join(dir, network.FilePrefix+name)); err != nil || string(b) != want {
+			t.Errorf("%s: %q %v, want %q", name, b, err, want)
+		}
+	}
+	want := []string{
+		"systemctl stop " + hanode.RenderUnit,
+		"frr router-conf active=true cost=59998",
+		"networkctl reload",
+		"networkctl reload",
+		"networkctl reconfigure dummy-amf dummy-mme dummy-ntp",
+		"systemctl stop " + hanode.RenderUnit,
+		"systemctl start " + hanode.ActiveTarget,
+	}
+	if got := h.cmds(); !slices.Equal(got, want) {
+		t.Fatalf("steps:\n%q\nwant\n%q", got, want)
+	}
+	if !strings.Contains(h.logs.String(), "created a floating interface") {
+		t.Error("the creation is not logged")
+	}
+	// Again: the files exist, nothing is created or reloaded.
+	h.events = nil
+	if err := n.Activate(t.Context(), promoted); err != nil {
+		t.Fatal(err)
+	}
+	if got := h.cmds(); slices.Contains(got, "networkctl reload") {
+		t.Errorf("second call reloaded: %q", got)
+	}
+	// Only EasyOpen5GS's networkd files.
+	h.links = map[string]string{"../../etc/passwd": "x"}
+	if err := n.Activate(t.Context(), promoted); err == nil {
+		t.Error("a file outside the network directory accepted")
 	}
 }
 

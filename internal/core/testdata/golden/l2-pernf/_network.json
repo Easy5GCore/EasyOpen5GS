@@ -67,6 +67,10 @@
     {
       "interface": "ens18",
       "address": "198.51.100.46/24"
+    },
+    {
+      "interface": "ens18",
+      "address": "198.51.100.47/24"
     }
   ],
   "bgp": {

@@ -224,6 +224,8 @@ alert.
 
 ## What survives a failover
 
+- **The time server address.** The optional NTP /32 (`dummy-ntp`) floats with the active node like the other service addresses, so base stations keep one time-server address. chrony runs on both nodes; the standby stays synced and serves once it holds the address. If a failover comes before the standby's rendering timer (about every 2 minutes) created a new dummy interface, the activation creates that interface's missing networkd files itself, never replacing existing ones. The standby carries the active node's chrony settings over (`chrony.conf`, `conf.d/easyopen5gs.conf`, `sources.d/easyopen5gs.sources`), keeping its own hand edits; NTS certificates are per node, so a setting the standby's agent refuses (such as an NTS certificate it lacks) is reported and its chrony files are left as they are. To add the NTP address to an existing pair, add it in the planner on the active node, review and deploy; the standby follows.
+
 - **Configuration, subscribers, users, roles, settings and the audit log** are replicated, so the
   new active node has them as of the last replicated change.
 - **Phones lose their data sessions and calls.** The new active node starts with no sessions; every

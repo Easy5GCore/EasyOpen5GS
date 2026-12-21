@@ -191,16 +191,30 @@ const LeafValidity = 397 * 24 * time.Hour
 // Issue replaces the served certificate with one from the appliance CA for
 // the given names and addresses.
 func (s *Store) Issue(dnsNames []string, ips []net.IP) (CertInfo, error) {
+	chain, key, err := s.IssueLeaf(dnsNames, ips)
+	if err != nil {
+		return CertInfo{}, err
+	}
+	if err := s.install(chain, key); err != nil {
+		return CertInfo{}, err
+	}
+	return s.Info()
+}
+
+// IssueLeaf issues a server certificate from the appliance CA for the given
+// names and addresses without installing it (chrony's NTS server, for
+// one): the chain (leaf, then the CA) and the PKCS#8 key, PEM.
+func (s *Store) IssueLeaf(dnsNames []string, ips []net.IP) (chain, keyPEM []byte, err error) {
 	if len(dnsNames) == 0 && len(ips) == 0 {
-		return CertInfo{}, errors.New("name at least one hostname or IP address")
+		return nil, nil, errors.New("name at least one hostname or IP address")
 	}
 	ca, caKey, err := s.ensureCA()
 	if err != nil {
-		return CertInfo{}, err
+		return nil, nil, err
 	}
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
-		return CertInfo{}, err
+		return nil, nil, err
 	}
 	cn := ""
 	if len(dnsNames) > 0 {
@@ -217,17 +231,14 @@ func (s *Store) Issue(dnsNames []string, ips []net.IP) (CertInfo, error) {
 	}
 	der, err := x509.CreateCertificate(rand.Reader, tmpl, ca, &key.PublicKey, caKey)
 	if err != nil {
-		return CertInfo{}, err
+		return nil, nil, err
 	}
 	kb, err := x509.MarshalPKCS8PrivateKey(key)
 	if err != nil {
-		return CertInfo{}, err
+		return nil, nil, err
 	}
-	chain := append(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: ca.Raw})...)
-	if err := s.install(chain, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: kb})); err != nil {
-		return CertInfo{}, err
-	}
-	return s.Info()
+	chain = append(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: ca.Raw})...)
+	return chain, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: kb}), nil
 }
 
 // Upload validates and installs an administrator's certificate chain and key.

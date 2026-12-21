@@ -158,6 +158,9 @@ func siteL2PerNF(ct string) func() (Site, HostFacts) {
 		ims.ShareMetrics = true
 		ApplyIMS(&s, ims)
 		Resolve(&s, h)
+		// The NTP service address, as the planner proposes it.
+		pn := s.Network.L2.PerNF
+		pn.NTPAddress = NTPAllocate(pn.Subnet, pn.Start, pn.NFAddresses, pn.DNSAddress, "")
 		return s, h
 	}
 }
@@ -181,6 +184,9 @@ func siteL3EasyIMSFull() (Site, HostFacts) {
 	ims.Networks = []string{"192.0.2.64/27"}
 	ApplyIMS(&s, ims)
 	Resolve(&s, h)
+	// The NTP service /32, as the planner proposes it (after BIND's).
+	l3 := s.Network.L3
+	l3.NTPAddress = NTPAllocate(l3.Block, "", l3.NFAddresses, DNSAllocate(l3.Block, l3.NFAddresses, l3.DNSAddress), "")
 	return s, h
 }
 

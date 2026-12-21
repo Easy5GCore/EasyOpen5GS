@@ -134,6 +134,8 @@ type standbyState struct {
 	last map[string]string
 	// files is filled by the plan, per path.
 	files map[string]*standbyFile
+	// extra are the files decided outside the plan (the chrony settings).
+	extra []string
 	now   time.Time
 }
 

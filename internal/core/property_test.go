@@ -180,12 +180,20 @@ func TestL3EveryNFBindsOnlyItsOwn32(t *testing.T) {
 				t.Errorf("%s: %s metrics on %s", rc.name, l.NF, l.Address)
 			}
 		}
-		// The dummy holds exactly the enabled NFs' /32s and BIND's (last),
-		// all advertised; BIND's is none of the NFs'.
+		// The dummies hold exactly the enabled NFs' /32s, BIND's after them
+		// and the NTP service's (when the plan has one) last, all
+		// advertised; BIND's and NTP's are none of the NFs'.
 		n := Network(rc.site)
-		dns := DNSServiceAddress(rc.site)
-		if len(n.Dummies) != len(EnabledNFs(rc.site.CoreType))+1 || !slices.Equal(n.Prefixes(), n.Advertise) ||
-			dns == "" || n.Dummies[len(n.Dummies)-1].Name != "dummy-dns" || n.Dummies[len(n.Dummies)-1].Addresses[0] != dns+"/32" {
+		dns, ntp := DNSServiceAddress(rc.site), NTPServiceAddress(rc.site)
+		extra := 1
+		if ntp != "" {
+			extra = 2
+			if last := n.Dummies[len(n.Dummies)-1]; last.Name != "dummy-ntp" || last.Addresses[0] != ntp+"/32" || ntp == dns {
+				t.Errorf("%s: NTP dummy %v (ntp %q)", rc.name, last, ntp)
+			}
+		}
+		if len(n.Dummies) != len(EnabledNFs(rc.site.CoreType))+extra || !slices.Equal(n.Prefixes(), n.Advertise) ||
+			dns == "" || n.Dummies[len(EnabledNFs(rc.site.CoreType))].Name != "dummy-dns" || n.Dummies[len(EnabledNFs(rc.site.CoreType))].Addresses[0] != dns+"/32" {
 			t.Errorf("%s: dummies %v advertise %v dns %q", rc.name, n.Dummies, n.Advertise, dns)
 		}
 		for i, nf := range EnabledNFs(rc.site.CoreType) {
