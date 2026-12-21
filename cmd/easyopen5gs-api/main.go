@@ -153,12 +153,19 @@ func run(cfgPath string) error {
 	}
 	auditLog := audit.New(database)
 	// Entries written where the audit log could not be (this node's
-	// standby page, the root CLI): imported now that it can be.
-	if n, err := auditLog.ImportSpool(ctx, audit.SpoolPath(cfg.StateDir)); err != nil {
-		log.Warn("audit spool", "imported", n, "err", err)
-	} else if n > 0 {
-		log.Info("audit spool imported", "entries", n)
+	// standby page, the root CLI): imported now that it can be, and every
+	// 30 s while the API runs (the CLI spools on a running single node).
+	importSpool := func(n int, err error) {
+		if err != nil {
+			log.Warn("audit spool", "imported", n, "err", err)
+		} else {
+			log.Info("audit spool imported", "entries", n)
+		}
 	}
+	if n, err := auditLog.ImportSpool(ctx, audit.SpoolPath(cfg.StateDir)); n > 0 || err != nil {
+		importSpool(n, err)
+	}
+	go audit.WatchSpool(ctx, audit.SpoolPath(cfg.StateDir), 30*time.Second, auditLog.Write, importSpool)
 	hub := ws.NewHub(log)
 	runner := jobs.NewRunner(database, hub, log)
 	if err := runner.RecoverInterrupted(ctx); err != nil {

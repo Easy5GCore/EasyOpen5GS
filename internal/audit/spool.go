@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"syscall"
@@ -52,6 +53,11 @@ func AppendSpool(path string, at time.Time, e Entry) error {
 			_ = f.Chown(int(st.Uid), int(st.Gid))
 		}
 	}
+	// The importer holds the lock while it reads and empties the spool.
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX); err != nil {
+		_ = f.Close()
+		return err
+	}
 	if _, err := f.Write(append(b, '\n')); err != nil {
 		_ = f.Close()
 		return err
@@ -60,21 +66,38 @@ func AppendSpool(path string, at time.Time, e Entry) error {
 }
 
 // ImportSpool writes the spooled entries into the audit log, each with
-// details.at (when it happened) and details.spooled, then removes the spool.
+// details.at (when it happened) and details.spooled, then empties the spool.
 // A line that does not parse is skipped. Entries written before a failure
-// stay written; the spool then stays for the next start.
+// stay written; the rest stays for the next import. The spool is locked
+// throughout and emptied, never removed, so an entry the root CLI appends
+// meanwhile waits for the lock and is kept.
 func (l *Logger) ImportSpool(ctx context.Context, path string) (int, error) {
 	return ImportSpool(ctx, path, l.Write)
 }
 
 // ImportSpool is Logger.ImportSpool with the writer given.
 func ImportSpool(ctx context.Context, path string, write func(context.Context, Entry) error) (int, error) {
-	b, err := os.ReadFile(path)
+	f, err := os.OpenFile(path, os.O_RDWR, 0)
 	if errors.Is(err, os.ErrNotExist) {
 		return 0, nil
 	}
 	if err != nil {
 		return 0, err
+	}
+	defer f.Close()
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX); err != nil {
+		return 0, err
+	}
+	b, err := io.ReadAll(f)
+	if err != nil {
+		return 0, err
+	}
+	keep := func(rest []byte) error {
+		if err := f.Truncate(0); err != nil {
+			return err
+		}
+		_, err := f.WriteAt(rest, 0)
+		return err
 	}
 	n := 0
 	sc := bufio.NewScanner(bytes.NewReader(b))
@@ -99,10 +122,28 @@ func ImportSpool(ctx context.Context, path string, write func(context.Context, E
 			for sc.Scan() {
 				rest = append(rest, append([]byte(nil), sc.Bytes()...))
 			}
-			_ = os.WriteFile(path, append(bytes.Join(rest, []byte("\n")), '\n'), 0o640)
+			_ = keep(append(bytes.Join(rest, []byte("\n")), '\n'))
 			return n, fmt.Errorf("audit spool: %w", err)
 		}
 		n++
 	}
-	return n, os.Remove(path)
+	return n, f.Truncate(0)
+}
+
+// WatchSpool imports the spool now and then every interval until ctx ends:
+// the root CLI (easyopen5gs-agent ha leave) spools its entry on a node whose
+// API already runs in normal mode, and the audit log must show it without
+// waiting for the API's next start. report gets each import that did
+// something or failed.
+func WatchSpool(ctx context.Context, path string, every time.Duration, write func(context.Context, Entry) error, report func(n int, err error)) {
+	for {
+		if n, err := ImportSpool(ctx, path, write); n > 0 || err != nil {
+			report(n, err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(every):
+		}
+	}
 }
