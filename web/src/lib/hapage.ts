@@ -440,6 +440,7 @@ export const ACTION_TEXT: Record<string, string> = {
   "ha.reseed": "Re-seed of the standby",
   "ha.force_release": "Forced release",
   "ha.dissolve": "Dissolve the pair",
+  "ha.dissolve.finished": "Dissolve ended (its outcome)",
   "ha.leave": "Left the pair",
   "ha.leave.auth_failed": "Leave the pair: sign-in refused",
   "ha.settings.upstream": "Upstream router set",

@@ -34,6 +34,8 @@ import (
 	"time"
 
 	"github.com/Easy5GCore/EasyOpen5GS/internal/agentapi"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/appconfig"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/audit"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/hactl"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/hajoin"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/hanode"
@@ -101,6 +103,17 @@ type haPairing struct {
 	join    bool   // a join runs
 	op      bool   // an operation runs (dissolve)
 	now     func() time.Time
+	// spool is the audit spool a background operation's outcome goes to
+	// (the API imports it); "" is the installed default.
+	spool string
+}
+
+// spoolPath is the audit spool under the state directory.
+func (p *haPairing) spoolPath() string {
+	if p.spool != "" {
+		return p.spool
+	}
+	return audit.SpoolPath(appconfig.Defaults().StateDir)
 }
 
 var hap = &haPairing{now: time.Now}
@@ -1173,6 +1186,16 @@ func (p *haPairing) runOp(kind string, steps []string, dry bool, fn func(ctx con
 		p.op = false
 		_ = p.save("operation.json", pr)
 		p.mu.Unlock()
+		if async && !dry {
+			// The API audited the request when it started; the outcome
+			// comes only now (the API may have restarted meanwhile).
+			e := audit.Entry{Actor: audit.Actor{Type: "system", Name: "high availability"}, Action: "ha." + kind + ".finished", TargetType: "ha",
+				Result: audit.ResultSuccess, Details: map[string]any{"steps": len(pr.Steps)}}
+			if pr.State != hajoin.StateDone {
+				e.Result, e.Error = audit.ResultFailure, pr.Error
+			}
+			_ = audit.AppendSpool(p.spoolPath(), p.now(), e)
+		}
 		return pr
 	}
 	if async && !dry {

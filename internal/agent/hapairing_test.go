@@ -23,6 +23,7 @@ import (
 	"github.com/goccy/go-yaml"
 
 	"github.com/Easy5GCore/EasyOpen5GS/internal/agentapi"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/audit"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/hactl"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/hajoin"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/hanode"
@@ -59,7 +60,8 @@ func newPairRig(t *testing.T) *pairRig {
 		haDissolve, haForce, haLinks, haJoinPoll = oldDissolve, oldForce, oldLinks, oldPoll
 		HAGUIPort, haProbe, haCheckTarget, haLocalPrefixes, haFloating = oldPort, oldProbe, oldCheck, oldLocal, oldFloating
 	})
-	hap = &haPairing{root: t.TempDir(), now: time.Now}
+	root := t.TempDir()
+	hap = &haPairing{root: root, now: time.Now, spool: filepath.Join(root, audit.SpoolName)}
 	HAPairEnv = func(out io.Writer, dry bool) *hapair.Env { return hapair.NewEnv(out, dry, nil, nil) }
 	haJoinPoll = 10 * time.Millisecond
 	r := &pairRig{t: t, s: New(slog.New(slog.NewTextHandler(io.Discard, nil)), nil)}
@@ -451,6 +453,35 @@ func TestHAOperations(t *testing.T) {
 	}
 	if len(ran) != 1 || !ran[0] {
 		t.Fatalf("ran %v", ran)
+	}
+	if _, err := os.Stat(hap.spoolPath()); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("a dry run spooled an audit entry")
+	}
+
+	// A real dissolve runs in the background: its outcome is spooled for
+	// the audit log when it ends (the API audited only the request).
+	haDissolve = func(_ context.Context, e *hapair.Env) error {
+		ran = append(ran, e.DryRun)
+		return errors.New("the deployment failed: rolled back")
+	}
+	if rr := r.call(r.s.handleHADissolve, http.MethodPost, agentapi.HADryRun{}); rr.Code != http.StatusOK {
+		t.Fatalf("dissolve: %d %s", rr.Code, rr.Body)
+	}
+	for i := 0; i < 200; i++ {
+		rr = r.call(r.s.handleHAOperation, http.MethodGet, nil)
+		_ = json.Unmarshal(rr.Body.Bytes(), &p)
+		if p.State != hajoin.StateRunning {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	var got []audit.Entry
+	for i := 0; i < 100 && len(got) == 0; i++ {
+		_, _ = audit.ImportSpool(context.Background(), hap.spoolPath(), func(_ context.Context, e audit.Entry) error { got = append(got, e); return nil })
+		time.Sleep(10 * time.Millisecond)
+	}
+	if len(got) != 1 || got[0].Action != "ha.dissolve.finished" || got[0].Result != audit.ResultFailure || !strings.Contains(got[0].Error, "rolled back") {
+		t.Fatalf("outcome audit %+v", got)
 	}
 
 	var forced []string
