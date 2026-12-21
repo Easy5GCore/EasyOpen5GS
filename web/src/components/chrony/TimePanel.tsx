@@ -72,10 +72,21 @@ export const sourceState: Record<string, { label: string; tone: "ok" | "info" | 
   "*": { label: "in use", tone: "ok", tip: "The source chrony follows right now." },
   "+": { label: "combined", tone: "info", tip: "Good, and averaged with the one in use." },
   "-": { label: "standby", tone: "neutral", tip: "Good, but left out of the average." },
-  "?": { label: "unreachable", tone: "warn", tip: "No usable answer yet: unreachable, or still being measured." },
+  "?": { label: "unreachable", tone: "warn", tip: "No answer lately: unreachable, or still starting." },
   x: { label: "wrong time", tone: "err", tip: "Disagrees with the other sources (a falseticker): ignored." },
   "~": { label: "unstable", tone: "warn", tip: "Its time varies too much to be used." },
 };
+
+/** stateOf is a source's state for display. chronyc's "?" covers both a
+ * source that doesn't answer and one whose answers don't pass chrony's
+ * tests yet (fewer than three samples, too far, noselect): the reach
+ * register (octal) tells which. */
+export function stateOf(state: string, reach?: string | number | null): { label: string; tone: "ok" | "info" | "neutral" | "warn" | "err"; tip: string } {
+  if (state === "?" && reach != null && reach !== "" && Number.parseInt(String(reach), 8) > 0) {
+    return { label: "not usable", tone: "neutral", tip: "It answers, but chrony doesn't use it: still being measured, its answers fail chrony's tests, or it is marked noselect." };
+  }
+  return sourceState[state] ?? { label: state, tone: "neutral", tip: "" };
+}
 
 /** Presets for the server list: what most hosts use. */
 const presets: { label: string; tip: string; server: Server }[] = [
@@ -384,7 +395,7 @@ export function ChronyTimePanel({ bar }: { bar?: ReactNode }) {
                     {draft.servers.map((s, i) => {
                       const live = liveOf(s.host.trim());
                       const best = live.find((x) => x.state === "*") ?? live[0];
-                      const ss = best ? sourceState[best.state] : undefined;
+                      const ss = best ? stateOf(best.state, best.reach) : undefined;
                       return (
                         <tr key={i} className="border-t border-line/60">
                           <td className="px-3 py-1.5">
@@ -561,7 +572,7 @@ export function ChronyTimePanel({ bar }: { bar?: ReactNode }) {
                 </thead>
                 <tbody>
                   {st.sources.map((s) => {
-                    const ss = sourceState[s.state] ?? { label: s.state, tone: "neutral" as const, tip: "" };
+                    const ss = stateOf(s.state, s.reach);
                     const reach = parseInt(s.reach, 8);
                     const answered = Number.isNaN(reach) ? undefined : reach.toString(2).replace(/0/g, "").length;
                     return (

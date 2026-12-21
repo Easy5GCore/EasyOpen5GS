@@ -196,6 +196,25 @@ func ntsCerts() ([]agentapi.NTSCert, error) {
 	return out, nil
 }
 
+// ntsPairErr says in words why a certificate and key were refused
+// (crypto/tls's own errors name ASN.1 internals).
+func ntsPairErr(err error) error {
+	m := err.Error()
+	switch {
+	case strings.Contains(m, "failed to find any PEM data in certificate"), strings.Contains(m, "failed to find certificate PEM data"):
+		return errors.New("the certificate is not PEM: paste the -----BEGIN CERTIFICATE----- blocks")
+	case strings.Contains(m, "failed to find any PEM data in key"), strings.Contains(m, "failed to find PEM block with type ending in"):
+		return errors.New("the private key is not PEM: paste its -----BEGIN … PRIVATE KEY----- block")
+	case strings.Contains(m, "failed to parse private key"):
+		return errors.New("the private key can't be read: it must be an unencrypted PKCS #8, PKCS #1 (RSA) or SEC 1 (EC) key")
+	case strings.Contains(m, "does not match"):
+		return errors.New("the private key is not the certificate's: the first certificate must be the server's own, signed for this key")
+	case strings.Contains(m, "unknown public key algorithm"), strings.Contains(m, "unsupported"):
+		return fmt.Errorf("the key type is not supported (RSA, ECDSA or Ed25519): %v", err)
+	}
+	return fmt.Errorf("the certificate and key don't form a pair: %w", err)
+}
+
 // checkNTSPair validates an uploaded or issued NTS pair: PEM, a key that
 // matches the first certificate, a server certificate in its validity.
 func checkNTSPair(req agentapi.NTSCertRequest) error {
@@ -207,7 +226,7 @@ func checkNTSPair(req agentapi.NTSCertRequest) error {
 	}
 	pair, err := tls.X509KeyPair([]byte(req.Cert), []byte(req.Key))
 	if err != nil {
-		return badReq{fmt.Errorf("the certificate and key don't form a pair: %w", err)}
+		return badReq{ntsPairErr(err)}
 	}
 	leaf, err := x509.ParseCertificate(pair.Certificate[0])
 	if err != nil {

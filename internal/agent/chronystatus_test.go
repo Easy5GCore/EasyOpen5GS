@@ -74,7 +74,21 @@ func TestCheckNTSPair(t *testing.T) {
 			t.Errorf("%s: accepted", name)
 		}
 	}
-	_ = otherKey
+	// The refusals say what is wrong in words, never in ASN.1 terms.
+	for name, c := range map[string]struct {
+		req  agentapi.NTSCertRequest
+		want string
+	}{
+		"bad key":  {agentapi.NTSCertRequest{Name: "core", Cert: cert, Key: "-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----\n"}, "can't be read"},
+		"mismatch": {agentapi.NTSCertRequest{Name: "core", Cert: cert, Key: otherKey}, "not the certificate's"},
+		"not PEM":  {agentapi.NTSCertRequest{Name: "core", Cert: "hello", Key: key}, "not PEM"},
+		"no key":   {agentapi.NTSCertRequest{Name: "core", Cert: cert, Key: "hello"}, "not PEM"},
+	} {
+		err := checkNTSPair(c.req)
+		if err == nil || !strings.Contains(err.Error(), c.want) || strings.Contains(err.Error(), "asn1") {
+			t.Errorf("%s: %v (want %q)", name, err, c.want)
+		}
+	}
 }
 
 func TestNTSCertInfo(t *testing.T) {

@@ -573,8 +573,15 @@ func (p *Provisioner) deploySpec(req DeployRequest, prev stored, pl *plan) jobs.
 				return nil
 			}
 			touched = append(touched, core.NTPUnit)
-			_, err := p.traced.UnitAction(sc, core.NTPUnit, "restart")
-			return err
+			if _, err := p.traced.UnitAction(sc, core.NTPUnit, "restart"); err != nil {
+				return err
+			}
+			if x := core.NTPServiceAddress(s); x != "" {
+				sc.Detail(fmt.Sprintf("chrony restarted: it serves NTP at %s (UDP %d)", x, core.NTPPort))
+			} else {
+				sc.Detail("chrony restarted: no NTP service address (the host's time only)")
+			}
+			return nil
 		}},
 		{Name: "Start the DNS server (BIND)", Do: func(sc *jobs.StepContext) error {
 			// The NFs resolve their peers' names when they start: BIND and

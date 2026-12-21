@@ -100,6 +100,9 @@ test("hints, states, errors and poll intervals", () => {
   assert.match(argHint({ name: "f", type: "path", paths: ["/var/lib/chrony/**"] } as never), /allowed: \/var\/lib\/chrony/);
   assert.equal(entryState(entry({ overridden_by: { file: "/etc/chrony/conf.d/a.conf", line: 2 } })).label, "overridden");
   assert.equal(entryState(entry({ enabled: false })).label, "commented out");
+  // As the API sends it: a commented-out line is not read either.
+  assert.equal(entryState(entry({ enabled: false, read: false })).label, "commented out");
+  assert.equal(entryState(entry({ read: false })).label, "not read");
   assert.equal(entryState(entry({ error: "x" })).label, "rejected");
   assert.equal(entryState(entry({})).label, "in use");
   assert.deepEqual(

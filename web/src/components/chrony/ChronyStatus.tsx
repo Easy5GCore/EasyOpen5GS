@@ -6,7 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api, unwrap, type Schemas } from "@/lib/api";
 import { pollSeconds } from "@/lib/chrony";
 import { Badge, Callout, Card, CardHeader, ErrorBox, Spinner, Table, Td, Th, Tip } from "@/components/ui";
-import { fmtAgo, fmtOffset, sourceState } from "@/components/chrony/TimePanel";
+import { fmtAgo, fmtOffset, stateOf } from "@/components/chrony/TimePanel";
 
 type Status = Schemas["ChronyStatus"];
 
@@ -141,7 +141,7 @@ export function ChronyStatusPanel({ ntpAddress }: { ntpAddress?: string }) {
               </thead>
               <tbody>
                 {st.sources.map((s) => {
-                  const sst = sourceState[s.state] ?? { label: s.state, tone: "neutral" as const, tip: "" };
+                  const sst = stateOf(s.state, s.reach);
                   const reach = parseInt(s.reach, 8);
                   const answered = Number.isNaN(reach) ? undefined : reach.toString(2).replace(/0/g, "").length;
                   return (

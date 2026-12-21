@@ -189,8 +189,9 @@ export function fieldErrors(err: unknown): Record<string, string> {
 /** entryWhere says where a line is and how chronyd treats it. */
 export function entryState(e: ConfEntry): { label: string; tone: 'ok' | 'neutral' | 'warn' | 'err' | 'info'; tip: string } {
   if (e.error) return { label: 'rejected', tone: 'err', tip: `chronyd would refuse this line: ${e.error}` }
-  if (!e.read) return { label: 'not read', tone: 'neutral', tip: 'chronyd does not read this file (nothing includes it).' }
+  // A commented-out line is never read: say why first.
   if (!e.enabled) return { label: 'commented out', tone: 'neutral', tip: 'The line is commented out: chronyd ignores it. Enable brings it back.' }
+  if (!e.read) return { label: 'not read', tone: 'neutral', tip: 'chronyd does not read this file (nothing includes it).' }
   if (e.overridden_by) return { label: 'overridden', tone: 'warn', tip: `A later line counts instead: ${e.overridden_by.file}:${e.overridden_by.line}.` }
   return { label: 'in use', tone: 'ok', tip: 'chronyd uses this line.' }
 }
