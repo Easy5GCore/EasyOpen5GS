@@ -77,10 +77,11 @@ type host struct {
 	sleeps           int
 	// OSPF as vtysh shows it: the upstream router is the transit
 	// network's DR; both nodes and foreign (when set) are attached to it.
-	ospfDown bool
-	detached bool           // this node's router-LSA has no transit link
-	foreign  []string       // floating /32s a router outside the pair announces
-	vtysh    map[string]int // reads per command
+	ospfDown  bool
+	noModules bool           // modprobe finds no modules (the agent's sandbox)
+	detached  bool           // this node's router-LSA has no transit link
+	foreign   []string       // floating /32s a router outside the pair announces
+	vtysh     map[string]int // reads per command
 }
 
 // lsdb is vtysh's router and network JSON of a transit network whose DR
@@ -205,6 +206,9 @@ func (h *host) Run(ctx context.Context, name string, args ...string) (string, er
 		return nj, nil
 	}
 	h.event("cmd %s", line)
+	if line == "modprobe softdog" && h.noModules {
+		return "", errors.New("exit status 1: modprobe: FATAL: Module softdog not found in directory /lib/modules/7.0.0-48-generic")
+	}
 	// systemd cannot stop a unit whose file is gone ("not loaded").
 	if strings.HasPrefix(line, "systemctl stop ") && strings.Contains(line, " "+hanode.ActiveTarget) && !h.exists(hanet.TargetPath) {
 		return "", errors.New("Failed to stop " + hanode.ActiveTarget + ": Unit " + hanode.ActiveTarget + " not loaded.")
@@ -1077,6 +1081,37 @@ func TestRedeployWaitingNote(t *testing.T) {
 	for _, c := range cases {
 		if got := redeployWaiting(c.st); got != c.want {
 			t.Errorf("redeployWaiting(%+v) = %q, want %q", c.st, got, c.want)
+		}
+	}
+}
+
+// The agent's unit cannot load modules (ProtectKernelModules=yes): adopt
+// goes on, and the controller's unit loads the softdog when it starts. A
+// loaded softdog is not loaded again. Seen live: a pairing from the web UI
+// stopped at "modprobe: FATAL: Module softdog not found".
+func TestAdoptWithoutModuleLoading(t *testing.T) {
+	h := newHost(t)
+	h.liveNodeA()
+	h.noModules = true
+	_, bPub := wgPair(t)
+	var out bytes.Buffer
+	if err := h.env(&out, false).Adopt(context.Background(), adoptInput(bPub)); err != nil {
+		t.Fatalf("adopt in the agent's sandbox: %v\n%s", err, out.String())
+	}
+	if !strings.Contains(out.String(), "the HA controller's unit loads it when it starts") {
+		t.Errorf("no note about the softdog:\n%s", out.String())
+	}
+
+	h2 := newHost(t)
+	h2.liveNodeA()
+	h2.put(SoftdogModuleDir+"/parameters/soft_margin", "45\n", 0o644)
+	out.Reset()
+	if err := h2.env(&out, false).Adopt(context.Background(), adoptInput(bPub)); err != nil {
+		t.Fatalf("adopt: %v\n%s", err, out.String())
+	}
+	for _, e := range h2.events {
+		if e == "cmd modprobe softdog" {
+			t.Error("a loaded softdog was loaded again")
 		}
 	}
 }

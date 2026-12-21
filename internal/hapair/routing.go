@@ -68,11 +68,24 @@ func (r *run) hostSettings(ctx context.Context) error {
 			return err
 		}
 	}
+	// The agent cannot load kernel modules (its unit has
+	// ProtectKernelModules=yes: modprobe finds no modules): a pairing from
+	// the web UI stopped here. The controller's unit loads the softdog with
+	// full privileges at every start (ExecStartPre=-+modprobe), so a node
+	// paired from the web UI is armed as soon as its controller runs; the
+	// command line, as root, loads it now.
+	if r.exists(SoftdogModuleDir) {
+		r.note("the softdog is loaded")
+		return nil
+	}
 	if _, err := r.cmd(ctx, "modprobe", "softdog"); err != nil {
-		return fmt.Errorf("load the softdog: %w", err)
+		r.note("the softdog is not loaded yet (%v): the HA controller's unit loads it when it starts", err)
 	}
 	return nil
 }
+
+// SoftdogModuleDir exists while the softdog module is loaded.
+const SoftdogModuleDir = "/sys/module/softdog"
 
 // floatingDropins reads the floating addresses of the /run drop-ins (an
 // active node's, as the controller or adopt wrote them).
