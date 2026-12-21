@@ -561,6 +561,9 @@ type Archive struct {
 	At     time.Time `json:"at"`
 	Reason string    `json:"reason"`
 	Bytes  int64     `json:"bytes"`
+	// Unfinished: the dissolve or leave that made it stopped half-way (its
+	// marker is still there); running it again finishes it.
+	Unfinished bool `json:"unfinished,omitempty"`
 }
 
 // ListArchives lists the archives under root, newest first.
@@ -603,6 +606,11 @@ func listArchiveDir(root, base, kind, reason string) ([]Archive, error) {
 		}
 		if b, err := os.ReadFile(filepath.Join(dir, e.Name(), "REASON")); err == nil {
 			a.Reason = strings.TrimSpace(string(b))
+		}
+		for _, m := range []string{dissolvingMarker, leavingMarker} {
+			if _, err := os.Stat(filepath.Join(dir, e.Name(), m)); err == nil && kind != "data" {
+				a.Unfinished = true
+			}
 		}
 		_ = filepath.WalkDir(filepath.Join(dir, e.Name()), func(_ string, d fs.DirEntry, err error) error {
 			if err == nil && !d.IsDir() {

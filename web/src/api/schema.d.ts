@@ -7178,6 +7178,8 @@ export interface components {
             name: string;
             path: string;
             reason: string;
+            /** @description The dissolve or leave that made it stopped half-way: run it again to finish it */
+            unfinished?: boolean;
         };
         HAArchivesBody: {
             /**

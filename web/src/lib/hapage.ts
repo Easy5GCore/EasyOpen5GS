@@ -589,13 +589,13 @@ export function leaveOutcome(r: LeaveResult): { kind: "done" | "ready" | "force"
 }
 
 /**
- * unfinishedTakeOut is the kind of a dissolve or a leave that stopped after
- * it took the identity off the node ("" otherwise): the node then shows as
- * a single node, and the operation must be run again to finish (it goes on
- * from its marker).
+ * unfinishedTakeOut is the kind of a dissolve or a leave that stopped
+ * half-way ("" otherwise), from the archives: its directory still holds
+ * the marker (the agent's own record, whatever the last run's progress
+ * says). The node then reads as a single node, and the operation must be
+ * run again to finish (it goes on from the marker).
  */
-export function unfinishedTakeOut(p?: ProgressLike | null): "" | "dissolve" | "leave" {
-  if (!p || p.dry_run || p.state !== "failed" || (p.kind !== "dissolve" && p.kind !== "leave")) return "";
-  const moved = p.steps.findIndex((s) => /Move the identity/.test(s.name));
-  return moved >= 0 && p.steps[moved].state === "done" ? p.kind : "";
+export function unfinishedTakeOut(archives?: { kind: string; unfinished?: boolean }[] | null): "" | "dissolve" | "leave" {
+  const a = (archives ?? []).find((x) => x.unfinished && (x.kind === "dissolve" || x.kind === "leave"));
+  return a ? (a.kind as "dissolve" | "leave") : "";
 }

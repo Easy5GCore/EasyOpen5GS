@@ -46,12 +46,16 @@ function Unfinished() {
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
   const op = useQuery({ queryKey: ["ha-operation"], queryFn: () => unwrap(api.GET("/ha/operation")), refetchInterval: (q) => (q.state.data?.state === "running" ? 2_000 : 30_000) });
+  const archives = useQuery({ queryKey: ["ha-archives"], queryFn: () => unwrap(api.GET("/ha/archives")), refetchInterval: 10_000 });
   const finish = useMutation({
     mutationFn: (kind: "dissolve" | "leave") =>
       kind === "dissolve" ? unwrap(api.POST("/ha/dissolve", { body: { dry_run: false, confirm: "dissolve the pair" } })) : unwrap(api.POST("/ha/leave/finish")),
-    onSettled: () => void qc.invalidateQueries({ queryKey: ["ha-operation"] }),
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: ["ha-operation"] });
+      void qc.invalidateQueries({ queryKey: ["ha-archives"] });
+    },
   });
-  const kind = unfinishedTakeOut(op.data);
+  const kind = unfinishedTakeOut(archives.data?.archives);
   if (op.data?.state === "running" && (op.data.kind === "dissolve" || op.data.kind === "leave"))
     return (
       <Card>
@@ -66,7 +70,7 @@ function Unfinished() {
     <Card className="border-warn/50">
       <CardHeader
         title={kind === "dissolve" ? "The dissolve stopped half-way" : "The leave stopped half-way"}
-        description="The identity is already off this node, so it reads as a single node, but the steps after the failed one did not run. Run it again: it goes on from where it stopped."
+        description="The identity is already off this node, so it reads as a single node, but not every step ran. Run it again: it goes on from where it stopped."
         actions={
           can("ha.write") && (
             <Button variant="primary" onClick={() => setOpen(true)}>
@@ -79,7 +83,7 @@ function Unfinished() {
         <p className="text-fg-muted">
           The same as <span className="mono">{PRODUCT.agent} ha {kind}</span> as root on this node.
         </p>
-        <ProgressSteps progress={op.data} />
+        {op.data?.kind === kind && <ProgressSteps progress={op.data} title="The last run" />}
         <ErrorBox error={finish.error} />
       </div>
       <Confirm

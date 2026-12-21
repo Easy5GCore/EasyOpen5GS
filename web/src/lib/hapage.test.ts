@@ -329,17 +329,10 @@ test("leaveOutcome: checked, left, needs force, refused", () => {
   assert.equal(typedOK(" Leave the Pair ", LEAVE_PHRASE), true);
 });
 
-test("unfinishedTakeOut: a dissolve or leave that failed after the identity moved", () => {
-  const steps = (moved: string) => [
-    { name: "Check this node and the peer", state: "done" },
-    { name: "Stop the HA controller", state: "done" },
-    { name: "Move the identity and the pair's keys aside", state: moved },
-    { name: "Release the databases", state: "failed" },
-  ];
-  assert.equal(unfinishedTakeOut({ kind: "dissolve", state: "failed", steps: steps("done") }), "dissolve");
-  assert.equal(unfinishedTakeOut({ kind: "leave", state: "failed", steps: steps("done") }), "leave");
-  assert.equal(unfinishedTakeOut({ kind: "dissolve", state: "failed", steps: steps("pending") }), "");
-  assert.equal(unfinishedTakeOut({ kind: "dissolve", state: "done", steps: steps("done") }), "");
-  assert.equal(unfinishedTakeOut({ kind: "upstream", state: "failed", steps: steps("done") }), "");
+test("unfinishedTakeOut: the newest dissolve or leave whose marker stayed", () => {
+  assert.equal(unfinishedTakeOut([{ kind: "leave", unfinished: true }, { kind: "dissolve" }]), "leave");
+  assert.equal(unfinishedTakeOut([{ kind: "data" }, { kind: "dissolve", unfinished: true }]), "dissolve");
+  assert.equal(unfinishedTakeOut([{ kind: "data", unfinished: true }, { kind: "leave" }]), "");
+  assert.equal(unfinishedTakeOut([]), "");
   assert.equal(unfinishedTakeOut(null), "");
 });

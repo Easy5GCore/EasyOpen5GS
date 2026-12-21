@@ -117,7 +117,7 @@ func TestLeaveAfterThePeerDissolved(t *testing.T) {
 	}
 	noSecrets(t, out.String())
 	as, err := ListArchives(h.root)
-	if err != nil || len(as) != 1 || as[0].Kind != "leave" || !strings.Contains(as[0].Reason, "dissolved") {
+	if err != nil || len(as) != 1 || as[0].Kind != "leave" || !strings.Contains(as[0].Reason, "dissolved") || as[0].Unfinished {
 		t.Errorf("archives %+v %v", as, err)
 	}
 
@@ -274,9 +274,16 @@ func TestLeaveResumes(t *testing.T) {
 	if h.exists(hanet.TargetPath) {
 		t.Fatal("the leave left the active target")
 	}
+	// The archives tell the page that the leave is unfinished.
+	if as, _ := ListArchives(h.root); len(as) != 1 || !as[0].Unfinished {
+		t.Errorf("an unfinished leave not reported: %+v", as)
+	}
 	out.Reset()
 	if err := h.leaveEnv(&out, false, nil, nil).Leave(context.Background(), LeaveInput{}); err != nil {
 		t.Fatalf("resume: %v\n%s", err, out.String())
+	}
+	if as, _ := ListArchives(h.root); len(as) != 1 || as[0].Unfinished {
+		t.Errorf("a finished leave reported unfinished: %+v", as)
 	}
 	if !strings.Contains(out.String(), "finishing") || !strings.Contains(out.String(), "already removed") || h.exists(filepath.Join(kept, leavingMarker)) {
 		t.Errorf("resume:\n%s", out.String())

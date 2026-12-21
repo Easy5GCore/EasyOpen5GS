@@ -279,6 +279,8 @@ type HAArchive struct {
 	At     time.Time `json:"at"`
 	Reason string    `json:"reason"`
 	Bytes  int64     `json:"bytes"`
+	// Unfinished marks a dissolve or leave that stopped half-way.
+	Unfinished bool `json:"unfinished,omitempty" required:"false" doc:"The dissolve or leave that made it stopped half-way: run it again to finish it"`
 }
 
 // HALeaveRequest is POST /v1/ha/leave.

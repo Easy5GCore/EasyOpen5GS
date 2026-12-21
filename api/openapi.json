@@ -6747,6 +6747,10 @@
           },
           "reason": {
             "type": "string"
+          },
+          "unfinished": {
+            "description": "The dissolve or leave that made it stopped half-way: run it again to finish it",
+            "type": "boolean"
           }
         },
         "required": [
