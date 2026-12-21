@@ -13,6 +13,7 @@ import {
   filterEvents,
   fieldHelp,
   fingerprintsMatch,
+  settingsReview,
   forceReleasePhrase,
   formatCode,
   haTabs,
@@ -288,4 +289,25 @@ test("every field the page shows is explained", () => {
     "peer-silent-routed", "reboot-loop", "term-high", "waiting-routers", "watchdog", "heartbeat-path", "replication",
   ])
     assert.ok(ALERT_HELP[k], `alert ${k} is not explained`);
+});
+
+test("settingsReview works from the reviewed snapshot: applied stays applied after the settings refresh", () => {
+  const step = { name: "Set transit_bfd", state: "done" };
+  const done = { kind: "transit-bfd", state: "done", steps: [step] };
+  const dry = { kind: "transit-bfd", state: "done", dry_run: true, steps: [step] };
+  const reviewed = [{ key: "transit_bfd" }];
+  // Opened: the dry run is still running.
+  assert.deepEqual(settingsReview(reviewed, {}, {}, true), { planFailed: false, applied: false, canApply: false });
+  // Planned: Apply is offered.
+  assert.deepEqual(settingsReview(reviewed, { transit_bfd: dry }, {}, false), { planFailed: false, applied: false, canApply: true });
+  // Applied: the refreshed settings have no change left, but the snapshot still says applied, and Apply is gone.
+  assert.deepEqual(settingsReview(reviewed, { transit_bfd: dry }, { transit_bfd: done }, false), { planFailed: false, applied: true, canApply: false });
+  // A refused dry run blocks Apply.
+  const refused = { kind: "upstream", state: "failed", steps: [{ name: "Check the router", state: "failed" }] };
+  assert.deepEqual(settingsReview([{ key: "upstream" }], { upstream: refused }, {}, false), { planFailed: true, applied: false, canApply: false });
+  assert.equal(settingsReview([{ key: "upstream" }], { upstream: new Error("503") }, {}, false).canApply, false);
+  // A failed apply is not applied.
+  assert.equal(settingsReview(reviewed, { transit_bfd: dry }, { transit_bfd: { ...done, state: "failed" } }, false).applied, false);
+  // Nothing reviewed: nothing to apply.
+  assert.deepEqual(settingsReview([], {}, {}, false), { planFailed: false, applied: false, canApply: false });
 });

@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { api, unwrap } from "@/lib/api";
 import { useCan } from "@/lib/auth";
-import { isIPv4 } from "@/lib/hapage";
+import { isIPv4, settingsReview } from "@/lib/hapage";
 import { Badge, Button, Callout, Card, CardHeader, Dialog, ErrorBox, Field, Input, PageActionBar, Spinner, Switch, Table, Td, Th } from "@/components/ui";
 import { SystemTabStack } from "@/components/system/SystemTabStack";
 import { HelpLabel, Rows } from "@/components/ha/HAStatus";
@@ -54,6 +54,9 @@ function SettingsBody({ s }: { s: HASettings }) {
     });
   const upstreamErr = upstream.trim() && !isIPv4(upstream) ? "An IPv4 router ID." : undefined;
   const [review, setReview] = useState(false);
+  // The changes the review was opened with: the dialog and Apply work from
+  // this snapshot, since the settings refresh after an apply.
+  const [reviewed, setReviewed] = useState<Change[]>([]);
   const [plans, setPlans] = useState<Record<string, Progress | Error>>({});
   const [results, setResults] = useState<Record<string, Progress | Error>>({});
   const [busy, setBusy] = useState(false);
@@ -62,19 +65,21 @@ function SettingsBody({ s }: { s: HASettings }) {
     setBfd(n.transit_bfd);
   };
   const openReview = async () => {
+    const list = changes;
+    setReviewed(list);
     setReview(true);
     setResults({});
     setPlans({});
     setBusy(true);
     const out: Record<string, Progress | Error> = {};
-    for (const c of changes) out[c.key] = await c.run(true).catch((e: Error) => e);
+    for (const c of list) out[c.key] = await c.run(true).catch((e: Error) => e);
     setPlans(out);
     setBusy(false);
   };
   const apply = async () => {
     setBusy(true);
     const out: Record<string, Progress | Error> = {};
-    for (const c of changes) {
+    for (const c of reviewed) {
       out[c.key] = await c.run(false).catch((e: Error) => e);
       setResults({ ...out });
       if (out[c.key] instanceof Error || (out[c.key] as Progress).state === "failed") break;
@@ -83,8 +88,7 @@ function SettingsBody({ s }: { s: HASettings }) {
     void qc.invalidateQueries({ queryKey: ["ha-settings"] });
     void qc.invalidateQueries({ queryKey: ["ha-status"] });
   };
-  const planFailed = Object.values(plans).some((p) => p instanceof Error || p.state === "failed");
-  const applied = changes.length > 0 && changes.every((c) => results[c.key] && !(results[c.key] instanceof Error) && (results[c.key] as Progress).state === "done");
+  const { applied, canApply } = settingsReview(reviewed, plans, results, busy);
   const peer = s.peer_reported;
   const upstreamMatch = !peer.known || peer.upstream_rid === n.upstream_rid;
   const idRows: [string, keyof typeof n.self][] = [
@@ -328,7 +332,7 @@ function SettingsBody({ s }: { s: HASettings }) {
               {applied ? "Close" : "Cancel"}
             </Button>
             {!applied && (
-              <Button variant="primary" loading={busy} disabled={busy || planFailed || Object.keys(results).length > 0} onClick={() => void apply()}>
+              <Button variant="primary" loading={busy} disabled={!canApply} onClick={() => void apply()}>
                 Apply
               </Button>
             )}
@@ -336,7 +340,7 @@ function SettingsBody({ s }: { s: HASettings }) {
         }
       >
         <div className="space-y-4">
-          {changes.map((c) => {
+          {reviewed.map((c) => {
             const shown = results[c.key] ?? plans[c.key];
             return (
               <div key={c.key} className="rounded-lg border border-line p-3">

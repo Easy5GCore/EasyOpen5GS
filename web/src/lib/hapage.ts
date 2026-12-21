@@ -310,6 +310,26 @@ export interface ProgressLike {
   error?: string;
 }
 
+/**
+ * settingsReview is the Settings review dialog's state, from the changes it
+ * was opened with: a snapshot, because once a change is applied the
+ * refreshed settings have nothing left to change, and the dialog must still
+ * show what was applied and not offer Apply again.
+ */
+export function settingsReview(
+  reviewed: { key: string }[],
+  plans: Record<string, ProgressLike | Error>,
+  results: Record<string, ProgressLike | Error>,
+  busy: boolean,
+): { planFailed: boolean; applied: boolean; canApply: boolean } {
+  const bad = (p: ProgressLike | Error | undefined) => p instanceof Error || p?.state === "failed";
+  const planFailed = reviewed.some((c) => bad(plans[c.key]));
+  const applied = reviewed.length > 0 && reviewed.every((c) => !bad(results[c.key]) && (results[c.key] as ProgressLike | undefined)?.state === "done");
+  const planned = reviewed.length > 0 && reviewed.every((c) => plans[c.key] !== undefined);
+  const canApply = planned && !busy && !planFailed && Object.keys(results).length === 0;
+  return { planFailed, applied, canApply };
+}
+
 /** progressView sums a step list up: done / total, the step running or failed. */
 export function progressView(p: ProgressLike | undefined | null): { done: number; total: number; pct: number; current?: StepLike; failed?: StepLike } {
   const steps = p?.steps ?? [];
