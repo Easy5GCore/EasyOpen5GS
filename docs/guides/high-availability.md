@@ -243,9 +243,31 @@ It serves only the web UI's standby page, `GET /healthz`, `GET /api/v1/ha/role` 
 `GET /api/v1/ha/status`; the last two need no sign-in because nothing in them is secret (roles,
 terms, health, heartbeat ages, replication positions, the peer's management address). It also
 serves the end of a pairing from the web UI: `GET /api/v1/ha/pairing/progress` (the join's steps,
-no secret) and `POST /api/v1/ha/pairing/peer/retry` (authenticated by the join code). Every other
-API path answers 503 with the code `ha.standby`. When the node becomes active the API restarts
-itself in normal mode, and the other way round.
+no secret) and `POST /api/v1/ha/pairing/peer/retry` (authenticated by the join code), and
+`GET /api/v1/ha/endpoint` (below). Every other API path answers 503 with the code `ha.standby`.
+When the node becomes active the API restarts itself in normal mode, and the other way round.
+
+### A linked EasyIMS follows the active node
+
+Only the active node serves the EasyIMS link API, and each node has its own appliance CA, while
+EasyIMS pinned the CA of the node it paired with. So that EasyIMS can reach either node without
+pairing again, the pair vouches for both nodes:
+
+- Each node serves `GET /api/v1/ha/endpoint` (no sign-in, in both roles): its API URL, its CA
+  certificate and a MAC under a key both nodes derive from the pair key. The pair key itself
+  stays with the agent and never goes on the wire.
+- The active node reads its peer's record every minute from the peer's management address on the
+  same port. It keeps the record only if the MAC checks and the certificate the peer presented
+  chains to the CA the record states, so a host on the management network cannot slip in a CA of
+  its own. A failed read keeps the last good record.
+- The link manifest lists both records in `api_nodes` (node, URL, CA, role; roles are status and
+  do not change the revision). EasyIMS reads them over the connection it already trusts, keeps
+  them with the link, and tries the node it last saw active first. A `503 ha.standby` or a node
+  it cannot connect to sends it to the other node, and it stays with the node that answers.
+
+The link's API token is in the replicated database, so the newly active node accepts it as it
+is. Firewalls between the nodes and EasyIMS must allow the API port on both management
+addresses.
 
 ## Configuration files and hand edits
 

@@ -66,6 +66,9 @@ func (s *Service) manifestInput(ctx context.Context, site core.Site, deployed bo
 	if s.d.Pair != nil {
 		in.Pair = s.d.Pair(ctx)
 	}
+	if s.d.APINodes != nil {
+		in.APINodes = s.d.APINodes(ctx)
+	}
 	return in, nil
 }
 

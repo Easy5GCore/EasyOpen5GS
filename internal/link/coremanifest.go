@@ -34,6 +34,8 @@ type ManifestInput struct {
 	MetricsWanted bool
 	// Pair is this node's high-availability pair (nil on a single node).
 	Pair *PairView
+	// APINodes are the pair's API endpoints (nil on a single node).
+	APINodes []CoreAPINode
 }
 
 // PairView is the high-availability pair as the manifest needs it: this
@@ -71,6 +73,7 @@ func BuildCoreManifest(in ManifestInput) CoreManifest {
 		Time:       in.Time,
 		Dashboards: []Dashboard{},
 		Warnings:   []ManifestNote{},
+		APINodes:   apiNodes(in.APINodes),
 	}
 	if m.Time.Sources == nil {
 		m.Time.Sources = []string{}
@@ -346,8 +349,8 @@ func PeerAddress(s core.Site, h core.HostFacts, n core.BGPNeighbor) string {
 }
 
 // ContentHash hashes a manifest's content: generated_at, revision,
-// pending, time, BGP session states and the pair nodes' roles are not
-// content.
+// pending, time, BGP session states and the pair nodes' roles (BGP and API
+// nodes) are not content.
 func ContentHash(m CoreManifest) string {
 	m.GeneratedAt, m.Revision, m.Pending, m.Time = "", 0, Pending{}, TimeStatus{}
 	nb := make([]CoreBGPPeer, len(m.BGP.Neighbors))
@@ -362,6 +365,12 @@ func ContentHash(m CoreManifest) string {
 		nodes[i] = n
 	}
 	m.BGP.Nodes = nodes
+	api := make([]CoreAPINode, len(m.APINodes))
+	for i, n := range m.APINodes {
+		n.Role = ""
+		api[i] = n
+	}
+	m.APINodes = api
 	b, _ := json.Marshal(m)
 	h := sha256.Sum256(b)
 	return hex.EncodeToString(h[:])
@@ -382,4 +391,14 @@ func peerOf(n hanode.Node, a netip.Addr) netip.Addr {
 		return n.Peer.Loopback
 	}
 	return a
+}
+
+// apiNodes are the pair's API nodes, node a first.
+func apiNodes(in []CoreAPINode) []CoreAPINode {
+	out := slices.Clone(in)
+	if out == nil {
+		out = []CoreAPINode{}
+	}
+	slices.SortStableFunc(out, func(x, y CoreAPINode) int { return strings.Compare(x.Node, y.Node) })
+	return out
 }

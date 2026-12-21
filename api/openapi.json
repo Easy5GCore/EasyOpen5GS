@@ -7479,6 +7479,49 @@
         ],
         "type": "object"
       },
+      "HAEndpoint": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/HAEndpoint.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "ca_pem": {
+            "description": "The node's appliance CA certificate (PEM): its HTTPS certificate chains to it",
+            "type": "string"
+          },
+          "hostname": {
+            "type": "string"
+          },
+          "mac": {
+            "description": "HMAC-SHA256 over the record with a key derived from the pair key (hex)",
+            "type": "string"
+          },
+          "node": {
+            "description": "The node: a or b",
+            "enum": [
+              "a",
+              "b"
+            ],
+            "type": "string"
+          },
+          "url": {
+            "description": "https://host:port of the node's API",
+            "type": "string"
+          }
+        },
+        "required": [
+          "node",
+          "url",
+          "ca_pem"
+        ],
+        "type": "object"
+      },
       "HAEvent": {
         "additionalProperties": false,
         "properties": {
@@ -11986,6 +12029,48 @@
         ],
         "type": "object"
       },
+      "LinkCoreAPINode": {
+        "additionalProperties": false,
+        "properties": {
+          "ca_pem": {
+            "description": "The node's appliance CA certificate (PEM): pin it for this URL",
+            "type": "string"
+          },
+          "hostname": {
+            "type": "string"
+          },
+          "node": {
+            "enum": [
+              "a",
+              "b"
+            ],
+            "type": "string"
+          },
+          "role": {
+            "description": "The node's role when the manifest was built (status: not part of the content hash)",
+            "enum": [
+              "active",
+              "standby",
+              "promoting",
+              "demoting",
+              "fault",
+              "unknown"
+            ],
+            "type": "string"
+          },
+          "url": {
+            "description": "https://host:port of the node's API",
+            "type": "string"
+          }
+        },
+        "required": [
+          "node",
+          "url",
+          "ca_pem",
+          "role"
+        ],
+        "type": "object"
+      },
       "LinkCoreBGP": {
         "additionalProperties": false,
         "properties": {
@@ -12321,6 +12406,13 @@
             "readOnly": true,
             "type": "string"
           },
+          "api_nodes": {
+            "description": "A high-availability pair's nodes: where each node's API answers and the CA its certificate chains to, so the link can follow the active node (only the active one serves the link API; the standby answers 503 ha.standby). Empty on a single node, and the peer is listed once this node has read and verified its record.",
+            "items": {
+              "$ref": "#/components/schemas/LinkCoreAPINode"
+            },
+            "type": "array"
+          },
           "bgp": {
             "$ref": "#/components/schemas/LinkCoreBGP"
           },
@@ -12479,7 +12571,8 @@
           "pending",
           "time",
           "dashboards",
-          "warnings"
+          "warnings",
+          "api_nodes"
         ],
         "type": "object"
       },
@@ -30635,6 +30728,38 @@
           "high-availability"
         ],
         "x-permission": "ha.write"
+      }
+    },
+    "/ha/endpoint": {
+      "get": {
+        "description": "Needs no sign-in; the standby serves it too. The node's API URL, its appliance CA certificate and a MAC under a key both nodes derive from the pair key. The active node reads its peer's record this way and lists both in the EasyIMS link manifest (api_nodes), so a linked EasyIMS can reach whichever node is active. A single node answers 404 ha.not_paired.",
+        "operationId": "getHAEndpoint",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HAEndpoint"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "This node's API endpoint and CA, authenticated for its peer (public)",
+        "tags": [
+          "high-availability"
+        ]
       }
     },
     "/ha/events": {

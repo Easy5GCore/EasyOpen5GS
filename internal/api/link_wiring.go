@@ -91,6 +91,9 @@ func NewLink(d Deps) *link.Service {
 	}
 	hac := d.HA
 	ld.Pair = func(context.Context) *link.PairView { return pairView(hac) }
+	if d.Endpoints != nil {
+		ld.APINodes = func(ctx context.Context) []link.CoreAPINode { return d.Endpoints.Nodes(ctx, pairView(hac)) }
+	}
 	if d.Agent != nil {
 		ag := d.Agent
 		ld.Time = func(ctx context.Context) link.TimeStatus {

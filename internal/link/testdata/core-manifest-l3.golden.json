@@ -260,5 +260,6 @@
       "url": "https://core.example.net:8443/grafana/"
     }
   ],
-  "warnings": []
+  "warnings": [],
+  "api_nodes": []
 }

@@ -83,6 +83,9 @@ type Deps struct {
 	// HA reaches this node's high-availability controller (the zero value
 	// uses the default paths; a single node has none and answers paired=false).
 	HA hactl.Control
+	// Endpoints is this node's API endpoint record and its HA peer's
+	// (the link manifest's api_nodes, GET /ha/endpoint); nil: none.
+	Endpoints *Endpoints
 	// StandbyAuth checks an administrator's credentials on a standby node
 	// (its Leave the pair dialog; nil: the standby cannot check any).
 	StandbyAuth StandbyVerifier
@@ -327,6 +330,7 @@ func (s *Server) handler() http.Handler {
 		s.registerIPerf()
 		s.registerServiceAccounts()
 		s.registerHA()
+		s.registerHAEndpoint()
 	})
 
 	// Grafana: the EasyOpen5GS session, no CSRF token (Grafana's frontend

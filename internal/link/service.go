@@ -105,6 +105,8 @@ type Deps struct {
 	// Pair reports this node's high-availability pair (optional; nil
 	// result: a single node).
 	Pair func(ctx context.Context) *PairView
+	// APINodes are the pair's API endpoints for the manifest (nil: none).
+	APINodes func(ctx context.Context) []CoreAPINode
 	// Time reports the host clock (optional).
 	Time func(ctx context.Context) TimeStatus
 	// CoreStatus summarises the core for the heartbeat (optional).

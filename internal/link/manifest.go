@@ -194,6 +194,18 @@ type CoreManifest struct {
 	Time        TimeStatus     `json:"time"`
 	Dashboards  []Dashboard    `json:"dashboards"`
 	Warnings    []ManifestNote `json:"warnings" doc:"Why something EasyIMS asked for is not offered (metrics in L2, ...)"`
+	// APINodes are the API endpoints of a high-availability pair's nodes.
+	APINodes []CoreAPINode `json:"api_nodes" doc:"A high-availability pair's nodes: where each node's API answers and the CA its certificate chains to, so the link can follow the active node (only the active one serves the link API; the standby answers 503 ha.standby). Empty on a single node, and the peer is listed once this node has read and verified its record."`
+}
+
+// CoreAPINode is one node of a high-availability pair as the link client
+// reaches it.
+type CoreAPINode struct {
+	Node     string `json:"node" enum:"a,b"`
+	Hostname string `json:"hostname,omitempty" required:"false"`
+	URL      string `json:"url" doc:"https://host:port of the node's API"`
+	CAPEM    string `json:"ca_pem" doc:"The node's appliance CA certificate (PEM): pin it for this URL"`
+	Role     string `json:"role" enum:"active,standby,promoting,demoting,fault,unknown" doc:"The node's role when the manifest was built (status: not part of the content hash)"`
 }
 
 // CoreProduct names this appliance and the core it runs.

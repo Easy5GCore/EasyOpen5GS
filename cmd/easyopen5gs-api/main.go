@@ -221,6 +221,10 @@ func run(cfgPath string) error {
 		Core: prov, HA: ctl,
 	}
 	deps.SubsStatus = api.NewSubsStatus("", agent, netSvc, prov)
+	// An HA pair's API endpoints: this node's record, and the peer's read
+	// and verified every minute, for the link manifest's api_nodes.
+	deps.Endpoints = api.NewEndpoints(cfg.HTTP.Listen, tlsStore, ctl, agent)
+	go deps.Endpoints.Peer.Run(ctx, log.Info)
 	deps.Link = api.NewLink(deps) // the EasyIMS link (/link/*)
 	// Speed-test results: the speed-test service posts them on a local
 	// socket; retention runs hourly.
@@ -422,7 +426,8 @@ func netServices(cfg appconfig.Config, prov **provision.Provisioner) func(ctx co
 
 // runStandby serves the standby node's API (see api.StandbyHandler): no
 // migrations, no role seeding, no database connection and no background
-// writer; only the UI, /healthz and the HA role and status. It returns
+// writer; only the UI, /healthz, the HA role and status and this node's
+// API endpoint record. It returns
 // errModeChange when this node becomes active.
 func runStandby(ctx context.Context, cfg appconfig.Config, log *slog.Logger, ctl hactl.Control) error {
 	log.Info("high availability: this node is not active; serving the standby page only")
@@ -432,7 +437,9 @@ func runStandby(ctx context.Context, cfg appconfig.Config, log *slog.Logger, ctl
 	if err != nil {
 		return err
 	}
-	apiSrv := api.NewServer(api.Deps{Config: cfg, Log: log, HA: ctl, Agent: agentapi.NewClient(cfg.Agent.Socket), StandbyAuth: &standbyAuth{cfg: cfg}})
+	agent := agentapi.NewClient(cfg.Agent.Socket)
+	apiSrv := api.NewServer(api.Deps{Config: cfg, Log: log, HA: ctl, Agent: agent, StandbyAuth: &standbyAuth{cfg: cfg}, TLS: tlsStore,
+		Endpoints: api.NewEndpoints(cfg.HTTP.Listen, tlsStore, ctl, agent)})
 	handler := apiSrv.StandbyHandler()
 	srv := &http.Server{
 		Addr:              cfg.HTTP.Listen,

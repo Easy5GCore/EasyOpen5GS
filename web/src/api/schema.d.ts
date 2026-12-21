@@ -1900,6 +1900,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/ha/endpoint": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * This node's API endpoint and CA, authenticated for its peer (public)
+         * @description Needs no sign-in; the standby serves it too. The node's API URL, its appliance CA certificate and a MAC under a key both nodes derive from the pair key. The active node reads its peer's record this way and lists both in the EasyIMS link manifest (api_nodes), so a linked EasyIMS can reach whichever node is active. A single node answers 404 ha.not_paired.
+         */
+        get: operations["getHAEndpoint"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/ha/events": {
         parameters: {
             query?: never;
@@ -7566,6 +7586,26 @@ export interface components {
             /** @description List the steps only */
             dry_run: boolean;
         };
+        HAEndpoint: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/HAEndpoint.json
+             */
+            readonly $schema?: string;
+            /** @description The node's appliance CA certificate (PEM): its HTTPS certificate chains to it */
+            ca_pem: string;
+            hostname?: string;
+            /** @description HMAC-SHA256 over the record with a key derived from the pair key (hex) */
+            mac?: string;
+            /**
+             * @description The node: a or b
+             * @enum {string}
+             */
+            node: "a" | "b";
+            /** @description https://host:port of the node's API */
+            url: string;
+        };
         HAEvent: {
             actor?: string;
             /** Format: date-time */
@@ -9330,6 +9370,20 @@ export interface components {
             /** @example BGP to EasyIMS */
             title: string;
         };
+        LinkCoreAPINode: {
+            /** @description The node's appliance CA certificate (PEM): pin it for this URL */
+            ca_pem: string;
+            hostname?: string;
+            /** @enum {string} */
+            node: "a" | "b";
+            /**
+             * @description The node's role when the manifest was built (status: not part of the content hash)
+             * @enum {string}
+             */
+            role: "active" | "standby" | "promoting" | "demoting" | "fault" | "unknown";
+            /** @description https://host:port of the node's API */
+            url: string;
+        };
         LinkCoreBGP: {
             /** @description The UE pools announced to EasyIMS */
             announced: string[];
@@ -9444,6 +9498,8 @@ export interface components {
              * @example /api/v1/schemas/LinkCoreManifest.json
              */
             readonly $schema?: string;
+            /** @description A high-availability pair's nodes: where each node's API answers and the CA its certificate chains to, so the link can follow the active node (only the active one serves the link API; the standby answers 503 ha.standby). Empty on a single node, and the peer is listed once this node has read and verified its record. */
+            api_nodes: components["schemas"]["LinkCoreAPINode"][];
             bgp: components["schemas"]["LinkCoreBGP"];
             capabilities: components["schemas"]["LinkCapabilities"];
             /** @enum {string} */
@@ -18253,6 +18309,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Progress"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getHAEndpoint: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HAEndpoint"];
                 };
             };
             /** @description Error */

@@ -18,7 +18,8 @@ import (
 // read-only replica, so there are no sessions and nothing may write. It
 // serves the web UI (whose standby page is shown when GET /api/v1/ha/role says
 // this node is not active), /healthz, GET /api/v1/ha/role and the read-only
-// GET /api/v1/ha/status, both without a sign-in (neither holds a secret),
+// GET /api/v1/ha/status and GET /api/v1/ha/endpoint (this node's API
+// endpoint record), all without a sign-in (none holds a secret),
 // the end of a pairing from the web UI: the join's progress and node a's
 // retry of a failed join (see standbyPairing), and Leave the pair (see
 // standbyLeave).
@@ -40,6 +41,7 @@ func (s *Server) StandbyHandler() http.Handler {
 	r.Get("/api/v1/ha/status", func(w http.ResponseWriter, req *http.Request) {
 		writeJSON(w, haStatusBody(req.Context(), s.d.HA))
 	})
+	r.Get("/api/v1/ha/endpoint", func(w http.ResponseWriter, req *http.Request) { s.standbyEndpoint(w, req, writeJSON) })
 	s.standbyPairing(r, writeJSON)
 	s.standbyLeave(r, writeJSON)
 	static := s.staticHandler()
