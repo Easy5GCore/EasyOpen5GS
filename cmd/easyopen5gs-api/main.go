@@ -448,7 +448,7 @@ func runStandby(ctx context.Context, cfg appconfig.Config, log *slog.Logger, ctl
 	var changed atomic.Bool
 	go func() {
 		if ctl.Watch(ctx, false) {
-			log.Info("this node is now active: restarting in normal mode")
+			log.Info("this node is now active or no longer in a pair: restarting in normal mode")
 			changed.Store(true)
 			stop()
 		}
