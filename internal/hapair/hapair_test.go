@@ -706,6 +706,7 @@ func nodeB(t *testing.T) (*host, Bundle) {
 func TestJoin(t *testing.T) {
 	h, b := nodeB(t)
 	h.seedAfter = 3
+	h.put(SetupTokenFile, "stale-token-from-install\n", 0o600)
 	var out bytes.Buffer
 	if err := h.env(&out, false).Join(context.Background(), JoinInput{Bundle: b}); err != nil {
 		t.Fatalf("join: %v\n%s", err, out.String())
@@ -750,6 +751,12 @@ func TestJoin(t *testing.T) {
 	}
 	if h.get(hanode.ActiveMarker) != "" {
 		t.Error("join marked node b active")
+	}
+	if h.exists(SetupTokenFile) {
+		t.Error("join left the stale first-administrator token")
+	}
+	if strings.Contains(out.String(), "stale-token-from-install") {
+		t.Error("the token value was printed")
 	}
 	noSecrets(t, out.String(), b.PairKey, b.ReplPassword, b.AdminPassword, b.KEK)
 

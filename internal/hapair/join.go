@@ -17,6 +17,9 @@ import (
 	"github.com/Easy5GCore/EasyOpen5GS/internal/network"
 )
 
+// SetupTokenFile is the first-administrator token a node writes at install.
+const SetupTokenFile = "/var/lib/easyopen5gs/setup-token"
+
 // JoinInput makes this freshly installed node node b of a pair.
 type JoinInput struct {
 	Bundle Bundle
@@ -196,7 +199,7 @@ func (e *Env) Join(ctx context.Context, in JoinInput) error {
 				r.note("would wait until node a seeded this node's databases (MariaDB dump stream and replication, MongoDB member add; the controller clears its seed request)")
 				return nil
 			}
-			return r.until(ctx, r.env.wait(r.env.SeedWait, 30*time.Minute), func() (bool, string, error) {
+			if err := r.until(ctx, r.env.wait(r.env.SeedWait, 30*time.Minute), func() (bool, string, error) {
 				s, err := ha.ReadState(r.path(ha.StateFile))
 				if err != nil {
 					return false, "", err
@@ -216,7 +219,14 @@ func (e *Env) Join(ctx context.Context, in JoinInput) error {
 					}
 				}
 				return false, why, nil
-			})
+			}); err != nil {
+				return err
+			}
+			// The pair's users are here now: the first-administrator
+			// token this node wrote at its own install is stale (the
+			// standby's API never removes it).
+			_, err := r.remove(SetupTokenFile)
+			return err
 		}},
 		{name: JoinSteps[6], do: func(ctx context.Context, r *run) error {
 			if err := r.render(ctx); err != nil {

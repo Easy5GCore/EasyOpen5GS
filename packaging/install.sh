@@ -385,7 +385,11 @@ echo
 echo "${bold}EasyOpen5GS is installed.${reset}"
 echo "  Web UI:  $url"
 token=/var/lib/easyopen5gs/setup-token
-if [ -s "$token" ]; then
+if [ -e "$HA_NODE" ]; then
+	# A node of an HA pair: its users are the pair's (replicated from the
+	# active node), and a standby's setup token is stale. Never print it.
+	echo "  This node is part of an HA pair: sign in with the pair's users."
+elif [ -s "$token" ]; then
 	echo "  Setup token (enter it in the web UI to create the first administrator):"
 	echo "           $(cat "$token")"
 	echo "  It is also in $token and is removed once the administrator exists."
@@ -393,4 +397,6 @@ fi
 echo "  The browser warns about the certificate until you trust the appliance CA:"
 echo "  download it from System > Certificate after signing in."
 echo "  Install log: $LOG"
-echo "  Next: sign in and run Core > Setup (L2 or L3 networking, PLMN, the NF addresses)."
+if [ ! -e "$HA_NODE" ]; then
+	echo "  Next: sign in and run Core > Setup (L2 or L3 networking, PLMN, the NF addresses)."
+fi

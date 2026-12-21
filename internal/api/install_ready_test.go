@@ -1,11 +1,14 @@
 package api
 
 import (
+	"bytes"
 	"log/slog"
 	"net/http/httptest"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/Easy5GCore/EasyOpen5GS/internal/ha"
@@ -77,5 +80,47 @@ func TestInstallKeepsTheOperatorsMaintenance(t *testing.T) {
 	// the pair was not in maintenance already.
 	if !regexp.MustCompile(`(?m)^\tif ha_in_maintenance; then\n\t\tstep .*\n\telse\n\t\tstep .*\n\t\tha_maintenance true .*\n\t\tHA_MAINT=1\n\tfi\n`).Match(b) {
 		t.Error("install.sh: maintenance is not set (and lifted) only when the pair was out of it")
+	}
+}
+
+// The installer's closing text on a node of an HA pair never prints the
+// first-administrator token (a standby's is stale: the pair's users replicate
+// from the active node) nor the "run Core > Setup" hint; a single node does.
+func TestInstallEndOnAPairNodeHidesTheToken(t *testing.T) {
+	b, err := os.ReadFile("../../packaging/install.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := bytes.Index(b, []byte("\ntoken=/var/lib/easyopen5gs/setup-token\n"))
+	if i < 0 {
+		t.Fatal("install.sh: no setup-token block")
+	}
+	tail := string(b[i:])
+	dir := t.TempDir()
+	tok := filepath.Join(dir, "setup-token")
+	node := filepath.Join(dir, "node.yaml")
+	if err := os.WriteFile(tok, []byte("SECRET-TOKEN-VALUE\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	run := func(haNode string) string {
+		script := "LOG=/dev/null\n" + strings.ReplaceAll(tail, "/var/lib/easyopen5gs/setup-token", tok)
+		cmd := exec.Command("bash", "-c", script)
+		cmd.Env = append(os.Environ(), "HA_NODE="+haNode)
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("%v: %s", err, out)
+		}
+		return string(out)
+	}
+	single := run(node) // no node.yaml
+	if !strings.Contains(single, "SECRET-TOKEN-VALUE") || !strings.Contains(single, "Core > Setup") {
+		t.Errorf("single node lost its token or hint:\n%s", single)
+	}
+	if err := os.WriteFile(node, []byte("id: b\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	pair := run(node)
+	if strings.Contains(pair, "SECRET-TOKEN-VALUE") || strings.Contains(pair, "Core > Setup") || !strings.Contains(pair, "HA pair") {
+		t.Errorf("pair node output:\n%s", pair)
 	}
 }
