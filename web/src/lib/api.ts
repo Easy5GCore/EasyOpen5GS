@@ -65,10 +65,13 @@ export function setCsrf(token: string | undefined) {
 export class ApiError extends Error {
   status: number
   detail: string
-  constructor(status: number, detail: string) {
+  /** The problem's field errors (location such as body.changes[0].value.args.1). */
+  errors: { message?: string; location?: string }[]
+  constructor(status: number, detail: string, errors: { message?: string; location?: string }[] = []) {
     super(detail)
     this.status = status
     this.detail = detail
+    this.errors = errors
   }
 }
 
@@ -103,7 +106,7 @@ export async function unwrap<T>(p: Promise<Result<T>>): Promise<T> {
     if (response.status === 401 && !location.pathname.startsWith('/login') && !location.pathname.startsWith('/setup')) {
       window.dispatchEvent(new CustomEvent('easyopen5gs:unauthorized'))
     }
-    throw new ApiError(response.status, msg)
+    throw new ApiError(response.status, msg, e?.errors ?? [])
   }
   return data as T
 }

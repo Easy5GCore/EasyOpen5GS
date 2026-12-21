@@ -151,6 +151,12 @@ function role(
       tone: "accent",
       tip: "A dummy interface holding one address per network function, so each can be routed to (and announced) on its own whatever link is up.",
     });
+  if (bs.some((b) => b.used_by.startsWith("Chrony NTP")))
+    out.push({
+      label: "NTP service",
+      tone: "accent",
+      tip: "The time server of the base stations (the core plan's NTP service address): chrony answers NTP on UDP 123 here. Who is served is set on the Chrony page.",
+    });
   return out;
 }
 

@@ -29,6 +29,8 @@ import { MERGED_NOTE } from '@/lib/staledraft'
 import { HistoryDialog, type HistoryTab } from '@/components/config/HistoryDialog'
 import { serviceLabel, serviceTone, useServices } from './services'
 import { ChronyTimePanel, ChronyViewSwitch, type ChronyView } from '@/components/chrony/TimePanel'
+import { ChronyStatusPanel } from '@/components/chrony/ChronyStatus'
+import { ChronySettingsPanel } from '@/components/chrony/ChronySettings'
 
 type Mode = 'settings' | 'advanced'
 
@@ -103,6 +105,12 @@ export function ComponentPage() {
   const [selected, setSelected] = useState<string>()
   const [mode, setMode] = useState<Mode>('settings')
   const [chronyView, setChronyView] = useState<ChronyView>('time')
+  // The NTP service address the Status view names (the Settings view reads the same query).
+  const chronyNTP = useQuery({
+    queryKey: ['chrony-config'],
+    queryFn: () => unwrap(api.GET('/chrony/config')),
+    enabled: component === 'chrony' && chronyView === 'status',
+  })
   const [buffer, setBuffer] = useState<string>()
   const [jumpLine, setJumpLine] = useState<number>()
   const [reviewOpen, setReviewOpen] = useState(false)
@@ -173,6 +181,7 @@ export function ComponentPage() {
     return socket.subscribe(`config:${component}`, (e) => {
       qc.invalidateQueries({ queryKey: ['component', component] })
       qc.invalidateQueries({ queryKey: ['components'] })
+      if (component === 'chrony') qc.invalidateQueries({ queryKey: ['chrony-config'] })
       if (e.type === 'external_change') {
         const d = e.data as { path?: string }
         toast.warning('A managed file changed outside EasyOpen5GS', { description: d.path })
@@ -183,6 +192,7 @@ export function ComponentPage() {
 
   const refresh = useCallback(() => {
     qc.invalidateQueries({ queryKey: ['file', component, selected] })
+    if (component === 'chrony') qc.invalidateQueries({ queryKey: ['chrony-config'] })
     qc.invalidateQueries({ queryKey: ['component', component] })
     qc.invalidateQueries({ queryKey: ['components'] })
   }, [qc, component, selected])
@@ -317,6 +327,10 @@ export function ComponentPage() {
 
       {component === 'chrony' && chronyView === 'time' ? (
         <ChronyTimePanel bar={draftFiles > 0 && canWrite ? draftButtons('outline') : undefined} />
+      ) : component === 'chrony' && chronyView === 'status' ? (
+        <ChronyStatusPanel ntpAddress={chronyNTP.data?.ntp.address || undefined} />
+      ) : component === 'chrony' && chronyView === 'settings' ? (
+        <ChronySettingsPanel canWrite={canWrite} canAdvanced={canAdvanced} busy={c.busy} />
       ) : files.length === 0 ? (
         <Empty icon={<FolderOpen className="size-6" />} title="No configuration files found">
           {c.title} isn't installed or provisioned on this host yet. Run its setup wizard first.
@@ -431,7 +445,7 @@ export function ComponentPage() {
       {/* The page's one bottom bar (the Chrony Time view draws it with its own Save) */}
       {!(component === 'chrony' && chronyView === 'time') && (
         <PageActionBar className="mt-0 shrink-0">
-          {mode === 'advanced' && canAdvanced && files.length > 0 && (
+          {mode === 'advanced' && canAdvanced && files.length > 0 && !(component === 'chrony' && chronyView !== 'files') && (
             <>
               {dirty && (
                 <Badge tone="warn">

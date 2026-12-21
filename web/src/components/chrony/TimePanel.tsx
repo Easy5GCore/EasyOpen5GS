@@ -8,7 +8,7 @@ import { PhonesUtcHint, PhonesZoneRestart } from "@/components/chrony/NetworkZon
 import { browserZone, utcHint } from "@/lib/timezone";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, ChevronRight, Clock, Globe, Plus, RefreshCw, Save, Search, Trash2, Undo2 } from "lucide-react";
+import { Activity, ChevronDown, ChevronRight, Clock, Globe, Plus, RefreshCw, Save, Search, SlidersHorizontal, Trash2, Undo2 } from "lucide-react";
 import { api, unwrap, type Schemas } from "@/lib/api";
 import { useCan } from "@/lib/auth";
 import { cn, fmtRelative } from "@/lib/utils";
@@ -36,11 +36,12 @@ type HostTime = Schemas["HostTime"];
 type HostSettingsResult = Schemas["HostSettingsResult"];
 type Server = TimeSettings["servers"][number];
 
-/** The two views of the Chrony page: this panel, or its files. */
-export type ChronyView = "time" | "files";
+/** The views of the Chrony page: this panel, chronyc's status, every
+ * directive as a form, or the files. */
+export type ChronyView = "time" | "status" | "settings" | "files";
 
-/** ChronyViewSwitch is the Chrony page's centred Time | Configuration
- * files strip. */
+/** ChronyViewSwitch is the Chrony page's centred Time | Status | Settings |
+ * Configuration files strip. */
 export function ChronyViewSwitch({ value, onChange }: { value: ChronyView; onChange: (v: ChronyView) => void }) {
   return (
     <div className="flex justify-center border-b border-line px-4 py-2">
@@ -49,6 +50,8 @@ export function ChronyViewSwitch({ value, onChange }: { value: ChronyView; onCha
         onChange={onChange}
         options={[
           { value: "time", label: <><Clock className="size-3.5" /> Time</> },
+          { value: "status", label: <><Activity className="size-3.5" /> Status</> },
+          { value: "settings", label: <><SlidersHorizontal className="size-3.5" /> Settings</> },
           { value: "files", label: <><Globe className="size-3.5" /> Configuration files</> },
         ]}
       />
@@ -65,7 +68,7 @@ export function fmtOffset(s?: number) {
   return `${sign}${a.toFixed(3)} s`;
 }
 
-const sourceState: Record<string, { label: string; tone: "ok" | "info" | "neutral" | "warn" | "err"; tip: string }> = {
+export const sourceState: Record<string, { label: string; tone: "ok" | "info" | "neutral" | "warn" | "err"; tip: string }> = {
   "*": { label: "in use", tone: "ok", tip: "The source chrony follows right now." },
   "+": { label: "combined", tone: "info", tip: "Good, and averaged with the one in use." },
   "-": { label: "standby", tone: "neutral", tip: "Good, but left out of the average." },
@@ -662,7 +665,7 @@ export function ChronyTimePanel({ bar }: { bar?: ReactNode }) {
   );
 }
 
-function fmtAgo(s: number) {
+export function fmtAgo(s: number) {
   if (s < 120) return `${s}s`;
   if (s < 7200) return `${Math.round(s / 60)}m`;
   return `${Math.round(s / 3600)}h`;
