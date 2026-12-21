@@ -55,12 +55,16 @@ type Paths struct {
 	TargetWants string
 	// GuardFile is the nftables script of the egress guard.
 	GuardFile string
+	// NetworkDir holds the persistent networkd files (the activation
+	// creates a floating interface's files this node lacks); empty: none
+	// are created.
+	NetworkDir string
 }
 
 // DefaultPaths are the production paths.
 func DefaultPaths() Paths {
 	return Paths{Marker: hanode.ActiveMarker, DropinDir: hanode.NetworkDropinDir, Applied: hanode.AppliedFile,
-		TargetWants: hanode.ActiveTargetWants, GuardFile: hanode.RunDir + "/guard.nft"}
+		TargetWants: hanode.ActiveTargetWants, GuardFile: hanode.RunDir + "/guard.nft", NetworkDir: network.NetworkDir}
 }
 
 // Net implements ha.Network for one node.
@@ -223,6 +227,9 @@ func (n *Net) Activate(ctx context.Context, cost int) error {
 		return err
 	}
 	if err := n.applyFRR(ctx, rf, "active role, cost "+fmt.Sprint(cost)); err != nil {
+		return err
+	}
+	if err := n.ensureLinks(ctx, rf.Links); err != nil {
 		return err
 	}
 	if err := n.writeDropins(ctx, rf.Floating); err != nil {
@@ -665,6 +672,77 @@ func (n *Net) writeDropins(ctx context.Context, floating map[string][]string) er
 		case <-time.After(200 * time.Millisecond):
 		}
 	}
+}
+
+// ensureLinks creates the persistent networkd files of the floating
+// addresses' interfaces that this node lacks (RoleFiles.Links), reloads
+// networkd and waits until the interfaces exist: the drop-ins are written
+// for them next. A file that exists is never touched (deployments and the
+// standby rendering own them).
+func (n *Net) ensureLinks(ctx context.Context, files map[string]string) error {
+	if n.paths.NetworkDir == "" || len(files) == 0 {
+		return nil
+	}
+	names := make([]string, 0, len(files))
+	for name := range files {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	var created []string
+	for _, name := range names {
+		if strings.ContainsAny(name, "/\\") || !strings.HasPrefix(name, network.FilePrefix) {
+			return fmt.Errorf("floating interface file %q: not a networkd file of EasyOpen5GS", name)
+		}
+		p := filepath.Join(n.paths.NetworkDir, name)
+		switch _, err := os.Stat(p); {
+		case err == nil:
+			continue
+		case !errors.Is(err, os.ErrNotExist):
+			return err
+		}
+		if err := step(ctx, "create "+name, func() error {
+			if err := os.MkdirAll(n.paths.NetworkDir, 0o755); err != nil {
+				return err
+			}
+			return os.WriteFile(p, []byte(files[name]), 0o644)
+		}); err != nil {
+			return err
+		}
+		created = append(created, name)
+		n.log.Warn("ha network: created a floating interface this node lacked (the standby rendering had not run since it was added)", "file", name)
+	}
+	if len(created) == 0 {
+		return nil
+	}
+	if err := ha.Permit(ctx); err != nil {
+		return err
+	}
+	if _, err := n.run.Run(ctx, "networkctl", "reload"); err != nil {
+		return err
+	}
+	var links []string
+	for _, name := range created {
+		if l, ok := strings.CutSuffix(name, ".netdev"); ok {
+			links = append(links, strings.TrimPrefix(l, network.FilePrefix))
+		}
+	}
+	deadline := n.now().Add(n.settle)
+	for _, l := range links {
+		for {
+			if _, err := n.addrs(l); err == nil {
+				break
+			}
+			if n.now().After(deadline) {
+				return fmt.Errorf("networkd did not create %s", l)
+			}
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(200 * time.Millisecond):
+			}
+		}
+	}
+	return nil
 }
 
 func (n *Net) addrMismatch(links []string, want map[string][]string) string {

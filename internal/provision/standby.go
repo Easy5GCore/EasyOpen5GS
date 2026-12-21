@@ -94,6 +94,10 @@ func (p *Provisioner) RenderStandby(ctx context.Context, active func() bool) (*S
 		return rep, err
 	}
 	rep.add("%d of %d configuration files written", len(changed), len(pl.files))
+	chronyChanged, err := p.standbyChrony(ctx, sb, rep)
+	if err != nil {
+		return rep, err
+	}
 	p.recordStandby(rep, sb, pl, recPath)
 	n, err := p.standbySUCI(ctx, pl)
 	if err != nil {
@@ -160,11 +164,11 @@ func (p *Provisioner) RenderStandby(ctx context.Context, active func() bool) (*S
 	}
 	// chrony runs on both nodes: the standby keeps its clock in sync and
 	// serves the NTP service address as soon as it holds it.
-	if slices.Contains(changed, core.NTPChronyFile) {
+	if slices.Contains(changed, core.NTPChronyFile) || len(chronyChanged) > 0 {
 		if _, err := p.traced.UnitAction(ctx, core.NTPUnit, "restart"); err != nil {
 			return rep, err
 		}
-		rep.add("chrony restarted for the NTP service")
+		rep.add("chrony restarted (its settings changed)")
 	}
 	if slices.Contains(changed, core.ResolvedDropIn) {
 		if _, err := p.traced.UnitAction(ctx, core.ResolvedUnit, "restart"); err != nil {
@@ -294,7 +298,12 @@ func (p *Provisioner) standbySUCI(ctx context.Context, pl *plan) (int, error) {
 func (p *Provisioner) recordStandby(rep *StandbyReport, sb *standbyState, pl *plan, recPath string) {
 	next := map[string]string{}
 	var fromActive, own []string
+	paths := make([]string, 0, len(pl.files)+len(sb.extra))
 	for _, f := range pl.files {
+		paths = append(paths, f.Path)
+	}
+	for _, path := range slices.Concat(paths, sb.extra) {
+		f := core.File{Path: path}
 		sf := sb.files[f.Path]
 		switch {
 		case sf != nil && sf.record:

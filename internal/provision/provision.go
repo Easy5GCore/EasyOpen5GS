@@ -627,8 +627,8 @@ func component(path string) string {
 		return strings.TrimSuffix(strings.TrimPrefix(path, configengine.Open5GSConfDir+"/"), ".yaml")
 	case strings.HasPrefix(path, "/etc/freeDiameter/"):
 		return "freediameter"
-	case path == core.NTPChronyFile:
-		return "chrony"
+	case isChronyFile(path):
+		return chronyComponent
 	}
 	return ""
 }
