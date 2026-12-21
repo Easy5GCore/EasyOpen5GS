@@ -127,6 +127,11 @@ type Service struct {
 
 	wmu      sync.Mutex
 	watching map[string]bool
+
+	tmu       sync.Mutex // guards the last contact write below
+	touchLink string
+	touchNode string
+	touchAt   time.Time
 }
 
 // New returns the link service.
@@ -707,7 +712,46 @@ func (s *Service) LinkFor(ctx context.Context, principalID uint64) (*Link, error
 	}
 	// The pairing retry window ends at the token's first use.
 	s.forgetSealed(ctx, l.ID)
+	s.touch(ctx, l)
 	return l, nil
+}
+
+// touchEvery bounds how often EasyIMS's contact is written to the database.
+const touchEvery = 30 * time.Second
+
+// touch records that EasyIMS called a link endpoint just now, and which
+// core node answered (a pair; empty on a single node). It writes at most
+// every touchEvery, and at once when the answering node changed. A failed
+// write (a read-only database mid-switchover) is ignored: the contact is
+// information, never a reason to refuse the call.
+func (s *Service) touch(ctx context.Context, l *Link) {
+	node := ""
+	if s.d.Pair != nil {
+		if pv := s.d.Pair(ctx); pv != nil {
+			node = string(pv.Node.ID)
+		}
+	}
+	now := s.now()
+	s.tmu.Lock()
+	if s.touchLink == l.ID && s.touchNode == node && now.Sub(s.touchAt) < touchEvery {
+		s.tmu.Unlock()
+		return
+	}
+	s.tmu.Unlock()
+	s.mu.Lock()
+	cur, err := s.d.Store.GetLink(ctx, l.ID)
+	if err == nil {
+		cur.LastContactAt, cur.LastContactNode = &now, node
+		err = s.d.Store.SaveLink(ctx, cur)
+	}
+	s.mu.Unlock()
+	if err != nil {
+		return
+	}
+	l.LastContactAt, l.LastContactNode = &now, node
+	s.tmu.Lock()
+	s.touchLink, s.touchNode, s.touchAt = l.ID, node, now
+	s.tmu.Unlock()
 }
 
 func (s *Service) forgetSealed(ctx context.Context, linkID string) {

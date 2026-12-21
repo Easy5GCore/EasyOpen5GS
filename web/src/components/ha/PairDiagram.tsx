@@ -1,6 +1,7 @@
 import { type ReactNode } from "react";
 import { ageText, heartbeatTone, roleView, termText, type HAStatusLike, type Tone } from "@/lib/ha";
-import { pairDiagramModel, replicationView, type DiagramIdentity, type DiagramNode } from "@/lib/hapage";
+import { pairDiagramModel, replicationView, type DiagramIdentity, type DiagramNode, type IMSModel, type IMSWire } from "@/lib/hapage";
+import { fmtTime } from "@/lib/utils";
 
 /*
  * The pair as a reference-architecture picture, in the visual language of the
@@ -8,7 +9,8 @@ import { pairDiagramModel, replicationView, type DiagramIdentity, type DiagramNo
  * router box on top, the transit bus (thick accent line) with a drop and a
  * port circle per node, each node a titled card with its figures and its
  * service /32s as pills, and labelled wires between the cards (pair link,
- * management heartbeat, replication). Every colour is a theme token, so it
+ * management heartbeat, replication), and, below the nodes, the linked
+ * EasyIMS as a peer box with a BGP wire to each node. Every colour is a theme token, so it
  * follows light and dark; every state is also written as text.
  */
 
@@ -162,13 +164,92 @@ function NodeCard({ n, x, h, cx, rowsN }: { n: DiagramNode; x: number; h: number
   );
 }
 
+const BW = 300;
+const BH = 104;
+/** Vertical room the EasyIMS block takes below the node cards. */
+const imsBlockH = (ims: IMSModel | null | undefined) => (!ims ? 0 : ims.linked ? 78 + BH + 14 : 34 + 64 + 14);
+
+function ImsWire({ w, cx, side, yb, boxY }: { w: IMSWire; cx: number; side: "left" | "right"; yb: number; boxY: number }) {
+  const t = tok[w.tone];
+  const ym = boxY + BH / 2;
+  const bx = side === "left" ? W / 2 - BW / 2 : W / 2 + BW / 2;
+  const lx = side === "left" ? cx + 10 : cx - 10;
+  const anchor = side === "left" ? "start" : "end";
+  return (
+    <g>
+      <title>{`EasyIMS to node ${w.node}: ${w.line1}; ${w.line2}`}</title>
+      <path d={`M${cx} ${yb} V${ym} H${bx}`} fill="none" stroke={t.c} strokeWidth={2} strokeDasharray={w.dashed ? "6 4" : undefined} />
+      <circle cx={cx} cy={yb} r={4} fill={PANEL} stroke={t.c} strokeWidth={2} />
+      <circle cx={bx} cy={ym} r={4} fill={PANEL} stroke={t.c} strokeWidth={2} />
+      <T x={lx} y={yb + 24} anchor={anchor} fill={t.c} size={12} weight={600}>
+        {`BGP to node ${w.node} · ${w.line1.replace(/^BGP /, "")}`}
+      </T>
+      <T x={lx} y={yb + 41} anchor={anchor} fill={MUTE} size={12}>
+        {clip(w.line2, 46)}
+      </T>
+    </g>
+  );
+}
+
+/** ImsBox is the linked EasyIMS drawn as a neighbouring product, or the empty placeholder. */
+function ImsBox({ ims, acx, bcx, yb }: { ims: IMSModel; acx: number; bcx: number; yb: number }) {
+  const x = W / 2 - BW / 2;
+  if (!ims.linked) {
+    const y = yb + 34;
+    return (
+      <g role="group" aria-label="No EasyIMS linked">
+        <rect x={x} y={y} width={BW} height={64} rx={4} fill="none" stroke={LINE} strokeDasharray="6 4" />
+        <T x={W / 2} y={y + 28} anchor="middle" fill={MUTE} size={13} weight={600}>
+          No EasyIMS linked
+        </T>
+        <T x={W / 2} y={y + 47} anchor="middle" fill={MUTE} size={12}>
+          Pair one from EasyIMS to see its BGP sessions here
+        </T>
+      </g>
+    );
+  }
+  const y = yb + 78;
+  const worst = ims.warnings.some((w) => w.tone === "err") ? "err" : ims.warnings.length > 0 ? "warn" : null;
+  const rows: [string, string, string?][] = [
+    ["Link", clip(ims.linkId, 30)],
+    ["Paired", fmtTime(ims.paired)],
+    ["Last contact", clip(ims.contact.text, 30), tok[ims.contact.tone].c],
+  ];
+  if (ims.bgp) rows.push(["BGP", clip(ims.bgp, 30)]);
+  return (
+    <g role="group" aria-label={`EasyIMS ${ims.name}, last contact ${ims.contact.text}`}>
+      {ims.wires.map((w) => (
+        <ImsWire key={w.node} w={w} cx={w.node === "a" ? acx : bcx} side={w.node === "a" ? "left" : "right"} yb={yb} boxY={y} />
+      ))}
+      <rect x={x} y={y} width={BW} height={BH} rx={4} fill={PG} stroke={worst ? tok[worst].c : LINE} strokeWidth={worst ? 2 : 1} />
+      <VmIcon x={x + 12} y={y + 11} />
+      <T x={x + 36} y={y + 22} weight={700} size={14}>
+        EasyIMS
+        <tspan dx={8} fill={MUTE} fontWeight={400} fontSize={12} fontFamily="var(--font-mono)">
+          {clip(ims.name, 24)}
+        </tspan>
+      </T>
+      {rows.map(([k, v, c], i) => (
+        <g key={k}>
+          <T x={x + 14} y={y + 46 + i * 17} fill={MUTE} size={12}>
+            {k}
+          </T>
+          <T x={x + 104} y={y + 46 + i * 17} size={12} mono={k !== "Last contact" && k !== "Paired"} fill={c}>
+            {v}
+          </T>
+        </g>
+      ))}
+    </g>
+  );
+}
+
 /**
  * PairDiagram draws the pair from live status: the upstream router, the
  * transit bus, the two nodes (a left, b right) with their term, health,
  * replication positions and the service /32s on whichever node announces
  * them, and the pair link, management heartbeat and replication between them.
  */
-export function PairDiagram({ status, now, identities }: { status: HAStatusLike; now: number; identities?: DiagramIdentity[] }) {
+export function PairDiagram({ status, now, identities, ims }: { status: HAStatusLike; now: number; identities?: DiagramIdentity[]; ims?: IMSModel | null }) {
   const m = pairDiagramModel(status, identities);
   const [a, b] = m.nodes;
   const rowsN = Math.max(rowsOf(a).length, rowsOf(b).length);
@@ -181,7 +262,8 @@ export function PairDiagram({ status, now, identities }: { status: HAStatusLike;
   const gx1 = BX;
   const gm = (gx0 + gx1) / 2;
   const NOTE = 28;
-  const noteY = CY + CH + 12;
+  const imsH = imsBlockH(ims);
+  const noteY = CY + CH + 12 + imsH;
   const H = noteY + m.notices.length * NOTE + 24 + 16;
   const link = heartbeatTone(status.peer.seen_link, now);
   const mgmt = heartbeatTone(status.peer.seen_mgmt, now);
@@ -191,7 +273,7 @@ export function PairDiagram({ status, now, identities }: { status: HAStatusLike;
   const aFirst = act === a;
   const holdsTone = tok[m.holderTone];
   const alertsN = status.alerts?.length ?? 0;
-  const label = `The pair: upstream router ${m.upstream}; node a ${roleView(a.role).word}, node b ${roleView(b.role).word}; ${m.holderWords}; pair link heard ${ageText(status.peer.seen_link, now)}, management heartbeat heard ${ageText(status.peer.seen_mgmt, now)}; replication: ${rep.lines.join(", ")}.`;
+  const label = `The pair: upstream router ${m.upstream}; node a ${roleView(a.role).word}, node b ${roleView(b.role).word}; ${m.holderWords}; pair link heard ${ageText(status.peer.seen_link, now)}, management heartbeat heard ${ageText(status.peer.seen_mgmt, now)}; replication: ${rep.lines.join(", ")}.${ims ? (ims.linked ? ` Linked EasyIMS ${ims.name}, last contact ${ims.contact.text}: ${ims.wires.map((w) => `node ${w.node} ${w.line1}`).join(", ")}.` : " No EasyIMS linked.") : ""}`;
 
   return (
     <figure className="w-full">
@@ -276,6 +358,8 @@ export function PairDiagram({ status, now, identities }: { status: HAStatusLike;
                 </T>
               ))}
           </g>
+          {/* the linked EasyIMS and its BGP session to each node */}
+          {ims && <ImsBox ims={ims} acx={acx} bcx={bcx} yb={CY + CH} />}
           {/* who announces the service addresses */}
           <g>
             {m.notices.map((nt, i) => (
@@ -299,6 +383,7 @@ export function PairDiagram({ status, now, identities }: { status: HAStatusLike;
         <LegendItem color="var(--color-warn)" text="late (over 3 s)" />
         <LegendItem color="var(--color-err)" text="down or not attached (dashed)" dashed />
         <LegendItem color={VIOLET} text="replication, active to standby (grey: unknown, peer silent)" dashed />
+        {ims?.linked && <LegendItem color="var(--color-ok)" text="BGP to EasyIMS established (red dashed: down)" />}
       </figcaption>
     </figure>
   );

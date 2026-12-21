@@ -179,3 +179,42 @@ func TestTracker(t *testing.T) {
 		t.Error("record kept after leaving the pair")
 	}
 }
+
+func TestReportSignVerifyFetch(t *testing.T) {
+	key := DeriveKey(pairKey)
+	type rep struct {
+		Node string `json:"node"`
+		N    int    `json:"n"`
+	}
+	s, err := SignReport(key, rep{Node: "b", N: 3})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := VerifyReport(key, s); err != nil {
+		t.Fatalf("verify: %v", err)
+	}
+	bad := s
+	bad.Report = []byte(`{"node":"b","n":4}`)
+	if err := VerifyReport(key, bad); !errors.Is(err, ErrMAC) {
+		t.Errorf("a changed report verified: %v", err)
+	}
+	other := DeriveKey([]byte("another pair key, another pair!!"))
+	if err := VerifyReport(other, s); !errors.Is(err, ErrMAC) {
+		t.Errorf("another key verified: %v", err)
+	}
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != ReportPath {
+			http.NotFound(w, r)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(s)
+	}))
+	defer srv.Close()
+	var got rep
+	if err := FetchReport(context.Background(), srv.URL, key, &got); err != nil || got.N != 3 || got.Node != "b" {
+		t.Fatalf("fetch: %+v %v", got, err)
+	}
+	if err := FetchReport(context.Background(), srv.URL, other, &got); !errors.Is(err, ErrMAC) {
+		t.Errorf("fetch with another key: %v", err)
+	}
+}

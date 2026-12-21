@@ -6,6 +6,12 @@ import assert from "node:assert/strict";
 import type { HAStatusLike } from "./ha.ts";
 import {
   ALERT_HELP,
+  IMS_SILENT_S,
+  durationText,
+  imsContact,
+  imsModel,
+  imsWire,
+  nodeRoles,
   LEAVE_PHRASE,
   leaveOutcome,
   unfinishedTakeOut,
@@ -422,4 +428,105 @@ test("replicationView is live while a heartbeat is fresh and unknown once the pe
   // lost flag alone
   assert.equal(replicationView(status({}, { lost: true, seen_link: ago(1), seen_mgmt: ago(1) }), now).stale, true);
   assert.match(replicationView(status({}, { lost: true, seen_link: "", seen_mgmt: "" }), now).lines.at(-1) ?? "", /never heard/);
+});
+
+/* ------------------------------------------------------------ linked EasyIMS */
+
+const NOW = Date.parse("2026-12-21T12:00:00Z");
+const iso = (secAgo: number) => new Date(NOW - secAgo * 1000).toISOString();
+const sess = (over = {}) => ({ state: "Established", up_seconds: 7440, sent: 3, received: 1, ...over });
+const imsBody = (nodes: Parameters<typeof imsModel>[0] extends infer B ? (B extends { nodes: infer N } ? N : never) : never, over = {}) => ({
+  paired: true,
+  linked: true,
+  link: { id: "lc_1", name: "ims.example.net", paired_at: iso(86400), last_contact_at: iso(20), last_contact_node: "a", bgp_address: "203.0.113.5", bgp_as: 65010 },
+  nodes,
+  ...over,
+});
+const ROLES = { a: "active", b: "standby" };
+
+test("durationText", () => {
+  assert.equal(durationText(5), "5 s");
+  assert.equal(durationText(125), "2 min");
+  assert.equal(durationText(7440), "2 h 4 min");
+  assert.equal(durationText(7200), "2 h");
+  assert.equal(durationText(90000), "1 d 1 h");
+});
+
+test("imsWire: established announcing, established standby, down, unknown", () => {
+  const up = imsWire({ node: "a", reported: true, session: sess() });
+  assert.deepEqual([up.tone, up.dashed, up.up, up.announcing], ["ok", false, true, true]);
+  assert.equal(up.line1, "BGP up 2 h 4 min");
+  assert.equal(up.line2, "announcing 3 pools · learning 1 prefix");
+  const one = imsWire({ node: "a", reported: true, session: sess({ sent: 1, received: 0 }) });
+  assert.equal(one.line2, "announcing 1 pool");
+  // The standby's session is healthy with nothing announced.
+  const sb = imsWire({ node: "b", reported: true, session: sess({ sent: 0, received: 0 }) });
+  assert.deepEqual([sb.tone, sb.dashed, sb.announcing], ["ok", false, false]);
+  assert.equal(sb.line2, "announcing nothing");
+  const down = imsWire({ node: "b", reported: true, session: sess({ state: "Active", up_seconds: 0, sent: 0, received: 0 }) });
+  assert.deepEqual([down.tone, down.dashed, down.up], ["err", true, false]);
+  assert.equal(down.line1, "BGP down (Active)");
+  const unk = imsWire({ node: "b", reported: false, detail: "the node could not be asked: timeout" });
+  assert.deepEqual([unk.tone, unk.dashed], ["neutral", true]);
+  assert.match(unk.line2, /timeout/);
+  const none = imsWire({ node: "b", reported: true, detail: "this node has no BGP neighbor for EasyIMS" });
+  assert.equal(none.line1, "no BGP neighbor");
+});
+
+test("imsContact: fresh, silent past three minutes, never", () => {
+  const l = { id: "x", name: "n", paired_at: iso(9999) };
+  const fresh = imsContact({ ...l, last_contact_at: iso(12), last_contact_node: "b" }, NOW);
+  assert.deepEqual([fresh.text, fresh.tone, fresh.silent], ["12 s ago at node b", "ok", false]);
+  assert.equal(imsContact({ ...l, last_contact_at: iso(IMS_SILENT_S) }, NOW).silent, false);
+  const old = imsContact({ ...l, last_contact_at: iso(IMS_SILENT_S + 1), last_contact_node: "a" }, NOW);
+  assert.deepEqual([old.silent, old.tone], [true, "err"]);
+  assert.equal(imsContact(l, NOW).text, "never since it was paired");
+});
+
+test("imsModel: healthy pair has no warnings", () => {
+  const m = imsModel(imsBody([{ node: "a", reported: true, session: sess() }, { node: "b", reported: true, session: sess({ sent: 0, received: 0 }) }]), ROLES, NOW)!;
+  assert.equal(m.linked, true);
+  assert.equal(m.warnings.length, 0);
+  assert.equal(m.bgp, "AS 65010 · 203.0.113.5");
+  assert.equal(m.contact.text, "20 s ago at node a");
+  assert.deepEqual(m.wires.map((w) => w.node), ["a", "b"]);
+});
+
+test("imsModel: a down standby session is red on the wire but not a warning; the active one is", () => {
+  const down = { state: "Active", up_seconds: 0, sent: 0, received: 0 };
+  const standbyDown = imsModel(imsBody([{ node: "a", reported: true, session: sess() }, { node: "b", reported: true, session: sess(down) }]), ROLES, NOW)!;
+  assert.equal(standbyDown.wires[1].tone, "err");
+  assert.equal(standbyDown.warnings.length, 0);
+  const activeDown = imsModel(imsBody([{ node: "a", reported: true, session: sess(down) }, { node: "b", reported: true, session: sess({ sent: 0 }) }]), ROLES, NOW)!;
+  assert.equal(activeDown.warnings.length, 1);
+  assert.match(activeDown.warnings[0].text, /active node a is down/);
+  // After a switchover the warning follows the active node.
+  const flipped = imsModel(imsBody([{ node: "a", reported: true, session: sess(down) }, { node: "b", reported: true, session: sess() }]), { a: "standby", b: "active" }, NOW)!;
+  assert.equal(flipped.warnings.length, 0);
+});
+
+test("imsModel: the active node's session unreadable, or up but announcing nothing, warns", () => {
+  const unreadable = imsModel(imsBody([{ node: "a", reported: false, detail: "bgpd is not running" }, { node: "b", reported: true, session: sess({ sent: 0 }) }]), ROLES, NOW)!;
+  assert.match(unreadable.warnings[0].text, /cannot be read: bgpd is not running/);
+  const quiet = imsModel(imsBody([{ node: "a", reported: true, session: sess({ sent: 0 }) }, { node: "b", reported: true, session: sess({ sent: 0 }) }]), ROLES, NOW)!;
+  assert.match(quiet.warnings[0].text, /announces no UE pools/);
+});
+
+test("imsModel: EasyIMS silent warns, with the time", () => {
+  const body = imsBody([{ node: "a", reported: true, session: sess() }, { node: "b", reported: true, session: sess({ sent: 0 }) }]);
+  body.link.last_contact_at = iso(400);
+  const m = imsModel(body, ROLES, NOW)!;
+  assert.equal(m.warnings.length, 1);
+  assert.match(m.warnings[0].text, /not been heard from for 6 min/);
+  assert.equal(m.contact.tone, "err");
+});
+
+test("imsModel: not linked is the placeholder, no answer yet is null", () => {
+  const m = imsModel({ paired: true, linked: false, nodes: [] }, ROLES, NOW)!;
+  assert.deepEqual([m.linked, m.wires.length, m.warnings.length], [false, 0, 0]);
+  assert.equal(imsModel(undefined, ROLES, NOW), null);
+});
+
+test("nodeRoles maps this node and its peer", () => {
+  assert.deepEqual(nodeRoles(status({ node: "b", role: "standby" }, { node: "a", role: "active" })), { b: "standby", a: "active" });
 });

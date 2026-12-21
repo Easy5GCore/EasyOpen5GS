@@ -1960,6 +1960,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/ha/ims": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The linked EasyIMS: its BGP session to each node of the pair, and its last contact
+         * @description Link identity, when it was paired, when EasyIMS last called the link API and which node answered, and each node's own FRR view of its BGP session with EasyIMS (state, uptime, prefixes sent and received). The peer's view is read from its signed report (GET /ha/ims-report). Needs ha.read.
+         */
+        get: operations["getHAIMS"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ha/ims-report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * This node's own view of its BGP sessions, signed for its peer (public)
+         * @description Needs no sign-in; the standby serves it too. The BGP neighbors this node's FRR reports (address, AS, state, uptime, prefixes), with a MAC under a key both nodes derive from the pair key. The active node reads its peer's report this way for GET /ha/ims. A single node answers 404 ha.not_paired.
+         */
+        get: operations["getHAIMSReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/ha/leave/finish": {
         parameters: {
             query?: never;
@@ -7683,6 +7723,90 @@ export interface components {
         HAHostLink: {
             addresses: string[];
             name: string;
+        };
+        HAIMSBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/HAIMSBody.json
+             */
+            readonly $schema?: string;
+            link?: components["schemas"]["HAIMSLink"];
+            /** @description An EasyIMS is linked to this core */
+            linked: boolean;
+            /** @description Both nodes' sessions with EasyIMS, node a first (empty when not linked or not paired) */
+            nodes: components["schemas"]["HAIMSNode"][];
+            /** @description This node is one node of a pair */
+            paired: boolean;
+        };
+        HAIMSLink: {
+            /** @description EasyIMS's BGP address (its loopback): the neighbor both nodes peer with */
+            bgp_address?: string;
+            /** Format: int32 */
+            bgp_as?: number;
+            id: string;
+            /**
+             * Format: date-time
+             * @description When EasyIMS last called a link endpoint (manifest, heartbeat, subscribers...)
+             */
+            last_contact_at?: string;
+            /**
+             * @description The core node that answered that call
+             * @enum {string}
+             */
+            last_contact_node?: "" | "a" | "b";
+            /** @description EasyIMS's name (its host name) */
+            name: string;
+            /** Format: date-time */
+            paired_at: string;
+            ui_url?: string;
+            version?: string;
+        };
+        HAIMSNode: {
+            /**
+             * Format: date-time
+             * @description When the node read FRR
+             */
+            at?: string;
+            detail?: string;
+            /** @description The node that answered this request */
+            local: boolean;
+            /** @enum {string} */
+            node: "a" | "b";
+            /** @description False when the node could not be asked or could not read FRR: session is then absent and detail says why */
+            reported: boolean;
+            /** @description Absent when the node has no BGP neighbor for EasyIMS (or did not report) */
+            session?: components["schemas"]["HAIMSSession"];
+        };
+        HAIMSReportSigned: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/HAIMSReportSigned.json
+             */
+            readonly $schema?: string;
+            /** @description HMAC-SHA256 over the report's bytes with a key derived from the pair key (hex) */
+            mac: string;
+            /** @description The node's report (JSON) */
+            report: unknown;
+        };
+        HAIMSSession: {
+            /** @description Why the session last went down */
+            cause?: string;
+            /**
+             * Format: int64
+             * @description Prefixes EasyIMS announces to this node
+             */
+            received: number;
+            /**
+             * Format: int64
+             * @description Prefixes this node announces to EasyIMS: the UE pools on the active node, none on the standby
+             */
+            sent: number;
+            /** @description Established, Active, Connect, OpenSent, OpenConfirm or Idle */
+            state: string;
+            /** Format: int64 */
+            up_seconds: number;
         };
         HAIdentity: {
             hostname: string;
@@ -18406,6 +18530,64 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HASwitchoverResult"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getHAIMS: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HAIMSBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getHAIMSReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HAIMSReportSigned"];
                 };
             };
             /** @description Error */

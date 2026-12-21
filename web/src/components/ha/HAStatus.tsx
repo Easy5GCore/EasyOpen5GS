@@ -22,7 +22,7 @@ import {
   type HAStatusLike,
   type Tone,
 } from "@/lib/ha";
-import { alertHelp, fieldHelp, takeoverView } from "@/lib/hapage";
+import { alertHelp, fieldHelp, imsModel, nodeRoles, takeoverView, type IMSBodyLike, type IMSModel } from "@/lib/hapage";
 
 export type HAStatusBody = Schemas["HAStatusBody"];
 
@@ -90,6 +90,51 @@ function NodePanel({ title, role, rows, self }: { title: string; role: string; r
   );
 }
 
+/** ImsCard is the "IMS link" section: the linked EasyIMS, its last contact and its BGP session to each node, with the warnings. */
+export function ImsCard({ m }: { m: IMSModel }) {
+  return (
+    <Card>
+      <CardHeader
+        title="IMS link"
+        description="The EasyIMS linked to this core: when it last called the link API, which node answered, and its BGP session to each node (EasyIMS peers with both; only the active node announces the UE pools)."
+        actions={<Badge tone={!m.linked ? "neutral" : m.warnings.some((w) => w.tone === "err") ? "err" : m.warnings.length ? "warn" : "ok"}>{!m.linked ? "Not linked" : m.warnings.length ? "Attention" : "Healthy"}</Badge>}
+      />
+      {m.warnings.length > 0 && (
+        <div className="space-y-2 px-4 py-3">
+          {m.warnings.map((w) => (
+            <Callout key={w.text} tone={w.tone === "err" ? "err" : "warn"}>
+              {w.text}
+            </Callout>
+          ))}
+        </div>
+      )}
+      {!m.linked ? (
+        <div className="px-4 py-3 text-[13px] text-fg-muted">No EasyIMS is linked to this core. Pair one from EasyIMS (Core link) and its BGP sessions to both nodes appear here.</div>
+      ) : (
+        <Rows
+          rows={[
+            ["EasyIMS", mono(m.name), "ims.link"],
+            ["Link", mono(m.linkId), "ims.link"],
+            ["Paired", fmtTime(m.paired), "ims.link"],
+            ["Last contact", <Badge tone={m.contact.tone}>{m.contact.text}</Badge>, "ims.contact"],
+            ...(m.bgp ? ([["EasyIMS BGP", mono(m.bgp), "ims.session"]] as Row[]) : []),
+            ...m.wires.map(
+              (w): Row => [
+                `Session to node ${w.node}`,
+                <span key={w.node} className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <Badge tone={w.tone}>{w.line1}</Badge>
+                  <span className="text-fg-muted">{w.line2}</span>
+                </span>,
+                w.announcing ? "ims.announcing" : "ims.session",
+              ],
+            ),
+          ]}
+        />
+      )}
+    </Card>
+  );
+}
+
 /**
  * HAStatusView is the pair's state as this node reads it: a picture of who
  * holds the service addresses, the two nodes side by side, the OSPF reading,
@@ -97,7 +142,7 @@ function NodePanel({ title, role, rows, self }: { title: string; role: string; r
  * alerts with what they mean. Read-only: the High availability page's
  * Overview and the standby page both use it. Its cards stack in one column.
  */
-export function HAStatusView({ body, maintenanceReason }: { body: HAStatusBody; maintenanceReason?: string }) {
+export function HAStatusView({ body, maintenanceReason, ims }: { body: HAStatusBody; maintenanceReason?: string; ims?: IMSBodyLike | null }) {
   const now = useNow();
   const settings = useHASettings();
   const idents = settings.data ? [settings.data.node.self, settings.data.node.peer] : undefined;
@@ -105,6 +150,7 @@ export function HAStatusView({ body, maintenanceReason }: { body: HAStatusBody; 
   const peerName = s.peer.node || (s.node === "a" ? "b" : "a");
   const r = s.routing ?? { known: false, attached: false, upstream: "", exclusive: false, peer_routed: false, peer_holds: false };
   const take = takeoverView(s, now);
+  const imsM = imsModel(ims, nodeRoles(s), now);
   const selfRows: Row[] = [
     ["Term", termText(s.term, s.cost), "status.term"],
     ["Data term", s.data_term === s.term || s.role !== "active" ? s.data_term : <Badge tone="warn">{s.data_term} (behind its term)</Badge>, "status.data_term"],
@@ -143,9 +189,10 @@ export function HAStatusView({ body, maintenanceReason }: { body: HAStatusBody; 
       <Card>
         <CardHeader title="The pair at a glance" description="The upstream router, the two nodes with their figures, the node that announces the service addresses, and the pair link, heartbeat and replication between them, as this node reads it." />
         <div className="p-4">
-          <PairDiagram status={s} now={now} identities={idents} />
+          <PairDiagram status={s} now={now} identities={idents} ims={imsM} />
         </div>
       </Card>
+      {imsM && <ImsCard m={imsM} />}
       <Card>
         <CardHeader title="Nodes" description="Both nodes side by side: this node's own figures, the peer's from its last heartbeat." />
         <div className="grid items-start gap-4 p-4 lg:grid-cols-2">{s.node === "b" ? [peer, self] : [self, peer]}</div>

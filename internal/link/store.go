@@ -71,6 +71,13 @@ type Link struct {
 	LastRestartAt       *time.Time `json:"last_restart_at,omitempty"`
 	LastRestartChange   string     `json:"last_restart_change,omitempty"`
 
+	// LastContactAt and LastContactNode: when EasyIMS last called a link
+	// endpoint (manifest, heartbeat, subscribers...) and which core node of
+	// a pair answered it (empty on a single node). Kept in the replicated
+	// database, so a node that becomes active knows who EasyIMS last spoke to.
+	LastContactAt   *time.Time `json:"last_contact_at,omitempty"`
+	LastContactNode string     `json:"last_contact_node,omitempty"`
+
 	LastHeartbeatAt *time.Time `json:"last_heartbeat_at,omitempty"`
 	LastHeartbeat   *Heartbeat `json:"last_heartbeat,omitempty"`
 	UnlinkedAt      *time.Time `json:"unlinked_at,omitempty"`

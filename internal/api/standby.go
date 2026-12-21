@@ -19,7 +19,8 @@ import (
 // serves the web UI (whose standby page is shown when GET /api/v1/ha/role says
 // this node is not active), /healthz, GET /api/v1/ha/role and the read-only
 // GET /api/v1/ha/status and GET /api/v1/ha/endpoint (this node's API
-// endpoint record), all without a sign-in (none holds a secret),
+// endpoint record) and GET /api/v1/ha/ims-report (its own BGP sessions, signed
+// for its peer), all without a sign-in (none holds a secret),
 // the end of a pairing from the web UI: the join's progress and node a's
 // retry of a failed join (see standbyPairing), and Leave the pair (see
 // standbyLeave).
@@ -42,6 +43,7 @@ func (s *Server) StandbyHandler() http.Handler {
 		writeJSON(w, haStatusBody(req.Context(), s.d.HA))
 	})
 	r.Get("/api/v1/ha/endpoint", func(w http.ResponseWriter, req *http.Request) { s.standbyEndpoint(w, req, writeJSON) })
+	r.Get("/api/v1/ha/ims-report", func(w http.ResponseWriter, req *http.Request) { s.standbyIMSReport(w, req, writeJSON) })
 	s.standbyPairing(r, writeJSON)
 	s.standbyLeave(r, writeJSON)
 	static := s.staticHandler()

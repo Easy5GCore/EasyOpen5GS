@@ -534,6 +534,10 @@ export const HA_FIELD_HELP: Record<string, string> = {
   "status.replication": "MariaDB's binary-log position and MongoDB's optime on each node, and how far apart they are.",
   "status.takeover": "Whether the standby could take over now, and every reason it could not.",
   "status.alerts": "The controller's active alerts, each with what it means.",
+  "ims.link": "The EasyIMS paired with this core through the link API: its name, the link's id and when it was paired.",
+  "ims.contact": "When EasyIMS last called the link API (manifest, heartbeat, subscribers: about once a minute) and which node answered. Only the active node answers, so after a switchover the node changes. Silent for over three minutes raises a warning.",
+  "ims.session": "One node's own BGP session with EasyIMS, as that node's FRR reports it: EasyIMS peers with both nodes. The standby's session stays up and announces nothing; only the active node announces the UE pools.",
+  "ims.announcing": "The UE pools the node announces to EasyIMS over BGP: all of them on the active node, none on the standby. Without them EasyIMS cannot route to the UEs.",
 };
 
 /** fieldHelp is the explanation of a field key ("" when unknown). */
@@ -778,4 +782,167 @@ export function replicationView(s: HAStatusLike, now: number): { stale: boolean;
   const silent = heartbeatTone(s.peer.seen_link, now) === "err" && heartbeatTone(s.peer.seen_mgmt, now) === "err";
   if (!s.peer.lost && !silent) return { stale: false, lines: text.split(" · ").slice(0, 3) };
   return { stale: true, lines: ["State unknown: peer not heard", ...text.split(" · ").map((t, i) => (i === 0 ? `last known: ${t}` : t)), lastHeard ? `heard ${ageText(lastHeard, now)}` : "peer never heard"] };
+}
+
+/* ------------------------------------------------------------ linked EasyIMS */
+
+/** EasyIMS counts as silent after this long without a call to the link API. */
+export const IMS_SILENT_S = 180;
+
+export interface IMSSessionLike {
+  state: string;
+  up_seconds: number;
+  sent: number;
+  received: number;
+  cause?: string;
+}
+export interface IMSNodeLike {
+  node: string;
+  local?: boolean;
+  reported: boolean;
+  detail?: string;
+  session?: IMSSessionLike | null;
+}
+export interface IMSLinkLike {
+  id: string;
+  name: string;
+  version?: string;
+  paired_at: string;
+  last_contact_at?: string | null;
+  last_contact_node?: string;
+  bgp_address?: string;
+  bgp_as?: number;
+}
+export interface IMSBodyLike {
+  paired: boolean;
+  linked: boolean;
+  link?: IMSLinkLike | null;
+  nodes: IMSNodeLike[];
+}
+
+/** durationText words a number of seconds: 45 s, 7 min, 2 h 4 min, 3 d 2 h. */
+export function durationText(sec: number): string {
+  const s = Math.max(0, Math.floor(sec));
+  if (s < 60) return `${s} s`;
+  if (s < 3600) return `${Math.floor(s / 60)} min`;
+  if (s < 86400) {
+    const m = Math.floor((s % 3600) / 60);
+    return `${Math.floor(s / 3600)} h${m ? ` ${m} min` : ""}`;
+  }
+  const h = Math.floor((s % 86400) / 3600);
+  return `${Math.floor(s / 86400)} d${h ? ` ${h} h` : ""}`;
+}
+
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+export interface IMSWire {
+  node: string;
+  tone: Tone;
+  /** Dashed: the session is down or unknown. */
+  dashed: boolean;
+  /** State and uptime: "BGP up 2 h 4 min", "BGP down (Active)". */
+  line1: string;
+  /** What the node announces and learns. */
+  line2: string;
+  /** The node announces the UE pools to EasyIMS. */
+  announcing: boolean;
+  /** The session is Established. */
+  up: boolean;
+}
+
+export interface IMSModel {
+  linked: boolean;
+  name: string;
+  linkId: string;
+  paired: string;
+  /** "BGP AS 65010 · 203.0.113.5" or "" */
+  bgp: string;
+  contact: { text: string; tone: Tone };
+  wires: IMSWire[];
+  /** Conditions worth a banner: the session to the active node down, EasyIMS silent. */
+  warnings: { tone: Tone; text: string }[];
+}
+
+/** imsWire words one node's session with EasyIMS. */
+export function imsWire(n: IMSNodeLike): IMSWire {
+  const s = n.session;
+  if (!n.reported || !s) {
+    return { node: n.node, tone: "neutral", dashed: true, line1: n.reported ? "no BGP neighbor" : "not known", line2: n.detail || "this node did not report", announcing: false, up: false };
+  }
+  const up = s.state === "Established";
+  const learned = s.received > 0 ? ` · learning ${plural(s.received, "prefix", "prefixes")}` : "";
+  if (!up) {
+    return {
+      node: n.node,
+      tone: "err",
+      dashed: true,
+      line1: `BGP down (${s.state || "unknown"})`,
+      line2: s.cause ? `last reset: ${s.cause}` : "announcing nothing",
+      announcing: false,
+      up: false,
+    };
+  }
+  const announcing = s.sent > 0;
+  return {
+    node: n.node,
+    tone: "ok",
+    dashed: false,
+    line1: `BGP up ${durationText(s.up_seconds)}`,
+    line2: `${announcing ? `announcing ${plural(s.sent, "pool", "pools")}` : "announcing nothing"}${learned}`,
+    announcing,
+    up: true,
+  };
+}
+
+/** imsContact words when EasyIMS last called the link API, and where. */
+export function imsContact(l: IMSLinkLike, nowMs: number): { text: string; tone: Tone; silent: boolean; seconds: number | null } {
+  const sec = ageSeconds(l.last_contact_at, nowMs);
+  if (sec === null) return { text: "never since it was paired", tone: "warn", silent: true, seconds: null };
+  const where = l.last_contact_node ? ` at node ${l.last_contact_node}` : "";
+  const silent = sec > IMS_SILENT_S;
+  return { text: `${ageText(l.last_contact_at, nowMs)}${where}`, tone: silent ? "err" : "ok", silent, seconds: sec };
+}
+
+/**
+ * imsModel turns GET /ha/ims and the nodes' roles into what the page shows:
+ * the EasyIMS box, one wire per node, and the warnings (the session to the
+ * ACTIVE node is down; EasyIMS has not called for over three minutes). null
+ * while the answer is not known; linked false gives the empty placeholder.
+ */
+export function imsModel(b: IMSBodyLike | null | undefined, roles: Record<string, string>, nowMs: number): IMSModel | null {
+  if (!b) return null;
+  if (!b.linked || !b.link) return { linked: false, name: "", linkId: "", paired: "", bgp: "", contact: { text: "", tone: "neutral" }, wires: [], warnings: [] };
+  const l = b.link;
+  const c = imsContact(l, nowMs);
+  const wires = b.nodes.map(imsWire);
+  const warnings: { tone: Tone; text: string }[] = [];
+  const active = Object.keys(roles).find((k) => roles[k] === "active");
+  for (const w of wires) {
+    if (w.node !== active) continue;
+    if (!w.up && w.tone === "err") warnings.push({ tone: "err", text: `EasyIMS's BGP session to the active node ${w.node} is down: the UE pools are not announced to the IMS` });
+    else if (w.tone === "neutral") warnings.push({ tone: "warn", text: `The active node ${w.node}'s session with EasyIMS cannot be read: ${w.line2}` });
+    else if (w.up && !w.announcing) warnings.push({ tone: "warn", text: `The active node ${w.node}'s session with EasyIMS is up but it announces no UE pools` });
+  }
+  if (c.silent) {
+    warnings.push({
+      tone: c.seconds === null ? "warn" : "err",
+      text: c.seconds === null ? "EasyIMS has not called the link API since it was paired" : `EasyIMS has not been heard from for ${durationText(c.seconds)} (it calls every minute)`,
+    });
+  }
+  return {
+    linked: true,
+    name: l.name,
+    linkId: l.id,
+    paired: l.paired_at,
+    bgp: l.bgp_address ? `${l.bgp_as ? `AS ${l.bgp_as} · ` : ""}${l.bgp_address}` : "",
+    contact: { text: c.text, tone: c.tone },
+    wires,
+    warnings,
+  };
+}
+
+/** nodeRoles maps the node ids to their roles from the status (this node and its peer). */
+export function nodeRoles(s: HAStatusLike): Record<string, string> {
+  const peer = s.peer?.node || (s.node === "a" ? "b" : "a");
+  return { [s.node || "a"]: s.role, [peer]: s.peer?.role ?? "" };
 }

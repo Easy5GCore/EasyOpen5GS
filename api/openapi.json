@@ -7757,6 +7757,193 @@
         ],
         "type": "object"
       },
+      "HAIMSBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/HAIMSBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "link": {
+            "$ref": "#/components/schemas/HAIMSLink"
+          },
+          "linked": {
+            "description": "An EasyIMS is linked to this core",
+            "type": "boolean"
+          },
+          "nodes": {
+            "description": "Both nodes' sessions with EasyIMS, node a first (empty when not linked or not paired)",
+            "items": {
+              "$ref": "#/components/schemas/HAIMSNode"
+            },
+            "type": "array"
+          },
+          "paired": {
+            "description": "This node is one node of a pair",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "paired",
+          "linked",
+          "nodes"
+        ],
+        "type": "object"
+      },
+      "HAIMSLink": {
+        "additionalProperties": false,
+        "properties": {
+          "bgp_address": {
+            "description": "EasyIMS's BGP address (its loopback): the neighbor both nodes peer with",
+            "type": "string"
+          },
+          "bgp_as": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "last_contact_at": {
+            "description": "When EasyIMS last called a link endpoint (manifest, heartbeat, subscribers...)",
+            "format": "date-time",
+            "type": "string"
+          },
+          "last_contact_node": {
+            "description": "The core node that answered that call",
+            "enum": [
+              "",
+              "a",
+              "b"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "description": "EasyIMS's name (its host name)",
+            "type": "string"
+          },
+          "paired_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "ui_url": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "paired_at"
+        ],
+        "type": "object"
+      },
+      "HAIMSNode": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "description": "When the node read FRR",
+            "format": "date-time",
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "local": {
+            "description": "The node that answered this request",
+            "type": "boolean"
+          },
+          "node": {
+            "enum": [
+              "a",
+              "b"
+            ],
+            "type": "string"
+          },
+          "reported": {
+            "description": "False when the node could not be asked or could not read FRR: session is then absent and detail says why",
+            "type": "boolean"
+          },
+          "session": {
+            "$ref": "#/components/schemas/HAIMSSession",
+            "description": "Absent when the node has no BGP neighbor for EasyIMS (or did not report)"
+          }
+        },
+        "required": [
+          "node",
+          "local",
+          "reported"
+        ],
+        "type": "object"
+      },
+      "HAIMSReportSigned": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/HAIMSReportSigned.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "mac": {
+            "description": "HMAC-SHA256 over the report's bytes with a key derived from the pair key (hex)",
+            "type": "string"
+          },
+          "report": {
+            "description": "The node's report (JSON)"
+          }
+        },
+        "required": [
+          "report",
+          "mac"
+        ],
+        "type": "object"
+      },
+      "HAIMSSession": {
+        "additionalProperties": false,
+        "properties": {
+          "cause": {
+            "description": "Why the session last went down",
+            "type": "string"
+          },
+          "received": {
+            "description": "Prefixes EasyIMS announces to this node",
+            "format": "int64",
+            "type": "integer"
+          },
+          "sent": {
+            "description": "Prefixes this node announces to EasyIMS: the UE pools on the active node, none on the standby",
+            "format": "int64",
+            "type": "integer"
+          },
+          "state": {
+            "description": "Established, Active, Connect, OpenSent, OpenConfirm or Idle",
+            "type": "string"
+          },
+          "up_seconds": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "state",
+          "up_seconds",
+          "sent",
+          "received"
+        ],
+        "type": "object"
+      },
       "HAIdentity": {
         "additionalProperties": false,
         "properties": {
@@ -30882,6 +31069,72 @@
           "high-availability"
         ],
         "x-permission": "ha.write"
+      }
+    },
+    "/ha/ims": {
+      "get": {
+        "description": "Link identity, when it was paired, when EasyIMS last called the link API and which node answered, and each node's own FRR view of its BGP session with EasyIMS (state, uptime, prefixes sent and received). The peer's view is read from its signed report (GET /ha/ims-report). Needs ha.read.",
+        "operationId": "getHAIMS",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HAIMSBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The linked EasyIMS: its BGP session to each node of the pair, and its last contact",
+        "tags": [
+          "high-availability"
+        ],
+        "x-permission": "ha.read"
+      }
+    },
+    "/ha/ims-report": {
+      "get": {
+        "description": "Needs no sign-in; the standby serves it too. The BGP neighbors this node's FRR reports (address, AS, state, uptime, prefixes), with a MAC under a key both nodes derive from the pair key. The active node reads its peer's report this way for GET /ha/ims. A single node answers 404 ha.not_paired.",
+        "operationId": "getHAIMSReport",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HAIMSReportSigned"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "This node's own view of its BGP sessions, signed for its peer (public)",
+        "tags": [
+          "high-availability"
+        ],
+        "x-public": true
       }
     },
     "/ha/leave/finish": {

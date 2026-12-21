@@ -19,6 +19,11 @@ export function useHAStatus(poll = 2_000) {
   return useQuery({ queryKey: ["ha-status"], queryFn: () => unwrap(api.GET("/ha/status")), refetchInterval: poll });
 }
 
+/** The linked EasyIMS: its BGP session to each node and its last contact (the active node answers). */
+export function useHAIMS(enabled = true, poll = 5_000) {
+  return useQuery({ queryKey: ["ha-ims"], queryFn: () => unwrap(api.GET("/ha/ims")), refetchInterval: poll, enabled });
+}
+
 export function useHASettings() {
   return useQuery({ queryKey: ["ha-settings"], queryFn: () => unwrap(api.GET("/ha/settings")), refetchInterval: 10_000 });
 }

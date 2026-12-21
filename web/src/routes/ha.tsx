@@ -18,7 +18,7 @@ import { HAActions } from "@/components/ha/HAActions";
 import { HASettingsTab } from "@/components/ha/HASettings";
 import { HAPairingTab } from "@/components/ha/HAPairing";
 import { HAEvents } from "@/components/ha/HAEvents";
-import { PRODUCT, ProgressSteps, useHAEvents, useHAStatus } from "@/components/ha/shared";
+import { PRODUCT, ProgressSteps, useHAEvents, useHAIMS, useHAStatus } from "@/components/ha/shared";
 
 /** The History button's groups: the audit log's HA actions. */
 export const haHistoryGroups: AuditGroup[] = [
@@ -156,6 +156,7 @@ export function HAPage() {
   const status = useHAStatus(paired ? 2_000 : 30_000);
   const events = useHAEvents("action", 30);
   const reason = maintenanceReason(events.data?.events ?? []);
+  const ims = useHAIMS(paired && tab === "overview");
   const s = status.data?.paired ? (status.data.status as unknown as HAStatusLike) : null;
   return (
     <Page wide>
@@ -190,7 +191,7 @@ export function HAPage() {
                 }}
               />
             ) : status.data ? (
-              <HAStatusView body={status.data} maintenanceReason={reason} />
+              <HAStatusView body={status.data} maintenanceReason={reason} ims={ims.data} />
             ) : status.error ? (
               <ErrorBox error={status.error} />
             ) : (
