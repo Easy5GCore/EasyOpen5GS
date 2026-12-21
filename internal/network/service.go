@@ -554,6 +554,22 @@ func (s *Service) risks(ctx context.Context, st *agentapi.NetState, old, m Model
 		}
 		return false, false
 	}
+	// kept: the address is on a link this change does not configure (the
+	// UPF's tunnel with the UE pools' gateways, a link another program
+	// runs), so the change leaves it where it is.
+	kept := func(a netip.Addr) bool {
+		for _, l := range st.Links {
+			if m.Find(l.Name) != nil || old.Find(l.Name) != nil {
+				continue
+			}
+			for _, la := range l.Addresses {
+				if p, err := netip.ParsePrefix(la.CIDR); err == nil && p.Addr() == a {
+					return true
+				}
+			}
+		}
+		return false
+	}
 	if sa, err := netip.ParseAddr(admin.ServerAddr); err == nil && !sa.IsLoopback() {
 		sa = sa.Unmap()
 		static, dyn := has(sa)
@@ -580,7 +596,7 @@ func (s *Service) risks(ctx context.Context, st *agentapi.NetState, old, m Model
 		if err != nil || a.IsLoopback() || a.IsUnspecified() {
 			continue
 		}
-		if static, dyn := has(a); !static && !dyn {
+		if static, dyn := has(a); !static && !dyn && !kept(a) {
 			w = append(w, fmt.Sprintf("%s listens on %s, which this change removes; it will stop working until its address is changed.", b.UsedBy, a))
 		}
 	}
