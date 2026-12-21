@@ -2,6 +2,7 @@ package agentapi
 
 import (
 	"context"
+	"encoding/hex"
 	"net/http"
 	"net/url"
 	"time"
@@ -308,4 +309,20 @@ func (c *Client) HADissolve(ctx context.Context, req HADryRun) (*hajoin.Progress
 func (c *Client) HAOperation(ctx context.Context) (*hajoin.Progress, error) {
 	var out hajoin.Progress
 	return &out, c.do(ctx, http.MethodGet, "/v1/ha/operation", nil, &out)
+}
+
+// HAEndpointKey is the key of the nodes' API endpoint records (hex),
+// derived from the pair key.
+type HAEndpointKey struct {
+	Key string `json:"key"`
+}
+
+// HAEndpointKey reads the endpoint key; a node that is not paired answers
+// an error with the code not_paired.
+func (c *Client) HAEndpointKey(ctx context.Context) ([]byte, error) {
+	var out HAEndpointKey
+	if err := c.do(ctx, http.MethodGet, "/v1/ha/endpoint-key", nil, &out); err != nil {
+		return nil, err
+	}
+	return hex.DecodeString(out.Key)
 }
