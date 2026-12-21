@@ -298,11 +298,7 @@ func (r *run) redeploy(ctx context.Context, n hanode.Node, reason string) error 
 		case hactl.RedeployFailed:
 			return false, "", fmt.Errorf("the deployment failed: %s", strings.TrimSpace(st.Error+" "+st.Detail))
 		}
-		why := fmt.Sprintf("deployment job %d running", st.JobID)
-		if st.Detail != "" {
-			why += ": " + st.Detail
-		}
-		return false, why, nil
+		return false, redeployWaiting(st), nil
 	})
 	if err != nil {
 		return err

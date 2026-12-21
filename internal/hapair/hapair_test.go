@@ -1056,3 +1056,22 @@ func TestNodeRecordsItsOwnMACs(t *testing.T) {
 		}
 	}
 }
+
+// A redeploy whose network change waits for Keep says so in the waiting
+// note: the operator following the steps must keep it in time.
+func TestRedeployWaitingNote(t *testing.T) {
+	cases := []struct {
+		st   hactl.RedeployStatus
+		want string
+	}{
+		{hactl.RedeployStatus{JobID: 6, Detail: "job 6"}, "deployment job 6 running"},
+		{hactl.RedeployStatus{JobID: 6}, "deployment job 6 running"},
+		{hactl.RedeployStatus{JobID: 6, Detail: "job 6: network change x waits for Keep. Sign in and keep it on the Network page"},
+			"deployment job 6 running: job 6: network change x waits for Keep. Sign in and keep it on the Network page"},
+	}
+	for _, c := range cases {
+		if got := redeployWaiting(c.st); got != c.want {
+			t.Errorf("redeployWaiting(%+v) = %q, want %q", c.st, got, c.want)
+		}
+	}
+}

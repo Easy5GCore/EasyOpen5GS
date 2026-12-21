@@ -424,7 +424,7 @@ func (r *run) redeploySingle(ctx context.Context, n hanode.Node) error {
 		case hactl.RedeployFailed:
 			return false, "", fmt.Errorf("the deployment failed: %s", strings.TrimSpace(st.Error+" "+st.Detail))
 		}
-		return false, fmt.Sprintf("deployment job %d running", st.JobID), nil
+		return false, redeployWaiting(st), nil
 	})
 	if err != nil {
 		return err
@@ -615,4 +615,16 @@ func listArchiveDir(root, base, kind, reason string) ([]Archive, error) {
 		out = append(out, a)
 	}
 	return out, nil
+}
+
+// redeployWaiting is a running redeploy's waiting note: the job, and what
+// the API reports of it. A network change that waits for Keep on the
+// Network page shows here, so the operator following the steps knows to
+// keep it before it is rolled back.
+func redeployWaiting(st hactl.RedeployStatus) string {
+	why := fmt.Sprintf("deployment job %d running", st.JobID)
+	if d := strings.TrimSpace(st.Detail); d != "" && d != fmt.Sprintf("job %d", st.JobID) {
+		why += ": " + d
+	}
+	return why
 }
