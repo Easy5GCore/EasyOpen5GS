@@ -209,3 +209,34 @@ func (p *fakePrincipals) account(id uint64) auth.ServiceAccount {
 	}
 	return auth.ServiceAccount{}
 }
+
+// DELETE /link/pairing-codes?kind= revokes only that kind's open pairing
+// links; without kind every kind's.
+func TestRevokeCodesPerKind(t *testing.T) {
+	r := newRig(t)
+	ctx := context.Background()
+	mintKind := func(kind string) {
+		t.Helper()
+		if _, err := r.svc.Mint(ctx, MintRequest{PeerKind: kind}, "core.example.net:8443", "admin"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mintKind(PeerEasyIMS)
+	mintKind(PeerEasyDNS)
+	if res, err := r.svc.RevokeCodes(ctx, PeerEasyDNS, "admin"); err != nil || res.Revoked != 1 {
+		t.Fatalf("revoke easydns: %v %v", res, err)
+	}
+	if v, _ := r.svc.View(ctx, PeerEasyIMS); v.State != LinkPairing {
+		t.Errorf("easyims after revoking easydns codes: %s", v.State)
+	}
+	if v, _ := r.svc.View(ctx, PeerEasyDNS); v.State != LinkUnlinked {
+		t.Errorf("easydns after revoking its codes: %s", v.State)
+	}
+	if _, err := r.svc.RevokeCodes(ctx, "bind9", "admin"); code(err) != "link.invalid" {
+		t.Errorf("unknown kind: %v", err)
+	}
+	mintKind(PeerEasyDNS)
+	if res, _ := r.svc.RevokeCodes(ctx, "", "admin"); res.Revoked != 2 {
+		t.Errorf("revoke all: %d", res.Revoked)
+	}
+}

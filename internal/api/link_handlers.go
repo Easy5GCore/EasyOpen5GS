@@ -240,10 +240,12 @@ func (s *Server) registerLink() {
 	}
 	huma.Register(s.api, huma.Operation{OperationID: "linkRevokePairingCodes", Method: http.MethodDelete, Path: "/link/pairing-codes", Tags: linkTags,
 		Summary: "Revoke the open pairing links",
-		Description: "Every unused, unexpired pairing code of every peer kind stops working at once (the peer then gets 401 " +
-			"link.code_invalid). A link already made with a code is not affected: unlink it with DELETE /link. 200 with the number " +
-			"revoked (0 when none was open)."},
-		func(ctx context.Context, _ *struct{}) (*revokeOut, error) {
+		Description: "Every unused, unexpired pairing code of the kind given (without kind: of every peer kind) stops working at " +
+			"once (the peer then gets 401 link.code_invalid). A link already made with a code is not affected: unlink it with " +
+			"DELETE /link. 200 with the number revoked (0 when none was open)."},
+		func(ctx context.Context, in *struct {
+			Kind string `query:"kind" enum:"easyims,easydns" doc:"Revoke only this peer kind's pairing links; absent: every kind's"`
+		}) (*revokeOut, error) {
 			if _, err := require(ctx, auth.PermLinkManage); err != nil {
 				return nil, err
 			}
@@ -251,7 +253,7 @@ func (s *Server) registerLink() {
 			if err != nil {
 				return nil, err
 			}
-			r, err := svc.RevokeCodes(ctx, actorOf(ctx).Name)
+			r, err := svc.RevokeCodes(ctx, in.Kind, actorOf(ctx).Name)
 			if err != nil {
 				return nil, s.linkErr(err)
 			}

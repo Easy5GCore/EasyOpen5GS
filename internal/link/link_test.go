@@ -227,7 +227,7 @@ func TestPairingBurnsAfterFiveFailures(t *testing.T) {
 func TestRevokePairingCodes(t *testing.T) {
 	r := newRig(t)
 	ctx := context.Background()
-	if res, err := r.svc.RevokeCodes(ctx, "admin"); err != nil || res.Revoked != 0 {
+	if res, err := r.svc.RevokeCodes(ctx, "", "admin"); err != nil || res.Revoked != 0 {
 		t.Fatalf("nothing open: %+v %v", res, err)
 	}
 	mint, _ := r.svc.Mint(ctx, MintRequest{}, "core.example.net:8443", "admin")
@@ -235,7 +235,7 @@ func TestRevokePairingCodes(t *testing.T) {
 	if v, _ := r.svc.View(ctx, ""); v.State != LinkPairing || !v.PairingOpen {
 		t.Fatalf("before revoke: %s open=%v", v.State, v.PairingOpen)
 	}
-	res, err := r.svc.RevokeCodes(ctx, "admin")
+	res, err := r.svc.RevokeCodes(ctx, "", "admin")
 	if err != nil || res.Revoked != 2 {
 		t.Fatalf("revoke: %+v %v", res, err)
 	}
@@ -249,7 +249,7 @@ func TestRevokePairingCodes(t *testing.T) {
 	// A used code keeps its retry window: revoking doesn't touch it.
 	m := testManifest(t)
 	pr := r.pair(t, "192.0.2.10", &m)
-	if res, _ := r.svc.RevokeCodes(ctx, "admin"); res.Revoked != 0 || pr.Token == "" {
+	if res, _ := r.svc.RevokeCodes(ctx, "", "admin"); res.Revoked != 0 || pr.Token == "" {
 		t.Errorf("used code revoked: %+v", res)
 	}
 }

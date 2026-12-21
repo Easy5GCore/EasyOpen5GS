@@ -456,10 +456,15 @@ type RevokeResult struct {
 	Revoked int `json:"revoked" example:"1" doc:"Open (unused, unexpired) pairing codes that stopped working"`
 }
 
-// RevokeCodes burns every open pairing code (DELETE /link/pairing-codes):
-// a pairing link shown by mistake, or one no longer wanted. Codes already
-// used keep their idempotent retry window; the link they made stays.
-func (s *Service) RevokeCodes(ctx context.Context, by string) (*RevokeResult, error) {
+// RevokeCodes burns every open pairing code of a peer kind ("": of every
+// kind) (DELETE /link/pairing-codes): a pairing link shown by mistake, or
+// one no longer wanted. Codes already used keep their idempotent retry
+// window; the link they made stays.
+func (s *Service) RevokeCodes(ctx context.Context, kind, by string) (*RevokeResult, error) {
+	if kind != "" && !slices.Contains(PeerKinds, kind) {
+		return nil, &Error{Status: 422, Code: "link.invalid", Detail: "unknown peer kind",
+			Errors: []FieldError{{Location: "query.kind", Message: strings.Join(PeerKinds, " or "), Value: kind}}}
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	codes, err := s.d.Store.OpenCodes(ctx, s.now())
@@ -468,7 +473,7 @@ func (s *Service) RevokeCodes(ctx context.Context, by string) (*RevokeResult, er
 	}
 	out := &RevokeResult{}
 	for _, c := range codes {
-		if c.UsedAt != nil || c.Burnt {
+		if c.UsedAt != nil || c.Burnt || (kind != "" && peerKind(c.PeerKind) != kind) {
 			continue
 		}
 		c.Burnt = true
@@ -477,7 +482,7 @@ func (s *Service) RevokeCodes(ctx context.Context, by string) (*RevokeResult, er
 		}
 		out.Revoked++
 	}
-	s.audit(ctx, "link.pairing_code_revoke", by, map[string]any{"revoked": out.Revoked}, nil)
+	s.audit(ctx, "link.pairing_code_revoke", by, map[string]any{"revoked": out.Revoked, "peer_kind": kind}, nil)
 	return out, nil
 }
 

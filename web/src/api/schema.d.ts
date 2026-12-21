@@ -2487,7 +2487,7 @@ export interface paths {
         post: operations["linkMintPairingCode"];
         /**
          * Revoke the open pairing links
-         * @description Every unused, unexpired pairing code of every peer kind stops working at once (the peer then gets 401 link.code_invalid). A link already made with a code is not affected: unlink it with DELETE /link. 200 with the number revoked (0 when none was open).
+         * @description Every unused, unexpired pairing code of the kind given (without kind: of every peer kind) stops working at once (the peer then gets 401 link.code_invalid). A link already made with a code is not affected: unlink it with DELETE /link. 200 with the number revoked (0 when none was open).
          */
         delete: operations["linkRevokePairingCodes"];
         options?: never;
@@ -12024,7 +12024,7 @@ export interface components {
             disabled: boolean;
             /** Format: int64 */
             id: number;
-            /** @description The EasyIMS link's principal: created at pairing, removed at unlink; manage it on the IMS page */
+            /** @description A link's principal (EasyIMS: link:<name>, EasyDNS: link:dns-<name>): created at pairing, removed at unlink; manage it on the IMS page */
             link: boolean;
             /** @example provisioning-bot */
             name: string;
@@ -18140,7 +18140,10 @@ export interface operations {
     };
     linkRevokePairingCodes: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Revoke only this peer kind's pairing links; absent: every kind's */
+                kind?: "easyims" | "easydns";
+            };
             header?: never;
             path?: never;
             cookie?: never;

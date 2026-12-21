@@ -106,9 +106,10 @@ API tokens. Prefer one over a person's token: the person can leave, and the audi
 
 - **Create service account** asks for a name (2-64 letters, digits, `.`, `_` or `-`), a description and roles.
   `automation-readonly` reads everything and changes nothing; `provisioning` creates, changes and deletes subscribers
-  (without SIM keys); `operator` and your own roles work too. `ims-link` can't be chosen: only pairing with EasyIMS on
-  **IMS & voice** grants it, and the link creates and removes its own `link:<name>` account (shown read-only, with
-  "Managed by EasyIMS link").
+  (without SIM keys); `operator` and your own roles work too. `ims-link` and `dns-link` can't be chosen: only pairing
+  with EasyIMS or EasyDNS on **IMS & voice** grants them, and the link creates and removes its own account
+  (`link:<name>` for EasyIMS, `link:dns-<name>` for EasyDNS; shown read-only, with "Managed by EasyIMS link" or
+  "Managed by EasyDNS link").
 - **Issue token** gives a token a name, optionally fewer permissions than the account's roles, an expiry, and
   **allowed sources**: addresses or CIDRs, one per line. From anywhere else the token gets `401
   auth.source_not_allowed`. Empty means anywhere. The token is shown **once**, with a `curl` line to try it.

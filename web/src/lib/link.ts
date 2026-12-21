@@ -1,11 +1,13 @@
-// The EasyIMS link as the core's administrator sees it: words, tones and
-// explanations for the link's states, impact classes, scopes and policy,
-// plus the small calculations the IMS & voice page needs (pairing countdown,
-// heartbeat age, the peer's checks). Pure functions; tested in link.test.ts.
+// The core's links (EasyIMS, EasyDNS) as the core's administrator sees
+// them: words, tones and explanations for the link's states, impact classes,
+// scopes and policy, plus the small calculations the IMS & voice page needs
+// (pairing countdown, heartbeat age, the peer's checks). Pure functions;
+// tested in link.test.ts.
 import type { Schemas } from "./api.ts";
 
 export type LinkView = Schemas["LinkView"];
 export type LinkState = LinkView["state"];
+export type PeerKind = LinkView["peer_kind"];
 export type LinkImpact = Schemas["LinkPlan"]["impact"];
 export type LinkChangeSummary = Schemas["LinkChangeSummary"];
 export type LinkCheck = Schemas["LinkCheck"];
@@ -201,10 +203,77 @@ export const linkScopes: {
   },
 ];
 
+/** The EasyDNS link's grant: always given, nothing to choose. */
+export const dnsScopes: { id: string; title: string; explain: string }[] = [
+  {
+    id: "dns.read",
+    title: "Read the DNS manifest",
+    explain:
+      "EasyDNS reads GET /link/dns: the zones this core's BIND serves with every record, its SOA and the plan field behind it, BIND's listen addresses and recursion clients, the UE DNS servers, the IMS delegations and the addresses this core asks from. Never keys, secrets or subscribers.",
+  },
+];
+
 export const scopeTitle = (id: string) =>
   id === "link.peer"
     ? "Link API"
-    : (linkScopes.find((s) => s.id === id)?.title ?? id);
+    : (linkScopes.find((s) => s.id === id)?.title ??
+      dnsScopes.find((s) => s.id === id)?.title ??
+      id);
+
+/** The two kinds of peer a core pairs with: one link of each at a time. */
+export const peerKinds: Record<PeerKind, { title: string; explain: string }> = {
+  easyims: {
+    title: "EasyIMS",
+    explain:
+      "The IMS appliance: it manages this core's IMS settings and reads subscribers for voice.",
+  },
+  easydns: {
+    title: "EasyDNS",
+    explain:
+      "The DNS appliance: it reads this core's DNS manifest (zones, records, DNS clients) and serves them centrally. It changes nothing on this core.",
+  },
+};
+
+/** How the EasyDNS card shows its link's states (it has no IMS settings). */
+const dnsLinkStates: Partial<
+  Record<LinkState, { word: string; tone: Tone; explain: string }>
+> = {
+  unlinked: {
+    word: "not linked",
+    tone: "neutral",
+    explain:
+      "No EasyDNS reads this core's DNS. This core's own BIND serves its zones as always; pair with EasyDNS to serve them centrally.",
+  },
+  pairing: {
+    word: "waiting for EasyDNS",
+    tone: "info",
+    explain:
+      "A pairing link is open. Paste it on EasyDNS (add this core as a source) before it expires. Nothing changes on this core.",
+  },
+  linked: {
+    word: "linked",
+    tone: "ok",
+    explain:
+      "EasyDNS reports every minute (the heartbeat) and follows this core's DNS manifest: each deployment that changes a zone, record or DNS client reaches it within seconds.",
+  },
+  unreachable: {
+    word: "not heard from",
+    tone: "warn",
+    explain:
+      "EasyDNS has not sent a heartbeat for 3 minutes or more. Nothing changes here; check EasyDNS and the network path between the two.",
+  },
+};
+
+/** linkStateInfo for a peer kind: EasyDNS has its own words. */
+export function peerStateInfo(kind: PeerKind | undefined, state?: string) {
+  if (kind !== "easydns") return linkStateInfo(state);
+  return (
+    dnsLinkStates[(state ?? "unlinked") as LinkState] ?? {
+      ...linkStateInfo(state),
+      explain: dnsLinkStates.linked!.explain,
+    }
+  );
+}
 
 /** The policy's auto_apply choices. */
 export const autoApplyOptions: {

@@ -1,5 +1,6 @@
 // The EasyIMS link on the IMS & voice page: link status, the pair dialog,
-// the linked badge and pending approvals (GET /link, /link/changes/*).
+// the linked badge and pending approvals (GET /link, /link/changes/*). The
+// EasyDNS link has its own card below it (components/link/DNSLinkCard).
 //
 // OWNER: L4. The IMS & voice page (routes/ims.tsx) renders <IMSLinkPanel />
 // at the top of its Status tab and <IMSLinkBadge /> in its page header.
@@ -48,6 +49,7 @@ import {
 } from "@/components/ui";
 import { Cell, N, Split, SplitCard } from "@/components/overview/parts";
 import { ChangeDialog } from "@/components/link/ChangeDialog";
+import { DNSLinkCard } from "@/components/link/DNSLinkCard";
 import { LinkSettingsDialog } from "@/components/link/LinkSettingsDialog";
 import { PairDialog } from "@/components/link/PairDialog";
 import { UnlinkDialog } from "@/components/link/UnlinkDialog";
@@ -92,7 +94,12 @@ export function IMSLinkPanel({ managedBy, onSettings }: IMSLinkPanelProps) {
   const now = useNow(v?.state === "pairing");
 
   const revoke = useMutation({
-    mutationFn: () => unwrap(api.DELETE("/link/pairing-codes")),
+    mutationFn: () =>
+      unwrap(
+        api.DELETE("/link/pairing-codes", {
+          params: { query: { kind: "easyims" } },
+        }),
+      ),
     onSuccess: (r) => {
       toast.success(
         r.revoked
@@ -192,7 +199,7 @@ export function IMSLinkPanel({ managedBy, onSettings }: IMSLinkPanelProps) {
     const byHand = !managedBy || managedBy === "local";
     return (
       <>
-        <div className="mb-4">
+        <div className="mb-4 space-y-4">
           <Card>
             <CardHeader
               title={
@@ -301,6 +308,7 @@ export function IMSLinkPanel({ managedBy, onSettings }: IMSLinkPanelProps) {
               <ErrorBox error={revoke.error} />
             </div>
           </Card>
+          <DNSLinkCard />
         </div>
         {dialogs}
       </>
@@ -671,6 +679,7 @@ export function IMSLinkPanel({ managedBy, onSettings }: IMSLinkPanelProps) {
             </p>
           )}
         </Card>
+        <DNSLinkCard />
       </div>
       {dialogs}
     </>
