@@ -17,11 +17,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Easy5GCore/EasyOpen5GS/internal/ha"
-	"github.com/Easy5GCore/EasyOpen5GS/internal/hactl"
-	"github.com/Easy5GCore/EasyOpen5GS/internal/hadb"
+	"github.com/Easy5GCore/EasyCore-HA/ha"
+	"github.com/Easy5GCore/EasyCore-HA/hactl"
+	"github.com/Easy5GCore/EasyCore-HA/hadb"
+	"github.com/Easy5GCore/EasyCore-HA/hanode"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/hanet"
-	"github.com/Easy5GCore/EasyOpen5GS/internal/hanode"
 )
 
 // Documentation addresses only (RFC 5737).

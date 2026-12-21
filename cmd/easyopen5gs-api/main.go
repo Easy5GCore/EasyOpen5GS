@@ -22,6 +22,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/Easy5GCore/EasyCore-HA/hactl"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/agentapi"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/api"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/appconfig"
@@ -29,7 +30,6 @@ import (
 	"github.com/Easy5GCore/EasyOpen5GS/internal/auth"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/configengine"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/db"
-	"github.com/Easy5GCore/EasyOpen5GS/internal/hactl"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/iperflog"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/jobs"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/logging"

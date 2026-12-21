@@ -1,6 +1,6 @@
 package network
 
-// High availability of the core (internal/ha, internal/hanet): how a node of
+// High availability of the core (EasyCore-HA, internal/hanet): how a node of
 // a pair differs in what is rendered. A host without /etc/easyopen5gs/node.yaml
 // is a single node and renders exactly as before.
 //
@@ -29,8 +29,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/Easy5GCore/EasyOpen5GS/internal/ha"
-	"github.com/Easy5GCore/EasyOpen5GS/internal/hanode"
+	"github.com/Easy5GCore/EasyCore-HA/ha"
+	"github.com/Easy5GCore/EasyCore-HA/hanode"
 )
 
 // HALoopbackInterface carries the node's BGP loopback when the model has no

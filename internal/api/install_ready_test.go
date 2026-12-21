@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Easy5GCore/EasyOpen5GS/internal/ha"
+	"github.com/Easy5GCore/EasyCore-HA/ha"
 )
 
 // install.sh waits for the API before it lifts the pair's maintenance mode.

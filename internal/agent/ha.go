@@ -1,6 +1,6 @@
 package agent
 
-// High availability (internal/ha, internal/hanet): what the agent does
+// High availability (EasyCore-HA, internal/hanet): what the agent does
 // differently on a node of an HA pair. A host without node.yaml is a single
 // node and none of this applies.
 
@@ -16,9 +16,9 @@ import (
 
 	sd "github.com/coreos/go-systemd/v22/dbus"
 
+	"github.com/Easy5GCore/EasyCore-HA/hanode"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/agentapi"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/hanet"
-	"github.com/Easy5GCore/EasyOpen5GS/internal/hanode"
 )
 
 // haNodePath is where the node identity is read from (tests change it).

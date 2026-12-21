@@ -15,9 +15,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Easy5GCore/EasyOpen5GS/internal/ha"
+	"github.com/Easy5GCore/EasyCore-HA/ha"
+	"github.com/Easy5GCore/EasyCore-HA/hanode"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/hanet"
-	"github.com/Easy5GCore/EasyOpen5GS/internal/hanode"
 )
 
 // Leave takes a node that is not active out of its pair: the node whose

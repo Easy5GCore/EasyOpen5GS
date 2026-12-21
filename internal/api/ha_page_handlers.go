@@ -25,10 +25,10 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"golang.org/x/time/rate"
 
+	"github.com/Easy5GCore/EasyCore-HA/ha"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/agentapi"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/audit"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/auth"
-	"github.com/Easy5GCore/EasyOpen5GS/internal/ha"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/hajoin"
 )
 

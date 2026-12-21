@@ -5,8 +5,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/Easy5GCore/EasyCore-HA/hanode"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/core"
-	"github.com/Easy5GCore/EasyOpen5GS/internal/hanode"
 )
 
 // TargetPath is the unit file of the active target.

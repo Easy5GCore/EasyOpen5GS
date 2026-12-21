@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Easy5GCore/EasyOpen5GS/internal/ha"
+	"github.com/Easy5GCore/EasyCore-HA/ha"
 )
 
 // PrintStatus pretty-prints a controller status. stale: it came from an

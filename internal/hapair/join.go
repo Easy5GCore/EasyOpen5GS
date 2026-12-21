@@ -11,9 +11,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Easy5GCore/EasyOpen5GS/internal/ha"
-	"github.com/Easy5GCore/EasyOpen5GS/internal/hadb"
-	"github.com/Easy5GCore/EasyOpen5GS/internal/hanode"
+	"github.com/Easy5GCore/EasyCore-HA/ha"
+	"github.com/Easy5GCore/EasyCore-HA/hadb"
+	"github.com/Easy5GCore/EasyCore-HA/hanode"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/network"
 )
 

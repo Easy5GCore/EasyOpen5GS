@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Easy5GCore/EasyCore-HA/ha"
+	"github.com/Easy5GCore/EasyCore-HA/hanode"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/agentapi"
-	"github.com/Easy5GCore/EasyOpen5GS/internal/ha"
-	"github.com/Easy5GCore/EasyOpen5GS/internal/hanode"
 )
 
 // A pair of core nodes in documentation ranges: the replicated model comes

@@ -1,6 +1,6 @@
 // Package hanet is the network and services part of an EasyOpen5GS HA pair:
 // it reads the node's routing view and makes its host match a role
-// (internal/ha decides which). The active node holds the floating service
+// (EasyCore-HA's ha package decides which). The active node holds the floating service
 // addresses and runs the core; the standby holds neither, and its egress
 // guard drops anything sent from a floating source. Everything that makes a
 // node active lives under /run, so a node that boots is never active. Every
@@ -12,6 +12,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/Easy5GCore/EasyCore-HA/ospfview"
 	"log/slog"
 	"net"
 	"net/netip"
@@ -22,8 +23,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Easy5GCore/EasyOpen5GS/internal/ha"
-	"github.com/Easy5GCore/EasyOpen5GS/internal/hanode"
+	"github.com/Easy5GCore/EasyCore-HA/ha"
+	"github.com/Easy5GCore/EasyCore-HA/hanode"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/network"
 )
 
@@ -552,7 +553,7 @@ func (n *Net) ownStubs(ctx context.Context) bool {
 		n.log.Warn("ha network: reading the own router-LSA during a kill", "err", err)
 		return false
 	}
-	rs, err := ParseRouterLSAs(rj)
+	rs, err := ospfview.ParseRouterLSAs(rj)
 	if err != nil {
 		n.log.Warn("ha network: reading the own router-LSA during a kill", "err", err)
 		return false
