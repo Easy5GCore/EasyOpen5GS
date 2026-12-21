@@ -587,3 +587,15 @@ export function leaveOutcome(r: LeaveResult): { kind: "done" | "ready" | "force"
   if (r.needs_force) return { kind: "force", text: err.replace(/^leaving needs --force: /, "") };
   return { kind: "refused", text: err || "The leave did not finish." };
 }
+
+/**
+ * unfinishedTakeOut is the kind of a dissolve or a leave that stopped after
+ * it took the identity off the node ("" otherwise): the node then shows as
+ * a single node, and the operation must be run again to finish (it goes on
+ * from its marker).
+ */
+export function unfinishedTakeOut(p?: ProgressLike | null): "" | "dissolve" | "leave" {
+  if (!p || p.dry_run || p.state !== "failed" || (p.kind !== "dissolve" && p.kind !== "leave")) return "";
+  const moved = p.steps.findIndex((s) => /Move the identity/.test(s.name));
+  return moved >= 0 && p.steps[moved].state === "done" ? p.kind : "";
+}

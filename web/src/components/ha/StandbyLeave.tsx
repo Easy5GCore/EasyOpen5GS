@@ -130,7 +130,7 @@ export function StandbyLeave({ node, peer }: { node: string; peer: string }) {
               <Input value={code} onChange={(e) => setCode(e.target.value)} autoComplete="one-time-code" inputMode="numeric" disabled={done} />
             </Field>
           </div>
-          {outcome && (
+          {outcome && outcome.kind !== "refused" && (
             <Callout tone={outcome.kind === "done" || outcome.kind === "ready" ? "info" : "warn"}>
               {outcome.kind === "force" ? (
                 <>

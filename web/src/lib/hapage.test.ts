@@ -8,6 +8,7 @@ import {
   ALERT_HELP,
   LEAVE_PHRASE,
   leaveOutcome,
+  unfinishedTakeOut,
   HA_FIELD_HELP,
   blockingCheck,
   countdown,
@@ -326,4 +327,19 @@ test("leaveOutcome: checked, left, needs force, refused", () => {
   const r = leaveOutcome({ progress: { kind: "leave", state: "failed", steps, error: "step 1 (Check this node and the peer): this node is active" }, needs_force: false });
   assert.deepEqual(r, { kind: "refused", text: "this node is active" });
   assert.equal(typedOK(" Leave the Pair ", LEAVE_PHRASE), true);
+});
+
+test("unfinishedTakeOut: a dissolve or leave that failed after the identity moved", () => {
+  const steps = (moved: string) => [
+    { name: "Check this node and the peer", state: "done" },
+    { name: "Stop the HA controller", state: "done" },
+    { name: "Move the identity and the pair's keys aside", state: moved },
+    { name: "Release the databases", state: "failed" },
+  ];
+  assert.equal(unfinishedTakeOut({ kind: "dissolve", state: "failed", steps: steps("done") }), "dissolve");
+  assert.equal(unfinishedTakeOut({ kind: "leave", state: "failed", steps: steps("done") }), "leave");
+  assert.equal(unfinishedTakeOut({ kind: "dissolve", state: "failed", steps: steps("pending") }), "");
+  assert.equal(unfinishedTakeOut({ kind: "dissolve", state: "done", steps: steps("done") }), "");
+  assert.equal(unfinishedTakeOut({ kind: "upstream", state: "failed", steps: steps("done") }), "");
+  assert.equal(unfinishedTakeOut(null), "");
 });

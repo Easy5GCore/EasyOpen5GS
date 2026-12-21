@@ -1,12 +1,14 @@
 import { useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { Link2, ServerCog, UserPlus } from "lucide-react";
 import { useCan } from "@/lib/auth";
 import type { HAStatusLike } from "@/lib/ha";
-import { ACTION_TEXT, HA_TAB_LABELS, haTabs, maintenanceReason, type HATab } from "@/lib/hapage";
+import { api, unwrap } from "@/lib/api";
+import { ACTION_TEXT, HA_TAB_LABELS, haTabs, maintenanceReason, unfinishedTakeOut, type HATab } from "@/lib/hapage";
 import type { AuditEntry, AuditGroup } from "@/lib/systemhistory";
 import { Page } from "@/components/layout/AppShell";
-import { Button, Callout, Card, CardHeader, ErrorBox, PageHeader, Segmented, Spinner } from "@/components/ui";
+import { Button, Callout, Card, CardHeader, Confirm, ErrorBox, PageHeader, Segmented, Spinner } from "@/components/ui";
 import { AuditHistoryButton } from "@/components/history/AuditHistory";
 import { SystemTabStack } from "@/components/system/SystemTabStack";
 import { useHARole } from "@/components/ha/HighAvailability";
@@ -15,7 +17,7 @@ import { HAActions } from "@/components/ha/HAActions";
 import { HASettingsTab } from "@/components/ha/HASettings";
 import { HAPairingTab } from "@/components/ha/HAPairing";
 import { HAEvents } from "@/components/ha/HAEvents";
-import { PRODUCT, useHAEvents, useHAStatus } from "@/components/ha/shared";
+import { PRODUCT, ProgressSteps, useHAEvents, useHAStatus } from "@/components/ha/shared";
 
 /** The History button's groups: the audit log's HA actions. */
 export const haHistoryGroups: AuditGroup[] = [
@@ -33,9 +35,73 @@ function describeHAChange(r: AuditEntry): { what: string; detail: string } {
   return { what: ACTION_TEXT[r.action] ?? r.action, detail };
 }
 
+/**
+ * Unfinished shows a dissolve or a leave that stopped after it took the
+ * identity off the node: the node already reads as a single node, but the
+ * HA units, the databases' settings or the redeploy may be missing. Run
+ * again, the operation goes on from where it stopped.
+ */
+function Unfinished() {
+  const can = useCan();
+  const qc = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const op = useQuery({ queryKey: ["ha-operation"], queryFn: () => unwrap(api.GET("/ha/operation")), refetchInterval: (q) => (q.state.data?.state === "running" ? 2_000 : 30_000) });
+  const finish = useMutation({
+    mutationFn: () => unwrap(api.POST("/ha/dissolve", { body: { dry_run: false, confirm: "dissolve the pair" } })),
+    onSettled: () => void qc.invalidateQueries({ queryKey: ["ha-operation"] }),
+  });
+  const kind = unfinishedTakeOut(op.data);
+  if (op.data?.state === "running" && (op.data.kind === "dissolve" || op.data.kind === "leave"))
+    return (
+      <Card>
+        <CardHeader title={op.data.kind === "dissolve" ? "Dissolving" : "Leaving the pair"} />
+        <div className="px-4 py-3">
+          <ProgressSteps progress={op.data} />
+        </div>
+      </Card>
+    );
+  if (!kind) return null;
+  return (
+    <Card className="border-warn/50">
+      <CardHeader
+        title={kind === "dissolve" ? "The dissolve stopped half-way" : "The leave stopped half-way"}
+        description="The identity is already off this node, so it reads as a single node, but the steps after the failed one did not run. Run it again: it goes on from where it stopped."
+        actions={
+          kind === "dissolve" &&
+          can("ha.write") && (
+            <Button variant="primary" onClick={() => setOpen(true)}>
+              Finish the dissolve
+            </Button>
+          )
+        }
+      />
+      <div className="space-y-3 px-4 py-3 text-[13px]">
+        {kind === "leave" && (
+          <p>
+            As root on this node: <span className="mono">{PRODUCT.agent} ha leave</span> (it finishes without asking the other node again).
+          </p>
+        )}
+        <ProgressSteps progress={op.data} />
+        <ErrorBox error={finish.error} />
+      </div>
+      <Confirm
+        open={open}
+        onOpenChange={setOpen}
+        title="Finish the dissolve?"
+        confirmLabel="Finish"
+        loading={finish.isPending}
+        onConfirm={() => finish.mutate(undefined, { onSuccess: () => setOpen(false) })}
+      >
+        <p>The remaining steps run: this node keeps serving; the redeploy restarts the web UI (about 5 s).</p>
+      </Confirm>
+    </Card>
+  );
+}
+
 function SingleNode({ onPair }: { onPair: (mode: "make" | "join") => void }) {
   return (
     <SystemTabStack>
+      <Unfinished />
       <Card>
         <CardHeader title="This node is a single node" description="It is not part of a high-availability pair." />
         <div className="space-y-3 px-4 py-3 text-[13px]">
