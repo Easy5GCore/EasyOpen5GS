@@ -27,6 +27,9 @@ func joinedB(t *testing.T) *host {
 		t.Fatalf("join: %v\n%s", err, out.String())
 	}
 	h.put(ha.StateFile, `{"term":3,"last_active":false,"maintenance":false,"maintenance_version":0}`+"\n", 0o600)
+	// The standby's rendering puts the active target and its links.
+	h.put(hanet.TargetPath, hanet.TargetUnit(), 0o644)
+	h.put(filepath.Join(hanode.ActiveTargetWants, "open5gs-amfd.service"), "", 0o644)
 	h.status = ha.Status{Node: "b", Role: ha.RoleStandby, Term: 3, Updated: h.now,
 		Peer: ha.PeerView{Node: "a", Role: ha.RoleActive, SeenLink: h.now, SeenMgmt: h.now}}
 	h.fresh = true
@@ -265,12 +268,17 @@ func TestLeaveResumes(t *testing.T) {
 	}
 	dirs, _ := os.ReadDir(h.path(LeftDir))
 	kept := filepath.Join(LeftDir, dirs[0].Name())
+	// As if the first run stopped after step 4 (seen live: the databases'
+	// release failed): the target and the pair link are already gone.
 	h.put(filepath.Join(kept, leavingMarker), time.Now().UTC().Format(time.RFC3339)+"\n", 0o600)
+	if h.exists(hanet.TargetPath) {
+		t.Fatal("the leave left the active target")
+	}
 	out.Reset()
 	if err := h.leaveEnv(&out, false, nil, nil).Leave(context.Background(), LeaveInput{}); err != nil {
 		t.Fatalf("resume: %v\n%s", err, out.String())
 	}
-	if !strings.Contains(out.String(), "finishing") || h.exists(filepath.Join(kept, leavingMarker)) {
+	if !strings.Contains(out.String(), "finishing") || !strings.Contains(out.String(), "already removed") || h.exists(filepath.Join(kept, leavingMarker)) {
 		t.Errorf("resume:\n%s", out.String())
 	}
 }

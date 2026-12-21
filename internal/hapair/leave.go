@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/Easy5GCore/EasyOpen5GS/internal/ha"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/hanet"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/hanode"
 )
 
@@ -302,7 +303,14 @@ func (e *Env) Leave(ctx context.Context, in LeaveInput) error {
 				return err
 			}
 			// The core units the active target owns: stopped, and with the
-			// target's links gone (next step) nothing starts them at boot.
+			// target's links gone (step 4) nothing starts them at boot. A
+			// leave that goes on after step 4 finds the target removed
+			// (systemctl refuses to stop a unit it cannot load): the first
+			// run stopped the core already.
+			if !r.exists(hanet.TargetPath) {
+				r.note("%s is already removed: an earlier run stopped the core", hanode.ActiveTarget)
+				return nil
+			}
 			units := []string{hanode.ActiveTarget}
 			if ents, err := os.ReadDir(r.path(hanode.ActiveTargetWants)); err == nil {
 				for _, e := range ents {

@@ -205,6 +205,10 @@ func (h *host) Run(ctx context.Context, name string, args ...string) (string, er
 		return nj, nil
 	}
 	h.event("cmd %s", line)
+	// systemd cannot stop a unit whose file is gone ("not loaded").
+	if strings.HasPrefix(line, "systemctl stop ") && strings.Contains(line, " "+hanode.ActiveTarget) && !h.exists(hanet.TargetPath) {
+		return "", errors.New("Failed to stop " + hanode.ActiveTarget + ": Unit " + hanode.ActiveTarget + " not loaded.")
+	}
 	switch line {
 	case "networkctl reload":
 		// networkd brings the pair link up with this node's address.
@@ -243,6 +247,7 @@ func (h *host) api() {
 	h.event("persistent files rewritten without floating addresses")
 	h.put(filepath.Join(NetworkDir, n2File), dummy("dummy-n2"), 0o644)
 	h.put(filepath.Join(NetworkDir, dnsFile), dummy("dummy-dns"), 0o644)
+	h.put(hanet.TargetPath, hanet.TargetUnit(), 0o644)
 	h.put(filepath.Join(hanode.ActiveTargetWants, "open5gs-amfd.service"), "", 0o644)
 	_ = hactl.WriteRedeployStatus(h.path(hactl.RedeployStatusFile), hactl.RedeployStatus{ID: req.ID, State: hactl.RedeployDone, JobID: 7, Detail: "deployed (job 7)"})
 	_ = os.Remove(h.path(hactl.RedeployRequestFile))
