@@ -66,6 +66,13 @@ func TestWatchSpool(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("the spooled entry was not imported while the API ran")
 	}
+	// The import empties the spool right after the write.
+	for i := 0; i < 100; i++ {
+		if fi, err := os.Stat(path); err == nil && fi.Size() == 0 {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 	if fi, err := os.Stat(path); err != nil || fi.Size() != 0 {
 		t.Errorf("the spool was not emptied by the import: %v", err)
 	}
