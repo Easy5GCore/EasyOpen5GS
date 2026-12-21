@@ -11,14 +11,14 @@ import (
 	"strconv"
 	"sync"
 
+	"github.com/Easy5GCore/EasyCore-HA/ha"
+	"github.com/Easy5GCore/EasyCore-HA/hadb"
+	"github.com/Easy5GCore/EasyCore-HA/hanode"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/agent"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/appconfig"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/backup"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/db"
-	"github.com/Easy5GCore/EasyOpen5GS/internal/ha"
-	"github.com/Easy5GCore/EasyOpen5GS/internal/hadb"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/hanet"
-	"github.com/Easy5GCore/EasyOpen5GS/internal/hanode"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/logging"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/network"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/secrets"
@@ -197,3 +197,6 @@ func kekStore(cfg appconfig.Config) backup.SystemdCreds {
 	}
 	return k
 }
+
+// The product's secret store is what hadb accepts as its optional store.
+var _ hadb.SecretStore = (*secretstore.Store)(nil)

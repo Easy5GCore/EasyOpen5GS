@@ -10,11 +10,11 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Easy5GCore/EasyCore-HA/hanode"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/agentapi"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/configengine"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/core"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/hanet"
-	"github.com/Easy5GCore/EasyOpen5GS/internal/hanode"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/network"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/observability"
 )

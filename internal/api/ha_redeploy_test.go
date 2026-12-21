@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Easy5GCore/EasyOpen5GS/internal/hactl"
+	"github.com/Easy5GCore/EasyCore-HA/hactl"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/jobs"
 )
 

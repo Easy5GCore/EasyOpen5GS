@@ -6,8 +6,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/Easy5GCore/EasyCore-HA/hanode"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/core"
-	"github.com/Easy5GCore/EasyOpen5GS/internal/hanode"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/network"
 )
 

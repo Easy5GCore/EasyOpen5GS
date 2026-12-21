@@ -4,6 +4,7 @@ go 1.27.5
 
 require (
 	filippo.io/age v1.4.0
+	github.com/Easy5GCore/EasyCore-HA v0.1.0
 	github.com/aymanbagabas/go-udiff v0.4.2
 	github.com/coder/websocket v1.8.16
 	github.com/coreos/go-systemd/v22 v22.8.0
@@ -60,3 +61,5 @@ require (
 	golang.org/x/text v0.45.0 // indirect
 	gopkg.in/ini.v1 v1.67.3 // indirect
 )
+
+replace github.com/Easy5GCore/EasyCore-HA => ../EasyCore-HA

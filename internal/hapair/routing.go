@@ -4,14 +4,15 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/Easy5GCore/EasyCore-HA/ospfview"
 	"net/netip"
 	"os"
 	"slices"
 	"strings"
 
-	"github.com/Easy5GCore/EasyOpen5GS/internal/ha"
+	"github.com/Easy5GCore/EasyCore-HA/ha"
+	"github.com/Easy5GCore/EasyCore-HA/hanode"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/hanet"
-	"github.com/Easy5GCore/EasyOpen5GS/internal/hanode"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/network"
 )
 
@@ -165,7 +166,7 @@ func (r *run) routingCheck(ctx context.Context, n hanode.Node, floating []netip.
 	if err != nil {
 		return false, fmt.Errorf("%w: %v", errNoLSDB, err)
 	}
-	db, err := hanet.ParseLSDB(rj, nj)
+	db, err := ospfview.ParseLSDB(rj, nj)
 	if err != nil {
 		return false, fmt.Errorf("%w: %v", errNoLSDB, err)
 	}

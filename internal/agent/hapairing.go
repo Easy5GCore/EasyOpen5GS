@@ -33,12 +33,12 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Easy5GCore/EasyCore-HA/hactl"
+	"github.com/Easy5GCore/EasyCore-HA/hanode"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/agentapi"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/appconfig"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/audit"
-	"github.com/Easy5GCore/EasyOpen5GS/internal/hactl"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/hajoin"
-	"github.com/Easy5GCore/EasyOpen5GS/internal/hanode"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/hapair"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/version"
 )

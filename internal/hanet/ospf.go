@@ -5,12 +5,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/Easy5GCore/EasyCore-HA/ospfview"
 	"net/netip"
 	"slices"
 	"strings"
 	"time"
 
-	"github.com/Easy5GCore/EasyOpen5GS/internal/ha"
+	"github.com/Easy5GCore/EasyCore-HA/ha"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/network"
 )
 
@@ -91,7 +92,7 @@ func (n *Net) Routing(ctx context.Context) (ha.Routing, error) {
 	if err != nil {
 		return ha.Routing{}, err
 	}
-	db, err := ParseLSDB(rj, nj)
+	db, err := ospfview.ParseLSDB(rj, nj)
 	if err != nil {
 		return ha.Routing{}, err
 	}
@@ -103,7 +104,7 @@ func (n *Net) Routing(ctx context.Context) (ha.Routing, error) {
 	// The DR is informational (an alert when it is not the upstream
 	// router): a failed reading leaves it unknown.
 	if ij, err := n.run.Run(ctx, vtysh, "-c", "show ip ospf interface json"); err == nil {
-		out.DR, _ = ParseTransitDR(ij, n.node.Transit)
+		out.DR, _ = ospfview.ParseTransitDR(ij, n.node.Transit)
 	}
 	all, err := n.allAddrs()
 	if err != nil {
