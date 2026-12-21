@@ -288,7 +288,7 @@ type L2PerNF struct {
 	// NFAddresses maps NF name to its IPv4 address (no prefix).
 	NFAddresses map[string]string `json:"nf_addresses" doc:"Each function's own address (no prefix), allocated from start; editable"`
 	DNSAddress  string            `json:"dns_address,omitempty" required:"false" doc:"BIND's own address (no prefix) on the interface: EasyIMS, the ePDG and DNS clients ask it. Empty: the next free address after the functions'"`
-	NTPAddress  string            `json:"ntp_address,omitempty" required:"false" example:"10.0.51.48" doc:"The NTP service address (no prefix) on the interface: chrony serves the time there to the RAN's base stations (BBUs), and the firewall opens UDP 123 on it. Empty: no NTP service address (the planner proposes the next free address after BIND's)"`
+	NTPAddress  string            `json:"ntp_address,omitempty" required:"false" example:"198.51.100.48" doc:"The NTP service address (no prefix) on the interface: chrony serves the time there to the RAN's base stations (BBUs), and the firewall opens UDP 123 on it. Empty: no NTP service address (the planner proposes the next free address after BIND's)"`
 }
 
 // L3 is the routed plan: one /32 per NF, advertised into OSPF.

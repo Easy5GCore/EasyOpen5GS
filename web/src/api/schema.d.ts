@@ -6374,7 +6374,7 @@ export interface components {
             };
             /**
              * @description The NTP service address (no prefix) on the interface: chrony serves the time there to the RAN's base stations (BBUs), and the firewall opens UDP 123 on it. Empty: no NTP service address (the planner proposes the next free address after BIND's)
-             * @example 10.0.51.48
+             * @example 198.51.100.48
              */
             ntp_address?: string;
             /**

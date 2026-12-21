@@ -53,7 +53,7 @@ func TestSameZoneAndIsUTC(t *testing.T) {
 // options it doesn't show on the lines it shows, and every other line.
 func TestMergeKeepsChronyPageLines(t *testing.T) {
 	oldSources := header + "server 198.51.100.1 iburst minpoll 4 maxpoll 6\npool pool.example iburst maxsources 4 nts\npeer 192.0.2.9\n"
-	oldConf := header + "allow 192.0.2.0/24\nallow all 10.0.0.0/8\nmaxdistance 16\nlocal stratum 10 orphan distance 2\nallow 203.0.113.0/24\n"
+	oldConf := header + "allow 192.0.2.0/24\nallow all 198.18.0.0/15\nmaxdistance 16\nlocal stratum 10 orphan distance 2\nallow 203.0.113.0/24\n"
 	ts := TimeSettings{
 		Servers: []TimeServer{{Host: "198.51.100.1", Prefer: true, NTS: true}, {Host: "time.example"}},
 		Allow:   []string{"203.0.113.0/24", "198.51.100.0/24"},
@@ -65,7 +65,7 @@ func TestMergeKeepsChronyPageLines(t *testing.T) {
 	if src != wantSrc {
 		t.Errorf("sources:\n%s\nwant\n%s", src, wantSrc)
 	}
-	wantConf := header + "allow all 10.0.0.0/8\nmaxdistance 16\nlocal stratum 8 orphan distance 2\nallow 203.0.113.0/24\nallow 198.51.100.0/24\n"
+	wantConf := header + "allow all 198.18.0.0/15\nmaxdistance 16\nlocal stratum 8 orphan distance 2\nallow 203.0.113.0/24\nallow 198.51.100.0/24\n"
 	if conf != wantConf {
 		t.Errorf("conf:\n%s\nwant\n%s", conf, wantConf)
 	}

@@ -27,7 +27,7 @@ func TestNTPAllocate(t *testing.T) {
 // A saved plan keeps no NTP address until one is set: an upgrade never
 // takes an address of the block (BIND's is filled in, as before).
 func TestNormalizeLeavesNTPUnset(t *testing.T) {
-	s, _ := siteL3Both()
+	s, _ := siteL3EasyIMSFull()
 	s.Network.L3.NTPAddress = ""
 	Normalize(&s)
 	if s.Network.L3.NTPAddress != "" || NTPServiceAddress(s) != "" {
@@ -42,9 +42,9 @@ func TestNormalizeLeavesNTPUnset(t *testing.T) {
 	if strings.Contains(f.Content, "\nallow") || f.Path != NTPChronyFile || f.Units[0] != NTPUnit {
 		t.Errorf("no address, yet: %+v", f)
 	}
-	s.Network.L3.NTPAddress = " 10.0.50.114 "
+	s.Network.L3.NTPAddress = " 192.0.2.120 "
 	Normalize(&s)
-	if NTPServiceAddress(s) != "10.0.50.114" || !strings.Contains(ntpFile(s).Content, "at 10.0.50.114 (UDP 123") || !strings.HasSuffix(ntpFile(s).Content, "\nallow\n") {
+	if NTPServiceAddress(s) != "192.0.2.120" || !strings.Contains(ntpFile(s).Content, "at 192.0.2.120 (UDP 123") || !strings.HasSuffix(ntpFile(s).Content, "\nallow\n") {
 		t.Errorf("with an address: %q\n%s", NTPServiceAddress(s), ntpFile(s).Content)
 	}
 	if !IsCoreDummy("dummy-ntp") {
@@ -53,19 +53,23 @@ func TestNormalizeLeavesNTPUnset(t *testing.T) {
 }
 
 func TestValidateNTPAddress(t *testing.T) {
+	base, _ := siteL3EasyIMSFull()
+	l3 := base.Network.L3
+	pool, _ := parseV4Prefix(base.DNNs[0].Subnet)
+	transit, _ := parseV4Prefix(l3.TransitAddress)
 	for _, c := range []struct {
 		ntp, sev string
 	}{
 		{"", ""},
-		{"10.0.50.114", ""},
-		{"10.0.50.97", SeverityError},  // the MME's
-		{"10.0.50.113", SeverityError}, // BIND's
-		{"10.0.70.5", SeverityWarning}, // outside the block
-		{"10.60.0.9", SeverityError},   // a UE pool
-		{"192.168.253.230", SeverityError},
+		{"192.0.2.120", ""},
+		{l3.NFAddresses["mme"], SeverityError}, // the MME's
+		{l3.DNSAddress, SeverityError},         // BIND's
+		{"198.51.100.77", SeverityWarning},     // outside the block
+		{pool.Addr().Next().String(), SeverityError},
+		{transit.Masked().Addr().Next().Next().String(), SeverityError},
 		{"ntp.example", SeverityError},
 	} {
-		s, h := siteL3Both()
+		s, h := siteL3EasyIMSFull()
 		s.Network.L3.NTPAddress = c.ntp
 		got := ""
 		for _, p := range Validate(s, h) {
