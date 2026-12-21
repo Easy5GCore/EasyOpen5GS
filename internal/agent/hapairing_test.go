@@ -266,6 +266,33 @@ func TestHAPairingFromTheGUI(t *testing.T) {
 	}
 	r.noSecretsLeft(o.Code)
 
+	// A dissolve (or a leave) on this node since: the finished session no
+	// longer shows, so the page offers a new pairing (lab pair: the
+	// replace's "The pair is made" hid "Make a pair" after a dissolve).
+	if p.Session == nil || p.Session.Phase != "done" {
+		t.Fatalf("the finished session: %+v", p.Session)
+	}
+	for _, dir := range []string{hapair.DissolvedDir, hapair.LeftDir} {
+		ended := filepath.Join(hap.root, dir, done.Updated.UTC().Add(time.Minute).Format("20060102T150405Z"))
+		if err := os.MkdirAll(ended, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if p := r.pairing(); p.Session != nil {
+			t.Errorf("%s: the ended pair's session still shows (%s)", dir, p.Session.Phase)
+		}
+		if err := os.Remove(ended); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// An archive older than the session hides nothing.
+	older := filepath.Join(hap.root, hapair.DissolvedDir, done.Updated.UTC().Add(-time.Hour).Format("20060102T150405Z"))
+	if err := os.MkdirAll(older, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if p := r.pairing(); p.Session == nil {
+		t.Error("an older dissolve hid the session")
+	}
+
 	// The code is spent: a second pairing with it finds no offer.
 	if rr := r.call(r.s.handleHASessionCancel, http.MethodDelete, nil); rr.Code != http.StatusNoContent {
 		t.Fatalf("cancel: %d", rr.Code)

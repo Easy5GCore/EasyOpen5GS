@@ -333,10 +333,32 @@ func (s *Server) handleHAPairing(w http.ResponseWriter, r *http.Request) {
 		out.Offer = o.view(hap.now(), false)
 	}
 	if sess, err := hap.sessionFile(); err == nil && sess != nil {
-		v := sess.view(hap.session)
-		out.Session = &v
+		if v := sess.view(hap.session); !hap.endedSince(v) {
+			out.Session = &v
+		}
 	}
 	writeJSON(w, out)
+}
+
+// endedSince: a finished session whose pair a dissolve or a leave on this
+// node has ended since. It no longer shows, and the page offers a new
+// pairing. On the lab pair, after a dissolve, the replace's finished
+// session ("The pair is made: node b is the standby") hid "Make a pair" on
+// what was now a single node. The file stays; the next pairing replaces it.
+func (p *haPairing) endedSince(v agentapi.HAPairSession) bool {
+	if v.Phase != "done" {
+		return false
+	}
+	as, err := hapair.ListArchives(p.root)
+	if err != nil {
+		return false
+	}
+	for _, a := range as {
+		if (a.Kind == "dissolve" || a.Kind == "leave") && a.At.After(v.Updated) {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Server) handleHAOfferCreate(w http.ResponseWriter, r *http.Request) {
