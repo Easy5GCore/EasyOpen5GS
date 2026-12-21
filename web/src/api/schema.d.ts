@@ -9340,8 +9340,10 @@ export interface components {
              */
             local_asn: number;
             neighbors: components["schemas"]["LinkCoreBGPPeer"][];
+            /** @description The core's BGP speakers EasyIMS peers with, one per node: both nodes of a high-availability pair (each sources its session from its own address, and only the active node announces the UE pools), or the single node. EasyIMS adds a neighbor for each. Empty when the core has no BGP session to EasyIMS */
+            nodes: components["schemas"]["LinkCoreBGPNode"][];
             /**
-             * @description The core's addresses EasyIMS peers with
+             * @description The core's addresses EasyIMS peers with: one per node (nodes has the details), node a's first
              * @example [
              *       "192.0.2.20"
              *     ]
@@ -9349,6 +9351,36 @@ export interface components {
             peering_addresses: string[];
             /** @example 192.0.2.20 */
             router_id: string;
+        };
+        LinkCoreBGPNode: {
+            /**
+             * @description The address this node's session with EasyIMS comes from (its update source): EasyIMS's neighbor address for this node
+             * @example 192.0.2.20
+             */
+            address: string;
+            /**
+             * Format: int32
+             * @description The node's AS: the core's (both nodes of a pair share it)
+             * @example 64513
+             */
+            asn: number;
+            /**
+             * @description The node's host name (pairs only)
+             * @example core-a
+             */
+            hostname?: string;
+            /**
+             * @description The node's id in a high-availability pair; empty on a single node (and for a floating source address)
+             * @example a
+             * @enum {string}
+             */
+            node: "" | "a" | "b";
+            /**
+             * @description single: not a pair. floating: the address floats to the active node (one session, whichever node is active). Otherwise the node's high-availability role as the answering node knows it now; unknown when its status is stale or the peer is not heard. Status, not content: a change does not raise the revision
+             * @example active
+             * @enum {string}
+             */
+            role: "single" | "floating" | "active" | "standby" | "promoting" | "demoting" | "fault" | "unknown";
         };
         LinkCoreBGPPeer: {
             /** @example 192.0.2.10 */
@@ -9536,6 +9568,8 @@ export interface components {
              * @example 203.0.113.101
              */
             next_hop: string;
+            /** @description The core is a high-availability pair: next_hop is a floating address that only the active node holds and announces (OSPF). A fallback route to the pools must reach it through the routing table (resolved recursively), never through one node's own address. False on a single node */
+            next_hop_floating: boolean;
             /** @description Every DNN's IPv4 UE pool, in the DNN order */
             pools: string[];
         };

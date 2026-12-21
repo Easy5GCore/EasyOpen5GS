@@ -63,6 +63,9 @@ func (s *Service) manifestInput(ctx context.Context, site core.Site, deployed bo
 	if s.d.Time != nil {
 		in.Time = s.d.Time(ctx)
 	}
+	if s.d.Pair != nil {
+		in.Pair = s.d.Pair(ctx)
+	}
 	return in, nil
 }
 

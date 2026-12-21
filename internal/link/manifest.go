@@ -289,16 +289,28 @@ type CoreUERouting struct {
 	AnnouncesBGP bool     `json:"announces_bgp" doc:"The core announces its UE pools to EasyIMS over BGP (EasyIMS learns them; no static route is needed)"`
 	NextHop      string   `json:"next_hop" example:"203.0.113.101" doc:"The UPF's address: the next hop for every UE pool. Empty when the core has no address of its own for it"`
 	Pools        []string `json:"pools" doc:"Every DNN's IPv4 UE pool, in the DNN order"`
+	// NextHopFloating: an HA pair's NF addresses float to the active node.
+	NextHopFloating bool `json:"next_hop_floating" doc:"The core is a high-availability pair: next_hop is a floating address that only the active node holds and announces (OSPF). A fallback route to the pools must reach it through the routing table (resolved recursively), never through one node's own address. False on a single node"`
 }
 
 // CoreBGP is the core's BGP speaker.
 type CoreBGP struct {
 	LocalASN         uint32        `json:"local_asn" example:"64513"`
 	RouterID         string        `json:"router_id" example:"192.0.2.20"`
-	PeeringAddresses []string      `json:"peering_addresses" example:"[\"192.0.2.20\"]" doc:"The core's addresses EasyIMS peers with"`
+	PeeringAddresses []string      `json:"peering_addresses" example:"[\"192.0.2.20\"]" doc:"The core's addresses EasyIMS peers with: one per node (nodes has the details), node a's first"`
 	Announced        []string      `json:"announced" doc:"The UE pools announced to EasyIMS"`
 	BFD              bool          `json:"bfd"`
 	Neighbors        []CoreBGPPeer `json:"neighbors"`
+	Nodes            []CoreBGPNode `json:"nodes" doc:"The core's BGP speakers EasyIMS peers with, one per node: both nodes of a high-availability pair (each sources its session from its own address, and only the active node announces the UE pools), or the single node. EasyIMS adds a neighbor for each. Empty when the core has no BGP session to EasyIMS"`
+}
+
+// CoreBGPNode is one node's BGP speaker toward EasyIMS.
+type CoreBGPNode struct {
+	Node     string `json:"node" enum:",a,b" example:"a" doc:"The node's id in a high-availability pair; empty on a single node (and for a floating source address)"`
+	Hostname string `json:"hostname,omitempty" required:"false" example:"core-a" doc:"The node's host name (pairs only)"`
+	Address  string `json:"address" example:"192.0.2.20" doc:"The address this node's session with EasyIMS comes from (its update source): EasyIMS's neighbor address for this node"`
+	ASN      uint32 `json:"asn" example:"64513" doc:"The node's AS: the core's (both nodes of a pair share it)"`
+	Role     string `json:"role" enum:"single,floating,active,standby,promoting,demoting,fault,unknown" example:"active" doc:"single: not a pair. floating: the address floats to the active node (one session, whichever node is active). Otherwise the node's high-availability role as the answering node knows it now; unknown when its status is stale or the peer is not heard. Status, not content: a change does not raise the revision"`
 }
 
 // CoreBGPPeer is one neighbor with its session state.

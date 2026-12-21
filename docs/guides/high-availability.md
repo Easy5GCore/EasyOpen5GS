@@ -284,7 +284,12 @@ renderings merge onto it, they never replace it wholesale.
 - **BGP neighbors see both nodes.** Each node keeps its BGP sessions up from its own loopback in
   both roles, and only the active node announces the UE pools. A neighbor such as EasyIMS needs
   a session to each node's loopback: one that peers with only one node's loopback learns no
-  UE pool while the other node is active.
+  UE pool while the other node is active. A static fallback route to the UE pools must go
+  through the UPF's service address (it floats to the active node and OSPF carries it),
+  resolved recursively, never through one node's transit address. The link's core manifest says
+  both: `bgp.nodes` lists each node's session address, AS and role (`peering_addresses` has the
+  same addresses, node a's first), and `ue_routing.next_hop_floating` marks the UPF address as
+  floating, so a linked EasyIMS proposes a neighbor per node and the recursive fallback itself.
 - **One exception to "hand edits win": the service addresses' OSPF cost.** The `ip ospf cost`
   lines on the service-address interfaces in `frr.conf` belong to the controller: the active node
   must announce every service address at `60000 − term`. If a hand edit (or anything else)

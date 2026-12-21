@@ -102,6 +102,9 @@ type Deps struct {
 	CAPEM func() ([]byte, error)
 	// BGPStates maps BGP neighbors to their session state (optional).
 	BGPStates func(ctx context.Context) map[string]string
+	// Pair reports this node's high-availability pair (optional; nil
+	// result: a single node).
+	Pair func(ctx context.Context) *PairView
 	// Time reports the host clock (optional).
 	Time func(ctx context.Context) TimeStatus
 	// CoreStatus summarises the core for the heartbeat (optional).

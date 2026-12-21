@@ -242,3 +242,37 @@ func TestStandbyHandler(t *testing.T) {
 		}
 	}
 }
+
+// The core manifest's pair view: nil on a single node; on a pair both
+// roles from a fresh status, unknown from a stale one or for a lost peer.
+func TestLinkPairView(t *testing.T) {
+	if v := pairView(hactl.Control{NodePath: filepath.Join(t.TempDir(), "node.yaml")}); v != nil {
+		t.Errorf("single node: %+v", v)
+	}
+	dir := t.TempDir()
+	c := hactl.Control{NodePath: filepath.Join(dir, "node.yaml"), StatusPath: filepath.Join(dir, "status.json")}
+	if err := os.WriteFile(c.NodePath, []byte(haNodeYAML), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	write := func(st ha.Status) {
+		b, _ := json.Marshal(st)
+		if err := os.WriteFile(c.StatusPath, b, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if v := pairView(c); v == nil || v.Node.ID != "a" || v.Role != "unknown" || v.PeerRole != "unknown" {
+		t.Errorf("no status: %+v", v)
+	}
+	write(ha.Status{Node: "a", Role: ha.RoleActive, Updated: time.Now(), Peer: ha.PeerView{Node: "b", Role: ha.RoleStandby}})
+	if v := pairView(c); v == nil || v.Role != "active" || v.PeerRole != "standby" || v.Node.Peer.Loopback.String() != "198.51.100.111" {
+		t.Errorf("fresh status: %+v", v)
+	}
+	write(ha.Status{Node: "a", Role: ha.RoleActive, Updated: time.Now(), Peer: ha.PeerView{Node: "b", Role: ha.RoleStandby, Lost: true}})
+	if v := pairView(c); v == nil || v.PeerRole != "unknown" {
+		t.Errorf("lost peer: %+v", v)
+	}
+	write(ha.Status{Node: "a", Role: ha.RoleActive, Updated: time.Now().Add(-time.Hour), Peer: ha.PeerView{Node: "b", Role: ha.RoleStandby}})
+	if v := pairView(c); v == nil || v.Role != "unknown" || v.PeerRole != "unknown" {
+		t.Errorf("stale status: %+v", v)
+	}
+}

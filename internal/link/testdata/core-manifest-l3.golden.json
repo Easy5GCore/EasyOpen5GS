@@ -175,6 +175,14 @@
         "state": "Established",
         "link": true
       }
+    ],
+    "nodes": [
+      {
+        "node": "",
+        "address": "192.0.2.20",
+        "asn": 65030,
+        "role": "single"
+      }
     ]
   },
   "ue_routing": {
@@ -184,7 +192,8 @@
       "10.45.0.0/24",
       "10.46.0.0/16",
       "10.47.0.0/16"
-    ]
+    ],
+    "next_hop_floating": false
   },
   "egress_sources": [
     "192.0.2.20",

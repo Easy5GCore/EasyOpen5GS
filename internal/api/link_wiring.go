@@ -5,6 +5,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/Easy5GCore/EasyCore-HA/hactl"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/audit"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/link"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/version"
@@ -88,6 +89,8 @@ func NewLink(d Deps) *link.Service {
 			return out
 		}
 	}
+	hac := d.HA
+	ld.Pair = func(context.Context) *link.PairView { return pairView(hac) }
 	if d.Agent != nil {
 		ag := d.Agent
 		ld.Time = func(ctx context.Context) link.TimeStatus {
@@ -111,4 +114,26 @@ func NewLink(d Deps) *link.Service {
 	svc := link.New(ld)
 	d.Core.SetIMSOwner(svc.Owner)
 	return svc
+}
+
+// pairView is the node's HA pair for the core manifest: nil on a single
+// node (or when node.yaml can't be read: the manifest then shows one
+// speaker, as before pairs existed). The roles come from the controller's
+// status file; a stale status, or a peer the controller does not hear, is
+// "unknown".
+func pairView(c hactl.Control) *link.PairView {
+	mode, err := c.Mode()
+	if err != nil || !mode.Paired {
+		return nil
+	}
+	v := &link.PairView{Node: mode.Node, Role: "unknown", PeerRole: "unknown"}
+	if st, fresh, err := c.ReadStatus(); err == nil && fresh {
+		if st.Role != "" {
+			v.Role = string(st.Role)
+		}
+		if !st.Peer.Lost && st.Peer.Role != "" {
+			v.PeerRole = string(st.Peer.Role)
+		}
+	}
+	return v
 }
