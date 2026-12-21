@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"reflect"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -103,6 +104,8 @@ type Server struct {
 	onAudit func(audit.Entry)
 	// leaveTokens are the standby's CSRF tokens for Leave the pair.
 	leaveTokens standbyTokens
+	// leaveRuns counts the Leave the pair runs in flight (WaitLeaves).
+	leaveRuns sync.WaitGroup
 }
 
 func init() {

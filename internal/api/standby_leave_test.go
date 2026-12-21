@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/Easy5GCore/EasyOpen5GS/internal/agentapi"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/appconfig"
@@ -188,5 +189,71 @@ func TestStandbyLeaveRefusesTheActiveNode(t *testing.T) {
 	r := newLeaveRig(t, ha.RoleActive, hajoin.Progress{State: hajoin.StateDone})
 	if w := r.post(goodLeave, r.token(t), nil); w.Code != http.StatusConflict || r.v.calls != 0 || len(r.agent) != 0 {
 		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+}
+
+// A leave moves the identity aside half-way, which restarts the standby
+// API in normal mode: the restart waits for the run (WaitLeaves), and a
+// browser that drops meanwhile does not cancel it nor lose its audit.
+// Seen live: the API restarted mid-leave, the dialog showed a dropped
+// connection and the audit log had no ha.leave.
+func TestStandbyLeaveOutlivesTheRestart(t *testing.T) {
+	gate, asked := make(chan struct{}), make(chan struct{})
+	sock := filepath.Join(t.TempDir(), "a.sock")
+	ln, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /v1/ha/leave", func(w http.ResponseWriter, r *http.Request) {
+		close(asked)
+		<-gate
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(hajoin.Progress{State: hajoin.StateDone})
+	})
+	asrv := &http.Server{Handler: mux}
+	go func() { _ = asrv.Serve(ln) }()
+	t.Cleanup(func() { _ = asrv.Close() })
+
+	var calls []string
+	var mu sync.Mutex
+	var audits []audit.Entry
+	s := &Server{d: Deps{Log: slog.New(slog.DiscardHandler), HA: haFixture(t, ha.RoleStandby, &calls), StandbyAuth: &fakeVerifier{},
+		Agent: agentapi.NewClient(sock), Config: appconfig.Config{StateDir: t.TempDir()}}}
+	s.onAudit = func(e audit.Entry) { mu.Lock(); audits = append(audits, e); mu.Unlock() }
+	r := &leaveRig{h: s.StandbyHandler()}
+	tok := r.token(t)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	finished := make(chan int)
+	go func() {
+		w := r.post(goodLeave, tok, func(q *http.Request) { *q = *q.WithContext(ctx) })
+		finished <- w.Code
+	}()
+	<-asked
+	cancel() // the browser drops
+
+	waited := make(chan struct{})
+	go func() { s.WaitLeaves(context.Background()); close(waited) }()
+	select {
+	case <-waited:
+		t.Fatal("WaitLeaves returned while the leave was still running")
+	case <-time.After(100 * time.Millisecond):
+	}
+	close(gate)
+	<-waited
+	<-finished
+	mu.Lock()
+	defer mu.Unlock()
+	if len(audits) != 1 || audits[0].Action != "ha.leave" || audits[0].Result != audit.ResultSuccess {
+		t.Fatalf("audits %+v", audits)
+	}
+
+	// Nothing in flight: WaitLeaves returns at once.
+	short, stop := context.WithTimeout(context.Background(), time.Second)
+	defer stop()
+	s.WaitLeaves(short)
+	if short.Err() != nil {
+		t.Fatal("WaitLeaves waited with no leave in flight")
 	}
 }

@@ -187,7 +187,17 @@ func (s *Server) standbyLeave(r chi.Router, writeJSON func(http.ResponseWriter, 
 			writeProblem(w, problem(status, code, err.Error()))
 			return
 		}
-		pr, err := s.d.Agent.HALeave(req.Context(), agentapi.HALeaveRequest{DryRun: in.DryRun, Force: in.Force})
+		// A real run takes this node's identity away half-way, and the API
+		// restarts in the other mode (WaitLeaves holds that until the run
+		// is answered and audited). It is not cancelled with the browser's
+		// request: the agent finishes it anyway, and its audit must follow.
+		ctx := req.Context()
+		if !in.DryRun {
+			s.leaveRuns.Add(1)
+			defer s.leaveRuns.Done()
+			ctx = context.WithoutCancel(ctx)
+		}
+		pr, err := s.d.Agent.HALeave(ctx, agentapi.HALeaveRequest{DryRun: in.DryRun, Force: in.Force})
 		if err != nil {
 			var re *agentapi.RemoteError
 			if errors.As(err, &re) {
@@ -223,5 +233,22 @@ func (s *Server) standbyAudit(_ context.Context, e audit.Entry) {
 	}
 	if err := audit.AppendSpool(audit.SpoolPath(dir), time.Now(), e); err != nil {
 		s.d.Log.Warn("audit spool", "action", e.Action, "err", err)
+	}
+}
+
+// WaitLeaves waits, at most until ctx ends, for the Leave the pair runs in
+// flight. A leave moves this node's identity aside half-way through, which
+// restarts the standby API in normal mode: the restart waits for the run's
+// answer and its audit entry, or the operator would see a dropped
+// connection and the audit log would miss the leave.
+func (s *Server) WaitLeaves(ctx context.Context) {
+	done := make(chan struct{})
+	go func() {
+		s.leaveRuns.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-ctx.Done():
 	}
 }

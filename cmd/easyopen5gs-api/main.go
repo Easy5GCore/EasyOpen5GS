@@ -425,7 +425,8 @@ func runStandby(ctx context.Context, cfg appconfig.Config, log *slog.Logger, ctl
 	if err != nil {
 		return err
 	}
-	handler := api.NewServer(api.Deps{Config: cfg, Log: log, HA: ctl, Agent: agentapi.NewClient(cfg.Agent.Socket), StandbyAuth: &standbyAuth{cfg: cfg}}).StandbyHandler()
+	apiSrv := api.NewServer(api.Deps{Config: cfg, Log: log, HA: ctl, Agent: agentapi.NewClient(cfg.Agent.Socket), StandbyAuth: &standbyAuth{cfg: cfg}})
+	handler := apiSrv.StandbyHandler()
 	srv := &http.Server{
 		Addr:              cfg.HTTP.Listen,
 		Handler:           handler,
@@ -464,6 +465,12 @@ func runStandby(ctx context.Context, cfg appconfig.Config, log *slog.Logger, ctl
 		if !errors.Is(err, http.ErrServerClosed) {
 			return err
 		}
+	}
+	if changed.Load() {
+		// A Leave the pair run caused the change: answer it first.
+		wCtx, wCancel := context.WithTimeout(context.Background(), 3*time.Minute)
+		apiSrv.WaitLeaves(wCtx)
+		wCancel()
 	}
 	shCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
