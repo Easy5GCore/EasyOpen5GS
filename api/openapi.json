@@ -30759,7 +30759,8 @@
         "summary": "This node's API endpoint and CA, authenticated for its peer (public)",
         "tags": [
           "high-availability"
-        ]
+        ],
+        "x-public": true
       }
     },
     "/ha/events": {
