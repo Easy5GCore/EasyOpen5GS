@@ -324,7 +324,11 @@ function SettingsBody({ s }: { s: HASettings }) {
         open={review}
         onOpenChange={(v) => !busy && setReview(v)}
         title="Review the HA settings"
-        description="Each change runs as root through the agent, exactly as the CLI does. The dry run below lists its steps; nothing has changed yet."
+        description={
+          applied || Object.keys(results).length > 0
+            ? "Each change ran as root through the agent, exactly as the CLI does. Below: what it did."
+            : "Each change runs as root through the agent, exactly as the CLI does. The dry run below lists its steps; nothing has changed yet."
+        }
         wide
         footer={
           <>
