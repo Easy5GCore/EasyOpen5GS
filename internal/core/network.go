@@ -139,10 +139,12 @@ func DNSAllocate(block string, nfAddrs map[string]string, cur string) string {
 	return DNSAllocateFrom(block, "", nfAddrs, cur)
 }
 
-// NTPAllocate is the NTP service address of a plan being made: cur when
-// it is a usable host of block nobody else holds, else the first free
-// usable host of block (from start, when start is an address of block)
-// after the NFs' and BIND's. "" when none is left.
+// NTPAllocate is the NTP service address of a plan: cur when it is a
+// usable host of block nobody else holds, else the first free usable host
+// of block after the NFs' and BIND's addresses (from start, when start is
+// an address of block; else after the highest of them, so a plan whose
+// functions start at .30 gets the next address, never .1). "" when none
+// is left.
 func NTPAllocate(block, start string, nfAddrs map[string]string, dns, cur string) string {
 	taken := map[string]string{}
 	for k, v := range nfAddrs {
@@ -151,7 +153,25 @@ func NTPAllocate(block, start string, nfAddrs map[string]string, dns, cur string
 	if dns != "" {
 		taken["\x00dns"] = dns
 	}
-	return DNSAllocateFrom(block, start, taken, cur)
+	if _, ok := parseV4(start); !ok {
+		start = ""
+		if p, ok := parseV4Prefix(block); ok {
+			var hi netip.Addr
+			for _, v := range taken {
+				if a, ok := parseV4(v); ok && p.Masked().Contains(a) && (!hi.IsValid() || a.Compare(hi) > 0) {
+					hi = a
+				}
+			}
+			if hi.IsValid() {
+				start = hi.Next().String()
+			}
+		}
+	}
+	if a := DNSAllocateFrom(block, start, taken, cur); a != "" || start == "" {
+		return a
+	}
+	// Nothing free after them: any free host of the block.
+	return DNSAllocateFrom(block, "", taken, cur)
 }
 
 // DNSAllocateFrom is DNSAllocate searching from start (an address of block).

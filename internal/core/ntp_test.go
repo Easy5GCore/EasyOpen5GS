@@ -22,6 +22,16 @@ func TestNTPAllocate(t *testing.T) {
 	if got := NTPAllocate("192.0.2.96/30", "", map[string]string{"mme": "192.0.2.97"}, "192.0.2.98", ""); got != "" {
 		t.Errorf("a full block: %q", got)
 	}
+	// A plan whose functions were placed from .30 (an existing core): the
+	// next address after them, not the block's first.
+	placed := map[string]string{"mme": "198.51.100.30", "amf": "198.51.100.31", "upf": "198.51.100.48"}
+	if got := NTPAllocate("198.51.100.0/24", "", placed, "198.51.100.39", ""); got != "198.51.100.49" {
+		t.Errorf("after the highest: %q", got)
+	}
+	// Nothing after them: the first free host of the block.
+	if got := NTPAllocate("192.0.2.96/29", "", map[string]string{"x": "192.0.2.102"}, "192.0.2.101", ""); got != "192.0.2.97" {
+		t.Errorf("wrap: %q", got)
+	}
 }
 
 // A saved plan keeps no NTP address until one is set: an upgrade never
