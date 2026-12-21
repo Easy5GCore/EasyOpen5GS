@@ -23,7 +23,9 @@ import (
 // nothing to the database, which is a read-only replica on the standby.
 // The managed files carry the active node's hand edits and keep this node's
 // own (standbymerge.go); the host network follows the replicated network
-// model, as on a single node.
+// model, as on a single node. The plan is the pair's, saved with the
+// addresses of the node it was planned on: it is checked and rendered with
+// this node's own (halocal.go), as the network model is (network/ha.go).
 
 // StandbyNetwork is the part of the network service the standby rendering
 // uses.

@@ -736,13 +736,14 @@ func (p *Provisioner) deploySpec(req DeployRequest, prev stored, pl *plan) jobs.
 				return err
 			}
 			next := cur
-			a := s.Clone()
+			// As planned, not as this HA node localized it (halocal.go).
+			a := pl.saved.Clone()
 			next.Applied, next.Deployed, next.FollowNotes = &a, true, nil
 			now := time.Now().UTC()
 			next.DeployedAt = &now
 			next.Owned = pl.owned
 			if !req.KeepDraft {
-				next.Site, next.Saved = s.Clone(), true
+				next.Site, next.Saved = pl.saved.Clone(), true
 			}
 			if err := p.save(sc, next); err != nil {
 				return err
@@ -753,7 +754,7 @@ func (p *Provisioner) deploySpec(req DeployRequest, prev stored, pl *plan) jobs.
 			return p.save(sc, prev)
 		}},
 		{Name: "Record the deployed version", Do: func(sc *jobs.StepContext) error {
-			id, err := p.recordVersion(sc, versionRecord{site: s, files: pl.files, units: pl.enable, source: req.Source, jobID: sc.JobID,
+			id, err := p.recordVersion(sc, versionRecord{site: pl.saved, files: pl.files, units: pl.enable, source: req.Source, jobID: sc.JobID,
 				actor: actor, rollbackOf: req.RollbackOf})
 			if err != nil {
 				return err

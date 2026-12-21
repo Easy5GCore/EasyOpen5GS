@@ -90,13 +90,13 @@ func prefix32(a netip.Addr) string { return netip.PrefixFrom(a, 32).String() }
 
 // identity returns m with this node's own addresses: an address of the peer
 // (management, transit, loopback: the model replicated from it) becomes this
-// node's, the router ID is the
+// node's (hanode.Node.Own, which the core plan's localization uses too:
+// internal/provision/halocal.go), the router ID is the
 // transit address, the OSPF source address and the BGP update sources are
 // the node's loopback, and the loopback exists. m is not changed.
 func (h *HA) identity(m Model) Model {
 	n := h.Node
 	m = cloneHA(m)
-	swap := map[netip.Addr]netip.Addr{n.Peer.Management: n.Management, n.Peer.Transit: n.Transit, n.Peer.Loopback: n.Loopback}
 	for i := range m.Interfaces {
 		f := &m.Interfaces[i]
 		// An ethernet interface is pinned to this node's own NIC of that
@@ -108,7 +108,7 @@ func (h *HA) identity(m Model) Model {
 		}
 		for j, a := range f.Addresses {
 			if p, err := netip.ParsePrefix(a); err == nil {
-				if to, ok := swap[p.Addr()]; ok {
+				if to := n.Own(p.Addr()); to != p.Addr() {
 					f.Addresses[j] = netip.PrefixFrom(to, p.Bits()).String()
 				}
 			}
@@ -143,6 +143,10 @@ func (h *HA) identity(m Model) Model {
 	}
 	return m
 }
+
+// Identity is m as this node runs it (identity): what the network service
+// reads from the replicated model on an HA node.
+func (h *HA) Identity(m Model) Model { return h.identity(m) }
 
 // cloneHA copies what identity changes.
 func cloneHA(m Model) Model {

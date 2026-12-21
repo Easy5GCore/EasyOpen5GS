@@ -160,7 +160,13 @@ func (pv *Preview) NoteDrafts(drafts []configengine.OpenDraft) {
 
 // plan is a computed deployment: the preview plus what the job needs.
 type plan struct {
-	site     core.Site
+	// site is the plan as this host runs it: resolved, and on a node of an
+	// HA pair with the node's own addresses (halocal.go).
+	site core.Site
+	// saved is site as a deployment stores it: without this node's
+	// localization (the pair's plan keeps the addresses it was planned
+	// with; each node localizes it).
+	saved    core.Site
 	host     core.HostFacts
 	files    []core.File
 	changed  map[string]bool // rendered paths whose live content differs
@@ -239,10 +245,21 @@ func (p *Provisioner) plan(ctx context.Context, s core.Site, st stored, admin ne
 		return nil, err
 	}
 	core.Resolve(&s, h)
+	saved := s.Clone()
+	// On a node of an HA pair the plan runs with this node's own addresses
+	// (halocal.go): it is validated, rendered and given its host network
+	// as localized.
+	node, nodeErr := haNode()
+	localizeSite(&s, node)
+	st.Owned = localizeOwned(st.Owned, node)
 	pv := &Preview{Files: []PreviewFile{}, Units: []UnitAction{}, Listeners: []core.ListenerBinding{}, Problems: []core.Problem{},
 		Network: NetworkPlan{Summary: []string{}, Files: []PreviewFile{}, Risks: []Risk{}}}
-	pl := &plan{site: s, host: h, changed: map[string]bool{}, preview: pv, rendered: map[string]string{}}
-	pv.Problems = nonNil(core.Validate(s, h))
+	pl := &plan{site: s, saved: saved, host: h, changed: map[string]bool{}, preview: pv, rendered: map[string]string{}}
+	if nodeErr != nil {
+		pv.Problems = append(pv.Problems, core.Problem{Field: "", Severity: core.SeverityError, Message: nodeErr.Error()})
+	}
+	pv.Problems = append(pv.Problems, core.Validate(s, localHost(h, s, node))...)
+	pv.Problems = append(pv.Problems, haProblems(s, node)...)
 	pv.Problems = append(pv.Problems, p.suciProblems(ctx, s)...)
 	// Software the plan needs (BIND, FRR, the Diameter certificate helper):
 	// refused here rather than crash-looping after the files are written.

@@ -315,7 +315,16 @@ func (p *Provisioner) Load(ctx context.Context) (*State, error) {
 	if err := p.withSecrets(ctx, &check); err != nil {
 		return nil, err
 	}
-	out.Problems = nonNil(core.Validate(check, h))
+	// Checked as this node runs it (an HA node: with its own addresses,
+	// halocal.go); shown as stored.
+	out.Problems = []core.Problem{}
+	node, err := haNode()
+	if err != nil {
+		out.Problems = append(out.Problems, core.Problem{Severity: core.SeverityError, Message: err.Error()})
+	}
+	localizeSite(&check, node)
+	out.Problems = append(out.Problems, core.Validate(check, localHost(h, check, node))...)
+	out.Problems = append(out.Problems, haProblems(check, node)...)
 	// Who owns the EasyIMS settings (the link, or the core's admin).
 	if owner := p.imsOwnerOf(ctx); owner != "" {
 		out.Site.IMS.ManagedBy = owner

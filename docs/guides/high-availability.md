@@ -270,6 +270,19 @@ renderings merge onto it, they never replace it wholesale.
 - The host network (networkd files, firewall) and `frr.conf` follow the replicated network
   configuration and the node's role, as on a single node, where they are not hand-edit merged
   either.
+- **Each node runs the pair's settings with its own addresses.** The core plan and the network
+  configuration are saved with the addresses of the node they were planned on. Each node checks
+  and renders them with its own from `node.yaml`: the other node's management, transit and BGP
+  loopback addresses become this node's, so the transit address and router ID, every BGP update
+  source and the `set src` of learned routes are always the node's own. The saved plan keeps the
+  values it was saved with. On a pair, a transit address that is neither node's is refused, and
+  so is the L2 plan (both nodes would hold its addresses). Before `frr.conf` is written, the
+  node refuses a router ID other than its transit address, and a BGP update source or `set src`
+  on one of the peer's addresses.
+- **BGP neighbors see both nodes.** Each node keeps its BGP sessions up from its own loopback in
+  both roles, and only the active node announces the UE pools. A neighbor such as EasyIMS needs
+  a session to each node's loopback: one that peers with only one node's loopback learns no
+  UE pool while the other node is active.
 - **One exception to "hand edits win": the service addresses' OSPF cost.** The `ip ospf cost`
   lines on the service-address interfaces in `frr.conf` belong to the controller: the active node
   must announce every service address at `60000 − term`. If a hand edit (or anything else)
