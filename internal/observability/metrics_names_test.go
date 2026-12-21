@@ -144,3 +144,36 @@ func TestGlobexNativeCounterPattern(t *testing.T) {
 		}
 	}
 }
+
+// TestSBICounterPattern: the counters of the SBI-only functions and the SGW-C
+// (Globex5GS fork metrics servers) get _total from the open5gs scrape job;
+// their gauges keep their names.
+func TestSBICounterPattern(t *testing.T) {
+	re := regexp.MustCompile(`^(?:` + Open5GSCounterPattern + `)$`)
+	for _, n := range []string{
+		"fivegs_nrffunction_nfregistrations", "fivegs_nrffunction_nfderegistrations", "fivegs_nrffunction_nfdiscoveryreq",
+		"fivegs_nrffunction_nfsubscriptionreq", "fivegs_nrffunction_nfunsubscriptionreq",
+		"fivegs_scpfunction_requestsreceived", "fivegs_scpfunction_requestsforwarded", "fivegs_scpfunction_discoveriessent", "fivegs_scpfunction_errors",
+		"fivegs_ausffunction_ue_auth_req", "fivegs_ausffunction_ue_auth_succ", "fivegs_ausffunction_ue_auth_fail",
+		"fivegs_udmfunction_ueau_get_req", "fivegs_udmfunction_ueau_get_fail", "fivegs_udmfunction_uecm_amfreg_req", "fivegs_udmfunction_uecm_amfreg_fail", "fivegs_udmfunction_sdm_get_req",
+		"fivegs_udrfunction_authdata_req", "fivegs_udrfunction_contextdata_req", "fivegs_udrfunction_subsdata_req", "fivegs_udrfunction_policydata_req", "fivegs_udrfunction_db_notfound",
+		"fivegs_nssffunction_nsselection_req", "fivegs_nssffunction_nsselection_succ", "fivegs_nssffunction_nsselection_fail",
+		"fivegs_bsffunction_binding_registrations", "fivegs_bsffunction_binding_deregistrations", "fivegs_bsffunction_discovery_req", "fivegs_bsffunction_discovery_notfound",
+		"sgwc_s11_create_session_requests", "sgwc_s11_create_session_failures",
+	} {
+		if !re.MatchString(n) {
+			t.Errorf("counter %s does not match Open5GSCounterPattern", n)
+		}
+		if re.MatchString(n + "_total") {
+			t.Errorf("%s_total would get a second suffix", n)
+		}
+	}
+	for _, n := range []string{
+		"fivegs_nrffunction_nf_instances", "fivegs_ausffunction_ue_contexts", "fivegs_udmfunction_ue_contexts", "fivegs_udmfunction_sessions",
+		"fivegs_bsffunction_active_bindings", "sgwc_ues", "sgwc_sessions", "sgwc_bearers",
+	} {
+		if re.MatchString(n) {
+			t.Errorf("gauge %s matches Open5GSCounterPattern", n)
+		}
+	}
+}

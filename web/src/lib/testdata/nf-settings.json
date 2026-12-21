@@ -37,6 +37,8 @@
   "yaml:peer"
  ],
  "ausf": [
+  "yaml:ausf.metrics.server[0].address",
+  "yaml:ausf.metrics.server[0].port",
   "yaml:ausf.sbi.client.scp[0].uri",
   "yaml:ausf.sbi.server[0].address",
   "yaml:ausf.sbi.server[0].port",
@@ -46,6 +48,8 @@
   "yaml:peer"
  ],
  "bsf": [
+  "yaml:bsf.metrics.server[0].address",
+  "yaml:bsf.metrics.server[0].port",
   "yaml:bsf.sbi.client.scp[0].uri",
   "yaml:bsf.sbi.server[0].address",
   "yaml:bsf.sbi.server[0].port",
@@ -101,6 +105,8 @@
   "yaml:global.max.ue",
   "yaml:level",
   "yaml:logger.file.path",
+  "yaml:nrf.metrics.server[0].address",
+  "yaml:nrf.metrics.server[0].port",
   "yaml:nrf.sbi.server[0].address",
   "yaml:nrf.sbi.server[0].port",
   "yaml:nrf.serving[0].plmn_id.mcc",
@@ -111,6 +117,8 @@
   "yaml:global.max.ue",
   "yaml:level",
   "yaml:logger.file.path",
+  "yaml:nssf.metrics.server[0].address",
+  "yaml:nssf.metrics.server[0].port",
   "yaml:nssf.sbi.client.nsi[0].s_nssai.sst",
   "yaml:nssf.sbi.client.nsi[0].uri",
   "yaml:nssf.sbi.client.nsi[1].s_nssai.sd",
@@ -150,6 +158,8 @@
   "yaml:level",
   "yaml:logger.file.path",
   "yaml:peer",
+  "yaml:scp.metrics.server[0].address",
+  "yaml:scp.metrics.server[0].port",
   "yaml:scp.sbi.client.nrf[0].uri",
   "yaml:scp.sbi.server[0].address",
   "yaml:scp.sbi.server[0].port",
@@ -162,6 +172,8 @@
   "yaml:logger.file.path",
   "yaml:peer",
   "yaml:sgwc.gtpc.server[0].address",
+  "yaml:sgwc.metrics.server[0].address",
+  "yaml:sgwc.metrics.server[0].port",
   "yaml:sgwc.pfcp.client.sgwu[0].address",
   "yaml:sgwc.pfcp.server[0].address"
  ],
@@ -212,6 +224,8 @@
   "yaml:level",
   "yaml:logger.file.path",
   "yaml:peer",
+  "yaml:udm.metrics.server[0].address",
+  "yaml:udm.metrics.server[0].port",
   "yaml:udm.sbi.client.scp[0].uri",
   "yaml:udm.sbi.server[0].address",
   "yaml:udm.sbi.server[0].port"
@@ -222,6 +236,8 @@
   "yaml:level",
   "yaml:logger.file.path",
   "yaml:peer",
+  "yaml:udr.metrics.server[0].address",
+  "yaml:udr.metrics.server[0].port",
   "yaml:udr.sbi.client.scp[0].uri",
   "yaml:udr.sbi.server[0].address",
   "yaml:udr.sbi.server[0].port"

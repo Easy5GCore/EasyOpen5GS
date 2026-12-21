@@ -157,6 +157,51 @@ process_start_time_seconds
 process_virtual_memory_bytes
 process_virtual_memory_max_bytes
 
+## Globex5GS metrics servers of the SBI-only functions and the SGW-C
+# (SGW-C, NRF, SCP, AUSF, UDM, UDR, NSSF, BSF), fork commit ceb45e39b30f
+# (packaging/open5gs/source.env): every .name and metric-entry name in
+# src/{sgwc,nrf,scp,ausf,udm,udr,nssf,bsf}/metrics.c. Exposed without _total;
+# the open5gs scrape job appends it to the counters (Open5GSCounterPattern).
+fivegs_nrffunction_nf_instances
+fivegs_nrffunction_nfregistrations_total
+fivegs_nrffunction_nfderegistrations_total
+fivegs_nrffunction_nfdiscoveryreq_total
+fivegs_nrffunction_nfsubscriptionreq_total
+fivegs_nrffunction_nfunsubscriptionreq_total
+fivegs_scpfunction_requestsreceived_total
+fivegs_scpfunction_requestsforwarded_total
+fivegs_scpfunction_discoveriessent_total
+fivegs_scpfunction_errors_total
+fivegs_ausffunction_ue_auth_req_total
+fivegs_ausffunction_ue_auth_succ_total
+fivegs_ausffunction_ue_auth_fail_total
+fivegs_ausffunction_ue_contexts
+fivegs_udmfunction_ueau_get_req_total
+fivegs_udmfunction_ueau_get_fail_total
+fivegs_udmfunction_uecm_amfreg_req_total
+fivegs_udmfunction_uecm_amfreg_fail_total
+fivegs_udmfunction_sdm_get_req_total
+fivegs_udmfunction_ue_contexts
+fivegs_udmfunction_sessions
+fivegs_udrfunction_authdata_req_total
+fivegs_udrfunction_contextdata_req_total
+fivegs_udrfunction_subsdata_req_total
+fivegs_udrfunction_policydata_req_total
+fivegs_udrfunction_db_notfound_total
+fivegs_nssffunction_nsselection_req_total
+fivegs_nssffunction_nsselection_succ_total
+fivegs_nssffunction_nsselection_fail_total
+fivegs_bsffunction_binding_registrations_total
+fivegs_bsffunction_binding_deregistrations_total
+fivegs_bsffunction_discovery_req_total
+fivegs_bsffunction_discovery_notfound_total
+fivegs_bsffunction_active_bindings
+sgwc_ues
+sgwc_sessions
+sgwc_bearers
+sgwc_s11_create_session_requests_total
+sgwc_s11_create_session_failures_total
+
 ## prometheus-bind-exporter 0.8.0 (Ubuntu prometheus-bind-exporter 0.8.0-1build1).
 # Every prometheus.BuildFQName(namespace "bind", ...) in bind_exporter.go at
 # tag v0.8.0; the resolver query-duration histogram adds _bucket/_sum/_count.

@@ -943,3 +943,34 @@
     included; applies to the socket backend too. The kernel caps it at net.core.wmem_max; the SGW-U
     logs the requested and actual size and warns when capped. 0: keep the kernel default. Maximum
     16 MiB. Globex5GS only (not in stock Open5GS 2.8.0).
+# ---------------------------------------------------------------------------
+# GTP-C node restart counter (TS 23.007), shared by MME, SGW-C, SMF, SGW-U, UPF
+# ---------------------------------------------------------------------------
+- match: "NF.gtpc.restart_counter"
+  nfs: [mme, sgwc, smf, sgwu, upf]
+  group: "GTP-C restart counter"
+  type: "bool"
+  default: "true"
+  example: "true"
+  desc: >-
+    Turns the node Restart Counter of TS 23.007 on (true) or off (false). When true the node keeps a
+    counter that grows by one (modulo 256) at every start and sends it as the Recovery value in every
+    GTPv2 Echo Request and Echo Response, in every GTPv1-C Echo Response and in the Create Session
+    Request and Response on first contact with a peer, so a restarted or failed-over node is visible
+    to its GTP-C peers. A change of a peer's counter is logged as a warning; the SGW-C and the SMF
+    release the sessions that depend on the restarted peer. false keeps the stock Open5GS behaviour,
+    where an Echo Response copies the Recovery value of the requester. Globex5GS only (not in stock
+    Open5GS 2.8.0).
+- match: "NF.gtpc.restart_counter_file"
+  nfs: [mme, sgwc, smf, sgwu, upf]
+  group: "GTP-C restart counter"
+  type: "path"
+  default_text: "/var/lib/open5gs/<nf>-gtpc-restart-counter"
+  example: "/var/lib/open5gs/smf-gtpc-restart-counter"
+  desc: >-
+    The file that keeps the restart counter between starts. It is read and increased by one (modulo
+    256) before the sockets open, then written back with fsync and an atomic rename, with missing
+    parent directories created. If it is missing or unreadable the counter starts from the clock,
+    and if it cannot be written the counter is derived from the start time and an error is logged, so
+    a restart stays visible to the peers. Only used when gtpc.restart_counter is true. Globex5GS only
+    (not in stock Open5GS 2.8.0).

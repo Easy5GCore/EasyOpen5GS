@@ -17,6 +17,7 @@ mme                                      IN A     10.0.50.97
 s1mme.mme                                IN A     10.0.50.97
 metrics.mme                              IN A     127.0.9.1
 sgwc                                     IN A     10.0.50.98
+metrics.sgwc                             IN A     127.0.9.2
 sgwu                                     IN A     10.0.50.99
 s1u.sgwu                                 IN A     10.0.50.99
 metrics.sgwu                             IN A     127.0.9.3
