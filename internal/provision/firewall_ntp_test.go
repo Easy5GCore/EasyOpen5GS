@@ -40,3 +40,19 @@ func TestBindingsNTP(t *testing.T) {
 		t.Errorf("the NTP chrony file is the chrony component's (%s)", core.NTPChronyFile)
 	}
 }
+
+// The preview says whether chrony restarts to serve the NTP address or to
+// stop serving it.
+func TestNTPRestartReason(t *testing.T) {
+	h := labHost()
+	s := siteL3(h)
+	core.Normalize(&s)
+	if r := ntpRestartReason(s); !strings.HasPrefix(r, "stops serving") {
+		t.Errorf("no address: %q", r)
+	}
+	l3 := s.Network.L3
+	l3.NTPAddress = core.NTPAllocate(l3.Block, "", l3.NFAddresses, l3.DNSAddress, "")
+	if r := ntpRestartReason(s); !strings.Contains(r, "serves the NTP service address "+l3.NTPAddress) {
+		t.Errorf("with %s: %q", l3.NTPAddress, r)
+	}
+}

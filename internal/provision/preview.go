@@ -369,6 +369,15 @@ func (p *Provisioner) plan(ctx context.Context, s core.Site, st stored, admin ne
 // unitPlan decides what happens to each service: enabled NFs whose files
 // changed restart, stopped ones start; the NFs the core type doesn't use
 // stop.
+// ntpRestartReason is why chrony restarts when the NTP service file
+// changed: it starts serving the plan's address, or stops serving one.
+func ntpRestartReason(s core.Site) string {
+	if x := core.NTPServiceAddress(s); x != "" {
+		return "serves the NTP service address " + x + " (" + core.NTPChronyFile + ")"
+	}
+	return "stops serving the NTP service address (" + core.NTPChronyFile + ")"
+}
+
 func (p *Provisioner) unitPlan(ctx context.Context, pl *plan) ([]UnitAction, error) {
 	all := slices.Concat(pl.enable, pl.disable)
 	all = append(all, "systemd-sysctl.service")
@@ -415,7 +424,7 @@ func (p *Provisioner) unitPlan(ctx context.Context, pl *plan) ([]UnitAction, err
 		out = append(out, UnitAction{Unit: core.ResolvedUnit, Action: ActRestart, Reason: "routes the core's 3GPP zones to BIND (" + core.ResolvedDropIn + ")"})
 	}
 	if len(why[core.NTPUnit]) > 0 {
-		out = append(out, UnitAction{Unit: core.NTPUnit, Action: ActRestart, Reason: "serves the NTP service address (" + core.NTPChronyFile + ")"})
+		out = append(out, UnitAction{Unit: core.NTPUnit, Action: ActRestart, Reason: ntpRestartReason(pl.site)})
 	}
 	if len(why["systemd-sysctl.service"]) > 0 {
 		out = append(out, UnitAction{Unit: "systemd-sysctl.service", Action: ActRestart, Reason: "applies " + core.SysctlPath})
