@@ -22,3 +22,7 @@ ausf:
 #        - uri: http://nrf.5gc.mnc070.mcc999.3gppnetwork.org:7777
       scp:
         - uri: http://scp.5gc.mnc070.mcc999.3gppnetwork.org:7777
+  metrics:
+    server:
+      - address: metrics.ausf.5gc.mnc070.mcc999.3gppnetwork.org
+        port: 9090

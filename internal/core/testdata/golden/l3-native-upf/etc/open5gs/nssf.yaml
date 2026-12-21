@@ -26,3 +26,7 @@ nssf:
         - uri: http://nrf.5gc.mnc001.mcc001.3gppnetwork.org:7777
           s_nssai:
             sst: 1
+  metrics:
+    server:
+      - address: metrics.nssf.5gc.mnc001.mcc001.3gppnetwork.org
+        port: 9090

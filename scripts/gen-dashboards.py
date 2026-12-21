@@ -60,7 +60,7 @@ def colors(mapping):
 # _total to every name this matches (Open5GSCounterPattern in
 # internal/observability/observability.go; keep the two the same). Queries
 # below use the names Open5GS exposes; _targets adds the suffix.
-O5GS_COUNTER = r"fivegs_(?:amf|smf|upf|pcf)function_\w+(?:req|succ|fail|reject|update|report)|fivegs_ep_n3_gtp_[a-z0-9]+|(?:s6a|cx|swx|gx|rx)_(?:rx|tx)_[a-z]+(?:_error)?|(?:gtp_node_)?(?:s5c|gn)_rx_(?:[a-z]+|parse_failed)|gtp_new_node_failed|globex5gs_(?:sgwu_relay|upf_native)_[a-z_]+"
+O5GS_COUNTER = r"fivegs_(?:amf|smf|upf|pcf|nrf|bsf|ausf|udm|udr|nssf)function_\w+(?:req|succ|fail|reject|update|report)|fivegs_(?:nrf|scp|bsf)function_(?:nfregistrations|nfderegistrations|requestsreceived|requestsforwarded|discoveriessent|errors|binding_registrations|binding_deregistrations|discovery_notfound)|fivegs_udrfunction_db_notfound|sgwc_s11_create_session_(?:requests|failures)|fivegs_ep_n3_gtp_[a-z0-9]+|(?:s6a|cx|swx|gx|rx)_(?:rx|tx)_[a-z]+(?:_error)?|(?:gtp_node_)?(?:s5c|gn)_rx_(?:[a-z]+|parse_failed)|gtp_new_node_failed|globex5gs_(?:sgwu_relay|upf_native)_[a-z_]+"
 
 
 def o5gs_total(expr):
@@ -356,11 +356,12 @@ b.save("10-core-overview.json")
 
 
 # ---------------------------------------------------------------- 5GC
-b = Board("eo5gs-5gc", "5GC: AMF, SMF and PCF",
+b = Board("eo5gs-5gc", "5GC: AMF, SMF, PCF and the SBI functions",
           "The 5G core's control plane in detail: the AMF's registrations, authentication, paging and configuration "
           "updates; the SMF's PDU sessions, QoS flows and N4 (PFCP); the PCF's policy associations. From each "
-          "function's own metrics server (Open5GS v2.8 metrics.c).",
-          ["core", "5gc", "amf", "smf", "pcf"])
+          "function's own metrics server (Open5GS v2.8 metrics.c); the NRF, SCP, AUSF, UDM, UDR, NSSF and BSF "
+          "export theirs from the Globex5GS fork.",
+          ["core", "5gc", "amf", "smf", "pcf", "nrf", "scp", "ausf", "udm", "udr", "nssf", "bsf"])
 b.row("AMF")
 up(b, "AMF metrics", f'{OPEN5GS},nf="amf"', "Prometheus can read the AMF's metrics server.")
 b.stat("gNodeBs", "gNodeBs with an NG association (gnb).", total("gnb"))
@@ -447,22 +448,90 @@ b.ts("Policy associations", "AM (access and mobility, from the AMF) and SM (sess
     (rate("fivegs_pcffunction_pa_policysmassoreq"), "SM requested"),
     (rate("fivegs_pcffunction_pa_policysmassosucc"), "SM completed"),
 ], unit="reqps", w=12, palette={"AM requested": "accent", "AM completed": "ok", "SM requested": "info", "SM completed": "violet"})
+# The SBI-only functions (Globex5GS fork metrics servers; names from src/<nf>/metrics.c).
+b.row("NRF and SCP")
+up(b, "NRF metrics", f'{OPEN5GS},nf="nrf"', "Prometheus can read the NRF's metrics server.", w=6)
+b.stat("NF instances", "NF instances registered at the NRF right now (fivegs_nrffunction_nf_instances).",
+       total("fivegs_nrffunction_nf_instances"), w=6)
+up(b, "SCP metrics", f'{OPEN5GS},nf="scp"', "Prometheus can read the SCP's metrics server.", w=6)
+b.stat("SCP errors (1 h)", "Requests the SCP could not route or forward in the last hour (fivegs_scpfunction_errors).",
+       inc1h("fivegs_scpfunction_errors"), w=6, steps=[{"color": C["ok"], "value": None}, {"color": C["warn"], "value": 1}])
+b.ts("NRF registrations and discovery", "NF registrations and deregistrations, discovery requests and subscription "
+     "requests and cancellations the NRF handled, per second.", [
+    (rate("fivegs_nrffunction_nfregistrations"), "registrations"),
+    (rate("fivegs_nrffunction_nfderegistrations"), "deregistrations"),
+    (rate("fivegs_nrffunction_nfdiscoveryreq"), "discovery"),
+    (rate("fivegs_nrffunction_nfsubscriptionreq"), "subscribe"),
+    (rate("fivegs_nrffunction_nfunsubscriptionreq"), "unsubscribe"),
+], unit="reqps", w=12, palette={"registrations": "ok", "deregistrations": "warn", "discovery": "accent", "subscribe": "info", "unsubscribe": "violet"})
+b.ts("SCP requests", "Requests the SCP received and forwarded, discoveries it sent to the NRF, and errors, per second "
+     "(fivegs_scpfunction_requestsreceived, _requestsforwarded, _discoveriessent, _errors).", [
+    (rate("fivegs_scpfunction_requestsreceived"), "received"),
+    (rate("fivegs_scpfunction_requestsforwarded"), "forwarded"),
+    (rate("fivegs_scpfunction_discoveriessent"), "discoveries"),
+    (rate("fivegs_scpfunction_errors"), "errors"),
+], unit="reqps", w=12, palette={"received": "accent", "forwarded": "ok", "discoveries": "info", "errors": "err"})
+b.row("AUSF, UDM and UDR")
+up(b, "AUSF metrics", f'{OPEN5GS},nf="ausf"', "Prometheus can read the AUSF's metrics server.", w=6)
+b.stat("AUSF UE contexts", "UE authentication contexts the AUSF holds (fivegs_ausffunction_ue_contexts).",
+       total("fivegs_ausffunction_ue_contexts"), w=6)
+up(b, "UDM metrics", f'{OPEN5GS},nf="udm"', "Prometheus can read the UDM's metrics server.", w=6)
+b.stat("UDM contexts", "UE contexts and sessions the UDM holds (fivegs_udmfunction_ue_contexts, _sessions).",
+       [(total("fivegs_udmfunction_ue_contexts"), "UE contexts"), (total("fivegs_udmfunction_sessions"), "sessions")], w=6)
+b.ts("AUSF authentications", "UE authentication requests the AUSF received, and those that succeeded or failed, per second.", [
+    (rate("fivegs_ausffunction_ue_auth_req"), "requested"),
+    (rate("fivegs_ausffunction_ue_auth_succ"), "succeeded"),
+    (rate("fivegs_ausffunction_ue_auth_fail"), "failed"),
+], unit="reqps", w=8, palette={"requested": "accent", "succeeded": "ok", "failed": "err"})
+b.ts("UDM requests", "Authentication-info requests (ueau_get), AMF registrations (uecm_amfreg) and subscription data "
+     "gets (sdm_get) the UDM handled, and the failed ones, per second.", [
+    (rate("fivegs_udmfunction_ueau_get_req"), "auth info"),
+    (rate("fivegs_udmfunction_ueau_get_fail"), "auth info failed"),
+    (rate("fivegs_udmfunction_uecm_amfreg_req"), "AMF registration"),
+    (rate("fivegs_udmfunction_uecm_amfreg_fail"), "AMF registration failed"),
+    (rate("fivegs_udmfunction_sdm_get_req"), "SDM get"),
+], unit="reqps", w=8, palette={"auth info": "accent", "auth info failed": "err", "AMF registration": "ok", "AMF registration failed": "warn", "SDM get": "info"})
+b.ts("UDR queries", "Authentication, context, subscription and policy data queries the UDR answered, and lookups that "
+     "found no subscriber in the database (db_notfound), per second.", [
+    (rate("fivegs_udrfunction_authdata_req"), "auth data"),
+    (rate("fivegs_udrfunction_contextdata_req"), "context data"),
+    (rate("fivegs_udrfunction_subsdata_req"), "subscription data"),
+    (rate("fivegs_udrfunction_policydata_req"), "policy data"),
+    (rate("fivegs_udrfunction_db_notfound"), "not found"),
+], unit="reqps", w=8, palette={"auth data": "accent", "context data": "info", "subscription data": "ok", "policy data": "violet", "not found": "warn"})
+b.row("NSSF and BSF")
+up(b, "NSSF metrics", f'{OPEN5GS},nf="nssf"', "Prometheus can read the NSSF's metrics server.", w=6)
+up(b, "BSF metrics", f'{OPEN5GS},nf="bsf"', "Prometheus can read the BSF's metrics server.", w=6)
+b.stat("Active bindings", "PCF session bindings the BSF holds (fivegs_bsffunction_active_bindings).",
+       total("fivegs_bsffunction_active_bindings"), w=12)
+b.ts("NSSF slice selections", "Network slice selection requests the NSSF received, and those that succeeded or failed, per second.", [
+    (rate("fivegs_nssffunction_nsselection_req"), "requested"),
+    (rate("fivegs_nssffunction_nsselection_succ"), "succeeded"),
+    (rate("fivegs_nssffunction_nsselection_fail"), "failed"),
+], unit="reqps", w=12, palette={"requested": "accent", "succeeded": "ok", "failed": "err"})
+b.ts("BSF bindings", "PCF binding registrations and deregistrations, discovery requests and discoveries that found "
+     "no binding (discovery_notfound), per second.", [
+    (rate("fivegs_bsffunction_binding_registrations"), "registered"),
+    (rate("fivegs_bsffunction_binding_deregistrations"), "deregistered"),
+    (rate("fivegs_bsffunction_discovery_req"), "discovery"),
+    (rate("fivegs_bsffunction_discovery_notfound"), "discovery, not found"),
+], unit="reqps", w=12, palette={"registered": "ok", "deregistered": "warn", "discovery": "accent", "discovery, not found": "err"})
 b.save("20-5gc.json")
 
 
 # ---------------------------------------------------------------- EPC
 b = Board("eo5gs-epc", "EPC: MME, HSS, PCRF and SGW",
           "The 4G core in detail: the MME's eNodeBs and UEs, the HSS's S6a (and Cx/SWx) Diameter traffic, the PCRF's "
-          "Gx and Rx, and the SMF acting as PGW-C on S5-C. The SGW-C and SGW-U have no metrics server; their services' "
-          "state is shown instead.",
+          "Gx and Rx, and the SMF acting as PGW-C on S5-C. The SGW-C exports its own metrics (Globex5GS "
+          "fork); the SGW-U's relay counters are on the user plane board.",
           ["core", "epc", "mme", "hss", "pcrf"])
 b.row("MME")
 up(b, "MME metrics", f'{OPEN5GS},nf="mme"', "Prometheus can read the MME's metrics server.", w=5)
 b.stat("eNodeBs", "eNodeBs with an S1 association (enb).", total("enb"), w=4)
 b.stat("UEs on the RAN", "UEs with an S1 signalling connection (enb_ue).", total("enb_ue"), w=5)
 b.stat("UE contexts", "UE contexts the MME holds, connected or idle (mme_session).", total("mme_session"), w=5)
-b.stat("SGW-C, SGW-U", "The serving gateways' systemd services, SGW-C (control) and SGW-U (user plane); they have "
-       "no metrics server.",
+b.stat("SGW-C, SGW-U", "The serving gateways' systemd services, SGW-C (control) and SGW-U (user plane); their metrics "
+       "follow below and on the user plane board.",
        [(unit_state("open5gs-sgw[cu]d.service"), "{{nf}}")], mappings=UNITMAP, steps=UNITSTEPS, color="background", w=5)
 b.ts("eNodeBs and UEs", "eNodeBs, UEs with a signalling connection, and UE contexts at the MME.", [
     (total("enb"), "eNodeBs"), (total("enb_ue"), "UEs connected"), (total("mme_session"), "UE contexts"),
@@ -526,6 +595,16 @@ b.stat("Parse failures (1 h)", "S5-C messages the SMF could not parse in the las
 b.ts("S5-C sessions", "Create and Delete Session Requests the SMF (PGW-C) received from the SGW-C.", [
     (rate("s5c_rx_createsession"), "create"), (rate("s5c_rx_deletesession"), "delete"),
 ], unit="reqps", w=24, palette={"create": "accent", "delete": "info"})
+b.row("SGW-C")
+up(b, "SGW-C metrics", f'{OPEN5GS},nf="sgwc"', "Prometheus can read the SGW-C's metrics server.", w=6)
+b.stat("SGW-C UEs", "UEs the SGW-C holds a context for (sgwc_ues).", total("sgwc_ues"), w=6)
+b.stat("SGW-C sessions", "PDN sessions the SGW-C holds (sgwc_sessions).", total("sgwc_sessions"), w=6)
+b.stat("SGW-C bearers", "Bearers the SGW-C holds (sgwc_bearers).", total("sgwc_bearers"), w=6)
+b.ts("S11 Create Session", "Create Session Requests the SGW-C received from the MME on S11 and those that failed, per second "
+     "(sgwc_s11_create_session_requests, _failures).", [
+    (rate("sgwc_s11_create_session_requests"), "requests"),
+    (rate("sgwc_s11_create_session_failures"), "failures"),
+], unit="reqps", w=24, palette={"requests": "accent", "failures": "err"})
 b.save("30-epc.json")
 
 

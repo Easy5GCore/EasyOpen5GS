@@ -17,6 +17,7 @@ mme                                      IN A     127.0.0.2
 s1mme.mme                                IN A     172.16.0.225
 metrics.mme                              IN A     127.0.9.1
 sgwc                                     IN A     127.0.0.3
+metrics.sgwc                             IN A     127.0.9.2
 sgwu                                     IN A     127.0.0.6
 s1u.sgwu                                 IN A     172.16.0.225
 metrics.sgwu                             IN A     127.0.9.3

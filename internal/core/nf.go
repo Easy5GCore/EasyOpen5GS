@@ -20,21 +20,21 @@ type nfInfo struct {
 // the metrics addresses). SEPP is never enabled.
 var nfTable = []nfInfo{
 	{"mme", 1, "127.0.0.2", true, true, false},
-	{"sgwc", 2, "127.0.0.3", false, true, false},
+	{"sgwc", 2, "127.0.0.3", true, true, false},
 	{"sgwu", 3, "127.0.0.6", true, true, false},
 	{"smf", 4, "127.0.0.4", true, true, true},
 	{"upf", 5, "127.0.0.7", true, true, true},
 	{"hss", 6, "127.0.0.8", true, true, false},
 	{"pcrf", 7, "127.0.0.9", true, true, false},
 	{"amf", 8, "127.0.0.5", true, false, true},
-	{"nrf", 9, "127.0.0.10", false, true, true},
-	{"scp", 10, "127.0.0.200", false, true, true},
-	{"ausf", 11, "127.0.0.11", false, false, true},
-	{"udm", 12, "127.0.0.12", false, false, true},
-	{"udr", 13, "127.0.0.20", false, false, true},
+	{"nrf", 9, "127.0.0.10", true, true, true},
+	{"scp", 10, "127.0.0.200", true, true, true},
+	{"ausf", 11, "127.0.0.11", true, false, true},
+	{"udm", 12, "127.0.0.12", true, false, true},
+	{"udr", 13, "127.0.0.20", true, false, true},
 	{"pcf", 14, "127.0.0.13", true, false, true},
-	{"nssf", 15, "127.0.0.14", false, false, true},
-	{"bsf", 16, "127.0.0.15", false, false, true},
+	{"nssf", 15, "127.0.0.14", true, false, true},
+	{"bsf", 16, "127.0.0.15", true, false, true},
 }
 
 // LegacyDummyInterface is the single dummy that held every /32 before each
@@ -231,7 +231,7 @@ var nfListeners = map[string][]listenerSpec{
 		{"diameter-tls", "sctp", "", always},
 		{"metrics", "tcp", "", always},
 	},
-	"sgwc": {{"gtpc", "udp", "", always}, {"pfcp", "udp", "", always}},
+	"sgwc": {{"gtpc", "udp", "", always}, {"pfcp", "udp", "", always}, {"metrics", "tcp", "", always}},
 	"sgwu": {{"pfcp", "udp", "", always}, {"gtpu", "udp", "S1-U", always}, {"metrics", "tcp", "", always}},
 	"smf": {
 		{"sbi", "tcp", "", always},
@@ -254,14 +254,14 @@ var nfListeners = map[string][]listenerSpec{
 	"hss":  diameterListeners,
 	"pcrf": diameterListeners,
 	"amf":  {{"sbi", "tcp", "", always}, {"ngap", "sctp", "N2", always}, {"metrics", "tcp", "", always}},
-	"nrf":  {{"sbi", "tcp", "", always}},
-	"scp":  {{"sbi", "tcp", "", always}},
-	"ausf": {{"sbi", "tcp", "", always}},
-	"udm":  {{"sbi", "tcp", "", always}},
-	"udr":  {{"sbi", "tcp", "", always}},
+	"nrf":  {{"sbi", "tcp", "", always}, {"metrics", "tcp", "", always}},
+	"scp":  {{"sbi", "tcp", "", always}, {"metrics", "tcp", "", always}},
+	"ausf": {{"sbi", "tcp", "", always}, {"metrics", "tcp", "", always}},
+	"udm":  {{"sbi", "tcp", "", always}, {"metrics", "tcp", "", always}},
+	"udr":  {{"sbi", "tcp", "", always}, {"metrics", "tcp", "", always}},
 	"pcf":  {{"sbi", "tcp", "", always}, {"metrics", "tcp", "", always}},
-	"nssf": {{"sbi", "tcp", "", always}},
-	"bsf":  {{"sbi", "tcp", "", always}},
+	"nssf": {{"sbi", "tcp", "", always}, {"metrics", "tcp", "", always}},
+	"bsf":  {{"sbi", "tcp", "", always}, {"metrics", "tcp", "", always}},
 }
 
 // diameterListeners are the HSS's and PCRF's sockets.

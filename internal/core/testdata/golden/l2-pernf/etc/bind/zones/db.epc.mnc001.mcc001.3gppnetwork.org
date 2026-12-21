@@ -17,6 +17,7 @@ mme                                      IN A     198.51.100.30
 s1mme.mme                                IN A     198.51.100.30
 metrics.mme                              IN A     198.51.100.30
 sgwc                                     IN A     198.51.100.31
+metrics.sgwc                             IN A     127.0.9.2
 sgwu                                     IN A     198.51.100.32
 s1u.sgwu                                 IN A     198.51.100.32
 metrics.sgwu                             IN A     127.0.9.3

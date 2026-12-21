@@ -55,7 +55,7 @@ const (
 	// appends it (metric_relabel_configs in prometheus.yml), so rate() and
 	// increase() on them raise no "might not be a counter" notice and the
 	// names follow the Prometheus convention.
-	Open5GSCounterPattern = `fivegs_(?:amf|smf|upf|pcf)function_\w+(?:req|succ|fail|reject|update|report)|fivegs_ep_n3_gtp_[a-z0-9]+|(?:s6a|cx|swx|gx|rx)_(?:rx|tx)_[a-z]+(?:_error)?|(?:gtp_node_)?(?:s5c|gn)_rx_(?:[a-z]+|parse_failed)|gtp_new_node_failed|globex5gs_(?:sgwu_relay|upf_native)_[a-z_]+`
+	Open5GSCounterPattern = `fivegs_(?:amf|smf|upf|pcf|nrf|bsf|ausf|udm|udr|nssf)function_\w+(?:req|succ|fail|reject|update|report)|fivegs_(?:nrf|scp|bsf)function_(?:nfregistrations|nfderegistrations|requestsreceived|requestsforwarded|discoveriessent|errors|binding_registrations|binding_deregistrations|discovery_notfound)|fivegs_udrfunction_db_notfound|sgwc_s11_create_session_(?:requests|failures)|fivegs_ep_n3_gtp_[a-z0-9]+|(?:s6a|cx|swx|gx|rx)_(?:rx|tx)_[a-z]+(?:_error)?|(?:gtp_node_)?(?:s5c|gn)_rx_(?:[a-z]+|parse_failed)|gtp_new_node_failed|globex5gs_(?:sgwu_relay|upf_native)_[a-z_]+`
 )
 
 // The provisioned dashboards' UIDs. Link to one with DashboardURL; the web
