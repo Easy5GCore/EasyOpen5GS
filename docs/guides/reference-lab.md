@@ -207,6 +207,8 @@ network function with its own /32:
 addresses follow: S1-MME is the MME's /32, S1-U the SGW-U's, N2 the AMF's and N3 the UPF's. The block
 `10.0.51.0/26` covers `.30` to `.47`, including the BGP loopback you add in step 6.
 
+An optional **NTP address** for the base stations is not part of this table. To add one, press its button in the planner (it proposes the first free address after the functions' and BIND's, here beyond the table above; make sure it does not collide with the BGP loopback), then deploy. It becomes `dummy-ntp` and is advertised by OSPF; the firewall opens UDP 123 on it and chrony serves time on it. Point the radios' time-server setting at it, and check with `chronyc -n clients` on the core.
+
 The core's own traffic toward the routed network leaves from the **SCP** address (`10.0.51.35`).
 
 ### Step 3: Data networks
@@ -667,6 +669,7 @@ step so you can reproduce it by hand or compare.
 | `network.mode` | `l3` | Step 2: L3 — routed |
 | `network.nat_interface` | `eth0` | Step 3: Internet access |
 | `l3.transit_interface`, `transit_address`, `area` | `ens19`, `192.168.253.229/24`, `0.0.0.0` | Step 2: Transit link |
+| `l3.ntp_address` | optional, an unused address of the block | Step 2: the planner's NTP address |
 | `l3.block`, `nf_addresses`, `dns_address` | `10.0.51.0/26`, the table in step 2, `10.0.51.39` | Step 2: Network function addresses |
 | `l3.ospf_priority`, `hello`, `dead`, `auth`, `mtu_ignore` | `0`, `10`, `40`, none, off | Step 2: Advanced: OSPF details |
 | `l3.source_nf` | `scp` | Fixed by the wizard (the core's routed traffic leaves from the SCP's /32) |

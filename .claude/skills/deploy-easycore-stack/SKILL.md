@@ -81,6 +81,9 @@ free address. Send explicit addresses instead (`nf_addresses`; `keep` in `/core/
 
 Address order used by the reference core (start .30): mme .30, sgwu .31, amf .32, upf .33, pcrf .34, scp .35, hss .36,
 smf .37, sgwc .38, **DNS .39**, nrf .40, ausf .41, udm .42, udr .43, pcf .44, nssf .45, bsf .46, **BGP loopback .47**.
+Optional NTP address for the base stations (`network.l3.ntp_address`, a /32 on `dummy-ntp`; L2 per-NF: `network.l2.per_nf.ntp_address`):
+the planner (`POST /core/allocate`) returns it as `ntp_address`, the first free address after the NFs' and BIND's, and takes
+`dns_address`/`ntp_address` to keep. An existing plan is not given one on upgrade: add it, then deploy.
 EasyIMS (start .30): P-CSCF .30, media .31, DNS .32, Ut/XCAP .33, core-facing (Rx/N5) .34, PSTN media .35, BGP
 loopback .36. ePDG (start .30): ePDG .30, AAA .31, osmo-epdg .32 (only if switched to osmo).
 
@@ -205,9 +208,13 @@ Reference plan (this is `EasyOpen5GS/test/lab/vm124/site-20261217.py`; replace i
 - `network`: `{"mode":"l3","nat_interface":"eth0","l3":{"transit_interface":"ens19","transit_address":"<core-transit>/24",
   "area":"0.0.0.0","block":"10.0.51.0/26","nf_addresses":{"mme":"10.0.51.30",...,"bsf":"10.0.51.46"},
   "dns_address":"10.0.51.39","ospf_priority":0,"hello":10,"dead":40,"mtu_ignore":false,"auth":"none","source_nf":"scp"}}`.
-  `block` must contain every /32 and the DNS /32; `source_nf:"scp"` makes the host's routed traffic leave from the SCP /32.
+  `block` must contain every /32, the DNS /32 and, if set, the NTP /32 (add `"ntp_address":"<ntp /32>"` next to `dns_address`); `source_nf:"scp"` makes the host's routed traffic leave from the SCP /32.
 - `dnns`: `[{"name","subnet","gateway","dns":["<dns /32>"],"mtu":1380,"nat":bool,"announce":true,"purpose":""|"ims"|"ut"}]`
   (`announce:true` = the pool is advertised to the BGP neighbor).
+- NTP address: advertised into OSPF like the NF /32s; the firewall opens UDP 123 on it only, to any source; the deployment renders
+  `/etc/chrony/conf.d/easyopen5gs-ntp.conf` (`allow`, so chronyd serves NTP) and restarts chrony when it changes. Narrow who is
+  served with `allow`/`deny` lines on the Chrony page (`conf.d/easyopen5gs.conf`, read after the NTP file, so they win). On an HA
+  pair the NTP /32 floats with the active node; add it on the active node and deploy, the standby follows (no re-pair).
 - `bgp`: `{"asn":65030,"neighbors":[]}`; the EasyIMS neighbor goes in `ims.bgp` (below). The BGP loopback itself is a
   Network-page interface (6.3).
 - `ims`: `{"enabled":true,"dnn":"ims","pcscf":["<P-CSCF /32>"],"pcscf_identity":"pcscf.ims.mnc<MNC>.mcc<MCC>.3gppnetwork.org",
@@ -412,6 +419,7 @@ L2 variant of the ePDG: section 13.4.
 | 10 | **VoWiFi IKE/ESP**: phone on Wi-Fi with Wi-Fi calling on | ePDG log/API shows IKE_SA + CHILD_SA established (EAP-AKA), XFRM SAs on the ePDG /32 (`ip xfrm state`), counters on ESP both directions |
 | 11 | **ims PDN through the ePDG** | core SMF shows an S2b session for APN `ims`; the phone gets an address from the ims pool (`GET /core/ran/ues/{imsi}` or `GET /core/ue-lookup`); P-CSCF address delivered in APCO |
 | 12 | **IMS registration over Wi-Fi** | EasyIMS `GET /ims/ue-access`: the UE counted under `wifi` and `wrong_apn` empty; registration `200 OK` in SIP trace; a Wi-Fi call recorded as Wi-Fi in call records |
+| 12a | NTP (if `ntp_address` is set) | on the core: `chronyc -n clients` lists the base station (or the test host) after it polled; from a RAN-side host: `chronyc -h <ntp address> tracking` or `sntp <ntp address>` answers (an `allow`/`deny` rule or a missing route is the usual cause when it does not) |
 | 13 | DNS | from a Wi-Fi client or the core: `dig @<core DNS /32> epdg.epc.mnc<MNC>.mcc<MCC>.pub.3gppnetwork.org` = ePDG /32; the IMS zone resolves through the core |
 
 If the owner has no radio/phone available, say which rows (5, 8-12) were not tested.
@@ -426,7 +434,7 @@ run on the lab since the L3 rebuild; the L3 path is the verified one.**
 `s1mme` (4G S1AP), `s1u` (4G GTP-U), `n2` (5G NGAP), `n3` (5G GTP-U) as `{"interface":"ens18","address":"192.0.2.10/24"}`;
 unused ones are cleared by core type. With 4G+5G, N3 cannot share S1-U's address (both GTP-U on UDP 2152). Every NF
 otherwise listens on host-local 127.0.0.x. `l2.ims_facing` = one host address (may be the MGMT address) on which the PCRF
-Rx (TCP/SCTP 3868), the SCP SBI (N5, 7777) and BIND DNS (53) also listen, firewalled to `ims.sources` only. Omit `network.l3`.
+Rx (TCP/SCTP 3868), the SCP SBI (N5, 7777) and BIND DNS (53) also listen, firewalled to `ims.sources` only. Omit `network.l3`. In the per-NF layout (`l2.per_nf`) the optional `ntp_address` is one more address on the per-NF interface, like the NF addresses and BIND's.
 No OSPF; no dummies. BGP is still possible (`bgp`, `ims.bgp`) with a directly connected neighbor (`multihop:0`), or use
 static UE pool routes on EasyIMS (`source:"static"`, gateway = the `ims_facing` address). Deploy as 6.2.
 

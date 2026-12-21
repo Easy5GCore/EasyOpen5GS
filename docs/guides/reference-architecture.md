@@ -59,6 +59,8 @@ loopbacks.
 | 124 | EasyOpen5GS (`10.0.51.0/24`) | MME, SGW-C/U, SMF/PGW-C, native UPF, AMF, PCRF/PCF, HSS, NRF, SCP, AUSF, UDM, UDR, NSSF, BSF, MongoDB, DNS for phones | `.30` MME, `.31` SGW-U, `.32` AMF, `.33` UPF, `.34` PCRF, `.35` SCP, `.36` HSS, `.37` SMF, `.38` SGW-C, `.39` DNS, `.40` to `.46` NRF, AUSF, UDM, UDR, PCF, NSSF, BSF, `.47` BGP loopback |
 | 126 | ePDG and AAA (`10.0.52.0/24`) | VectorCore ePDG and 3GPP AAA in containers (osmo-epdg switchable); transit MTU 3000 | `.30` ePDG, `.31` AAA, `.32` osmo-epdg |
 
+The core's plan can also carry an optional NTP /32 (`dummy-ntp`) for the base stations, advertised like the other service /32s and floating with the active node on a pair.
+
 The core's traffic toward the routed network leaves from the SCP address `10.0.51.35`. The ePDG VM routes
 the Wi-Fi network (`172.16.4.0/24`) via the router `.1` with source `10.0.52.30`, because VectorCore
 builds each ESP security association on the source address of its route to the phone.

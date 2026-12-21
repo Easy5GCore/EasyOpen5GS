@@ -13,6 +13,8 @@ the standby takes over and every UE re-attaches. A pair needs a routed (L3) inst
 
 ## Concepts
 
+The floating /32 set comes from the replicated network model, so the optional NTP /32 (`dummy-ntp`) floats with the active node like the other service /32s, and the base stations keep one time-server address across a switchover. chrony runs on both nodes, so the standby stays synced and serves as soon as it holds the address. If a failover happens before the standby's periodic rendering (`easyopen5gs-ha-render.timer`, about every 2 minutes) has created a new dummy interface, the activation creates that interface's missing networkd files itself (it never replaces existing ones). The standby also carries the active node's chrony settings over (`chrony.conf`, `conf.d/easyopen5gs.conf`, `sources.d/easyopen5gs.sources`) from the replicated history, keeping hand edits made on the standby. NTS certificates are per node: a chrony setting the standby's agent refuses (for example an NTS certificate the standby lacks) is reported, and the standby's chrony files are left as they are. To add the NTP address to an existing pair: add it in the planner on the active node, review and deploy; the standby follows, with no re-pair.
+
 | Term | Meaning |
 |---|---|
 | Active, standby | The node that serves; the node that waits with a copy of the data. |

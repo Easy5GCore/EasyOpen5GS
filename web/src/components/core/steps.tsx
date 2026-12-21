@@ -80,13 +80,30 @@ import {
 } from "@/components/core/parts";
 import { IPerfCard } from "@/components/core/IPerfCard";
 
-// Dummy interfaces the core creates in L3 mode (one per function, plus BIND's, and the single
-// eo5gs0 of older versions): never offered as a RAN or transit interface.
+// Dummy interfaces the core creates in L3 mode (one per function, plus BIND's and the NTP
+// service's, and the single eo5gs0 of older versions): never offered as a RAN or transit interface.
 const CORE_DUMMIES = new Set(
   [
-    "mme", "sgwc", "sgwu", "smf", "upf", "hss", "pcrf", "nrf", "scp", "amf", "ausf", "udm", "udr", "pcf", "nssf", "bsf", "dns",
+    "mme", "sgwc", "sgwu", "smf", "upf", "hss", "pcrf", "nrf", "scp", "amf", "ausf", "udm", "udr", "pcf", "nssf", "bsf", "dns", "ntp",
   ].map((n) => `dummy-${n}`).concat("eo5gs0"),
 );
+
+/** The service rows after the functions' in the address tables: BIND, then the NTP service. */
+const SERVICE_ROWS = {
+  dns: {
+    title: "BIND (DNS)",
+    field: "dns_address",
+    terms: ["DNS 53"],
+    help: "The core's DNS server: EasyIMS, the ePDG and DNS clients ask it for the core's names.",
+  },
+  ntp: {
+    title: "NTP service",
+    field: "ntp_address",
+    terms: ["NTP 123"],
+    help: "The time server of the base stations: point the eNodeBs' and gNodeBs' NTP at this address. chrony serves it (Chrony page); the firewall opens UDP 123 here. Optional: clear it to serve no time.",
+  },
+} as const;
+type ServiceRow = keyof typeof SERVICE_ROWS;
 const isCoreDummy = (name: string) => CORE_DUMMIES.has(name);
 
 export type StepProps = {
@@ -458,7 +475,7 @@ const NEW = "__new";
 /** newPerNF starts the per-NF plan on the management interface and its subnet; the start address is left for the operator. */
 function newPerNF(facts?: HostFacts): PerNF {
   const m = mgmtBinding(facts);
-  return { interface: m.interface, subnet: maskedCIDR(m.address), start: "", nf_addresses: {}, dns_address: "" };
+  return { interface: m.interface, subnet: maskedCIDR(m.address), start: "", nf_addresses: {}, dns_address: "", ntp_address: "" };
 }
 
 /** L2Addressing picks how L2 addresses the functions: one address each (recommended), or the older fixed bindings. */
@@ -521,8 +538,20 @@ function PerNFForm({ site, set, problems, facts, writable }: StepProps) {
       setPN((l) => {
         l.nf_addresses = { ...r.addresses };
         l.dns_address = r.dns_address;
+        l.ntp_address = r.ntp_address;
       });
     },
+  });
+  // Adds the NTP service address to a plan that has none (saved before the
+  // NTP service existed): the next free address after the others.
+  const addNTP = useMutation({
+    mutationFn: () =>
+      unwrap(
+        api.POST("/core/allocate", {
+          body: { block: pn.subnet, start: pn.start, core_type: site.core_type as CoreType, keep: pn.nf_addresses ?? {}, dns_address: pn.dns_address || undefined },
+        }),
+      ),
+    onSuccess: (r) => setPN((l) => void (l.ntp_address = r.ntp_address)),
   });
   const ready = !!parseCIDR(pn.subnet) && !!parseIPv4(pn.start) && inPrefix(pn.start, pn.subnet);
   // Hand out the addresses when the subnet, the start or the core type change.
@@ -545,7 +574,7 @@ function PerNFForm({ site, set, problems, facts, writable }: StepProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, writable]);
   const addrs = nfs.map((nf) => pn.nf_addresses?.[nf]).filter(Boolean) as string[];
-  const used = [...addrs, ...(pn.dns_address ? [pn.dns_address] : [])];
+  const used = [...addrs, ...(pn.dns_address ? [pn.dns_address] : []), ...(pn.ntp_address ? [pn.ntp_address] : [])];
   const upf = pn.nf_addresses?.upf;
   return (
     <div className="space-y-4">
@@ -589,8 +618,8 @@ function PerNFForm({ site, set, problems, facts, writable }: StepProps) {
               err("start")
                 ? undefined
                 : used.length
-                  ? `Uses ${used.length} addresses: ${used[0]} to ${used[used.length - 1]} (${nfs.length} functions${pn.dns_address ? " and BIND" : ""}). Pick a start that skips the router's and other hosts' addresses.`
-                  : `Never assumed to be .1. ${nfs.length} functions and BIND take consecutive free addresses from here.`
+                  ? `Uses ${used.length} addresses: ${used[0]} to ${used[used.length - 1]} (${nfs.length} functions${pn.dns_address ? ", BIND" : ""}${pn.ntp_address ? ", the NTP service" : ""}). Pick a start that skips the router's and other hosts' addresses.`
+                  : `Never assumed to be .1. ${nfs.length} functions, BIND and the NTP service take consecutive free addresses from here.`
             }
             error={err("start")}
           >
@@ -650,44 +679,49 @@ function PerNFForm({ site, set, problems, facts, writable }: StepProps) {
               </tr>
             </thead>
             <tbody>
-              {[...nfs, "dns"].map((nf) => {
-                const isDns = nf === "dns";
-                const ip = (isDns ? pn.dns_address : pn.nf_addresses?.[nf]) ?? "";
-                const e = err(isDns ? "dns_address" : `nf_addresses.${nf}`);
-                const w = fieldWarning(problems, `network.l2.per_nf.${isDns ? "dns_address" : `nf_addresses.${nf}`}`);
-                const info = isDns ? null : nfInfo(nf);
+              {[...nfs, "dns", "ntp"].map((nf) => {
+                const svc = nf in SERVICE_ROWS ? SERVICE_ROWS[nf as ServiceRow] : undefined;
+                const ip = (svc ? pn[svc.field] : pn.nf_addresses?.[nf]) ?? "";
+                const field = svc ? svc.field : `nf_addresses.${nf}`;
+                const e = err(field);
+                const w = fieldWarning(problems, `network.l2.per_nf.${field}`);
+                const info = svc ? null : nfInfo(nf);
                 return (
                   <tr key={nf}>
                     <Td>
                       <div className="flex items-center gap-1.5">
-                        <span className="font-medium">{info ? info.title : "BIND (DNS)"}</span>
-                        <Help>
-                          {info
-                            ? `${info.name}: ${info.what}`
-                            : "The core's DNS server: EasyIMS, the ePDG and DNS clients ask it for the core's names."}
-                        </Help>
+                        <span className="font-medium">{info ? info.title : svc!.title}</span>
+                        <Help>{info ? `${info.name}: ${info.what}` : svc!.help}</Help>
                       </div>
                     </Td>
                     <Td>
                       <div className="flex flex-wrap gap-1">
-                        {(isDns ? ["DNS 53"] : nfRoles(nf, site.core_type)).map((t) => (
+                        {(svc ? [...svc.terms] : nfRoles(nf, site.core_type)).map((t) => (
                           <TermBadge key={t} term={t} />
                         ))}
                       </div>
                     </Td>
                     <Td>
-                      <Input
-                        className={cn("mono h-7.5", (e || w) && "border-warn")}
-                        value={ip}
-                        aria-invalid={!!e || undefined}
-                        aria-label={`${info ? info.title : "BIND"} address`}
-                        onChange={(ev) =>
-                          setPN((l) => {
-                            if (isDns) l.dns_address = ev.target.value.trim();
-                            else l.nf_addresses = { ...(l.nf_addresses ?? {}), [nf]: ev.target.value.trim() };
-                          })
-                        }
-                      />
+                      <div className="flex items-center gap-1.5">
+                        <Input
+                          className={cn("mono h-7.5", (e || w) && "border-warn")}
+                          value={ip}
+                          placeholder={nf === "ntp" ? "none: no time served" : undefined}
+                          aria-invalid={!!e || undefined}
+                          aria-label={`${info ? info.title : svc!.title} address`}
+                          onChange={(ev) =>
+                            setPN((l) => {
+                              if (svc) l[svc.field] = ev.target.value.trim();
+                              else l.nf_addresses = { ...(l.nf_addresses ?? {}), [nf]: ev.target.value.trim() };
+                            })
+                          }
+                        />
+                        {nf === "ntp" && !ip && writable && (
+                          <Button size="sm" variant="outline" disabled={!ready} loading={addNTP.isPending} onClick={() => addNTP.mutate()} title="Take the next free address after the others">
+                            Add
+                          </Button>
+                        )}
+                      </div>
                       {(e || w) && <p className={cn("mt-1 text-xs", e ? "text-err" : "text-warn")}>{e || w}</p>}
                     </Td>
                   </tr>
@@ -868,13 +902,28 @@ function L3Form({ site, set, problems, facts, writable }: StepProps) {
     mutationFn: (keep: Record<string, string>) =>
       unwrap(
         api.POST("/core/allocate", {
-          body: { block: l3.block, core_type: site.core_type as CoreType, keep },
+          body: { block: l3.block, core_type: site.core_type as CoreType, keep, dns_address: l3.dns_address || undefined },
         }),
       ),
     onSuccess: (r) => {
       setAllocProblems(r.problems ?? []);
-      setL3((l) => void (l.nf_addresses = { ...r.addresses }));
+      setL3((l) => {
+        l.nf_addresses = { ...r.addresses };
+        l.dns_address = r.dns_address;
+        l.ntp_address = r.ntp_address;
+      });
     },
+  });
+  // Adds the NTP service /32 to a plan that has none (saved before the NTP
+  // service existed): the next free address of the block after the others.
+  const addNTP = useMutation({
+    mutationFn: () =>
+      unwrap(
+        api.POST("/core/allocate", {
+          body: { block: l3.block, core_type: site.core_type as CoreType, keep: l3.nf_addresses ?? {}, dns_address: l3.dns_address || undefined },
+        }),
+      ),
+    onSuccess: (r) => setL3((l) => void (l.ntp_address = r.ntp_address)),
   });
   // Fill the table when the block (or the core type) changes and some
   // function has no address in it yet; addresses already in the block stay.
@@ -976,8 +1025,8 @@ function L3Form({ site, set, problems, facts, writable }: StepProps) {
             label="Service block"
             hint={
               size
-                ? `${size} usable addresses; this core type needs ${nfs.length}.`
-                : `A prefix routed to nothing else yet; ${nfs.length} functions need at least a /27.`
+                ? `${size} usable addresses; this core type needs ${nfs.length + 2} (${nfs.length} functions, BIND and the NTP service).`
+                : `A prefix routed to nothing else yet; ${nfs.length} functions, BIND and the NTP service need at least a /27.`
             }
             error={err("block")}
           >
@@ -1042,6 +1091,48 @@ function L3Form({ site, set, problems, facts, writable }: StepProps) {
                           setL3((l) => void (l.nf_addresses = { ...(l.nf_addresses ?? {}), [nf]: ev.target.value.trim() }))
                         }
                       />
+                      {(e || w) && <p className={cn("mt-1 text-xs", e ? "text-err" : "text-warn")}>{e || w}</p>}
+                    </Td>
+                  </tr>
+                );
+              })}
+              {(["dns", "ntp"] as const).map((k) => {
+                const svc = SERVICE_ROWS[k];
+                const ip = l3[svc.field] ?? "";
+                const e = err(svc.field);
+                const w = fieldWarning(problems, `network.l3.${svc.field}`) ??
+                  (ip && parseIPv4(ip) !== null && !inPrefix(ip, l3.block) ? "Outside the service block." : undefined);
+                return (
+                  <tr key={k}>
+                    <Td>
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-medium">{svc.title}</span>
+                        <Help>{svc.help} Its /32 is on dummy-{k} and advertised like the functions&apos;.</Help>
+                      </div>
+                    </Td>
+                    <Td>
+                      <div className="flex flex-wrap gap-1">
+                        {svc.terms.map((t) => (
+                          <TermBadge key={t} term={t} />
+                        ))}
+                      </div>
+                    </Td>
+                    <Td>
+                      <div className="flex items-center gap-1.5">
+                        <Input
+                          className={cn("mono h-7.5", (e || w) && "border-warn")}
+                          value={ip}
+                          placeholder={k === "dns" ? "assigned when saved" : "none: no time served"}
+                          aria-invalid={!!e || undefined}
+                          aria-label={`${svc.title} address`}
+                          onChange={(ev) => setL3((l) => void (l[svc.field] = ev.target.value.trim()))}
+                        />
+                        {k === "ntp" && !ip && writable && (
+                          <Button size="sm" variant="outline" disabled={!parseCIDR(l3.block)} loading={addNTP.isPending} onClick={() => addNTP.mutate()} title="Take the next free /32 of the block after the others">
+                            Add
+                          </Button>
+                        )}
+                      </div>
                       {(e || w) && <p className={cn("mt-1 text-xs", e ? "text-err" : "text-warn")}>{e || w}</p>}
                     </Td>
                   </tr>
