@@ -450,7 +450,8 @@ nothing). In order, each step safe to run again (a `DISSOLVING` marker lets a fa
 4. Removes the HA unit drop-ins, `easyopen5gs-ha-active.target` and its `.wants` directory, and
    the pair link's networkd files; deletes `ha0`.
 5. Releases the databases: MariaDB forgets its replication source and is writable, at once and at
-   every start (its HA drop-in loses `read_only` and the pair link's bind address); the MariaDB
+   every start (its HA drop-in loses `read_only` and the pair link's bind address); MongoDB's set
+   becomes this node alone at `127.0.0.1:27017` (a forced reconfig); the MariaDB
    and mongod units no longer wait for the pair link's address (their drop-ins are set aside as
    `*.old`), and `mongod.conf` no longer binds to it. Nothing restarts. (Before this step a
    dissolved node came back without databases after its next reboot.)
@@ -464,8 +465,10 @@ A dissolve that stops after step 3 leaves a node that already reads as a single 
 availability page then shows **The dissolve stopped half-way** with the steps and a **Finish the
 dissolve** button (the same as running `ha dissolve` again).
 
-The databases keep their data and binary log, and MongoDB its replica set `rs0` with this node as
-the only voter, which is harmless on one node. The other node still holds a copy of the core:
+The databases keep their data and binary log. MongoDB keeps its replica set `rs0`, reconfigured
+to this node alone at `127.0.0.1:27017` (the release step): the set's old members were the pair
+link's addresses, which no client can reach once the link is gone. A new pairing gives the member
+its pair-link address again. The other node still holds a copy of the core:
 before using it again, take it out of the pair (next section) or reinstall it. To pair again,
 make a new pair from the web UI or the command line.
 

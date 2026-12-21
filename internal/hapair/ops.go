@@ -234,7 +234,7 @@ func (e *Env) Dissolve(ctx context.Context) error {
 		{name: DissolveSteps[7], do: func(ctx context.Context, r *run) error {
 			r.note("this node is a single node again and keeps serving")
 			r.note("the old identity, keys and passwords are in %s (root only)", orNone(dir))
-			r.note("reboot at a quiet moment so nothing of the pair remains under /run; the databases keep their data and binary log, and MongoDB its replica set rs0 (this node is its only voter), which is harmless")
+			r.note("reboot at a quiet moment so nothing of the pair remains under /run; the databases keep their data and binary log; MongoDB's set rs0 is this node alone at 127.0.0.1")
 			r.note("take the other node out before you use it again (easyopen5gs-agent ha leave on it, or Leave the pair on its standby page): it still holds a copy of this core; a new pairing re-seeds it")
 			if dir != "" {
 				if _, err := r.remove(filepath.Join(dir, dissolvingMarker)); err != nil {
