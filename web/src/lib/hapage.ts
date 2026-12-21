@@ -3,7 +3,7 @@
 // pairing wizards' checks, and the explanation of every field. No React, so
 // `npm test` runs them with node --test. Generic over the product: EasyIMS
 // gets the same page (its own words go through `product`).
-import { ageSeconds, healthText, type HAStatusLike, type Tone } from "./ha.ts";
+import { ageSeconds, ageText, healthText, heartbeatTone, replicationText, type HAStatusLike, type Tone } from "./ha.ts";
 
 /* ------------------------------------------------------------ tabs */
 
@@ -761,4 +761,21 @@ export function pairDiagramModel(s: HAStatusLike, ids: DiagramIdentity[] = []): 
     holderWords,
     notices: pairNotices(s),
   };
+}
+
+/**
+ * replicationView words the replication wire. With the peer lost, or neither
+ * heartbeat heard within 10 s, the peer's positions are old: the state is
+ * unknown and the text says what was last known and how old it is.
+ */
+export function replicationView(s: HAStatusLike, now: number): { stale: boolean; lines: string[] } {
+  const text = replicationText(s.position, s.peer.position);
+  const lastHeard = [s.peer.seen_link, s.peer.seen_mgmt].reduce<string | undefined>((best, t) => {
+    const a = ageSeconds(t, now);
+    if (a === null) return best;
+    return best === undefined || a < (ageSeconds(best, now) as number) ? t : best;
+  }, undefined);
+  const silent = heartbeatTone(s.peer.seen_link, now) === "err" && heartbeatTone(s.peer.seen_mgmt, now) === "err";
+  if (!s.peer.lost && !silent) return { stale: false, lines: text.split(" · ").slice(0, 3) };
+  return { stale: true, lines: ["State unknown: peer not heard", ...text.split(" · ").map((t, i) => (i === 0 ? `last known: ${t}` : t)), lastHeard ? `heard ${ageText(lastHeard, now)}` : "peer never heard"] };
 }

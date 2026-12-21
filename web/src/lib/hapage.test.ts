@@ -31,6 +31,7 @@ import {
   pairPicture,
   pairDiagramModel,
   pairNotices,
+  replicationView,
   peerSilentNow,
   progressView,
   settingsFieldKeys,
@@ -403,4 +404,22 @@ test("pairNotices calls out failover, a lost peer, maintenance, ineligibility an
   assert.match(inel[0].text, /cannot take over: mongo behind/);
   assert.match(pairNotices(status({ isolated: true }))[0].text, /Isolated/);
   assert.equal(pairDiagramModel(status({ maintenance: true })).notices.length, 1);
+});
+
+test("replicationView is live while a heartbeat is fresh and unknown once the peer is silent", () => {
+  const now = Date.parse("2026-01-01T00:10:00Z");
+  const ago = (n: number) => new Date(now - n * 1000).toISOString();
+  const live = replicationView(status({}, { seen_link: ago(1), seen_mgmt: ago(2), lost: false }), now);
+  assert.equal(live.stale, false);
+  assert.match(live.lines.join(" "), /in step|differ|no position/);
+  // one path still heard: still live
+  assert.equal(replicationView(status({}, { seen_link: ago(40), seen_mgmt: ago(2) }), now).stale, false);
+  // both silent: unknown, with the last known state and its age
+  const silent = replicationView(status({}, { seen_link: ago(40), seen_mgmt: ago(45) }), now);
+  assert.equal(silent.stale, true);
+  assert.match(silent.lines[1], /^last known: /);
+  assert.match(silent.lines[silent.lines.length - 1], /heard 40 s ago/);
+  // lost flag alone
+  assert.equal(replicationView(status({}, { lost: true, seen_link: ago(1), seen_mgmt: ago(1) }), now).stale, true);
+  assert.match(replicationView(status({}, { lost: true, seen_link: "", seen_mgmt: "" }), now).lines.at(-1) ?? "", /never heard/);
 });

@@ -1,6 +1,6 @@
 import { type ReactNode } from "react";
-import { ageText, heartbeatTone, replicationText, roleView, termText, type HAStatusLike, type Tone } from "@/lib/ha";
-import { pairDiagramModel, type DiagramIdentity, type DiagramNode } from "@/lib/hapage";
+import { ageText, heartbeatTone, roleView, termText, type HAStatusLike, type Tone } from "@/lib/ha";
+import { pairDiagramModel, replicationView, type DiagramIdentity, type DiagramNode } from "@/lib/hapage";
 
 /*
  * The pair as a reference-architecture picture, in the visual language of the
@@ -186,11 +186,12 @@ export function PairDiagram({ status, now, identities }: { status: HAStatusLike;
   const link = heartbeatTone(status.peer.seen_link, now);
   const mgmt = heartbeatTone(status.peer.seen_mgmt, now);
   const lineY = { link: CY + 78, mgmt: CY + 150, repl: CY + 236 };
+  const rep = replicationView(status, now);
   const act = a.role === "active" ? a : b.role === "active" ? b : null;
   const aFirst = act === a;
   const holdsTone = tok[m.holderTone];
   const alertsN = status.alerts?.length ?? 0;
-  const label = `The pair: upstream router ${m.upstream}; node a ${roleView(a.role).word}, node b ${roleView(b.role).word}; ${m.holderWords}; pair link heard ${ageText(status.peer.seen_link, now)}, management heartbeat heard ${ageText(status.peer.seen_mgmt, now)}; ${replicationText(status.position, status.peer.position)}.`;
+  const label = `The pair: upstream router ${m.upstream}; node a ${roleView(a.role).word}, node b ${roleView(b.role).word}; ${m.holderWords}; pair link heard ${ageText(status.peer.seen_link, now)}, management heartbeat heard ${ageText(status.peer.seen_mgmt, now)}; replication: ${rep.lines.join(", ")}.`;
 
   return (
     <figure className="w-full">
@@ -239,13 +240,13 @@ export function PairDiagram({ status, now, identities }: { status: HAStatusLike;
           {/* pair link and management heartbeat */}
           {(
             [
-              ["Pair link · ha0 (WireGuard)", lineY.link, link, status.peer.seen_link, false],
-              ["Management heartbeat", lineY.mgmt, mgmt, status.peer.seen_mgmt, true],
+              ["Pair link · ha0 (WireGuard)", lineY.link, link, status.peer.seen_link],
+              ["Management heartbeat", lineY.mgmt, mgmt, status.peer.seen_mgmt],
             ] as const
-          ).map(([name, y, tone, ts, dashed]) => (
+          ).map(([name, y, tone, ts]) => (
             <g key={name}>
               <title>{`${name}: last valid heartbeat ${ageText(ts, now)}`}</title>
-              <line x1={gx0} y1={y} x2={gx1} y2={y} stroke={tok[tone].c} strokeWidth={2} strokeDasharray={dashed || tone === "err" ? "6 4" : undefined} />
+              <line x1={gx0} y1={y} x2={gx1} y2={y} stroke={tok[tone].c} strokeWidth={2} strokeDasharray={tone === "err" ? "6 4" : undefined} />
               <circle cx={gx0} cy={y} r={4} fill={PANEL} stroke={tok[tone].c} strokeWidth={2} />
               <circle cx={gx1} cy={y} r={4} fill={PANEL} stroke={tok[tone].c} strokeWidth={2} />
               <T x={gm} y={y - 18} anchor="middle" fill={tok[tone].c} size={12} weight={600}>
@@ -258,21 +259,18 @@ export function PairDiagram({ status, now, identities }: { status: HAStatusLike;
           ))}
           {/* replication: active to standby */}
           <g>
-            <title>{`Replication (MariaDB, MongoDB): ${replicationText(status.position, status.peer.position)}`}</title>
-            <line x1={aFirst || !act ? gx0 : gx1} y1={lineY.repl} x2={aFirst || !act ? gx1 : gx0} y2={lineY.repl} stroke={VIOLET} strokeWidth={2} strokeDasharray="6 4" />
-            {act && (
+            <title>{`Replication (MariaDB, MongoDB): ${rep.lines.join(", ")}`}</title>
+            <line x1={aFirst || !act ? gx0 : gx1} y1={lineY.repl} x2={aFirst || !act ? gx1 : gx0} y2={lineY.repl} stroke={rep.stale ? tok.neutral.c : VIOLET} strokeWidth={2} strokeDasharray="6 4" />
+            {act && !rep.stale && (
               <polygon
                 points={aFirst ? `${gx1 - 2},${lineY.repl} ${gx1 - 12},${lineY.repl - 5} ${gx1 - 12},${lineY.repl + 5}` : `${gx0 + 2},${lineY.repl} ${gx0 + 12},${lineY.repl - 5} ${gx0 + 12},${lineY.repl + 5}`}
                 fill={VIOLET}
               />
             )}
-            <T x={gm} y={lineY.repl - 18} anchor="middle" fill={VIOLET} size={12} weight={600}>
-              {act ? `Replication · ${act.id} to ${act === a ? b.id : a.id}` : "Replication · no active node"}
+            <T x={gm} y={lineY.repl - 18} anchor="middle" fill={rep.stale ? tok.err.c : VIOLET} size={12} weight={600}>
+              {rep.stale ? "Replication · unknown" : act ? `Replication · ${act.id} to ${act === a ? b.id : a.id}` : "Replication · no active node"}
             </T>
-            {replicationText(status.position, status.peer.position)
-              .split(" · ")
-              .slice(0, 3)
-              .map((t, i) => (
+            {rep.lines.map((t, i) => (
                 <T key={t} x={gm} y={lineY.repl + 20 + i * 15} anchor="middle" fill={MUTE} size={12}>
                   {t}
                 </T>
@@ -300,7 +298,7 @@ export function PairDiagram({ status, now, identities }: { status: HAStatusLike;
         <LegendItem color="var(--color-ok)" text="heartbeat healthy (3 s)" />
         <LegendItem color="var(--color-warn)" text="late (over 3 s)" />
         <LegendItem color="var(--color-err)" text="down or not attached (dashed)" dashed />
-        <LegendItem color={VIOLET} text="replication, active to standby" dashed />
+        <LegendItem color={VIOLET} text="replication, active to standby (grey: unknown, peer silent)" dashed />
       </figcaption>
     </figure>
   );
