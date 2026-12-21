@@ -232,6 +232,8 @@ func Normalize(s *Site) {
 			}
 			l3.DNSAddress = DNSAllocate(l3.Block, l3.NFAddresses, l3.DNSAddress)
 		}
+		// The NTP service address is never allocated here (see L3.NTPAddress).
+		l3.NTPAddress = strings.TrimSpace(l3.NTPAddress)
 	}
 
 	if b := s.BGP; b != nil {
@@ -352,6 +354,7 @@ func normalizePerNF(s *Site, pn *L2PerNF) {
 	pn.Subnet = strings.TrimSpace(pn.Subnet)
 	pn.Start = strings.TrimSpace(pn.Start)
 	pn.DNSAddress = strings.TrimSpace(pn.DNSAddress)
+	pn.NTPAddress = strings.TrimSpace(pn.NTPAddress)
 	for k, v := range pn.NFAddresses {
 		pn.NFAddresses[k] = strings.TrimSpace(v)
 	}

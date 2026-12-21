@@ -421,6 +421,21 @@ func DNSServiceAddress(s Site) string {
 	return ""
 }
 
+// NTPServiceAddress is the NTP service address (network.l3.ntp_address, or
+// network.l2.per_nf.ntp_address): chrony serves the time there to the
+// RAN's base stations; in L3 it is a /32 on dummy-ntp advertised into OSPF,
+// in L2 an address on the per-NF interface. "" when the plan has none (or
+// in the older L2 plan, which has no addresses of its own).
+func NTPServiceAddress(s Site) string {
+	if !OwnAddresses(s) {
+		return ""
+	}
+	if a, ok := parseV4(ntpAddressPlan(s)); ok {
+		return a.String()
+	}
+	return ""
+}
+
 // IMSDNSAddress is where EasyIMS asks this core's BIND for the epc/5gc
 // zones while the IMS settings are on: the IMS-facing address in L2, BIND's
 // own /32 in L3. BIND listens there with the "easyims" ACL and the

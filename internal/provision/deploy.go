@@ -135,7 +135,7 @@ func (p *Provisioner) Deploy(ctx context.Context, req DeployRequest) (uint64, er
 	}
 	release := func() {}
 	if p.engine != nil {
-		comps := []string{"freediameter", core.DNSComponent}
+		comps := []string{"freediameter", core.DNSComponent, "chrony"}
 		comps = append(comps, core.AllNFs()...)
 		r, err := p.engine.Reserve(comps...)
 		if err != nil {
@@ -564,6 +564,17 @@ func (p *Provisioner) deploySpec(req DeployRequest, prev stored, pl *plan) jobs.
 				_, _ = p.agent.TunSync(tc, !s.UPF.Native(), false)
 			}
 			return nil
+		}},
+		{Name: "Apply the NTP service (chrony)", Do: func(sc *jobs.StepContext) error {
+			// chrony runs on every node (it is not one of the core's
+			// services): a changed NTP service file restarts it.
+			if !changedUnits(core.NTPChronyFile) {
+				sc.Detail("the NTP service file is unchanged")
+				return nil
+			}
+			touched = append(touched, core.NTPUnit)
+			_, err := p.traced.UnitAction(sc, core.NTPUnit, "restart")
+			return err
 		}},
 		{Name: "Start the DNS server (BIND)", Do: func(sc *jobs.StepContext) error {
 			// The NFs resolve their peers' names when they start: BIND and

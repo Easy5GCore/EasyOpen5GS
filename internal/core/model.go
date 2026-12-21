@@ -288,6 +288,7 @@ type L2PerNF struct {
 	// NFAddresses maps NF name to its IPv4 address (no prefix).
 	NFAddresses map[string]string `json:"nf_addresses" doc:"Each function's own address (no prefix), allocated from start; editable"`
 	DNSAddress  string            `json:"dns_address,omitempty" required:"false" doc:"BIND's own address (no prefix) on the interface: EasyIMS, the ePDG and DNS clients ask it. Empty: the next free address after the functions'"`
+	NTPAddress  string            `json:"ntp_address,omitempty" required:"false" example:"10.0.51.48" doc:"The NTP service address (no prefix) on the interface: chrony serves the time there to the RAN's base stations (BBUs), and the firewall opens UDP 123 on it. Empty: no NTP service address (the planner proposes the next free address after BIND's)"`
 }
 
 // L3 is the routed plan: one /32 per NF, advertised into OSPF.
@@ -303,7 +304,14 @@ type L3 struct {
 	// for its epc/5gc zones while the IMS settings are on. Normalize gives
 	// it the first free address of the block after the NFs' when it is
 	// empty, outside the block or taken by an NF.
-	DNSAddress   string `json:"dns_address,omitempty" required:"false" example:"198.51.100.113" doc:"BIND's service address (/32 on the dummy interface, advertised into OSPF like the NF /32s): EasyIMS asks it for the core's epc/5gc zones while the IMS settings are on (only EasyIMS's addresses and this host may ask). Empty: the first free address of the block after the NFs'"`
+	DNSAddress string `json:"dns_address,omitempty" required:"false" example:"198.51.100.113" doc:"BIND's service address (/32 on the dummy interface, advertised into OSPF like the NF /32s): EasyIMS asks it for the core's epc/5gc zones while the IMS settings are on (only EasyIMS's addresses and this host may ask). Empty: the first free address of the block after the NFs'"`
+	// NTPAddress is the NTP service /32 (no prefix): chrony serves the
+	// time there to the RAN's base stations. On its own dummy interface,
+	// advertised into OSPF like the NF /32s, and on an HA pair it moves
+	// with the active node like them. Unlike BIND's, it is never filled in
+	// by Normalize: a saved plan keeps no NTP address until one is set
+	// (the planner proposes one), so an upgrade never takes an address.
+	NTPAddress   string `json:"ntp_address,omitempty" required:"false" example:"198.51.100.114" doc:"The NTP service address (/32 on the dummy interface dummy-ntp, advertised into OSPF like the NF /32s): chrony serves the time there to the RAN's base stations (BBUs), and the firewall opens UDP 123 on it. On an HA pair it moves with the active node. Empty: no NTP service address (the planner proposes the first free address of the block after BIND's)"`
 	OSPFPriority int    `json:"ospf_priority"`
 	Hello        int    `json:"hello"`
 	Dead         int    `json:"dead"`

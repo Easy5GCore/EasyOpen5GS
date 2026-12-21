@@ -82,6 +82,13 @@ func Bindings(s core.Site) []network.Binding {
 			out = append(out, network.Binding{Address: x, UsedBy: "BIND DNS (DNS clients)", Proto: proto, Ports: "53", From: network.FromAny})
 		}
 	}
+	// The NTP service: the RAN's base stations ask for the time there.
+	// They are anywhere the RAN is (like S1-MME and NGAP), so NTP is open to
+	// everyone on that address only; chrony's allow/deny decide who is
+	// answered.
+	if x := core.NTPServiceAddress(s); x != "" {
+		out = append(out, network.Binding{Address: x, UsedBy: "Chrony NTP (RAN time)", Proto: "udp", Ports: strconv.Itoa(core.NTPPort), From: network.FromAny})
+	}
 	// The speed test answers the UE pools only, on the gateway addresses.
 	for _, l := range core.SpeedTestListen(s) {
 		if host, port, err := net.SplitHostPort(l); err == nil {

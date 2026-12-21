@@ -158,6 +158,14 @@ func (p *Provisioner) RenderStandby(ctx context.Context, active func() bool) (*S
 	if _, err := p.traced.UnitAction(ctx, "systemd-sysctl.service", "restart"); err != nil {
 		return rep, err
 	}
+	// chrony runs on both nodes: the standby keeps its clock in sync and
+	// serves the NTP service address as soon as it holds it.
+	if slices.Contains(changed, core.NTPChronyFile) {
+		if _, err := p.traced.UnitAction(ctx, core.NTPUnit, "restart"); err != nil {
+			return rep, err
+		}
+		rep.add("chrony restarted for the NTP service")
+	}
 	if slices.Contains(changed, core.ResolvedDropIn) {
 		if _, err := p.traced.UnitAction(ctx, core.ResolvedUnit, "restart"); err != nil {
 			return rep, err

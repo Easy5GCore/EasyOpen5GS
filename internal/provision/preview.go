@@ -414,6 +414,9 @@ func (p *Provisioner) unitPlan(ctx context.Context, pl *plan) ([]UnitAction, err
 	if len(why[core.ResolvedUnit]) > 0 {
 		out = append(out, UnitAction{Unit: core.ResolvedUnit, Action: ActRestart, Reason: "routes the core's 3GPP zones to BIND (" + core.ResolvedDropIn + ")"})
 	}
+	if len(why[core.NTPUnit]) > 0 {
+		out = append(out, UnitAction{Unit: core.NTPUnit, Action: ActRestart, Reason: "serves the NTP service address (" + core.NTPChronyFile + ")"})
+	}
 	if len(why["systemd-sysctl.service"]) > 0 {
 		out = append(out, UnitAction{Unit: "systemd-sysctl.service", Action: ActRestart, Reason: "applies " + core.SysctlPath})
 	}

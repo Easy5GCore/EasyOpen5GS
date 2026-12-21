@@ -28,13 +28,17 @@ type CoreAllocateRequest struct {
 	CoreType string            `json:"core_type" enum:"4g,5g,both" example:"both"`
 	Keep     map[string]string `json:"keep,omitempty" required:"false" doc:"NF -> IPv4 addresses to keep (user overrides)"`
 	Start    string            `json:"start,omitempty" required:"false" example:"10.0.51.30" doc:"L2 per-NF plan: allocate from this address of the block (the planner never assumes .1) and report BIND's address after the functions'. Empty: from the block's first host (L3)"`
+	DNS      string            `json:"dns_address,omitempty" required:"false" doc:"BIND's address the plan has: kept when it is a free host of the block"`
+	NTP      string            `json:"ntp_address,omitempty" required:"false" doc:"The NTP service address the plan has: kept when it is a free host of the block"`
 }
 
 // CoreAllocation is one /32 per enabled NF.
 type CoreAllocation struct {
 	Addresses map[string]string `json:"addresses" doc:"NF -> IPv4 address" example:"{\"amf\":\"203.0.113.1\",\"smf\":\"203.0.113.4\"}"`
 	// DNSAddress is BIND's /32: the first free address after the NFs'.
-	DNSAddress string         `json:"dns_address" doc:"BIND's service address (/32), the first free address of the block after the NFs' (network.l3.dns_address gets it when empty); \"\" when the block has no room left"`
+	DNSAddress string `json:"dns_address" doc:"BIND's service address (/32), the first free address of the block after the NFs' (network.l3.dns_address gets it when empty); \"\" when the block has no room left"`
+	// NTPAddress is the NTP service address the planner proposes.
+	NTPAddress string         `json:"ntp_address" doc:"The NTP service address the planner proposes: the first free address of the block after the NFs' and BIND's; \"\" when the block has no room left"`
 	Problems   []core.Problem `json:"problems"`
 }
 
@@ -266,11 +270,12 @@ func (s *Server) registerCore() {
 					a, probs = map[string]string{}, []core.Problem{{Field: "network.l2.per_nf.start", Message: err.Error(), Severity: core.SeverityError}}
 				}
 			}
-			dns := ""
+			dns, ntp := "", ""
 			if len(a) > 0 {
-				dns = core.DNSAllocateFrom(in.Body.Block, in.Body.Start, a, "")
+				dns = core.DNSAllocateFrom(in.Body.Block, in.Body.Start, a, in.Body.DNS)
+				ntp = core.NTPAllocate(in.Body.Block, in.Body.Start, a, dns, in.Body.NTP)
 			}
-			return &struct{ Body CoreAllocation }{Body: CoreAllocation{Addresses: a, DNSAddress: dns, Problems: probs}}, nil
+			return &struct{ Body CoreAllocation }{Body: CoreAllocation{Addresses: a, DNSAddress: dns, NTPAddress: ntp, Problems: probs}}, nil
 		})
 
 	huma.Register(s.api, huma.Operation{OperationID: "previewCore", Method: http.MethodPost, Path: "/core/preview",
