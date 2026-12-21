@@ -86,8 +86,13 @@ func Bindings(s core.Site) []network.Binding {
 	// They are anywhere the RAN is (like S1-MME and NGAP), so NTP is open to
 	// everyone on that address only; chrony's allow/deny decide who is
 	// answered.
+	// NTS clients first ask for keys on TCP 4460: open too, so an NTS
+	// server set on the Chrony page is reachable (nothing answers there
+	// until chronyd has an NTS certificate).
 	if x := core.NTPServiceAddress(s); x != "" {
-		out = append(out, network.Binding{Address: x, UsedBy: "Chrony NTP (RAN time)", Proto: "udp", Ports: strconv.Itoa(core.NTPPort), From: network.FromAny})
+		out = append(out,
+			network.Binding{Address: x, UsedBy: "Chrony NTP (RAN time)", Proto: "udp", Ports: strconv.Itoa(core.NTPPort), From: network.FromAny},
+			network.Binding{Address: x, UsedBy: "Chrony NTS-KE (RAN time)", Proto: "tcp", Ports: strconv.Itoa(core.NTSKEPort), From: network.FromAny})
 	}
 	// The speed test answers the UE pools only, on the gateway addresses.
 	for _, l := range core.SpeedTestListen(s) {

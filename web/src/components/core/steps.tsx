@@ -100,7 +100,7 @@ const SERVICE_ROWS = {
     title: "NTP service",
     field: "ntp_address",
     terms: ["NTP 123"],
-    help: "The time server of the base stations: point the eNodeBs' and gNodeBs' NTP at this address. chrony serves it (Chrony page); the firewall opens UDP 123 here. Optional: clear it to serve no time.",
+    help: "The time server of the base stations: point the eNodeBs' and gNodeBs' NTP at this address. chrony serves it (Chrony page); the firewall opens UDP 123 (and TCP 4460 for NTS) here. Optional: clear it to serve no time.",
   },
 } as const;
 type ServiceRow = keyof typeof SERVICE_ROWS;

@@ -207,7 +207,7 @@ network function with its own /32:
 addresses follow: S1-MME is the MME's /32, S1-U the SGW-U's, N2 the AMF's and N3 the UPF's. The block
 `10.0.51.0/26` covers `.30` to `.47`, including the BGP loopback you add in step 6.
 
-An optional **NTP address** for the base stations is not part of this table. To add one, press its button in the planner (it proposes the first free address after the functions' and BIND's, here beyond the table above; make sure it does not collide with the BGP loopback), then deploy. It becomes `dummy-ntp` and is advertised by OSPF; the firewall opens UDP 123 on it and chrony serves time on it. Point the radios' time-server setting at it, and check with `chronyc -n clients` on the core.
+An optional **NTP address** for the base stations is not part of this table. To add one, press its button in the planner (it proposes the first free address after the functions' and BIND's, here beyond the table above; make sure it does not collide with the BGP loopback), then deploy. It becomes `dummy-ntp` and is advertised by OSPF; the firewall opens UDP 123 (and TCP 4460 for NTS) on it and chrony serves time on it. Point the radios' time-server setting at it, and check with `chronyc -n clients` on the core.
 
 The core's own traffic toward the routed network leaves from the **SCP** address (`10.0.51.35`).
 

@@ -13,11 +13,15 @@ const (
 	NTPUnit = "chrony.service"
 	// NTPPort is NTP's UDP port.
 	NTPPort = 123
+	// NTSKEPort is the NTS key establishment port (TCP, chrony's ntsport
+	// default): NTS clients start there when the Chrony page configures an
+	// NTS server certificate.
+	NTSKEPort = 4460
 )
 
 // ntpFile renders NTPChronyFile. chronyd answers on every address it has
 // (no bindaddress), so the address can move between the nodes of an HA
-// pair and chrony on both keeps running; the firewall opens UDP 123 on the
+// pair and chrony on both keeps running; the firewall opens UDP 123 (and TCP 4460 for NTS) on the
 // NTP service address only.
 func ntpFile(s Site) File {
 	content := "# Managed by EasyOpen5GS (core plan: the NTP service address). Lines edited by hand are kept.\n"

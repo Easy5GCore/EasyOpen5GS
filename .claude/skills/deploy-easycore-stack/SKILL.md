@@ -211,7 +211,7 @@ Reference plan (this is `EasyOpen5GS/test/lab/vm124/site-20261217.py`; replace i
   `block` must contain every /32, the DNS /32 and, if set, the NTP /32 (add `"ntp_address":"<ntp /32>"` next to `dns_address`); `source_nf:"scp"` makes the host's routed traffic leave from the SCP /32.
 - `dnns`: `[{"name","subnet","gateway","dns":["<dns /32>"],"mtu":1380,"nat":bool,"announce":true,"purpose":""|"ims"|"ut"}]`
   (`announce:true` = the pool is advertised to the BGP neighbor).
-- NTP address: advertised into OSPF like the NF /32s; the firewall opens UDP 123 on it only, to any source; the deployment renders
+- NTP address: advertised into OSPF like the NF /32s; the firewall opens UDP 123 (and TCP 4460, NTS key establishment) on it only, to any source; the deployment renders
   `/etc/chrony/conf.d/easyopen5gs-ntp.conf` (`allow`, so chronyd serves NTP) and restarts chrony when it changes. Narrow who is
   served with `allow`/`deny` lines on the Chrony page (`conf.d/easyopen5gs.conf`, read after the NTP file, so they win). On an HA
   pair the NTP /32 floats with the active node; add it on the active node and deploy, the standby follows (no re-pair).

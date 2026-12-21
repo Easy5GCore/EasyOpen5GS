@@ -247,7 +247,7 @@ Changing time settings needs `system.write`; seeing them `system.read`.
 
 ### Serving time to the base stations
 
-When the core plan has an NTP service address (`network.l3.ntp_address` in L3, `network.l2.per_nf.ntp_address` in L2; the planner proposes it as the first free address after the functions' and BIND's), the base stations use it as their time server. The core deployment renders `/etc/chrony/conf.d/easyopen5gs-ntp.conf` (part of the Chrony component) with an `allow` line so chronyd serves NTP; chronyd answers on every address the host has (no `bindaddress`), and a changed file restarts chrony. The firewall opens UDP 123 on the NTP address only, to any source. To narrow who is answered, add `allow` and `deny` lines on this page; they go to `conf.d/easyopen5gs.conf`, which chrony reads after the NTP file, so they win for the same network.
+When the core plan has an NTP service address (`network.l3.ntp_address` in L3, `network.l2.per_nf.ntp_address` in L2; the planner proposes it as the first free address after the functions' and BIND's), the base stations use it as their time server. The core deployment renders `/etc/chrony/conf.d/easyopen5gs-ntp.conf` (part of the Chrony component) with an `allow` line so chronyd serves NTP; chronyd answers on every address the host has (no `bindaddress`), and a changed file restarts chrony. The firewall opens UDP 123 (NTP) and TCP 4460 (NTS key establishment) on the NTP address only, to any source. To narrow who is answered, add `allow` and `deny` lines on this page; they go to `conf.d/easyopen5gs.conf`, which chrony reads after the NTP file, so they win for the same network.
 
 ### Status
 
