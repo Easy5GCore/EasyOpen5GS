@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"strconv"
 	"strings"
@@ -273,7 +274,22 @@ func (s *Server) registerCore() {
 			dns, ntp := "", ""
 			if len(a) > 0 {
 				dns = core.DNSAllocateFrom(in.Body.Block, in.Body.Start, a, in.Body.DNS)
-				ntp = core.NTPAllocate(in.Body.Block, in.Body.Start, a, dns, in.Body.NTP)
+				// The NTP address also skips what the host's interfaces hold
+				// besides the plan (a BGP loopback, an HA link address).
+				taken := maps.Clone(a)
+				if s.d.Core != nil {
+					if h, err := s.d.Core.HostFacts(ctx); err == nil {
+						for _, hi := range h.Interfaces {
+							for i, cidr := range hi.Addresses {
+								// The plan's own NTP address (deployed, so on dummy-ntp) stays its.
+								if ip, _, ok := strings.Cut(cidr, "/"); ok && ip != strings.TrimSpace(in.Body.NTP) {
+									taken[fmt.Sprintf("\x00%s/%d", hi.Name, i)] = ip
+								}
+							}
+						}
+					}
+				}
+				ntp = core.NTPAllocate(in.Body.Block, in.Body.Start, taken, dns, in.Body.NTP)
 			}
 			return &struct{ Body CoreAllocation }{Body: CoreAllocation{Addresses: a, DNSAddress: dns, NTPAddress: ntp, Problems: probs}}, nil
 		})
