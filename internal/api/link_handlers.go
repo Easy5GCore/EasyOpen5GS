@@ -857,6 +857,51 @@ func (s *Server) registerLink() {
 			return out, nil
 		})
 
+	type dnsIn struct {
+		IfNoneMatch string `header:"If-None-Match" doc:"The ETag of the DNS manifest held: 304 when unchanged (after wait, when given)"`
+		Wait        int    `query:"wait" minimum:"0" maximum:"60" example:"30" doc:"Long poll: wait up to this many seconds for the revision to change (a core deployment wakes it at once); 0: answer at once"`
+	}
+	type dnsOut struct {
+		noStore
+		ETag   string `header:"ETag" doc:"\"d<revision>-<hash>\""`
+		Status int
+		Body   *link.DNSManifest
+	}
+	huma.Register(s.api, huma.Operation{OperationID: "getLinkDNS", Method: http.MethodGet, Path: "/link/dns", Tags: linkTags,
+		Summary: "The DNS manifest: every zone and record the core's BIND serves (EasyDNS)",
+		Description: "The EasyDNS link token (dns.read) or a session with config.read. From the plan in force (what BIND serves), never a " +
+			"draft: deployed=false and no zones before the first deployment. The zones in named.conf.local's order, each with its SOA " +
+			"and every record of its zone file (FQDNs absolute, the rule that made it, the plan field in reason, scope host-local for " +
+			"loopback addresses), BIND's listen addresses, recursion clients, UE DNS and IMS delegations, the plan facts (NFs, RAN " +
+			"bindings, DNNs, IMS, local records) and client_addresses (where the core asks from). revision (also the SOA serial) " +
+			"increases whenever the content changes. If-None-Match with the ETag answers 304. wait=N (0-60 s) long-polls: the answer " +
+			"comes as soon as the revision differs from If-None-Match's (or from the current one without it), else after N seconds " +
+			"(304 when If-None-Match still matches). The EasyIMS link's token gets 403 link.scope_missing."},
+		func(ctx context.Context, in *dnsIn) (*dnsOut, error) {
+			svc, err := s.linkSvc()
+			if err != nil {
+				return nil, err
+			}
+			if p := principalFrom(ctx); p != nil && isLinkPrincipal(p) {
+				if _, err := s.linkPeer(ctx); err != nil {
+					return nil, err
+				}
+				if _, err := require(ctx, auth.PermDNSRead); err != nil {
+					return nil, scopeMissing(err, auth.PermDNSRead)
+				}
+			} else if _, err := require(ctx, auth.PermConfigRead); err != nil {
+				return nil, err
+			}
+			m, etag, err := svc.WaitDNSManifest(ctx, in.IfNoneMatch, time.Duration(in.Wait)*time.Second)
+			if err != nil {
+				return nil, s.linkErr(err)
+			}
+			if in.IfNoneMatch != "" && in.IfNoneMatch == etag {
+				return &dnsOut{noStore: linkNoStore, ETag: etag, Status: http.StatusNotModified}, nil
+			}
+			return &dnsOut{noStore: linkNoStore, ETag: etag, Status: http.StatusOK, Body: m}, nil
+		})
+
 	markNullableRefs(s.api, link.StatusResult{}, link.LinkView{}, link.IMSManifest{}, link.DNNRequest{}, link.ChangeView{},
 		link.IntentView{}, link.MintRequest{}, link.PairRequest{}, link.PairResult{}, link.IntentResult{})
 }

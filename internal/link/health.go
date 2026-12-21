@@ -67,6 +67,8 @@ type StatusResult struct {
 	PeerKind              string          `json:"peer_kind" enum:"easyims,easydns" example:"easyims" doc:"The linked peer's kind"`
 	CoreRevision          int64           `json:"core_revision" example:"42"`
 	CoreETag              string          `json:"core_etag" example:"\"m42-9b0e1c2d\""`
+	DNSRevision           *int64          `json:"dns_revision" nullable:"true" example:"7" doc:"EasyDNS link: the DNS manifest's revision (GET /link/dns when it changed); null for EasyIMS"`
+	DNSETag               string          `json:"dns_etag" example:"\"d7-4e1f0a2b\"" doc:"EasyDNS link: the DNS manifest's ETag; empty for EasyIMS"`
 	IntentRevision        *int64          `json:"intent_revision" nullable:"true" example:"17"`
 	IntentAppliedRevision *int64          `json:"intent_applied_revision" nullable:"true" example:"17"`
 	PendingChanges        []ChangeSummary `json:"pending_changes" doc:"Changes running or waiting for the core's approval"`
@@ -155,7 +157,13 @@ func (s *Service) Status(ctx context.Context, l *Link) (*StatusResult, error) {
 	}
 	out.Pending = PendingView{RestartMobility: l.PendingRestartSince != nil, Since: l.PendingRestartSince, IMSIs: l.PendingRestartIMSIs}
 	if kindOf(l) == PeerEasyDNS {
-		out.Checks = s.dnsChecks(ctx, l)
+		dm, detag, err := s.DNSManifest(ctx)
+		if err != nil {
+			return nil, err
+		}
+		rev := dm.Revision
+		out.DNSRevision, out.DNSETag = &rev, detag
+		out.Checks = s.dnsChecks(ctx, l, dm)
 		return out, nil
 	}
 	out.Checks, out.Drift = s.checks(ctx, l, m)
@@ -385,13 +393,18 @@ func skewCheck(l *Link) (Check, bool) {
 }
 
 // dnsChecks are the core's side of an EasyDNS link's checks: the core is
-// deployed, the clocks agree.
-func (s *Service) dnsChecks(ctx context.Context, l *Link) []Check {
+// deployed (its DNS manifest has zones), the clocks agree.
+func (s *Service) dnsChecks(_ context.Context, l *Link, dm *DNSManifest) []Check {
 	out := []Check{}
-	if plans, err := s.d.Core.Plans(ctx); err != nil || !plans.Deployed || plans.Applied == nil {
-		out = append(out, check("core.deployed", "The core is deployed", "fail", "no core plan is in force", "Deploy the core on EasyOpen5GS (Core setup)"))
+	if !dm.Deployed {
+		out = append(out, check("core.deployed", "The core is deployed", "fail", "no core plan is in force: the DNS manifest has no zones", "Deploy the core on EasyOpen5GS (Core setup)"))
 	} else {
 		out = append(out, check("core.deployed", "The core is deployed", "pass", "", ""))
+		n := 0
+		for _, z := range dm.Zones {
+			n += len(z.Records)
+		}
+		out = append(out, check("dns.manifest", "DNS manifest", "pass", fmt.Sprintf("revision %d: %d zones, %d records", dm.Revision, len(dm.Zones), n), ""))
 	}
 	if c, ok := skewCheck(l); ok {
 		out = append(out, c)

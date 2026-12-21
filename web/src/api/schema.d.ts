@@ -2307,6 +2307,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/link/dns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The DNS manifest: every zone and record the core's BIND serves (EasyDNS)
+         * @description The EasyDNS link token (dns.read) or a session with config.read. From the plan in force (what BIND serves), never a draft: deployed=false and no zones before the first deployment. The zones in named.conf.local's order, each with its SOA and every record of its zone file (FQDNs absolute, the rule that made it, the plan field in reason, scope host-local for loopback addresses), BIND's listen addresses, recursion clients, UE DNS and IMS delegations, the plan facts (NFs, RAN bindings, DNNs, IMS, local records) and client_addresses (where the core asks from). revision (also the SOA serial) increases whenever the content changes. If-None-Match with the ETag answers 304. wait=N (0-60 s) long-polls: the answer comes as soon as the revision differs from If-None-Match's (or from the current one without it), else after N seconds (304 when If-None-Match still matches). The EasyIMS link's token gets 403 link.scope_missing.
+         */
+        get: operations["getLinkDNS"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/link/heartbeat": {
         parameters: {
             query?: never;
@@ -8088,6 +8108,268 @@ export interface components {
              */
             voice_qci?: number[];
         };
+        LinkDNNServers: {
+            /** @example internet */
+            dnn: string;
+            /**
+             * @example [
+             *       "203.0.113.13",
+             *       "9.9.9.9"
+             *     ]
+             */
+            servers: string[];
+        };
+        LinkDNSDNN: {
+            /**
+             * @example [
+             *       "9.9.9.9"
+             *     ]
+             */
+            dns: string[];
+            /** @example 10.45.0.0/24 */
+            ipv4_pool: string;
+            /**
+             * @description Empty: the core hands out IPv4 only
+             * @example
+             */
+            ipv6_pool: string;
+            /** @example internet */
+            name: string;
+            /**
+             * @description empty: data; ims: IMS signalling; ut: XCAP/Ut
+             * @enum {string}
+             */
+            purpose: "" | "ims" | "ut";
+        };
+        LinkDNSFacts: {
+            dnns: components["schemas"]["LinkDNSDNN"][];
+            ims: components["schemas"]["LinkDNSIMS"];
+            /** @description The plan's local records (dns.records) */
+            local_records: components["schemas"]["CoreDNSRecord"][];
+            /** @description Every network function EasyOpen5GS knows, enabled or not */
+            nfs: components["schemas"]["LinkDNSNF"][];
+            /** @description The RAN-facing listeners (S1-MME, S1-U, N2, N3) */
+            ran_bindings: components["schemas"]["LinkDNSRANBinding"][];
+        };
+        LinkDNSIMS: {
+            /**
+             * @description EasyIMS's DNS server (the ims subdomain's delegation); empty while off
+             * @example 192.0.2.72
+             */
+            dns: string;
+            enabled: boolean;
+            /**
+             * @description The ePDG's address (epdg.epc.mnc<MNC>.mcc<MCC>.pub.3gppnetwork.org); empty while off
+             * @example 192.0.2.50
+             */
+            epdg: string;
+        };
+        LinkDNSManifest: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/LinkDNSManifest.json
+             */
+            readonly $schema?: string;
+            /**
+             * @description Every address this core may send DNS queries from (management, transit, the NF and DNS /32s, BGP peering, L2 bindings, the host's interfaces): a central server answers host-local records only to these
+             * @example [
+             *       "198.51.100.20",
+             *       "192.0.2.20",
+             *       "203.0.113.1"
+             *     ]
+             */
+            client_addresses: string[];
+            /** @description A core plan has been deployed. false: dns, zones, facts and client_addresses are empty (BIND serves nothing of the core yet) */
+            deployed: boolean;
+            dns: components["schemas"]["LinkDNSService"];
+            domains: components["schemas"]["LinkCoreDomains"];
+            facts: components["schemas"]["LinkDNSFacts"];
+            /** @example 2026-12-17T08:00:00Z */
+            generated_at: string;
+            /**
+             * @description This core's stable instance ID
+             * @example 8d0c5a8e-3c1e-4a8e-9a43-1f0d6f5b2c11
+             */
+            instance_id: string;
+            /**
+             * @description The core's network mode
+             * @enum {string}
+             */
+            mode: "l2" | "l3";
+            plmn: components["schemas"]["LinkPLMN"];
+            product: components["schemas"]["LinkDNSProduct"];
+            /**
+             * Format: int64
+             * @description Increases whenever the content changes (generated_at is not content); also every zone's SOA serial
+             * @example 7
+             */
+            revision: number;
+            /**
+             * @description The manifest's schema
+             * @example easyopen5gs.dns/v1
+             */
+            schema: string;
+            /** @description Exactly the zones BIND serves, in the order named.conf.local lists them */
+            zones: components["schemas"]["LinkDNSZone"][];
+        };
+        LinkDNSNF: {
+            /**
+             * @description Where it listens (empty: none in the plan)
+             * @example 203.0.113.8
+             */
+            address: string;
+            /** @description The core type runs it */
+            enabled: boolean;
+            /** @example amf.5gc.mnc001.mcc001.3gppnetwork.org */
+            fqdn: string;
+            /** @example amf */
+            nf: string;
+        };
+        LinkDNSProduct: {
+            core_build: components["schemas"]["CoreBuildInfo"];
+            /** @example EasyOpen5GS */
+            name: string;
+            /** @example 1.0.0 */
+            version: string;
+        };
+        LinkDNSRANBinding: {
+            /** @example 203.0.113.8 */
+            address: string;
+            /** @example n2.amf.5gc.mnc001.mcc001.3gppnetwork.org */
+            fqdn: string;
+            /**
+             * @description S1-MME, S1-U, N2 or N3
+             * @example N2
+             */
+            interface: string;
+            /** @example amf */
+            nf: string;
+        };
+        LinkDNSRR: {
+            /**
+             * @description The owner (FQDN with a trailing dot)
+             * @example amf.5gc.mnc001.mcc001.3gppnetwork.org.
+             */
+            name: string;
+            /**
+             * @description Presentation form; names are absolute (trailing dot)
+             * @example 203.0.113.8
+             */
+            rdata: string;
+            /**
+             * @description Why, in words, with the plan field it comes from
+             * @example AMF address (network.l3.nf_addresses.amf)
+             */
+            reason: string;
+            /**
+             * @description The stable ID of what made the record: nf.address, nf.ran-binding, nf.metrics, mme.gummei, amf.guami, epc.apn, epc.gw-alias, ims.delegation, epdg.name, local.record, zone.ns (the zone's name server and its glue), zone.child (a core zone inside a PLMN parent)
+             * @example nf.address
+             */
+            rule: string;
+            /**
+             * @description host-local: the address is a loopback (127.0.0.0/8, ::1), meaningful only on this core: answer it only to client_addresses
+             * @example global
+             * @enum {string}
+             */
+            scope: "global" | "host-local";
+            /**
+             * Format: int64
+             * @example 300
+             */
+            ttl: number;
+            /**
+             * @example A
+             * @enum {string}
+             */
+            type: "A" | "NS";
+        };
+        LinkDNSRecursion: {
+            /**
+             * @description The clients ACL BIND renders (dns.clients, then the UE pools of the DNNs that hand out BIND's address, then the ePDG)
+             * @example [
+             *       "198.51.100.128/25",
+             *       "10.45.0.0/24"
+             *     ]
+             */
+            clients: string[];
+            /** @description BIND recurses: for this host and the clients, or for this host only to follow the IMS delegation */
+            enabled: boolean;
+            /** @description The DNS servers each DNN hands its UEs */
+            ue_dns: components["schemas"]["LinkDNNServers"][];
+        };
+        LinkDNSSOA: {
+            /**
+             * Format: int64
+             * @example 604800
+             */
+            expire: number;
+            /**
+             * Format: int64
+             * @description The negative-caching TTL
+             * @example 300
+             */
+            minimum: number;
+            /** @example ns.5gc.mnc001.mcc001.3gppnetwork.org. */
+            mname: string;
+            /**
+             * Format: int64
+             * @example 3600
+             */
+            refresh: number;
+            /**
+             * Format: int64
+             * @example 900
+             */
+            retry: number;
+            /** @example hostmaster.5gc.mnc001.mcc001.3gppnetwork.org. */
+            rname: string;
+            /**
+             * Format: int64
+             * @description The manifest's revision: increases whenever any zone's content changes (this core's own BIND numbers its files YYYYMMDDnn)
+             * @example 7
+             */
+            serial: number;
+        };
+        LinkDNSService: {
+            /** @description NS delegations of the IMS zones to EasyIMS's DNS (as in the core manifest) */
+            delegations: components["schemas"]["LinkDelegation"][];
+            /**
+             * @description Addresses BIND listens on besides the loopback (127.0.0.1, ::1)
+             * @example [
+             *       "203.0.113.13"
+             *     ]
+             */
+            listen: string[];
+            /**
+             * @description local: this core's BIND serves the zones (always, for now); easydns: EasyDNS serves them (later)
+             * @example local
+             * @enum {string}
+             */
+            mode: "local" | "easydns";
+            recursion: components["schemas"]["LinkDNSRecursion"];
+        };
+        LinkDNSZone: {
+            /**
+             * @description The zone (no trailing dot)
+             * @example 5gc.mnc001.mcc001.3gppnetwork.org
+             */
+            name: string;
+            /**
+             * @description core-5gc and core-epc: the core's 3GPP zones; plmn-parent and plmn-pub-parent: the PLMN domains that delegate ims to EasyIMS; local: a zone of a local record
+             * @enum {string}
+             */
+            purpose: "core-5gc" | "core-epc" | "plmn-parent" | "plmn-pub-parent" | "local";
+            /** @description Every record the zone file holds (the SOA aside), in its order */
+            records: components["schemas"]["LinkDNSRR"][];
+            soa: components["schemas"]["LinkDNSSOA"];
+            /**
+             * Format: int64
+             * @description The zone's default TTL (seconds)
+             * @example 300
+             */
+            ttl: number;
+        };
         LinkDashboard: {
             title: string;
             url: string;
@@ -9094,6 +9376,17 @@ export interface components {
              */
             core_revision: number;
             core_status: components["schemas"]["LinkCoreStatus"];
+            /**
+             * @description EasyDNS link: the DNS manifest's ETag; empty for EasyIMS
+             * @example "d7-4e1f0a2b"
+             */
+            dns_etag: string;
+            /**
+             * Format: int64
+             * @description EasyDNS link: the DNS manifest's revision (GET /link/dns when it changed); null for EasyIMS
+             * @example 7
+             */
+            dns_revision: number | null;
             drift: components["schemas"]["LinkDrift"] | null;
             /**
              * Format: int64
@@ -17486,6 +17779,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LinkDevicesResult"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getLinkDNS: {
+        parameters: {
+            query?: {
+                /** @description Long poll: wait up to this many seconds for the revision to change (a core deployment wakes it at once); 0: answer at once */
+                wait?: number;
+            };
+            header?: {
+                /** @description The ETag of the DNS manifest held: 304 when unchanged (after wait, when given) */
+                "If-None-Match"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkDNSManifest"];
                 };
             };
             /** @description Error */

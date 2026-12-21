@@ -10250,6 +10250,625 @@
         ],
         "type": "object"
       },
+      "LinkDNNServers": {
+        "additionalProperties": false,
+        "properties": {
+          "dnn": {
+            "examples": [
+              "internet"
+            ],
+            "type": "string"
+          },
+          "servers": {
+            "examples": [
+              [
+                "203.0.113.13",
+                "9.9.9.9"
+              ]
+            ],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "dnn",
+          "servers"
+        ],
+        "type": "object"
+      },
+      "LinkDNSDNN": {
+        "additionalProperties": false,
+        "properties": {
+          "dns": {
+            "examples": [
+              [
+                "9.9.9.9"
+              ]
+            ],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "ipv4_pool": {
+            "examples": [
+              "10.45.0.0/24"
+            ],
+            "type": "string"
+          },
+          "ipv6_pool": {
+            "description": "Empty: the core hands out IPv4 only",
+            "examples": [
+              ""
+            ],
+            "type": "string"
+          },
+          "name": {
+            "examples": [
+              "internet"
+            ],
+            "type": "string"
+          },
+          "purpose": {
+            "description": "empty: data; ims: IMS signalling; ut: XCAP/Ut",
+            "enum": [
+              "",
+              "ims",
+              "ut"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "ipv4_pool",
+          "ipv6_pool",
+          "dns",
+          "purpose"
+        ],
+        "type": "object"
+      },
+      "LinkDNSFacts": {
+        "additionalProperties": false,
+        "properties": {
+          "dnns": {
+            "items": {
+              "$ref": "#/components/schemas/LinkDNSDNN"
+            },
+            "type": "array"
+          },
+          "ims": {
+            "$ref": "#/components/schemas/LinkDNSIMS"
+          },
+          "local_records": {
+            "description": "The plan's local records (dns.records)",
+            "items": {
+              "$ref": "#/components/schemas/CoreDNSRecord"
+            },
+            "type": "array"
+          },
+          "nfs": {
+            "description": "Every network function EasyOpen5GS knows, enabled or not",
+            "items": {
+              "$ref": "#/components/schemas/LinkDNSNF"
+            },
+            "type": "array"
+          },
+          "ran_bindings": {
+            "description": "The RAN-facing listeners (S1-MME, S1-U, N2, N3)",
+            "items": {
+              "$ref": "#/components/schemas/LinkDNSRANBinding"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "nfs",
+          "ran_bindings",
+          "dnns",
+          "ims",
+          "local_records"
+        ],
+        "type": "object"
+      },
+      "LinkDNSIMS": {
+        "additionalProperties": false,
+        "properties": {
+          "dns": {
+            "description": "EasyIMS's DNS server (the ims subdomain's delegation); empty while off",
+            "examples": [
+              "192.0.2.72"
+            ],
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "epdg": {
+            "description": "The ePDG's address (epdg.epc.mnc\u003cMNC\u003e.mcc\u003cMCC\u003e.pub.3gppnetwork.org); empty while off",
+            "examples": [
+              "192.0.2.50"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "enabled",
+          "dns",
+          "epdg"
+        ],
+        "type": "object"
+      },
+      "LinkDNSManifest": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/LinkDNSManifest.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "client_addresses": {
+            "description": "Every address this core may send DNS queries from (management, transit, the NF and DNS /32s, BGP peering, L2 bindings, the host's interfaces): a central server answers host-local records only to these",
+            "examples": [
+              [
+                "198.51.100.20",
+                "192.0.2.20",
+                "203.0.113.1"
+              ]
+            ],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "deployed": {
+            "description": "A core plan has been deployed. false: dns, zones, facts and client_addresses are empty (BIND serves nothing of the core yet)",
+            "type": "boolean"
+          },
+          "dns": {
+            "$ref": "#/components/schemas/LinkDNSService"
+          },
+          "domains": {
+            "$ref": "#/components/schemas/LinkCoreDomains"
+          },
+          "facts": {
+            "$ref": "#/components/schemas/LinkDNSFacts"
+          },
+          "generated_at": {
+            "examples": [
+              "2026-12-17T08:00:00Z"
+            ],
+            "type": "string"
+          },
+          "instance_id": {
+            "description": "This core's stable instance ID",
+            "examples": [
+              "8d0c5a8e-3c1e-4a8e-9a43-1f0d6f5b2c11"
+            ],
+            "type": "string"
+          },
+          "mode": {
+            "description": "The core's network mode",
+            "enum": [
+              "l2",
+              "l3"
+            ],
+            "type": "string"
+          },
+          "plmn": {
+            "$ref": "#/components/schemas/LinkPLMN"
+          },
+          "product": {
+            "$ref": "#/components/schemas/LinkDNSProduct"
+          },
+          "revision": {
+            "description": "Increases whenever the content changes (generated_at is not content); also every zone's SOA serial",
+            "examples": [
+              7
+            ],
+            "format": "int64",
+            "type": "integer"
+          },
+          "schema": {
+            "description": "The manifest's schema",
+            "examples": [
+              "easyopen5gs.dns/v1"
+            ],
+            "type": "string"
+          },
+          "zones": {
+            "description": "Exactly the zones BIND serves, in the order named.conf.local lists them",
+            "items": {
+              "$ref": "#/components/schemas/LinkDNSZone"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "schema",
+          "instance_id",
+          "revision",
+          "generated_at",
+          "product",
+          "deployed",
+          "mode",
+          "plmn",
+          "domains",
+          "dns",
+          "zones",
+          "facts",
+          "client_addresses"
+        ],
+        "type": "object"
+      },
+      "LinkDNSNF": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "description": "Where it listens (empty: none in the plan)",
+            "examples": [
+              "203.0.113.8"
+            ],
+            "type": "string"
+          },
+          "enabled": {
+            "description": "The core type runs it",
+            "type": "boolean"
+          },
+          "fqdn": {
+            "examples": [
+              "amf.5gc.mnc001.mcc001.3gppnetwork.org"
+            ],
+            "type": "string"
+          },
+          "nf": {
+            "examples": [
+              "amf"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "nf",
+          "fqdn",
+          "address",
+          "enabled"
+        ],
+        "type": "object"
+      },
+      "LinkDNSProduct": {
+        "additionalProperties": false,
+        "properties": {
+          "core_build": {
+            "$ref": "#/components/schemas/CoreBuildInfo"
+          },
+          "name": {
+            "examples": [
+              "EasyOpen5GS"
+            ],
+            "type": "string"
+          },
+          "version": {
+            "examples": [
+              "1.0.0"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "version",
+          "core_build"
+        ],
+        "type": "object"
+      },
+      "LinkDNSRANBinding": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "examples": [
+              "203.0.113.8"
+            ],
+            "type": "string"
+          },
+          "fqdn": {
+            "examples": [
+              "n2.amf.5gc.mnc001.mcc001.3gppnetwork.org"
+            ],
+            "type": "string"
+          },
+          "interface": {
+            "description": "S1-MME, S1-U, N2 or N3",
+            "examples": [
+              "N2"
+            ],
+            "type": "string"
+          },
+          "nf": {
+            "examples": [
+              "amf"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "nf",
+          "interface",
+          "fqdn",
+          "address"
+        ],
+        "type": "object"
+      },
+      "LinkDNSRR": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "description": "The owner (FQDN with a trailing dot)",
+            "examples": [
+              "amf.5gc.mnc001.mcc001.3gppnetwork.org."
+            ],
+            "type": "string"
+          },
+          "rdata": {
+            "description": "Presentation form; names are absolute (trailing dot)",
+            "examples": [
+              "203.0.113.8"
+            ],
+            "type": "string"
+          },
+          "reason": {
+            "description": "Why, in words, with the plan field it comes from",
+            "examples": [
+              "AMF address (network.l3.nf_addresses.amf)"
+            ],
+            "type": "string"
+          },
+          "rule": {
+            "description": "The stable ID of what made the record: nf.address, nf.ran-binding, nf.metrics, mme.gummei, amf.guami, epc.apn, epc.gw-alias, ims.delegation, epdg.name, local.record, zone.ns (the zone's name server and its glue), zone.child (a core zone inside a PLMN parent)",
+            "examples": [
+              "nf.address"
+            ],
+            "type": "string"
+          },
+          "scope": {
+            "description": "host-local: the address is a loopback (127.0.0.0/8, ::1), meaningful only on this core: answer it only to client_addresses",
+            "enum": [
+              "global",
+              "host-local"
+            ],
+            "examples": [
+              "global"
+            ],
+            "type": "string"
+          },
+          "ttl": {
+            "examples": [
+              300
+            ],
+            "format": "int64",
+            "type": "integer"
+          },
+          "type": {
+            "enum": [
+              "A",
+              "NS"
+            ],
+            "examples": [
+              "A"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "type",
+          "ttl",
+          "rdata",
+          "rule",
+          "reason",
+          "scope"
+        ],
+        "type": "object"
+      },
+      "LinkDNSRecursion": {
+        "additionalProperties": false,
+        "properties": {
+          "clients": {
+            "description": "The clients ACL BIND renders (dns.clients, then the UE pools of the DNNs that hand out BIND's address, then the ePDG)",
+            "examples": [
+              [
+                "198.51.100.128/25",
+                "10.45.0.0/24"
+              ]
+            ],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "enabled": {
+            "description": "BIND recurses: for this host and the clients, or for this host only to follow the IMS delegation",
+            "type": "boolean"
+          },
+          "ue_dns": {
+            "description": "The DNS servers each DNN hands its UEs",
+            "items": {
+              "$ref": "#/components/schemas/LinkDNNServers"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "enabled",
+          "clients",
+          "ue_dns"
+        ],
+        "type": "object"
+      },
+      "LinkDNSSOA": {
+        "additionalProperties": false,
+        "properties": {
+          "expire": {
+            "examples": [
+              604800
+            ],
+            "format": "int64",
+            "type": "integer"
+          },
+          "minimum": {
+            "description": "The negative-caching TTL",
+            "examples": [
+              300
+            ],
+            "format": "int64",
+            "type": "integer"
+          },
+          "mname": {
+            "examples": [
+              "ns.5gc.mnc001.mcc001.3gppnetwork.org."
+            ],
+            "type": "string"
+          },
+          "refresh": {
+            "examples": [
+              3600
+            ],
+            "format": "int64",
+            "type": "integer"
+          },
+          "retry": {
+            "examples": [
+              900
+            ],
+            "format": "int64",
+            "type": "integer"
+          },
+          "rname": {
+            "examples": [
+              "hostmaster.5gc.mnc001.mcc001.3gppnetwork.org."
+            ],
+            "type": "string"
+          },
+          "serial": {
+            "description": "The manifest's revision: increases whenever any zone's content changes (this core's own BIND numbers its files YYYYMMDDnn)",
+            "examples": [
+              7
+            ],
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "mname",
+          "rname",
+          "refresh",
+          "retry",
+          "expire",
+          "minimum",
+          "serial"
+        ],
+        "type": "object"
+      },
+      "LinkDNSService": {
+        "additionalProperties": false,
+        "properties": {
+          "delegations": {
+            "description": "NS delegations of the IMS zones to EasyIMS's DNS (as in the core manifest)",
+            "items": {
+              "$ref": "#/components/schemas/LinkDelegation"
+            },
+            "type": "array"
+          },
+          "listen": {
+            "description": "Addresses BIND listens on besides the loopback (127.0.0.1, ::1)",
+            "examples": [
+              [
+                "203.0.113.13"
+              ]
+            ],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "mode": {
+            "description": "local: this core's BIND serves the zones (always, for now); easydns: EasyDNS serves them (later)",
+            "enum": [
+              "local",
+              "easydns"
+            ],
+            "examples": [
+              "local"
+            ],
+            "type": "string"
+          },
+          "recursion": {
+            "$ref": "#/components/schemas/LinkDNSRecursion"
+          }
+        },
+        "required": [
+          "mode",
+          "listen",
+          "recursion",
+          "delegations"
+        ],
+        "type": "object"
+      },
+      "LinkDNSZone": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "description": "The zone (no trailing dot)",
+            "examples": [
+              "5gc.mnc001.mcc001.3gppnetwork.org"
+            ],
+            "type": "string"
+          },
+          "purpose": {
+            "description": "core-5gc and core-epc: the core's 3GPP zones; plmn-parent and plmn-pub-parent: the PLMN domains that delegate ims to EasyIMS; local: a zone of a local record",
+            "enum": [
+              "core-5gc",
+              "core-epc",
+              "plmn-parent",
+              "plmn-pub-parent",
+              "local"
+            ],
+            "type": "string"
+          },
+          "records": {
+            "description": "Every record the zone file holds (the SOA aside), in its order",
+            "items": {
+              "$ref": "#/components/schemas/LinkDNSRR"
+            },
+            "type": "array"
+          },
+          "soa": {
+            "$ref": "#/components/schemas/LinkDNSSOA"
+          },
+          "ttl": {
+            "description": "The zone's default TTL (seconds)",
+            "examples": [
+              300
+            ],
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "purpose",
+          "ttl",
+          "soa",
+          "records"
+        ],
+        "type": "object"
+      },
       "LinkDashboard": {
         "additionalProperties": false,
         "properties": {
@@ -12639,6 +13258,24 @@
           "core_status": {
             "$ref": "#/components/schemas/LinkCoreStatus"
           },
+          "dns_etag": {
+            "description": "EasyDNS link: the DNS manifest's ETag; empty for EasyIMS",
+            "examples": [
+              "\"d7-4e1f0a2b\""
+            ],
+            "type": "string"
+          },
+          "dns_revision": {
+            "description": "EasyDNS link: the DNS manifest's revision (GET /link/dns when it changed); null for EasyIMS",
+            "examples": [
+              7
+            ],
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "drift": {
             "anyOf": [
               {
@@ -12735,6 +13372,8 @@
           "peer_kind",
           "core_revision",
           "core_etag",
+          "dns_revision",
+          "dns_etag",
           "intent_revision",
           "intent_applied_revision",
           "pending_changes",
@@ -29537,6 +30176,75 @@
           "link"
         ],
         "x-permission": "link.peer"
+      }
+    },
+    "/link/dns": {
+      "get": {
+        "description": "The EasyDNS link token (dns.read) or a session with config.read. From the plan in force (what BIND serves), never a draft: deployed=false and no zones before the first deployment. The zones in named.conf.local's order, each with its SOA and every record of its zone file (FQDNs absolute, the rule that made it, the plan field in reason, scope host-local for loopback addresses), BIND's listen addresses, recursion clients, UE DNS and IMS delegations, the plan facts (NFs, RAN bindings, DNNs, IMS, local records) and client_addresses (where the core asks from). revision (also the SOA serial) increases whenever the content changes. If-None-Match with the ETag answers 304. wait=N (0-60 s) long-polls: the answer comes as soon as the revision differs from If-None-Match's (or from the current one without it), else after N seconds (304 when If-None-Match still matches). The EasyIMS link's token gets 403 link.scope_missing.",
+        "operationId": "getLinkDNS",
+        "parameters": [
+          {
+            "description": "The ETag of the DNS manifest held: 304 when unchanged (after wait, when given)",
+            "in": "header",
+            "name": "If-None-Match",
+            "schema": {
+              "description": "The ETag of the DNS manifest held: 304 when unchanged (after wait, when given)",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Long poll: wait up to this many seconds for the revision to change (a core deployment wakes it at once); 0: answer at once",
+            "explode": false,
+            "in": "query",
+            "name": "wait",
+            "schema": {
+              "description": "Long poll: wait up to this many seconds for the revision to change (a core deployment wakes it at once); 0: answer at once",
+              "examples": [
+                30
+              ],
+              "format": "int64",
+              "maximum": 60,
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkDNSManifest"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "description": "\"d\u003crevision\u003e-\u003chash\u003e\"",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The DNS manifest: every zone and record the core's BIND serves (EasyDNS)",
+        "tags": [
+          "link"
+        ],
+        "x-permission": "",
+        "x-permission-conditional": "config.read dns.read link.peer"
       }
     },
     "/link/heartbeat": {

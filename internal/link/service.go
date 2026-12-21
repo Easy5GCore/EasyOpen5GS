@@ -110,6 +110,9 @@ type Deps struct {
 	Now func() time.Time
 	// Poll is how often a running change's job is read (default 1 s).
 	Poll time.Duration
+	// DNSPoll is how often a DNS manifest long poll looks again besides
+	// CoreChanged (default 5 s).
+	DNSPoll time.Duration
 }
 
 // Service is the core side of the link.
@@ -122,6 +125,9 @@ type Service struct {
 
 	wmu      sync.Mutex
 	watching map[string]bool
+
+	cmu     sync.Mutex
+	changed chan struct{} // closed by CoreChanged
 }
 
 // New returns the link service.
@@ -134,6 +140,9 @@ func New(d Deps) *Service {
 	}
 	if d.Poll == 0 {
 		d.Poll = time.Second
+	}
+	if d.DNSPoll == 0 {
+		d.DNSPoll = 5 * time.Second
 	}
 	return &Service{d: d, limiters: map[string]*rate.Limiter{}, watching: map[string]bool{}}
 }

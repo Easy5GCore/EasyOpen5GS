@@ -144,6 +144,8 @@ type Store interface {
 	// BumpManifest records the core manifest's content hash and returns
 	// its revision (increased when the hash changed).
 	BumpManifest(ctx context.Context, hash string) (int64, error)
+	// BumpDNSManifest does the same for the DNS manifest (GET /link/dns).
+	BumpDNSManifest(ctx context.Context, hash string) (int64, error)
 }
 
 // Peer kinds: the appliances that pair with this core.
@@ -394,6 +396,17 @@ type manifestRev struct {
 
 // BumpManifest implements Store (app_settings link.manifest_revision).
 func (s SQLStore) BumpManifest(ctx context.Context, hash string) (int64, error) {
+	return s.bump(ctx, "link.manifest_revision", hash)
+}
+
+// BumpDNSManifest implements Store (app_settings link.dns_manifest_revision).
+func (s SQLStore) BumpDNSManifest(ctx context.Context, hash string) (int64, error) {
+	return s.bump(ctx, "link.dns_manifest_revision", hash)
+}
+
+// bump records a content hash under an app setting and returns the
+// revision (increased when the hash changed).
+func (s SQLStore) bump(ctx context.Context, name, hash string) (int64, error) {
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, err
@@ -401,7 +414,7 @@ func (s SQLStore) BumpManifest(ctx context.Context, hash string) (int64, error) 
 	defer func() { _ = tx.Rollback() }()
 	var raw string
 	var cur manifestRev
-	err = tx.QueryRowContext(ctx, `SELECT value FROM app_settings WHERE name = 'link.manifest_revision' FOR UPDATE`).Scan(&raw)
+	err = tx.QueryRowContext(ctx, `SELECT value FROM app_settings WHERE name = ? FOR UPDATE`, name).Scan(&raw)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return 0, err
 	}
@@ -414,8 +427,8 @@ func (s SQLStore) BumpManifest(ctx context.Context, hash string) (int64, error) 
 	cur.Hash = hash
 	cur.Revision++
 	b, _ := json.Marshal(cur)
-	if _, err := tx.ExecContext(ctx, `INSERT INTO app_settings (name, value) VALUES ('link.manifest_revision', ?)
-		ON DUPLICATE KEY UPDATE value = VALUES(value)`, string(b)); err != nil {
+	if _, err := tx.ExecContext(ctx, `INSERT INTO app_settings (name, value) VALUES (?, ?)
+		ON DUPLICATE KEY UPDATE value = VALUES(value)`, name, string(b)); err != nil {
 		return 0, err
 	}
 	return cur.Revision, tx.Commit()
@@ -428,6 +441,7 @@ type MemStore struct {
 	mu       sync.Mutex
 	instance string
 	mrev     manifestRev
+	drev     manifestRev
 	links    map[string]Link
 	codes    []PairingCode
 	changes  map[string]ChangeRec
@@ -613,4 +627,15 @@ func (m *MemStore) BumpManifest(_ context.Context, hash string) (int64, error) {
 		m.mrev.Revision++
 	}
 	return m.mrev.Revision, nil
+}
+
+// BumpDNSManifest implements Store.
+func (m *MemStore) BumpDNSManifest(_ context.Context, hash string) (int64, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.drev.Hash != hash {
+		m.drev.Hash = hash
+		m.drev.Revision++
+	}
+	return m.drev.Revision, nil
 }

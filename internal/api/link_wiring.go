@@ -110,5 +110,6 @@ func NewLink(d Deps) *link.Service {
 	}
 	svc := link.New(ld)
 	d.Core.SetIMSOwner(svc.Owner)
+	d.Core.SetOnSave(svc.CoreChanged)
 	return svc
 }

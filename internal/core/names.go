@@ -298,28 +298,16 @@ func renderZone(s Site, zone string, recs []NameRecord) string {
 	b.WriteString("; the next core deployment merges them into its new rendering.\n")
 	fmt.Fprintf(&b, "$ORIGIN %s.\n$TTL %d\n", zone, dnsTTL)
 	fmt.Fprintf(&b, "@ IN SOA ns.%s. hostmaster.%s. (\n", zone, zone)
-	fmt.Fprintf(&b, "\t1 %s\n\t3600 ; refresh\n\t900 ; retry\n\t604800 ; expire\n\t300 ) ; negative TTL\n\n", serialMarker)
-	rr("@", "NS", "ns")
-	rr("ns", "A", dnsListen)
-	b.WriteString("\n")
-	if isParentZone(s, zone) {
-		rr("ims", "NS", "ns.ims")
-		rr("ns.ims", "A", imsForwarder(s))
-		for _, c := range zones(s) {
-			if c != zone && strings.HasSuffix(c, "."+zone) && !isParentZone(s, c) {
-				rr(strings.TrimSuffix(c, "."+zone), "NS", "ns")
-			}
+	fmt.Fprintf(&b, "\t1 %s\n\t%d ; refresh\n\t%d ; retry\n\t%d ; expire\n\t%d ) ; negative TTL\n\n", serialMarker,
+		soaRefresh, soaRetry, soaExpire, soaMinimum)
+	// The records come from zoneRRs (zonerecords.go), which the DNS
+	// manifest reads too.
+	for i, r := range zoneRRs(s, zone, recs) {
+		rr(r.Owner, r.Type, r.Data)
+		if i == 1 {
+			// A blank line after the name server and its glue.
+			b.WriteString("\n")
 		}
-	}
-	for _, r := range recs {
-		if r.Zone != zone {
-			continue
-		}
-		owner := strings.TrimSuffix(r.Name, "."+zone)
-		if r.Name == zone {
-			owner = "@"
-		}
-		rr(owner, "A", r.Address)
 	}
 	return b.String()
 }

@@ -183,11 +183,12 @@ func TestPeerKindIsolation(t *testing.T) {
 	for _, c := range st.Checks {
 		ids = append(ids, c.ID)
 	}
-	if st.LinkState != LinkLinked || st.PeerKind != PeerEasyDNS || !slices.Equal(ids, []string{"core.deployed", "time.skew"}) {
-		t.Errorf("easydns status %s %s checks %v", st.LinkState, st.PeerKind, ids)
+	if st.LinkState != LinkLinked || st.PeerKind != PeerEasyDNS || st.DNSRevision == nil || st.DNSETag == "" ||
+		!slices.Equal(ids, []string{"core.deployed", "dns.manifest", "time.skew"}) {
+		t.Errorf("easydns status %s %s rev %v etag %q checks %v", st.LinkState, st.PeerKind, st.DNSRevision, st.DNSETag, ids)
 	}
-	if st, _ := r.svc.Status(ctx, r.linkOf(t, PeerEasyIMS)); st.PeerKind != PeerEasyIMS {
-		t.Errorf("easyims status kind %s", st.PeerKind)
+	if st, _ := r.svc.Status(ctx, r.linkOf(t, PeerEasyIMS)); st.PeerKind != PeerEasyIMS || st.DNSRevision != nil {
+		t.Errorf("easyims status kind %s dns revision %v", st.PeerKind, st.DNSRevision)
 	}
 	// Rotating the EasyDNS token keeps its scopes.
 	if _, err := r.svc.RotateToken(ctx, dns); err != nil {
