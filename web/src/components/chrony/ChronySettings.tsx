@@ -54,6 +54,7 @@ import {
   Textarea,
   Tip,
 } from "@/components/ui";
+import { StaleDraftBanner } from "@/components/config/StaleDraft";
 
 /** Doc shows a manual text: the first paragraph, the rest on demand. */
 function Doc({ text, className }: { text?: string | null; className?: string }) {
@@ -612,8 +613,9 @@ export function ChronySettingsPanel({ canWrite, canAdvanced, busy }: { canWrite:
   const [editing, setEditing] = useState<Target>();
   const [removing, setRemoving] = useState<ConfEntry>();
 
-  const saved = (c: ChronyConfig) => {
-    qc.setQueryData(["chrony-config"], c);
+  const saved = (c: ChronyConfig | undefined) => {
+    if (c) qc.setQueryData(["chrony-config"], c);
+    else qc.invalidateQueries({ queryKey: ["chrony-config"] });
     qc.invalidateQueries({ queryKey: ["component", "chrony"] });
     qc.invalidateQueries({ queryKey: ["components"] });
     qc.invalidateQueries({ queryKey: ["file", "chrony"] });
@@ -663,7 +665,7 @@ export function ChronySettingsPanel({ canWrite, canAdvanced, busy }: { canWrite:
               {c.ntp.address ? (
                 <>
                   The core plan serves NTP at <span className="mono">{c.ntp.address}</span>
-                  {c.ntp.mode === "l3" ? " (its own /32, advertised over OSPF)" : " (an address on the RAN-facing interface)"}; the firewall opens UDP 123 there. Its <span className="mono">allow</span> line is in{" "}
+                  {c.ntp.mode === "l3" ? " (its own /32, advertised over OSPF)" : " (an address on the RAN-facing interface)"}; the firewall opens UDP 123 there (and TCP 4460 for NTS). Its <span className="mono">allow</span> line is in{" "}
                   <span className="mono">{shortPath(c.ntp.file)}</span>, which the core deployment writes: narrow who is served with allow and deny lines here (they go to{" "}
                   <span className="mono">{shortPath(sp.own_conf)}</span>, read after it, so they win for the same network).
                 </>
@@ -675,6 +677,14 @@ export function ChronySettingsPanel({ canWrite, canAdvanced, busy }: { canWrite:
               {c.ntp.address && c.ntp.draft !== c.ntp.address && <> The saved plan changes it to <span className="mono">{c.ntp.draft || "none"}</span> at the next deployment.</>}
             </Callout>
           )}
+          {(c.stale ?? []).map((p) => (
+            <div key={p} className="overflow-hidden rounded-md border border-warn/30">
+              <p className="bg-warn-soft px-4 pt-1.5 text-[12.5px] font-medium text-warn">
+                {shortPath(p)}: shown as the draft has it, without the hand edit made to the live file since.
+              </p>
+              <StaleDraftBanner component="chrony" path={p} canWrite={canWrite} onDone={() => saved(undefined)} />
+            </div>
+          ))}
           {c.draft.length > 0 && (
             <Callout tone="warn">
               The draft changes {c.draft.map(shortPath).join(", ")}: what you see is the configuration once it is applied. Review & apply (below) shows the diff; chronyd checks the files before they are applied.

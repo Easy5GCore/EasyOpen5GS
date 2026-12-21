@@ -5571,6 +5571,8 @@ export interface components {
             external?: string[];
             files: components["schemas"]["ConfFile"][];
             ntp: components["schemas"]["ChronyNTP"];
+            /** @description Draft files whose live file changed (a hand edit) on a line the draft also changes: shown as the draft has them, without that edit; Review & apply asks per line (the live line is the default), or rebase or discard the draft */
+            stale: string[];
         };
         ChronyDirectiveDoc: {
             alias?: string;

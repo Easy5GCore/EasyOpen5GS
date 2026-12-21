@@ -69,7 +69,12 @@ type ChronyNTP struct {
 type ChronyConfigView struct {
 	chronyconf.Config
 	// Draft lists the files the draft changes.
-	Draft []string  `json:"draft"`
+	Draft []string `json:"draft"`
+	// Stale lists the draft's files whose live file changed outside the
+	// draft (a hand edit) on a line the draft changes too: the view shows
+	// the draft's copy of them, without that edit, until the draft is
+	// rebased, discarded, or applied with an answer per line.
+	Stale []string  `json:"stale" doc:"Draft files whose live file changed (a hand edit) on a line the draft also changes: shown as the draft has them, without that edit; Review & apply asks per line (the live line is the default), or rebase or discard the draft"`
 	NTP   ChronyNTP `json:"ntp"`
 }
 
@@ -149,7 +154,7 @@ func (s *Server) registerChrony() {
 				return nil, huma.Error422UnprocessableEntity(err.Error(), details...)
 			case errors.Is(err, chronyconf.ErrConflict):
 				release()
-				return nil, huma.Error409Conflict(err.Error() + ": reload the page")
+				return nil, huma.Error409Conflict(err.Error())
 			case err != nil:
 				release()
 				return nil, huma.Error422UnprocessableEntity(err.Error())
@@ -311,20 +316,34 @@ func (s *Server) ntsErr(err error) error {
 // (a file it deletes left out), else the live file. draft lists the files
 // the draft changes.
 func (s *Server) chronyFiles(ctx context.Context) (files map[string]string, draft []string, err error) {
+	files, draft, _, err = s.chronyFilesStale(ctx)
+	return files, draft, err
+}
+
+// chronyFilesStale is chronyFiles with the draft files that clash with a
+// hand edit of their live file (the engine merges the others onto it).
+func (s *Server) chronyFilesStale(ctx context.Context) (files map[string]string, draft, stale []string, err error) {
 	eng := s.d.Config2
 	mfs, err := eng.Files(ctx, chronyComponent)
 	if err != nil {
-		return nil, nil, s.configErr(err)
+		return nil, nil, nil, s.configErr(err)
 	}
 	d, err := eng.GetDraft(ctx, chronyComponent)
 	if err != nil {
-		return nil, nil, s.configErr(err)
+		return nil, nil, nil, s.configErr(err)
 	}
 	files = map[string]string{}
+	stale = []string{}
 	for _, mf := range mfs {
+		if mf.DraftStale {
+			stale = append(stale, mf.Path)
+		}
+		if !mf.Exists {
+			continue // created by the draft: its content is below
+		}
 		fc, err := eng.File(ctx, chronyComponent, mf.Path)
 		if err != nil {
-			return nil, nil, s.configErr(err)
+			return nil, nil, nil, s.configErr(err)
 		}
 		files[mf.Path] = fc.Live
 	}
@@ -339,15 +358,16 @@ func (s *Server) chronyFiles(ctx context.Context) (files map[string]string, draf
 		}
 	}
 	slices.Sort(draft)
-	return files, draft, nil
+	slices.Sort(stale)
+	return files, draft, stale, nil
 }
 
 func (s *Server) chronyConfig(ctx context.Context) (ChronyConfigView, error) {
-	files, draft, err := s.chronyFiles(ctx)
+	files, draft, stale, err := s.chronyFilesStale(ctx)
 	if err != nil {
 		return ChronyConfigView{}, err
 	}
-	v := ChronyConfigView{Config: chronyconf.Read(files), Draft: draft, NTP: ChronyNTP{File: chronyconf.NTPRoleFile}}
+	v := ChronyConfigView{Config: chronyconf.Read(files), Draft: draft, Stale: stale, NTP: ChronyNTP{File: chronyconf.NTPRoleFile}}
 	if v.Draft == nil {
 		v.Draft = []string{}
 	}

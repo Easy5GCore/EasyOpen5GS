@@ -2277,10 +2277,18 @@
           },
           "ntp": {
             "$ref": "#/components/schemas/ChronyNTP"
+          },
+          "stale": {
+            "description": "Draft files whose live file changed (a hand edit) on a line the draft also changes: shown as the draft has them, without that edit; Review \u0026 apply asks per line (the live line is the default), or rebase or discard the draft",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           }
         },
         "required": [
           "draft",
+          "stale",
           "ntp",
           "files",
           "entries"
