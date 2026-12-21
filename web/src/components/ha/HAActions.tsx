@@ -178,7 +178,8 @@ export function HAActions({ status, maintenanceReason, onReplace }: { status: HA
           <Empty title="No archive">This node has not been re-seeded. Archives are taken on the node that is re-seeded (the standby).</Empty>
         ) : (
           <div className="overflow-x-auto">
-            <Table>
+            {/* Wide enough to read on a phone: it scrolls sideways instead of squeezing the reason into a tall column. */}
+            <Table className="min-w-[46rem]">
               <thead>
                 <tr>
                   <Th>Taken</Th>
@@ -192,7 +193,14 @@ export function HAActions({ status, maintenanceReason, onReplace }: { status: HA
                 {archives.data!.archives.map((a) => (
                   <tr key={a.name}>
                     <Td>{fmtTime(a.at)}</Td>
-                    <Td>{a.kind || "data"}</Td>
+                    <Td>
+                      {a.kind || "data"}
+                      {a.unfinished && (
+                        <Badge tone="warn" className="ml-1.5">
+                          unfinished
+                        </Badge>
+                      )}
+                    </Td>
                     <Td>{a.reason || "—"}</Td>
                     <Td>{fmtBytes(a.bytes)}</Td>
                     <Td className="mono text-[12px]">{a.path}</Td>
