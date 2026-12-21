@@ -6735,6 +6735,10 @@
             "format": "int64",
             "type": "integer"
           },
+          "kind": {
+            "description": "data (a re-seed replaced the data; the newest three are kept), dissolve or leave (the identity and keys taken off the node; kept)",
+            "type": "string"
+          },
           "name": {
             "type": "string"
           },
@@ -6747,6 +6751,7 @@
         },
         "required": [
           "name",
+          "kind",
           "path",
           "at",
           "reason",
@@ -7704,8 +7709,21 @@
             "description": "True when this host is one node of a high-availability pair (it has a node identity). A single node answers false and the rest is empty.",
             "type": "boolean"
           },
+          "peer_lost": {
+            "description": "True when this node's controller hears its peer on neither heartbeat path (false when the status is stale).",
+            "type": "boolean"
+          },
           "peer_management": {
             "description": "The other node's management address (its web UI and API), where the active node is when this one is standby.",
+            "type": "string"
+          },
+          "peer_silent_seconds": {
+            "description": "Seconds since this node's controller last heard its peer on either path; absent when it never did since it started, or the status is stale.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "peer_wireguard_key": {
+            "description": "The WireGuard public key this node accepts from its peer (public; never the private key). A node that leaves the pair compares it with its own: another key means this node replaced it.",
             "type": "string"
           },
           "role": {
@@ -7724,7 +7742,8 @@
           "node",
           "role",
           "term",
-          "peer_management"
+          "peer_management",
+          "peer_lost"
         ],
         "type": "object"
       },

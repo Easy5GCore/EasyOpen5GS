@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/Easy5GCore/EasyOpen5GS/internal/appconfig"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/audit"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/ha"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/hactl"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/hadb"
@@ -45,7 +46,9 @@ const haUsage = `easyopen5gs-agent ha: high availability (run as root)
                                        successor needed; the service stops when none takes over)
   easyopen5gs-agent ha reseed          re-seed the standby: it archives its data, then the
                                        active node rebuilds it (run on either node)
-  easyopen5gs-agent ha archives        list the data archives taken before re-seeds
+  easyopen5gs-agent ha archives        list what this node set aside: the data archives taken
+                                       before re-seeds, and the identity and keys a dissolve
+                                       or a leave took off it
   easyopen5gs-agent ha transit-bfd --enable|--disable
                                        OSPF BFD on this node's transit interface (both nodes)
   easyopen5gs-agent ha replace --peer-wireguard-key KEY [--peer-hostname H]
@@ -53,8 +56,15 @@ const haUsage = `easyopen5gs-agent ha: high availability (run as root)
                                        the failed peer; then ha bundle here and ha join there
   easyopen5gs-agent ha dissolve        (active node, peer gone) turn this node back into a
                                        single node that keeps serving
+  easyopen5gs-agent ha leave [--force] [--yes]
+                                       (a node that is not active) take this node out of its
+                                       pair: after the other node dissolved the pair or
+                                       replaced this node; --force when the other node is
+                                       silent or reports this node lost (then Replace this
+                                       node from it). Serves nothing afterwards; offers a
+                                       join code again
 
-Pairing commands, replace, dissolve and transit-bfd take --dry-run: they change
+Pairing commands, replace, dissolve, leave and transit-bfd take --dry-run: they change
 nothing and print every step.
 promote and release are root's, audited in the controller's log.
 Order: ha keygen on node b; ha adopt on node a (with node b's public key);
@@ -81,7 +91,7 @@ func haPairCommand(ctx context.Context, sub string, args []string) error {
 	cfgPath := fs.String("config", "", "configuration file")
 	var id idFlags
 	var out, bundlePath, upstream, peerKey, peerHost string
-	var yes, replace, enable, disable bool
+	var yes, replace, enable, disable, force bool
 	switch sub {
 	case "keygen", "render":
 	case "init", "adopt":
@@ -103,6 +113,9 @@ func haPairCommand(ctx context.Context, sub string, args []string) error {
 		fs.BoolVar(&replace, "replace", false, "replace an existing, different node identity")
 	case "dissolve":
 		fs.BoolVar(&yes, "yes", false, "dissolve without asking (the node keeps serving as a single node)")
+	case "leave":
+		fs.BoolVar(&yes, "yes", false, "leave without asking")
+		fs.BoolVar(&force, "force", false, "leave although the peer is silent, or reports this node lost (this node is the failed one); never while the peer still hears it")
 	case "replace":
 		fs.StringVar(&peerKey, "peer-wireguard-key", "", "the replacement node's WireGuard public key (ha keygen on it)")
 		fs.StringVar(&peerHost, "peer-hostname", "", "the replacement node's host name (default: the failed node's)")
@@ -127,7 +140,7 @@ func haPairCommand(ctx context.Context, sub string, args []string) error {
 		cfg = appconfig.Defaults()
 	}
 	log := logging.New(logging.Options{Level: logging.ParseLevel(cfg.Log.Level), JSON: cfg.Log.JSON})
-	env := hapair.NewEnv(os.Stdout, *dry, func(n hanode.Node) hapair.DataSetup { return hadb.New(n, hadb.Deps{Log: log}) }, kekStore(cfg))
+	env := newHAEnv(cfg, log, os.Stdout, *dry)
 
 	switch sub {
 	case "keygen":
@@ -190,6 +203,29 @@ func haPairCommand(ctx context.Context, sub string, args []string) error {
 			}
 		}
 		return env.Dissolve(ctx)
+	case "leave":
+		if !*dry && !yes {
+			q := "Take this node out of its pair? It stops being the standby and serves nothing until it is paired again."
+			if force {
+				q = "Force this node out of its pair? The other node is left with no standby and, when it returns, runs alone."
+			}
+			if !confirm(q) {
+				return errors.New("cancelled")
+			}
+		}
+		err := env.Leave(ctx, hapair.LeaveInput{Force: force})
+		if !*dry {
+			e := audit.Entry{Actor: audit.Actor{Type: "agent", Name: "root (easyopen5gs-agent ha leave)"}, Action: "ha.leave", TargetType: "ha",
+				Result: audit.ResultSuccess, Details: map[string]any{"force": force, "via": "cli"}}
+			if err != nil {
+				e.Result, e.Error = audit.ResultFailure, err.Error()
+			}
+			if aerr := audit.AppendSpool(audit.SpoolPath(cfg.StateDir), time.Now(), e); aerr != nil {
+				log.Warn("audit spool", "err", aerr)
+			}
+			log.Info("audit", "action", e.Action, "result", e.Result, "actor", e.Actor.Name, "error", e.Error)
+		}
+		return err
 	case "replace":
 		return env.ReplacePeer(ctx, hapair.ReplaceInput{PeerWireGuardKey: strings.TrimSpace(peerKey), PeerHostname: peerHost})
 	case "transit-bfd":
@@ -205,8 +241,26 @@ func haPairCommand(ctx context.Context, sub string, args []string) error {
 // web UI's pairing and HA operations).
 func haPairEnv(cfg appconfig.Config, log *slog.Logger) func(out io.Writer, dry bool) *hapair.Env {
 	return func(out io.Writer, dry bool) *hapair.Env {
-		return hapair.NewEnv(out, dry, func(n hanode.Node) hapair.DataSetup { return hadb.New(n, hadb.Deps{Log: log}) }, kekStore(cfg))
+		return newHAEnv(cfg, log, out, dry)
 	}
+}
+
+// newHAEnv is the host's pairing environment; the peer's web UI is on this
+// node's port.
+func newHAEnv(cfg appconfig.Config, log *slog.Logger, out io.Writer, dry bool) *hapair.Env {
+	env := hapair.NewEnv(out, dry, func(n hanode.Node) hapair.DataSetup { return hadb.New(n, hadb.Deps{Log: log}) }, kekStore(cfg))
+	env.PeerRole = hapair.HTTPPeerRole(webPort(cfg))
+	return env
+}
+
+// webPort is the web UI's port from the configuration (8443 by default).
+func webPort(cfg appconfig.Config) uint16 {
+	if _, p, err := net.SplitHostPort(cfg.HTTP.Listen); err == nil {
+		if n, err := strconv.ParseUint(p, 10, 16); err == nil && n > 0 {
+			return uint16(n)
+		}
+	}
+	return hapair.DefaultWebPort
 }
 
 // haReseed asks the controller for the operator's re-seed of the standby.
@@ -238,11 +292,11 @@ func haArchives(args []string) error {
 		return err
 	}
 	if len(as) == 0 {
-		fmt.Println("no archive (" + hadb.ArchiveDir + ")")
+		fmt.Println("no archive (" + hadb.ArchiveDir + ", " + hapair.DissolvedDir + ", " + hapair.LeftDir + ")")
 		return nil
 	}
 	for _, a := range as {
-		fmt.Printf("%s  %8.1f MB  %s\n    %s\n", a.At.Format(time.RFC3339), float64(a.Bytes)/1e6, a.Path, orDash(a.Reason))
+		fmt.Printf("%s  %-8s  %8.1f MB  %s\n    %s\n", a.At.Format(time.RFC3339), a.Kind, float64(a.Bytes)/1e6, a.Path, orDash(a.Reason))
 	}
 	return nil
 }

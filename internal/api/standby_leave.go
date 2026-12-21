@@ -1,0 +1,227 @@
+package api
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"mime"
+	"net"
+	"net/http"
+	"net/url"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+
+	"github.com/Easy5GCore/EasyOpen5GS/internal/agentapi"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/audit"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/auth"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/hajoin"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/hapair"
+)
+
+// Leave the pair on a standby node's page. The standby has no sessions (its
+// MariaDB is a read-only replica), so the request carries the
+// administrator's credentials, checked against the replica with the
+// sign-in's rules (auth.StandbyCheck), and a CSRF token from GET
+// /api/v1/ha/leave/token (single use, ten minutes) in X-CSRF-Token, like
+// every state-changing call of the API. The leave itself is the agent's
+// (easyopen5gs-agent ha leave). Both the leave and a failed credential
+// check are audited (ha.leave, ha.leave.auth_failed) to the journal and to
+// the audit spool, which the API imports into the audit log once the node
+// can write its database (after the leave, as a single node).
+
+// Paths of the standby's Leave the pair.
+const (
+	PathLeaveToken = "/api/v1/ha/leave/token"
+	PathLeave      = "/api/v1/ha/leave"
+	// LeaveForcePhrase is the typed confirmation of a forced leave.
+	LeaveForcePhrase = "leave the pair"
+)
+
+// standbyLeaveInput is POST /api/v1/ha/leave.
+type standbyLeaveInput struct {
+	Username string `json:"username"`
+	Password string `json:"password"`
+	Code     string `json:"code"`
+	// Force: leave although the peer is silent or reports this node lost;
+	// needs Confirm = LeaveForcePhrase.
+	Force   bool   `json:"force"`
+	Confirm string `json:"confirm"`
+	DryRun  bool   `json:"dry_run"`
+}
+
+// standbyLeaveResult is its answer.
+type standbyLeaveResult struct {
+	Progress hajoin.Progress `json:"progress"`
+	// NeedsForce: the leave was refused because the peer is silent or
+	// reports this node lost; only a forced leave may run.
+	NeedsForce bool `json:"needs_force"`
+}
+
+// standbyTokens are the CSRF tokens the standby issued.
+type standbyTokens struct {
+	mu     sync.Mutex
+	tokens map[string]time.Time // token -> expiry
+}
+
+const (
+	leaveTokenTTL = 10 * time.Minute
+	leaveTokenMax = 256
+)
+
+func (t *standbyTokens) issue(now time.Time) (string, error) {
+	var b [32]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return "", err
+	}
+	tok := hex.EncodeToString(b[:])
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.tokens == nil {
+		t.tokens = map[string]time.Time{}
+	}
+	for k, exp := range t.tokens {
+		if !exp.After(now) {
+			delete(t.tokens, k)
+		}
+	}
+	if len(t.tokens) >= leaveTokenMax {
+		var oldest string
+		for k, exp := range t.tokens {
+			if oldest == "" || exp.Before(t.tokens[oldest]) {
+				oldest = k
+			}
+		}
+		delete(t.tokens, oldest)
+	}
+	t.tokens[tok] = now.Add(leaveTokenTTL)
+	return tok, nil
+}
+
+// redeem uses a token up (single use).
+func (t *standbyTokens) redeem(tok string, now time.Time) bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	exp, ok := t.tokens[tok]
+	if ok {
+		delete(t.tokens, tok)
+	}
+	return ok && tok != "" && exp.After(now)
+}
+
+// sameOrigin refuses a request whose Origin names another site (browsers
+// send it on every cross-site POST); no Origin (curl) passes.
+func sameOrigin(r *http.Request) bool {
+	o := r.Header.Get("Origin")
+	if o == "" {
+		return true
+	}
+	u, err := url.Parse(o)
+	return err == nil && strings.EqualFold(u.Host, r.Host)
+}
+
+func (s *Server) standbyLeave(r chi.Router, writeJSON func(http.ResponseWriter, any)) {
+	r.Get(PathLeaveToken, func(w http.ResponseWriter, _ *http.Request) {
+		tok, err := s.leaveTokens.issue(time.Now())
+		if err != nil {
+			writeProblem(w, problem(http.StatusInternalServerError, "ha.leave", err.Error()))
+			return
+		}
+		writeJSON(w, map[string]string{"csrf_token": tok})
+	})
+	r.Post(PathLeave, func(w http.ResponseWriter, req *http.Request) {
+		ip, _, err := net.SplitHostPort(req.RemoteAddr)
+		if err != nil {
+			ip = req.RemoteAddr
+		}
+		if ct, _, _ := mime.ParseMediaType(req.Header.Get("Content-Type")); ct != "application/json" || !sameOrigin(req) ||
+			!s.leaveTokens.redeem(req.Header.Get("X-CSRF-Token"), time.Now()) {
+			writeProblem(w, problem(http.StatusForbidden, "ha.csrf", "missing or invalid CSRF token"))
+			return
+		}
+		var in standbyLeaveInput
+		dec := json.NewDecoder(http.MaxBytesReader(w, req.Body, 16<<10))
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(&in); err != nil {
+			writeProblem(w, problem(http.StatusBadRequest, "ha.invalid", "a leave request is required"))
+			return
+		}
+		if role := s.d.HA.Role(); !role.Paired {
+			writeProblem(w, problem(http.StatusConflict, "ha.leave", "this node is not part of a pair"))
+			return
+		} else if role.Role == "active" || role.Role == "promoting" {
+			writeProblem(w, problem(http.StatusConflict, "ha.leave", "this node is "+role.Role+": it serves the core; switch over first"))
+			return
+		}
+		if in.Force && strings.TrimSpace(strings.ToLower(in.Confirm)) != LeaveForcePhrase {
+			writeProblem(w, problem(http.StatusUnprocessableEntity, "ha.leave", `type "`+LeaveForcePhrase+`" to confirm a forced leave`))
+			return
+		}
+		if s.d.StandbyAuth == nil || s.d.Agent == nil {
+			writeProblem(w, problem(http.StatusServiceUnavailable, "ha.leave", "this node cannot check credentials: run easyopen5gs-agent ha leave as root"))
+			return
+		}
+		p, err := s.d.StandbyAuth.Verify(req.Context(), in.Username, in.Password, in.Code, ip, auth.PermHAWrite)
+		if err != nil {
+			s.standbyAudit(req.Context(), audit.Entry{Actor: audit.Actor{Type: "anonymous", Name: strings.TrimSpace(in.Username), IP: ip},
+				Action: "ha.leave.auth_failed", TargetType: "ha", Result: audit.ResultDenied, Error: err.Error(),
+				Details: map[string]any{"force": in.Force, "dry_run": in.DryRun}})
+			status, code := http.StatusUnauthorized, "auth.invalid"
+			switch {
+			case errors.Is(err, auth.ErrRateLimited):
+				status, code = http.StatusTooManyRequests, "auth.rate_limited"
+			case errors.Is(err, auth.ErrLocked), errors.Is(err, auth.ErrDisabled):
+				status, code = http.StatusForbidden, "auth.locked"
+			case errors.Is(err, auth.ErrStandbyNotAllowed), errors.Is(err, auth.ErrStandbyPasskeyOnly), errors.Is(err, auth.ErrStandbyNeeds2FA):
+				status, code = http.StatusForbidden, "auth.forbidden"
+			case errors.Is(err, auth.ErrInvalidCredentials):
+			default:
+				s.d.Log.Warn("standby credential check", "err", err)
+				writeProblem(w, problem(http.StatusServiceUnavailable, "ha.leave", "the credentials could not be checked (this node's database did not answer): run easyopen5gs-agent ha leave as root"))
+				return
+			}
+			writeProblem(w, problem(status, code, err.Error()))
+			return
+		}
+		pr, err := s.d.Agent.HALeave(req.Context(), agentapi.HALeaveRequest{DryRun: in.DryRun, Force: in.Force})
+		if err != nil {
+			var re *agentapi.RemoteError
+			if errors.As(err, &re) {
+				writeProblem(w, problem(re.Status, "ha.leave", re.Msg))
+			} else {
+				writeProblem(w, problem(http.StatusServiceUnavailable, "ha.agent", err.Error()))
+			}
+			return
+		}
+		res := standbyLeaveResult{Progress: *pr, NeedsForce: strings.Contains(pr.Error, hapair.ErrLeaveNeedsForce.Error())}
+		if !in.DryRun {
+			e := audit.Entry{Actor: audit.Actor{Type: "user", ID: p.UserID, Name: p.Username, IP: ip}, Action: "ha.leave", TargetType: "ha",
+				Result: audit.ResultSuccess, Details: map[string]any{"force": in.Force, "state": pr.State, "via": "standby page"}}
+			if pr.State != hajoin.StateDone {
+				e.Result, e.Error = audit.ResultFailure, pr.Error
+			}
+			s.standbyAudit(req.Context(), e)
+		}
+		writeJSON(w, res)
+	})
+}
+
+// standbyAudit writes e to the journal at once and to the audit spool,
+// which the API imports into the audit log when it can write it.
+func (s *Server) standbyAudit(_ context.Context, e audit.Entry) {
+	if s.onAudit != nil {
+		s.onAudit(e)
+	}
+	s.d.Log.Info("audit", "action", e.Action, "result", e.Result, "actor", e.Actor.Name, "ip", e.Actor.IP, "error", e.Error)
+	dir := s.d.Config.StateDir
+	if dir == "" {
+		return
+	}
+	if err := audit.AppendSpool(audit.SpoolPath(dir), time.Now(), e); err != nil {
+		s.d.Log.Warn("audit spool", "action", e.Action, "err", err)
+	}
+}

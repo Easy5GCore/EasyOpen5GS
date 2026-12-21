@@ -152,6 +152,13 @@ func run(cfgPath string) error {
 		return fmt.Errorf("seed roles: %w", err)
 	}
 	auditLog := audit.New(database)
+	// Entries written where the audit log could not be (this node's
+	// standby page, the root CLI): imported now that it can be.
+	if n, err := auditLog.ImportSpool(ctx, audit.SpoolPath(cfg.StateDir)); err != nil {
+		log.Warn("audit spool", "imported", n, "err", err)
+	} else if n > 0 {
+		log.Info("audit spool imported", "entries", n)
+	}
 	hub := ws.NewHub(log)
 	runner := jobs.NewRunner(database, hub, log)
 	if err := runner.RecoverInterrupted(ctx); err != nil {
@@ -418,7 +425,7 @@ func runStandby(ctx context.Context, cfg appconfig.Config, log *slog.Logger, ctl
 	if err != nil {
 		return err
 	}
-	handler := api.NewServer(api.Deps{Config: cfg, Log: log, HA: ctl, Agent: agentapi.NewClient(cfg.Agent.Socket)}).StandbyHandler()
+	handler := api.NewServer(api.Deps{Config: cfg, Log: log, HA: ctl, Agent: agentapi.NewClient(cfg.Agent.Socket), StandbyAuth: &standbyAuth{cfg: cfg}}).StandbyHandler()
 	srv := &http.Server{
 		Addr:              cfg.HTTP.Listen,
 		Handler:           handler,
@@ -465,6 +472,41 @@ func runStandby(ctx context.Context, cfg appconfig.Config, log *slog.Logger, ctl
 		return errModeChange
 	}
 	return nil
+}
+
+// standbyAuth is the standby's credential check (Leave the pair): it opens
+// the read-only replica and the key-encryption key on first use (the
+// standby page needs neither) and again after a failure.
+type standbyAuth struct {
+	cfg   appconfig.Config
+	mu    sync.Mutex
+	check *auth.StandbyCheck
+}
+
+func (a *standbyAuth) Verify(ctx context.Context, username, password, code, ip string, perm auth.Permission) (*auth.Principal, error) {
+	a.mu.Lock()
+	if a.check == nil {
+		kek, err := secrets.LoadKEK(a.cfg.Secrets.KEKCredential, a.cfg.Secrets.KEKFile)
+		if err != nil {
+			a.mu.Unlock()
+			return nil, fmt.Errorf("load key-encryption key: %w", err)
+		}
+		box, err := secrets.New(kek)
+		clear(kek)
+		if err != nil {
+			a.mu.Unlock()
+			return nil, err
+		}
+		database, err := db.Open(ctx, a.cfg.Database)
+		if err != nil {
+			a.mu.Unlock()
+			return nil, fmt.Errorf("database: %w", err)
+		}
+		a.check = auth.NewService(database, box, a.cfg.Auth).StandbyCheck()
+	}
+	c := a.check
+	a.mu.Unlock()
+	return c.Verify(ctx, username, password, code, ip, perm)
 }
 
 // setupToken guards first-run administrator creation: while no user exists

@@ -21,6 +21,11 @@ type HARoleInfo struct {
 	Role           string `json:"role" doc:"active, standby, promoting, demoting or fault; unknown when the controller's status is missing or older than five seconds (a node in that state is treated as not active)."`
 	Term           uint64 `json:"term" doc:"The pair's term: raised by every promotion."`
 	PeerManagement string `json:"peer_management" doc:"The other node's management address (its web UI and API), where the active node is when this one is standby."`
+	// The answer to a node that is leaving the pair (ha leave): whether this
+	// node still counts it as its peer, and whether it hears it.
+	PeerWireGuardKey  string `json:"peer_wireguard_key,omitempty" doc:"The WireGuard public key this node accepts from its peer (public; never the private key). A node that leaves the pair compares it with its own: another key means this node replaced it."`
+	PeerLost          bool   `json:"peer_lost" doc:"True when this node's controller hears its peer on neither heartbeat path (false when the status is stale)."`
+	PeerSilentSeconds *int64 `json:"peer_silent_seconds,omitempty" doc:"Seconds since this node's controller last heard its peer on either path; absent when it never did since it started, or the status is stale."`
 }
 
 // HAStatusBody is GET /ha/status.
@@ -61,7 +66,8 @@ func haStatusBody(ctx context.Context, c hactl.Control) HAStatusBody {
 
 func haRoleInfo(c hactl.Control) HARoleInfo {
 	r := c.Role()
-	return HARoleInfo{Paired: r.Paired, Node: r.Node, Role: r.Role, Term: r.Term, PeerManagement: r.PeerManagement}
+	return HARoleInfo{Paired: r.Paired, Node: r.Node, Role: r.Role, Term: r.Term, PeerManagement: r.PeerManagement,
+		PeerWireGuardKey: r.PeerWireGuardKey, PeerLost: r.PeerLost, PeerSilentSeconds: r.PeerSilentSeconds}
 }
 
 // haErr maps a controller error to an HTTP error.

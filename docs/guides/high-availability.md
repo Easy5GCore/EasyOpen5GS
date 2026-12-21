@@ -417,7 +417,10 @@ When one node is gone for good (a dead disk, a lost VM), the active node takes a
 replacement, which takes the failed node's identity: its node letter and its four addresses.
 
 1. Power the failed node off. Install EasyOpen5GS on the replacement with the failed node's
-   management and transit addresses and the same interface names.
+   management and transit addresses and the same interface names. To reuse the failed node
+   itself (it boots again, but must become the replacement), take it out of the pair first:
+   **Leave the pair** on its standby page, or `easyopen5gs-agent ha leave --force` (see
+   [Leaving a pair](#leaving-a-pair)); it then offers a join code like a fresh node.
 2. On the replacement: Pairing › Join a pair as standby › Make a join code.
 3. On the active node: Actions › **Replace the peer** (or Pairing): the replacement's address,
    fingerprint and code. The check refuses unless the peer is gone (fresh status, this node
@@ -446,10 +449,58 @@ nothing). In order, each step safe to run again (a `DISSOLVING` marker lets a fa
    `/etc/easyopen5gs/ha/` and the WireGuard key.
 4. Removes the HA unit drop-ins, `easyopen5gs-ha-active.target` and its `.wants` directory, and
    the pair link's networkd files; deletes `ha0`.
-5. Redeploys the plan in force for a single node (the web UI restarts): the persistent files carry
+5. Releases the databases: MariaDB forgets its replication source and is writable, at once and at
+   every start (its HA drop-in loses `read_only` and the pair link's bind address); the MariaDB
+   and mongod units no longer wait for the pair link's address, and `mongod.conf` no longer binds
+   to it. Nothing restarts. (Before this step a dissolved node came back without databases after
+   its next reboot.)
+6. Redeploys the plan in force for a single node (the web UI restarts): the persistent files carry
    the service addresses again and the services are enabled at boot.
+7. Clears the role's files under `/run`, and prints a summary.
+
+The databases keep their data and binary log, and MongoDB its replica set `rs0` with this node as
+the only voter, which is harmless on one node. The other node still holds a copy of the core:
+before using it again, take it out of the pair (next section) or reinstall it. To pair again,
+make a new pair from the web UI or the command line.
+
+### Leaving a pair
+
+Dissolve runs on the node that stays; **leave** runs on the node that goes. On a node that is not
+active, its standby page's **Leave the pair** (an administrator's credentials: the page has no
+sign-in), or `easyopen5gs-agent ha leave` as root, takes it out of its pair. It never redeploys:
+afterwards the node serves nothing, starts no core at boot, and offers a join code again, for a
+new pair or as the replacement in a Replace.
+
+It refuses while this node is active, promoting or demoting, while the active target runs here
+(even with the controller stopped), and while a network change waits for confirmation. Then it
+asks the other node's public role endpoint on the management path and on the pair link:
+
+| The other node answers | Leave |
+|---|---|
+| a single node (it dissolved the pair), or paired with another WireGuard key (it replaced this node) | runs |
+| it counts this node as its peer and reports it lost on both paths for 10 s or more (this node is the failed one) | only with `--force` (on the page: type `leave the pair`); then Replace this node from it, or dissolve the pair there |
+| no answer on either path | only with `--force`: the pair is left with no standby, and the other node, when it returns, runs alone (dissolve the pair on it, or Replace this node from it) |
+| it counts this node as its peer and hears it, or its controller publishes no status | refused, also with `--force`: stop this node's controller and dissolve the pair on the other node, or wait until it reports this node lost |
+
+In order, each step safe to run again (a `LEAVING` marker lets a failed run resume):
+
+1. Checks this node and the peer (above).
+2. Stops and disables the controller and the rendering timer, deletes the egress guard table,
+   removes the softdog and unattended-upgrades files, and stops `easyopen5gs-ha-active.target`
+   and the core units it owns.
+3. Moves the identity, the pair's keys and passwords and the controller's state aside into
+   `/var/lib/easyopen5gs/ha/left/<UTC time>/` with a `REASON` (nothing is deleted; `ha archives`
+   lists it, and the High availability page's archives).
+4. Removes the HA unit drop-ins, the active target and its `.wants` directory, and the pair link's
+   networkd files; deletes `ha0` (dissolve's code).
+5. Releases the databases as dissolve does: MariaDB stops replicating and is writable, so the
+   node's web UI signs administrators in again as a single node. Their contents stay; a new
+   pairing or a Replace re-seeds them from the active node.
 6. Clears the role's files under `/run`, and prints a summary.
 
-The databases keep their pair settings (binary log, replica set `rs0` with one member), which is
-harmless on one node. Reinstall the other node before using it again. To pair again, make a new
-pair from the web UI or the command line.
+The web UI on the standby page checks the credentials against the node's read-only copy of the
+users with the sign-in's rules (the rate limits per address and per user, the lockout, one
+generic error, a one-time code used once), and needs `ha.write`. A passkey-only account uses the
+command line. The leave and every refused sign-in are audited (`ha.leave`,
+`ha.leave.auth_failed`): to the journal at once, and into the audit log when the node can write
+it again (after the leave); the History tab lists them.

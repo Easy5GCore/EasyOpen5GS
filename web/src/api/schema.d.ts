@@ -7153,6 +7153,8 @@ export interface components {
             at: string;
             /** Format: int64 */
             bytes: number;
+            /** @description data (a re-seed replaced the data; the newest three are kept), dissolve or leave (the identity and keys taken off the node; kept) */
+            kind: string;
             name: string;
             path: string;
             reason: string;
@@ -7492,8 +7494,17 @@ export interface components {
             node: string;
             /** @description True when this host is one node of a high-availability pair (it has a node identity). A single node answers false and the rest is empty. */
             paired: boolean;
+            /** @description True when this node's controller hears its peer on neither heartbeat path (false when the status is stale). */
+            peer_lost: boolean;
             /** @description The other node's management address (its web UI and API), where the active node is when this one is standby. */
             peer_management: string;
+            /**
+             * Format: int64
+             * @description Seconds since this node's controller last heard its peer on either path; absent when it never did since it started, or the status is stale.
+             */
+            peer_silent_seconds?: number;
+            /** @description The WireGuard public key this node accepts from its peer (public; never the private key). A node that leaves the pair compares it with its own: another key means this node replaced it. */
+            peer_wireguard_key?: string;
             /** @description active, standby, promoting, demoting or fault; unknown when the controller's status is missing or older than five seconds (a node in that state is treated as not active). */
             role: string;
             /**

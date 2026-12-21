@@ -21,7 +21,7 @@ import { PRODUCT, useHAEvents, useHAStatus } from "@/components/ha/shared";
 export const haHistoryGroups: AuditGroup[] = [
   { key: "actions", label: "Switchover & maintenance", actions: ["ha.switchover", "ha.maintenance", "ha.reseed", "ha.force_release"] },
   { key: "settings", label: "Settings", actions: ["ha.settings."] },
-  { key: "pairing", label: "Pairing", actions: ["ha.pairing.", "ha.dissolve"] },
+  { key: "pairing", label: "Pairing", actions: ["ha.pairing.", "ha.dissolve", "ha.leave"] },
 ];
 
 function describeHAChange(r: AuditEntry): { what: string; detail: string } {

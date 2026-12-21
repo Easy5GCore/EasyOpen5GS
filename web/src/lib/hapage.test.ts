@@ -6,6 +6,8 @@ import assert from "node:assert/strict";
 import type { HAStatusLike } from "./ha.ts";
 import {
   ALERT_HELP,
+  LEAVE_PHRASE,
+  leaveOutcome,
   HA_FIELD_HELP,
   blockingCheck,
   countdown,
@@ -310,4 +312,18 @@ test("settingsReview works from the reviewed snapshot: applied stays applied aft
   assert.equal(settingsReview(reviewed, { transit_bfd: dry }, { transit_bfd: { ...done, state: "failed" } }, false).applied, false);
   // Nothing reviewed: nothing to apply.
   assert.deepEqual(settingsReview([], {}, {}, false), { planFailed: false, applied: false, canApply: false });
+});
+
+test("leaveOutcome: checked, left, needs force, refused", () => {
+  const steps = [{ name: "Check this node and the peer", state: "done", notes: [] }];
+  assert.equal(leaveOutcome({ progress: { kind: "leave", state: "done", dry_run: true, steps }, needs_force: false }).kind, "ready");
+  assert.equal(leaveOutcome({ progress: { kind: "leave", state: "done", steps }, needs_force: false }).kind, "done");
+  const f = leaveOutcome({
+    progress: { kind: "leave", state: "failed", steps, error: "step 1 (Check this node and the peer): leaving needs --force: node a answers on neither path" },
+    needs_force: true,
+  });
+  assert.deepEqual(f, { kind: "force", text: "node a answers on neither path" });
+  const r = leaveOutcome({ progress: { kind: "leave", state: "failed", steps, error: "step 1 (Check this node and the peer): this node is active" }, needs_force: false });
+  assert.deepEqual(r, { kind: "refused", text: "this node is active" });
+  assert.equal(typedOK(" Leave the Pair ", LEAVE_PHRASE), true);
 });

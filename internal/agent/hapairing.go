@@ -63,6 +63,7 @@ var (
 		return e.Join(ctx, hapair.JoinInput{Bundle: b})
 	}
 	haDissolve = func(ctx context.Context, e *hapair.Env) error { return e.Dissolve(ctx) }
+	haLeave    = func(ctx context.Context, e *hapair.Env, in hapair.LeaveInput) error { return e.Leave(ctx, in) }
 	haUpstream = func(ctx context.Context, e *hapair.Env, rid netip.Addr) error { return e.SetUpstream(ctx, rid) }
 	haBFD      = func(ctx context.Context, e *hapair.Env, on bool) error { return e.SetTransitBFD(ctx, on) }
 	haForce    = func(ctx context.Context, kind string, override bool, confirm string) (hactl.SwitchoverResult, error) {
@@ -163,6 +164,7 @@ func (s *Server) haPairRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /v1/ha/force", s.handleHAForce)
 	mux.HandleFunc("GET /v1/ha/archives", s.handleHAArchives)
 	mux.HandleFunc("POST /v1/ha/dissolve", s.handleHADissolve)
+	mux.HandleFunc("POST /v1/ha/leave", s.handleHALeave)
 	mux.HandleFunc("GET /v1/ha/operation", s.handleHAOperation)
 }
 
@@ -1220,6 +1222,19 @@ func (s *Server) handleHADissolve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p, err := hap.runOp("dissolve", hapair.DissolveSteps, req.DryRun, haDissolve, true)
+	writeProgress(w, p, err)
+}
+
+// handleHALeave runs the leave to its end (it redeploys nothing: seconds).
+func (s *Server) handleHALeave(w http.ResponseWriter, r *http.Request) {
+	var req agentapi.HALeaveRequest
+	if err := decode(r, &req); err != nil {
+		writeErr(w, http.StatusBadRequest, "invalid", err)
+		return
+	}
+	p, err := hap.runOp("leave", hapair.LeaveSteps, req.DryRun, func(ctx context.Context, e *hapair.Env) error {
+		return haLeave(ctx, e, hapair.LeaveInput{Force: req.Force})
+	}, false)
 	writeProgress(w, p, err)
 }
 

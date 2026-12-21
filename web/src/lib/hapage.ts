@@ -440,6 +440,8 @@ export const ACTION_TEXT: Record<string, string> = {
   "ha.reseed": "Re-seed of the standby",
   "ha.force_release": "Forced release",
   "ha.dissolve": "Dissolve the pair",
+  "ha.leave": "Left the pair",
+  "ha.leave.auth_failed": "Leave the pair: sign-in refused",
   "ha.settings.upstream": "Upstream router set",
   "ha.settings.transit_bfd": "Transit BFD set",
   "ha.pairing.offer": "Join code made",
@@ -557,4 +559,31 @@ export function settingsFieldKeys(body: Record<string, unknown>): string[] {
   keys.add("timers");
   keys.add("files");
   return [...keys];
+}
+
+/** LEAVE_PHRASE is the typed confirmation of a forced leave (the API's LeaveForcePhrase). */
+export const LEAVE_PHRASE = "leave the pair";
+
+/** The standby's answer to POST /api/v1/ha/leave. */
+export interface LeaveResult {
+  progress: ProgressLike;
+  needs_force: boolean;
+}
+
+/**
+ * leaveOutcome is what the standby's Leave the pair dialog shows after a
+ * check (dry run) or a leave: done (the node left; its web UI restarts as a
+ * single node), ready (the check passed), force (only a forced leave may
+ * run: the peer is silent or reports this node lost) or refused.
+ */
+export function leaveOutcome(r: LeaveResult): { kind: "done" | "ready" | "force" | "refused"; text: string } {
+  const p = r.progress;
+  const err = (p.error ?? "").replace(/^step \d+ \([^)]*\): /, "");
+  if (p.state === "done") {
+    return p.dry_run
+      ? { kind: "ready", text: "The check passed: this node may leave the pair." }
+      : { kind: "done", text: "This node left the pair. Its web UI restarts as a single node; this page moves to the sign-in by itself." };
+  }
+  if (r.needs_force) return { kind: "force", text: err.replace(/^leaving needs --force: /, "") };
+  return { kind: "refused", text: err || "The leave did not finish." };
 }

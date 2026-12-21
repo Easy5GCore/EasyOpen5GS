@@ -19,8 +19,9 @@ import (
 // serves the web UI (whose standby page is shown when GET /api/v1/ha/role says
 // this node is not active), /healthz, GET /api/v1/ha/role and the read-only
 // GET /api/v1/ha/status, both without a sign-in (neither holds a secret),
-// and the end of a pairing from the web UI: the join's progress and node a's
-// retry of a failed join (see standbyPairing).
+// the end of a pairing from the web UI: the join's progress and node a's
+// retry of a failed join (see standbyPairing), and Leave the pair (see
+// standbyLeave).
 // Every other /api/ path answers 503 with the code ha.standby.
 func (s *Server) StandbyHandler() http.Handler {
 	r := chi.NewRouter()
@@ -40,6 +41,7 @@ func (s *Server) StandbyHandler() http.Handler {
 		writeJSON(w, haStatusBody(req.Context(), s.d.HA))
 	})
 	s.standbyPairing(r, writeJSON)
+	s.standbyLeave(r, writeJSON)
 	static := s.staticHandler()
 	r.NotFound(func(w http.ResponseWriter, req *http.Request) {
 		if strings.HasPrefix(req.URL.Path, "/api/") {

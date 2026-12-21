@@ -3,7 +3,7 @@ title: High availability
 summary: An active/standby pair of EasyOpen5GS nodes, how each node decides from its own OSPF database so two nodes never serve the same addresses (no fencing), the High availability page (overview, settings, actions, pairing, history), pairing from the web UI, replacing a node, dissolving and the alerts.
 order: 7.8
 routes: [/ha]
-tags: [ha, high availability, pair, active, standby, failover, switchover, split brain, fencing, ospf, upstream router, floating cost, term, data term, maintenance, watchdog, softdog, egress guard, nftables, alerts, pairing, join code, fingerprint, re-seed, dissolve, replace, transit bfd]
+tags: [ha, high availability, pair, active, standby, failover, switchover, split brain, fencing, ospf, upstream router, floating cost, term, data term, maintenance, watchdog, softdog, egress guard, nftables, alerts, pairing, join code, fingerprint, re-seed, dissolve, replace, leave, transit bfd]
 ---
 
 A pair is two EasyOpen5GS hosts: the **active** node runs the core and holds its service
@@ -54,8 +54,8 @@ it forwards a service address to one node only, the one announcing it at the low
 ## The High availability page
 
 **High availability** (sidebar, System group) is on every node; a node that is not active shows
-the standby page instead, with the same status. History (top right) lists the audit log's HA
-actions.
+the standby page instead, with the same status and **Leave the pair** (below). History (top
+right) lists the audit log's HA actions.
 
 | Tab | Shows or does |
 |---|---|
@@ -89,6 +89,17 @@ writes, like a standby, until it is attached again.
 The same works on the command line (`ha keygen`, `ha adopt`, `ha bundle`, `ha join`). The
 repository's guide (`docs/guides/high-availability.md`) has every step, replacing a failed node
 and dissolving a pair.
+
+## Leaving a pair
+
+On a node that is not active, the standby page's **Leave the pair** (or `easyopen5gs-agent ha
+leave` as root) takes the node out of its pair: after the other node dissolved the pair or
+replaced it, or (forced, type `leave the pair`) when the other node is silent or reports this node
+lost, before you Replace it. It asks the other node first and refuses while it still hears this
+node. The node then serves nothing, starts no core at boot and offers a join code again; its
+identity and keys go to `/var/lib/easyopen5gs/ha/left/`, and its databases keep their contents
+until a new pairing re-seeds them. The page has no sign-in: enter an administrator's username,
+password and one-time code (checked with the sign-in's limits). Audited as `ha.leave`.
 
 ## Alerts
 

@@ -162,7 +162,10 @@ export function HAActions({ status, maintenanceReason, onReplace }: { status: HA
       </Card>
 
       <Card>
-        <CardHeader title="Data archives on this node" description="Taken before each re-seed of this node, newest first; the newest three are kept under /var/lib/easyopen5gs/ha/archive." />
+        <CardHeader
+          title="Archives on this node"
+          description="Newest first. Data: taken before each re-seed of this node, the newest three kept under /var/lib/easyopen5gs/ha/archive. Dissolve and leave: the identity and keys taken off the node, kept."
+        />
         {archives.isLoading ? (
           <div className="p-4">
             <Spinner />
@@ -179,6 +182,7 @@ export function HAActions({ status, maintenanceReason, onReplace }: { status: HA
               <thead>
                 <tr>
                   <Th>Taken</Th>
+                  <Th>Kind</Th>
                   <Th>Reason</Th>
                   <Th>Size</Th>
                   <Th>Path</Th>
@@ -188,6 +192,7 @@ export function HAActions({ status, maintenanceReason, onReplace }: { status: HA
                 {archives.data!.archives.map((a) => (
                   <tr key={a.name}>
                     <Td>{fmtTime(a.at)}</Td>
+                    <Td>{a.kind || "data"}</Td>
                     <Td>{a.reason || "—"}</Td>
                     <Td>{fmtBytes(a.bytes)}</Td>
                     <Td className="mono text-[12px]">{a.path}</Td>
@@ -351,8 +356,9 @@ export function HAActions({ status, maintenanceReason, onReplace }: { status: HA
         onConfirm={() => dissolve.mutate()}
       >
         <p>
-          Node {s.node} becomes a single node and keeps serving; the web UI restarts during the redeploy. Node {s.peer.node || "?"} must stay off: reinstall it
-          before using it again. To have a pair again, make it anew from the Pairing tab.
+          Node {s.node} becomes a single node and keeps serving; the web UI restarts during the redeploy. Node {s.peer.node || "?"} must stay off until it
+          leaves the pair (Leave the pair on its standby page, or {PRODUCT.agent} ha leave there): it still holds a copy of {PRODUCT.what}. To have a pair
+          again, make it anew from the Pairing tab.
         </p>
         <Field label={`Type "${DISSOLVE_PHRASE}" to confirm`}>
           <Input value={dTyped} onChange={(e) => setDTyped(e.target.value)} autoComplete="off" />

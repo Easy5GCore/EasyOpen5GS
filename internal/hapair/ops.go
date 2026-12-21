@@ -235,7 +235,7 @@ func (e *Env) Dissolve(ctx context.Context) error {
 			r.note("this node is a single node again and keeps serving")
 			r.note("the old identity, keys and passwords are in %s (root only)", orNone(dir))
 			r.note("reboot at a quiet moment so nothing of the pair remains under /run; the databases keep their data and binary log, and MongoDB its replica set rs0 (this node is its only voter), which is harmless")
-			r.note("reinstall the other node before you use it again: it still holds a copy of this core")
+			r.note("take the other node out before you use it again (easyopen5gs-agent ha leave on it, or Leave the pair on its standby page): it still holds a copy of this core; a new pairing re-seeds it")
 			if dir != "" {
 				if _, err := r.remove(filepath.Join(dir, dissolvingMarker)); err != nil {
 					return err
@@ -550,32 +550,52 @@ func (e *Env) SetTransitBFD(ctx context.Context, on bool) error {
 	})
 }
 
-// Archive is one data archive a node took before a re-seed replaced its
-// data (hadb.ArchiveDir).
+// Archive is one thing a node set aside: the data a re-seed replaced
+// (hadb.ArchiveDir, kind data, the oldest are pruned), or the identity and
+// keys a dissolve or a leave took off the node (DissolvedDir, LeftDir;
+// kinds dissolve and leave, never deleted).
 type Archive struct {
 	Name   string    `json:"name"`
+	Kind   string    `json:"kind"`
 	Path   string    `json:"path"`
 	At     time.Time `json:"at"`
 	Reason string    `json:"reason"`
 	Bytes  int64     `json:"bytes"`
 }
 
-// ListArchives lists the archives under root+hadb.ArchiveDir, newest first.
+// ListArchives lists the archives under root, newest first.
 func ListArchives(root string) ([]Archive, error) {
-	dir := filepath.Join(root, hadb.ArchiveDir)
+	out := []Archive{}
+	for _, k := range []struct{ dir, kind, reason string }{
+		{hadb.ArchiveDir, "data", ""},
+		{DissolvedDir, "dissolve", "the pair was dissolved on this node: its identity, keys and passwords"},
+		{LeftDir, "leave", "this node left the pair: its identity, keys, passwords and HA state"},
+	} {
+		as, err := listArchiveDir(root, k.dir, k.kind, k.reason)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, as...)
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].At.After(out[j].At) })
+	return out, nil
+}
+
+func listArchiveDir(root, base, kind, reason string) ([]Archive, error) {
+	dir := filepath.Join(root, base)
 	ents, err := os.ReadDir(dir)
 	if errors.Is(err, os.ErrNotExist) {
-		return []Archive{}, nil
+		return nil, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	out := []Archive{}
+	var out []Archive
 	for _, e := range ents {
 		if !e.IsDir() {
 			continue
 		}
-		a := Archive{Name: e.Name(), Path: filepath.Join(hadb.ArchiveDir, e.Name())}
+		a := Archive{Name: e.Name(), Kind: kind, Path: filepath.Join(base, e.Name()), Reason: reason}
 		if t, err := time.Parse("20060102T150405Z", e.Name()); err == nil {
 			a.At = t
 		} else if fi, err := e.Info(); err == nil {
@@ -594,6 +614,5 @@ func ListArchives(root string) ([]Archive, error) {
 		})
 		out = append(out, a)
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].At.After(out[j].At) })
 	return out, nil
 }

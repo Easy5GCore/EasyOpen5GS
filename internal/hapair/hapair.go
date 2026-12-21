@@ -44,6 +44,10 @@ const (
 	RenderTimer = "easyopen5gs-ha-render.timer"
 )
 
+// DefaultWebPort is the web UI's port when the configuration names none:
+// both nodes of a pair serve their web UI on the same port.
+const DefaultWebPort = 8443
+
 // Fixed paths besides those of the packages the pairing writes for.
 const (
 	// NetworkDir holds the persistent networkd files.
@@ -118,6 +122,9 @@ type Env struct {
 	LocalMACs func() (map[string]string, error)
 	// Status reads the controller's published status (fresh: recent).
 	Status func() (st ha.Status, fresh bool, err error)
+	// PeerRole asks a node's public role endpoint (ha leave asks the peer
+	// on both paths).
+	PeerRole func(ctx context.Context, a netip.Addr) (PeerAnswer, error)
 	// GroupID resolves a group name; Chown changes a file's owner.
 	GroupID func(name string) (int, error)
 	Chown   func(path string, uid, gid int) error
@@ -133,7 +140,8 @@ func NewEnv(out io.Writer, dryRun bool, data func(hanode.Node) DataSetup, kek KE
 	return &Env{
 		Out: out, DryRun: dryRun, Run: ExecRunner{}, Now: time.Now, Sleep: sleepCtx, Data: data, KEK: kek,
 		LocalAddrs: localAddrs, LinkAddrs: linkAddrs, LocalMACs: localMACs,
-		Status: func() (ha.Status, bool, error) { return hactl.Control{}.ReadStatus() },
+		Status:   func() (ha.Status, bool, error) { return hactl.Control{}.ReadStatus() },
+		PeerRole: HTTPPeerRole(DefaultWebPort),
 		GroupID: func(name string) (int, error) {
 			g, err := user.LookupGroup(name)
 			if err != nil {

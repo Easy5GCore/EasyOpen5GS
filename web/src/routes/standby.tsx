@@ -5,6 +5,7 @@ import { Card, CardHeader, Callout, Spinner } from "@/components/ui";
 import { Logo, ThemeToggle } from "@/components/layout/AppShell";
 import { HAStatusView } from "@/components/ha/HAStatus";
 import { ProgressSteps } from "@/components/ha/shared";
+import { StandbyLeave } from "@/components/ha/StandbyLeave";
 import { standbyAddress } from "@/lib/ha";
 
 /**
@@ -86,6 +87,7 @@ function StandbyPage({ node, role, peer }: { node: string; role: string; peer: s
         )}
         {status.data?.paired && <HAStatusView body={status.data} />}
         {status.error && <Callout tone="warn">The status could not be read; this node's HA controller may be starting.</Callout>}
+        <StandbyLeave node={node} peer={node === "a" ? "b" : node === "b" ? "a" : ""} />
       </main>
     </div>
   );

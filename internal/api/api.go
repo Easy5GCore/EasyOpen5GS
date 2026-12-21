@@ -82,6 +82,15 @@ type Deps struct {
 	// HA reaches this node's high-availability controller (the zero value
 	// uses the default paths; a single node has none and answers paired=false).
 	HA hactl.Control
+	// StandbyAuth checks an administrator's credentials on a standby node
+	// (its Leave the pair dialog; nil: the standby cannot check any).
+	StandbyAuth StandbyVerifier
+}
+
+// StandbyVerifier checks credentials against a standby's read-only replica
+// (auth.StandbyCheck).
+type StandbyVerifier interface {
+	Verify(ctx context.Context, username, password, code, ip string, perm auth.Permission) (*auth.Principal, error)
 }
 
 // Server holds the router and dependencies.
@@ -92,6 +101,8 @@ type Server struct {
 	bk backupRuntime
 	// onAudit sees every audit entry before it is written (tests).
 	onAudit func(audit.Entry)
+	// leaveTokens are the standby's CSRF tokens for Leave the pair.
+	leaveTokens standbyTokens
 }
 
 func init() {

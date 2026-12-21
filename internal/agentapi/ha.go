@@ -274,10 +274,25 @@ func (c *Client) HAArchives(ctx context.Context) ([]HAArchive, error) {
 // HAArchive is one re-seed archive.
 type HAArchive struct {
 	Name   string    `json:"name"`
+	Kind   string    `json:"kind" doc:"data (a re-seed replaced the data; the newest three are kept), dissolve or leave (the identity and keys taken off the node; kept)"`
 	Path   string    `json:"path"`
 	At     time.Time `json:"at"`
 	Reason string    `json:"reason"`
 	Bytes  int64     `json:"bytes"`
+}
+
+// HALeaveRequest is POST /v1/ha/leave.
+type HALeaveRequest struct {
+	DryRun bool `json:"dry_run"`
+	// Force: leave although the peer is silent or reports this node lost.
+	Force bool `json:"force"`
+}
+
+// HALeave runs (or, dry, checks and lists) this node's leave of its pair.
+// It runs to the end before it answers (a few seconds: nothing redeploys).
+func (c *Client) HALeave(ctx context.Context, req HALeaveRequest) (*hajoin.Progress, error) {
+	var out hajoin.Progress
+	return &out, c.do(ctx, http.MethodPost, "/v1/ha/leave", req, &out)
 }
 
 // HADissolve runs (or, dry, lists) the dissolve of the pair.
