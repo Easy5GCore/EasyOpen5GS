@@ -11,6 +11,7 @@ import {
   countdown,
   fingerprintsMatch,
   formatCode,
+  liveJoin,
   normCode,
   normFingerprint,
   offerStateText,
@@ -89,7 +90,7 @@ export function HAPairingTab({ paired, role, mode: initial }: { paired: boolean;
   const [chosen, setMode] = useState<"make" | "join" | undefined>(initial);
   if (!q.data) return q.error ? <ErrorBox error={q.error} /> : <Spinner />;
   const p = q.data;
-  const joining = !!p.offer || (p.join && p.join.state !== "idle");
+  const joining = !!p.offer || liveJoin(p.join) !== "";
   const mode = chosen ?? (joining ? "join" : "make");
   return (
     <SystemTabStack>
@@ -160,7 +161,7 @@ function JoinPanel({ p }: { p: HAPairing }) {
   const shown = code && o && code.id === o.id && live ? code.code : "";
   const fp = o?.fingerprint || p.local.fingerprint;
   const wg = o?.wireguard_public_key || p.local.wireguard_public_key;
-  const joinRunning = p.join && p.join.state !== "idle";
+  const joinRunning = liveJoin(p.join) !== "";
   return (
     <>
       <Card>
@@ -225,7 +226,7 @@ function JoinPanel({ p }: { p: HAPairing }) {
           <ErrorBox error={make.error ?? cancel.error} />
         </div>
       </Card>
-      {p.join && p.join.state !== "idle" && (
+      {p.join && liveJoin(p.join) !== "" && (
         <Card>
           <CardHeader
             title="Joining the pair"

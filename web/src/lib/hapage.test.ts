@@ -9,6 +9,7 @@ import {
   LEAVE_PHRASE,
   leaveOutcome,
   unfinishedTakeOut,
+  liveJoin,
   HA_FIELD_HELP,
   blockingCheck,
   countdown,
@@ -335,4 +336,12 @@ test("unfinishedTakeOut: the newest dissolve or leave whose marker stayed", () =
   assert.equal(unfinishedTakeOut([{ kind: "data", unfinished: true }, { kind: "leave" }]), "");
   assert.equal(unfinishedTakeOut([]), "");
   assert.equal(unfinishedTakeOut(null), "");
+});
+
+test("liveJoin: a finished join (the node left since) does not block a new code", () => {
+  assert.equal(liveJoin({ state: "done" }), "");
+  assert.equal(liveJoin({ state: "idle" }), "");
+  assert.equal(liveJoin(null), "");
+  assert.equal(liveJoin({ state: "running" }), "running");
+  assert.equal(liveJoin({ state: "failed" }), "failed");
 });

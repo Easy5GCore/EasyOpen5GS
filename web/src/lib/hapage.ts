@@ -600,3 +600,13 @@ export function unfinishedTakeOut(archives?: { kind: string; unfinished?: boolea
   const a = (archives ?? []).find((x) => x.unfinished && (x.kind === "dissolve" || x.kind === "leave"));
   return a ? (a.kind as "dissolve" | "leave") : "";
 }
+
+/**
+ * liveJoin is the state of a join this (unpaired) node should still show:
+ * "running" or "failed" (resumed from the other node). A finished join is
+ * a past pairing that a leave or a dissolve ended: it neither shows nor
+ * keeps the node from making a new join code.
+ */
+export function liveJoin(join?: { state: string } | null): "" | "running" | "failed" {
+  return join?.state === "running" || join?.state === "failed" ? join.state : "";
+}
