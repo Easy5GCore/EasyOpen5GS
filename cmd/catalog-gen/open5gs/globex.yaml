@@ -790,6 +790,19 @@
     save CPU under load; 1 sends each packet at once like stock Open5GS. Absent: 1 (socket backend)
     or 16 (native). Falls back to 1 by itself if the kernel lacks sendmmsg. Globex5GS only (not in
     stock Open5GS 2.8.0).
+- match: "upf.performance.transmit_wait_us"
+  group: "Native datapath (Globex)"
+  type: "int"
+  unit: "microseconds"
+  default: "2000"
+  range: "0-100000"
+  example: "2000"
+  desc: >-
+    How long one worker transmit call waits for send buffer space before it drops the rest of its
+    batch (native backend only). When the send buffer is full the kernel refuses sendmmsg() with
+    EAGAIN; the worker then waits until the socket is writable again and sends the rest of the batch
+    in order, at most this long in total per call. 0 drops at once. Set with backend socket, the
+    UPF logs a warning and ignores it. Globex5GS only (not in stock Open5GS 2.8.0).
 - match: "upf.performance.receive_buffer"
   group: "Native datapath (Globex)"
   type: "int"
@@ -891,6 +904,19 @@
     Maximum GTP-U datagrams a relay worker sends per system call (Linux sendmmsg). Native backend
     only: set with backend socket, the SGW-U refuses to start. Absent: 16. Globex5GS only (not in
     stock Open5GS 2.8.0).
+- match: "sgwu.performance.transmit_wait_us"
+  group: "Native datapath (Globex)"
+  type: "int"
+  unit: "microseconds"
+  default: "2000"
+  range: "0-100000"
+  example: "2000"
+  desc: >-
+    How long one relay worker transmit call waits for send buffer space before it drops the rest of its
+    batch (native backend only). When the send buffer is full the kernel refuses sendmmsg() with
+    EAGAIN; the worker then waits until the socket is writable again and sends the rest of the batch
+    in order, at most this long in total per call. 0 drops at once. Set with backend socket, the
+    SGW-U logs a warning and ignores it. Globex5GS only (not in stock Open5GS 2.8.0).
 - match: "sgwu.performance.receive_buffer"
   group: "Native datapath (Globex)"
   type: "int"

@@ -171,6 +171,8 @@
   "yaml:logger.file.path",
   "yaml:peer",
   "yaml:sgwu.gtpu.server[0].address",
+  "yaml:sgwu.metrics.server[0].address",
+  "yaml:sgwu.metrics.server[0].port",
   "yaml:sgwu.pfcp.client",
   "yaml:sgwu.pfcp.server[0].address"
  ],

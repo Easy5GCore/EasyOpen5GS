@@ -11,7 +11,7 @@ type nfInfo struct {
 	name     string
 	order    int    // canonical position, 1-based; also the metrics octet
 	loopback string // Open5GS package default address
-	metrics  bool   // the package default has a metrics block
+	metrics  bool   // the NF renders a metrics block (the package default has one; the SGW-U's is the fork's optional relay-counter server)
 	in4g     bool
 	in5g     bool
 }
@@ -21,7 +21,7 @@ type nfInfo struct {
 var nfTable = []nfInfo{
 	{"mme", 1, "127.0.0.2", true, true, false},
 	{"sgwc", 2, "127.0.0.3", false, true, false},
-	{"sgwu", 3, "127.0.0.6", false, true, false},
+	{"sgwu", 3, "127.0.0.6", true, true, false},
 	{"smf", 4, "127.0.0.4", true, true, true},
 	{"upf", 5, "127.0.0.7", true, true, true},
 	{"hss", 6, "127.0.0.8", true, true, false},
@@ -232,7 +232,7 @@ var nfListeners = map[string][]listenerSpec{
 		{"metrics", "tcp", "", always},
 	},
 	"sgwc": {{"gtpc", "udp", "", always}, {"pfcp", "udp", "", always}},
-	"sgwu": {{"pfcp", "udp", "", always}, {"gtpu", "udp", "S1-U", always}},
+	"sgwu": {{"pfcp", "udp", "", always}, {"gtpu", "udp", "S1-U", always}, {"metrics", "tcp", "", always}},
 	"smf": {
 		{"sbi", "tcp", "", always},
 		{"pfcp", "udp", "", always},

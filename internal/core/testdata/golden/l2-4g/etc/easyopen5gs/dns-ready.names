@@ -4,6 +4,7 @@ metrics.mme.epc.mnc070.mcc999.3gppnetwork.org
 sgwc.epc.mnc070.mcc999.3gppnetwork.org
 sgwu.epc.mnc070.mcc999.3gppnetwork.org
 s1u.sgwu.epc.mnc070.mcc999.3gppnetwork.org
+metrics.sgwu.epc.mnc070.mcc999.3gppnetwork.org
 smf.5gc.mnc070.mcc999.3gppnetwork.org
 metrics.smf.5gc.mnc070.mcc999.3gppnetwork.org
 upf.5gc.mnc070.mcc999.3gppnetwork.org

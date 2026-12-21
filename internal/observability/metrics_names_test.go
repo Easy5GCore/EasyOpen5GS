@@ -127,3 +127,20 @@ func TestBootstrapFilesMarked(t *testing.T) {
 		}
 	}
 }
+
+// TestGlobexNativeCounterPattern: the Globex5GS native datapath counters
+// (SGW-U relay, UPF workers) are exported without _total and get it from the
+// open5gs scrape job; the UPF's GTP-U counters already carry it.
+func TestGlobexNativeCounterPattern(t *testing.T) {
+	re := regexp.MustCompile(`^(?:` + Open5GSCounterPattern + `)$`)
+	for _, n := range []string{"globex5gs_sgwu_relay_transmit_sent", "globex5gs_sgwu_relay_transmit_wait_timeouts", "globex5gs_upf_native_transmit_drops", "globex5gs_upf_native_uplink_bytes"} {
+		if !re.MatchString(n) {
+			t.Errorf("%s does not match Open5GSCounterPattern", n)
+		}
+	}
+	for _, n := range []string{"globex5gs_upf_gtpu_receive_calls_total", "globex5gs_upf_multicast_drops_total", "up"} {
+		if re.MatchString(n) {
+			t.Errorf("%s matches Open5GSCounterPattern", n)
+		}
+	}
+}

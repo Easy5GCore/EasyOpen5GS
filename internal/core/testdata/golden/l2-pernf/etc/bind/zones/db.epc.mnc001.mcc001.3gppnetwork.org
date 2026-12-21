@@ -19,6 +19,7 @@ metrics.mme                              IN A     198.51.100.30
 sgwc                                     IN A     198.51.100.31
 sgwu                                     IN A     198.51.100.32
 s1u.sgwu                                 IN A     198.51.100.32
+metrics.sgwu                             IN A     127.0.9.3
 hss                                      IN A     198.51.100.35
 metrics.hss                              IN A     127.0.9.6
 pcrf                                     IN A     198.51.100.36

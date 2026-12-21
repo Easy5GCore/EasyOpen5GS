@@ -9,6 +9,7 @@ sgwc  gtpc      udp  198.51.100.31    2123 -
 sgwc  pfcp      udp  198.51.100.31    8805 -
 sgwu  pfcp      udp  198.51.100.32    8805 -
 sgwu  gtpu      udp  198.51.100.32    2152 S1-U
+sgwu  metrics   tcp  127.0.9.3        9090 -
 smf   sbi       tcp  198.51.100.33    7777 -
 smf   pfcp      udp  198.51.100.33    8805 -
 smf   gtpc      udp  198.51.100.33    2123 -

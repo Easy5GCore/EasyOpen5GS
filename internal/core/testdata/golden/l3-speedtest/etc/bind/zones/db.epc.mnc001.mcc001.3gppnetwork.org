@@ -19,6 +19,7 @@ metrics.mme                              IN A     192.0.2.97
 sgwc                                     IN A     192.0.2.98
 sgwu                                     IN A     192.0.2.99
 s1u.sgwu                                 IN A     192.0.2.99
+metrics.sgwu                             IN A     127.0.9.3
 hss                                      IN A     192.0.2.102
 metrics.hss                              IN A     127.0.9.6
 pcrf                                     IN A     192.0.2.103

@@ -85,3 +85,36 @@ func TestMongoExposition(t *testing.T) {
 		t.Errorf("HELP repeated:\n%s", out)
 	}
 }
+
+// TestCoreFilesIncludeSGWU: the SGW-U's metrics server is a Prometheus target
+// (nf="sgwu", unit open5gs-sgwud.service) in a 4G or dual core.
+func TestCoreFilesIncludeSGWU(t *testing.T) {
+	for _, ct := range []string{"4g", "both"} {
+		fs := CoreFiles(core.Site{CoreType: ct})
+		var groups []TargetGroup
+		if err := json.Unmarshal([]byte(fs[0].Content), &groups); err != nil {
+			t.Fatal(err)
+		}
+		found := false
+		for _, g := range groups {
+			if g.Labels["nf"] == "sgwu" {
+				found = true
+				if g.Labels["unit"] != "open5gs-sgwud.service" || len(g.Targets) != 1 || !strings.HasSuffix(g.Targets[0], ":9090") {
+					t.Errorf("%s: %+v", ct, g)
+				}
+			}
+		}
+		if !found {
+			t.Errorf("%s: no sgwu target in %s", ct, fs[0].Content)
+		}
+	}
+	for _, g := range func() []TargetGroup {
+		var gs []TargetGroup
+		_ = json.Unmarshal([]byte(CoreFiles(core.Site{CoreType: "5g"})[0].Content), &gs)
+		return gs
+	}() {
+		if g.Labels["nf"] == "sgwu" {
+			t.Errorf("a 5G core has an sgwu target: %+v", g)
+		}
+	}
+}

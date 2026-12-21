@@ -2,6 +2,7 @@ package main
 
 import (
 	"path"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -14,7 +15,7 @@ var open5gsNFs = []string{"amf", "ausf", "bsf", "hss", "mme", "nrf", "nssf", "pc
 var o5Skip = map[string]bool{"sepp": true}
 
 // o5ParserFile reports whether a source file of the tarball holds config
-// parsers (lib/app, lib/sbi, lib/gtp, lib/pfcp, lib/metrics, src/<nf>).
+// parsers (lib/app, lib/sbi, lib/gtp, lib/pfcp, lib/metrics, lib/dataplane, src/<nf>).
 func o5ParserFile(rel string) bool {
 	if strings.HasSuffix(rel, ".h") {
 		// Headers only give the string #defines the parsers compare
@@ -24,7 +25,7 @@ func o5ParserFile(rel string) bool {
 	if !strings.HasSuffix(rel, ".c") {
 		return false
 	}
-	for _, d := range []string{"lib/app/", "lib/sbi/", "lib/gtp/", "lib/pfcp/", "lib/metrics/", "lib/diameter/"} {
+	for _, d := range []string{"lib/app/", "lib/sbi/", "lib/gtp/", "lib/pfcp/", "lib/metrics/", "lib/diameter/", "lib/dataplane/"} {
 		if strings.HasPrefix(rel, d) {
 			return true
 		}
@@ -85,5 +86,39 @@ func o5Keys(sources map[string]string) map[string]map[string]*o5Path {
 		delete(keys, "")
 		out[nf] = keys
 	}
+	addIOSettings(sources, out)
 	return out
+}
+
+// ioSettingRe matches one row of the data plane's table of numeric settings
+// (lib/dataplane/io-config.c: { "receive_batch", SEEN_RECEIVE_BATCH, ...).
+var ioSettingRe = regexp.MustCompile(`\{\s*"([a-z_0-9]+)"\s*,\s*SEEN_`)
+
+// addIOSettings adds the numeric keys of <nf>.performance that the shared
+// parser reads from a table instead of strcmp() calls, which the walk above
+// cannot follow, for every NF whose parser reaches the performance section.
+func addIOSettings(sources map[string]string, out map[string]map[string]*o5Path) {
+	const file = "lib/dataplane/io-config.c"
+	src, ok := sources[file]
+	if !ok {
+		return
+	}
+	// upf.performance.n6_steering is read through a callback in src/upf.
+	if keys := out["upf"]; keys["upf.performance"] != nil && keys["upf.performance.n6_steering"] == nil {
+		keys["upf.performance.n6_steering"] = &o5Path{Path: "upf.performance.n6_steering",
+			File: "src/upf/context.c", Line: 1, Hints: map[string]bool{"string": true}}
+	}
+	for _, m := range ioSettingRe.FindAllStringSubmatchIndex(src, -1) {
+		key := src[m[2]:m[3]]
+		line := 1 + strings.Count(src[:m[0]], "\n")
+		for nf, keys := range out {
+			if keys[nf+".performance"] == nil {
+				continue
+			}
+			p := nf + ".performance." + key
+			if keys[p] == nil {
+				keys[p] = &o5Path{Path: p, File: file, Line: line, Hints: map[string]bool{"int": true}}
+			}
+		}
+	}
 }

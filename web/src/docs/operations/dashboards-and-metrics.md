@@ -27,7 +27,7 @@ The **Dashboards** page shows the core's metrics over time: the network function
 
 | Target | Endpoint | What it gives |
 |---|---|---|
-| Open5GS (one per function) | each function's metrics listener, port 9090, from the plan | AMF, SMF, UPF, PCF (5G); MME, HSS, PCRF (4G). The NRF, SCP, AUSF, UDM, UDR, NSSF, BSF, SGW-C and SGW-U have no metrics server; their service state comes from the host. |
+| Open5GS (one per function) | each function's metrics listener, port 9090, from the plan | AMF, SMF, UPF, PCF (5G); MME, SGW-U, HSS, PCRF (4G). The SGW-U's server exports the relay counters of its native data plane (`globex5gs_sgwu_relay_*`, one series per worker). The NRF, SCP, AUSF, UDM, UDR, NSSF, BSF and SGW-C have no metrics server; their service state comes from the host. |
 | Host | node exporter, `127.0.0.1:9100` | CPU, memory, disks, every interface (`ogstun`, the RAN-facing and transit links), clock sync, and the core's systemd services |
 | MongoDB | `easyopen5gs-api`, `127.0.0.1:9216` | serverStatus and dbStats of the subscriber store, and the number of provisioned subscribers |
 | DNS (BIND) | BIND exporter, `127.0.0.1:9119` | queries, responses and errors from BIND's statistics channel (`127.0.0.1:8053`) |
@@ -46,7 +46,7 @@ The table at the bottom of the Dashboards page lists every target, its state, th
 | **Core overview** | Each function's service state; eNodeBs, gNodeBs and connected UEs; 4G attached and 5G registered subscribers; PDU and PDN sessions, bearers, UPF sessions; 5G registrations and 4G attaches with their success ratios; authentication failures; registration failures by 5GMM cause; UE traffic on `ogstun` |
 | **5GC** | The AMF (registrations by type, failures by cause, authentication, paging, configuration updates, registered subscribers per slice), the SMF (PDU sessions, failures by 5GSM cause, N4, sessions per slice, QoS flows per 5QI) and the PCF (AM and SM policy associations) |
 | **EPC** | The MME (eNodeBs, UEs), the HSS (S6a requests, errors and answers; Cx and SWx), the PCRF (Gx with the PGW-C, Rx with the P-CSCF) and the SMF as PGW-C (S5-C sessions), plus the SGW-C and SGW-U service state |
-| **User plane** | UPF sessions, QoS flows per DNN, PFCP associations, N4 session activity, the UPF's GTP-U datapath (datagrams, drops, datagrams per system call, multicast), and throughput: `ogstun` per direction, every interface, drops, UDP errors |
+| **User plane** | UPF sessions, QoS flows per DNN, PFCP associations, N4 session activity, the UPF's GTP-U datapath (datagrams, drops, datagrams per system call, multicast), the SGW-U relay and the UPF's native workers (packets and bytes, send buffer full, waits, drops and errors, per worker and in total), and throughput: `ogstun` per direction, every interface, drops, UDP errors |
 | **Routing** | FRR: BGP neighbour state and the prefixes sent to EasyIMS and the core routers (the UE pools), OSPF adjacencies and their changes, LSAs, BFD, the route table |
 | **DNS** | BIND: queries by type, responses, response codes, errors, upstream queries and their time, zone serials, named's memory and CPU |
 | **MongoDB** | Connections, operations, documents, memory and cache, network, storage, lock queue, assertions |
