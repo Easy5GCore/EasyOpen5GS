@@ -47,7 +47,8 @@ function Unfinished() {
   const [open, setOpen] = useState(false);
   const op = useQuery({ queryKey: ["ha-operation"], queryFn: () => unwrap(api.GET("/ha/operation")), refetchInterval: (q) => (q.state.data?.state === "running" ? 2_000 : 30_000) });
   const finish = useMutation({
-    mutationFn: () => unwrap(api.POST("/ha/dissolve", { body: { dry_run: false, confirm: "dissolve the pair" } })),
+    mutationFn: (kind: "dissolve" | "leave") =>
+      kind === "dissolve" ? unwrap(api.POST("/ha/dissolve", { body: { dry_run: false, confirm: "dissolve the pair" } })) : unwrap(api.POST("/ha/leave/finish")),
     onSettled: () => void qc.invalidateQueries({ queryKey: ["ha-operation"] }),
   });
   const kind = unfinishedTakeOut(op.data);
@@ -67,32 +68,33 @@ function Unfinished() {
         title={kind === "dissolve" ? "The dissolve stopped half-way" : "The leave stopped half-way"}
         description="The identity is already off this node, so it reads as a single node, but the steps after the failed one did not run. Run it again: it goes on from where it stopped."
         actions={
-          kind === "dissolve" &&
           can("ha.write") && (
             <Button variant="primary" onClick={() => setOpen(true)}>
-              Finish the dissolve
+              {kind === "dissolve" ? "Finish the dissolve" : "Finish the leave"}
             </Button>
           )
         }
       />
       <div className="space-y-3 px-4 py-3 text-[13px]">
-        {kind === "leave" && (
-          <p>
-            As root on this node: <span className="mono">{PRODUCT.agent} ha leave</span> (it finishes without asking the other node again).
-          </p>
-        )}
+        <p className="text-fg-muted">
+          The same as <span className="mono">{PRODUCT.agent} ha {kind}</span> as root on this node.
+        </p>
         <ProgressSteps progress={op.data} />
         <ErrorBox error={finish.error} />
       </div>
       <Confirm
         open={open}
         onOpenChange={setOpen}
-        title="Finish the dissolve?"
+        title={kind === "dissolve" ? "Finish the dissolve?" : "Finish the leave?"}
         confirmLabel="Finish"
         loading={finish.isPending}
-        onConfirm={() => finish.mutate(undefined, { onSuccess: () => setOpen(false) })}
+        onConfirm={() => finish.mutate(kind, { onSuccess: () => setOpen(false) })}
       >
-        <p>The remaining steps run: this node keeps serving; the redeploy restarts the web UI (about 5 s).</p>
+        <p>
+          {kind === "dissolve"
+            ? "The remaining steps run: this node keeps serving; the redeploy restarts the web UI (about 5 s)."
+            : "The remaining steps run; the other node is not asked again. The core stays stopped and nothing is redeployed."}
+        </p>
       </Confirm>
     </Card>
   );

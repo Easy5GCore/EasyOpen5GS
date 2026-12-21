@@ -1811,6 +1811,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/ha/leave/finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Finish a leave that stopped half-way
+         * @description Runs easyopen5gs-agent ha leave again on a node whose leave stopped after its identity moved aside (the node then serves this API as a single node). It goes on from where it stopped and does not ask the other node again; on a node of a pair it is refused (leave from the standby page). Audited as ha.leave. Needs ha.write.
+         */
+        post: operations["finishHALeave"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/ha/maintenance": {
         parameters: {
             query?: never;
@@ -17580,6 +17600,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HASwitchoverResult"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    finishHALeave: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Progress"];
                 };
             };
             /** @description Error */

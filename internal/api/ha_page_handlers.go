@@ -514,6 +514,32 @@ func (s *Server) registerHAPage() {
 			return &progressOut{Body: *p}, nil
 		})
 
+	huma.Register(s.api, huma.Operation{OperationID: "finishHALeave", Method: http.MethodPost, Path: "/ha/leave/finish", Tags: tags,
+		Summary: "Finish a leave that stopped half-way",
+		Description: "Runs easyopen5gs-agent ha leave again on a node whose leave stopped after its identity moved aside (the node then serves this API as a single node). " +
+			"It goes on from where it stopped and does not ask the other node again; on a node of a pair it is refused (leave from the standby page). Audited as ha.leave. Needs ha.write."},
+		func(ctx context.Context, _ *struct{}) (*progressOut, error) {
+			if _, err := require(ctx, auth.PermHAWrite); err != nil {
+				return nil, err
+			}
+			if s.d.HA.Role().Paired {
+				return nil, huma.Error409Conflict("this node is in a pair: a node that is not active leaves from its standby page")
+			}
+			a, err := agent()
+			if err != nil {
+				return nil, err
+			}
+			p, err := a.HALeave(context.WithoutCancel(ctx), agentapi.HALeaveRequest{})
+			if err == nil && p.State != "done" {
+				err = errors.New("the leave did not finish: " + p.Error)
+			}
+			audited(ctx, "ha.leave", err, map[string]any{"finish": true})
+			if p == nil {
+				return nil, haAgentErr(err)
+			}
+			return &progressOut{Body: *p}, nil
+		})
+
 	huma.Register(s.api, huma.Operation{OperationID: "getHAOperation", Method: http.MethodGet, Path: "/ha/operation", Tags: tags,
 		Summary:     "The last HA operation's progress (dissolve, upstream router, transit BFD)",
 		Description: "Steps, notes and the result of the last operation the agent ran for this page. Needs ha.read."},

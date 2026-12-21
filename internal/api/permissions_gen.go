@@ -69,6 +69,7 @@ var operationAuth = map[string]opAuth{
 	"exportSubscribers":            {Permissions: []string{"subscribers.read"}, Conditional: []string{"subscribers.keys"}},
 	"fetchBackupTargetHostKey":     {Permissions: []string{"backup.full"}},
 	"fetchLogDestinationHostKey":   {Permissions: []string{"system.write"}},
+	"finishHALeave":                {Permissions: []string{"ha.write"}},
 	"forceHARelease":               {Permissions: []string{"ha.write"}},
 	"generateBackupAgeKey":         {Permissions: []string{"backup.full"}},
 	"generateSUCIKey":              {Permissions: []string{"suci.keys"}},

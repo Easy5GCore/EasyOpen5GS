@@ -451,12 +451,18 @@ nothing). In order, each step safe to run again (a `DISSOLVING` marker lets a fa
    the pair link's networkd files; deletes `ha0`.
 5. Releases the databases: MariaDB forgets its replication source and is writable, at once and at
    every start (its HA drop-in loses `read_only` and the pair link's bind address); the MariaDB
-   and mongod units no longer wait for the pair link's address, and `mongod.conf` no longer binds
-   to it. Nothing restarts. (Before this step a dissolved node came back without databases after
-   its next reboot.)
+   and mongod units no longer wait for the pair link's address (their drop-ins are set aside as
+   `*.old`), and `mongod.conf` no longer binds to it. Nothing restarts. (Before this step a
+   dissolved node came back without databases after its next reboot.)
 6. Redeploys the plan in force for a single node (the web UI restarts): the persistent files carry
-   the service addresses again and the services are enabled at boot.
+   the service addresses again and the services are enabled at boot. If the deployment's network
+   change has risks it waits for **Keep** on the Network page, and the step's notes say so; not
+   kept in 3 minutes, it is rolled back and the dissolve stops here.
 7. Clears the role's files under `/run`, and prints a summary.
+
+A dissolve that stops after step 3 leaves a node that already reads as a single node. Its High
+availability page then shows **The dissolve stopped half-way** with the steps and a **Finish the
+dissolve** button (the same as running `ha dissolve` again).
 
 The databases keep their data and binary log, and MongoDB its replica set `rs0` with this node as
 the only voter, which is harmless on one node. The other node still holds a copy of the core:
@@ -497,6 +503,11 @@ In order, each step safe to run again (a `LEAVING` marker lets a failed run resu
    node's web UI signs administrators in again as a single node. Their contents stay; a new
    pairing or a Replace re-seeds them from the active node.
 6. Clears the role's files under `/run`, and prints a summary.
+
+A leave that stops after step 3 leaves a node that already serves its web UI as a single node
+(sign in as usual). Its High availability page then shows **The leave stopped half-way** with the
+steps and a **Finish the leave** button (the same as running `ha leave` again; the other node is
+not asked again).
 
 The web UI on the standby page checks the credentials against the node's read-only copy of the
 users with the sign-in's rules (the rate limits per address and per user, the lockout, one

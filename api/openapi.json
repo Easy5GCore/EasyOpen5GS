@@ -29463,6 +29463,39 @@
         "x-permission": "ha.write"
       }
     },
+    "/ha/leave/finish": {
+      "post": {
+        "description": "Runs easyopen5gs-agent ha leave again on a node whose leave stopped after its identity moved aside (the node then serves this API as a single node). It goes on from where it stopped and does not ask the other node again; on a node of a pair it is refused (leave from the standby page). Audited as ha.leave. Needs ha.write.",
+        "operationId": "finishHALeave",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Progress"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Finish a leave that stopped half-way",
+        "tags": [
+          "high-availability"
+        ],
+        "x-permission": "ha.write"
+      }
+    },
     "/ha/maintenance": {
       "post": {
         "description": "In maintenance mode the controller makes no automatic failover decisions (the pair is being upgraded). Audited as ha.maintenance. Needs ha.write (admin role only).",

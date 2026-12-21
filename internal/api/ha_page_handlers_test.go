@@ -40,6 +40,7 @@ func TestHAPagePermissions(t *testing.T) {
 		{http.MethodPost, "/ha/reseed", nil},
 		{http.MethodPost, "/ha/force", map[string]any{"action": "release", "confirm": "release node a"}},
 		{http.MethodPost, "/ha/dissolve", map[string]any{"dry_run": true}},
+		{http.MethodPost, "/ha/leave/finish", nil},
 		{http.MethodPut, "/ha/settings/upstream", map[string]any{"upstream_rid": "198.51.100.1"}},
 		{http.MethodPut, "/ha/settings/transit-bfd", map[string]any{"enabled": true}},
 		{http.MethodPost, "/ha/pairing/offer", nil},
@@ -97,6 +98,11 @@ func TestHAPageConfirmations(t *testing.T) {
 	}
 	if r := admin.Post("/ha/dissolve", map[string]any{"dry_run": false, "confirm": "dissolve the pair"}); r.Code != http.StatusServiceUnavailable {
 		t.Errorf("dissolve with the confirmation: %d", r.Code)
+	}
+	// Finishing a leave is for a node that already left: a node of a pair
+	// is refused before the agent is asked.
+	if r := admin.Post("/ha/leave/finish"); r.Code != http.StatusConflict {
+		t.Errorf("finish a leave on a paired node: %d %s", r.Code, r.Body)
 	}
 	if len(au) != 0 {
 		t.Fatalf("refused requests were audited: %+v", au)
