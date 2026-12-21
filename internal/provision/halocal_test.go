@@ -6,6 +6,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -151,8 +152,17 @@ func (n *planNet) RefreshFirewall(context.Context, audit.Actor) (bool, error) { 
 // deployment added to it.
 func deployedOnA(t *testing.T) (core.Site, network.Model, NetOwned) {
 	t.Helper()
+	return deployedOnASite(t, nil)
+}
+
+// deployedOnASite is deployedOnA with the plan changed by mut first.
+func deployedOnASite(t *testing.T, mut func(*core.Site)) (core.Site, network.Model, NetOwned) {
+	t.Helper()
 	ha := hostFacts(pairHost("192.0.2.229", "198.51.100.229", "203.0.113.48", "203.0.113.47"), "192.0.2.229")
 	s := pairSite(ha)
+	if mut != nil {
+		mut(&s)
+	}
 	base := network.Model{Interfaces: []network.Interface{
 		{Name: "eth0", Kind: network.KindEthernet, Enabled: true, Addresses: []string{"192.0.2.229/24"}, Gateway4: "192.0.2.1"},
 		{Name: "dummy-bgp", Kind: network.KindDummy, Enabled: true, Description: "BGP loopback", Addresses: []string{"203.0.113.47/32"}},
@@ -366,5 +376,59 @@ func TestHAProblems(t *testing.T) {
 	}
 	if ps := haProblems(l3("198.51.100.230/24"), nil); len(ps) != 0 {
 		t.Errorf("a single node: %v", ps)
+	}
+}
+
+// TestNTPAddressIsFloating: the NTP service address (a floating /32 on
+// dummy-ntp) is not localized, validates on node b (which holds no floating
+// address) and on node a (which holds it on dummy-ntp after the deploy).
+func TestNTPAddressIsFloating(t *testing.T) {
+	const ntp = "203.0.113.90"
+	s, modelA, owned := deployedOnASite(t, func(s *core.Site) { s.Network.L3.NTPAddress = ntp })
+
+	hasNTP := func(m network.Model) bool {
+		for _, f := range m.Interfaces {
+			if f.Name == "dummy-ntp" {
+				return slices.Contains(f.Addresses, ntp+"/32")
+			}
+		}
+		return false
+	}
+	if !hasNTP(modelA) {
+		t.Fatal("node a's model has no dummy-ntp with the NTP address")
+	}
+
+	// Node b: no floating address on its host.
+	nb := useNode(t, haNodeBYAML)
+	hb := pairHost("192.0.2.231", "198.51.100.231", "203.0.113.31", "")
+	curB := (&network.HA{Node: *nb}).Identity(modelA)
+	pl, n := planOn(t, hb, "192.0.2.231", curB, s, owned)
+	if errs := errorsOf(pl.preview.Problems); len(errs) > 0 {
+		t.Fatalf("node b refuses the NTP address: %v", errs)
+	}
+	if pl.site.Network.L3.NTPAddress != ntp || pl.saved.Network.L3.NTPAddress != ntp {
+		t.Errorf("the NTP address was localized: %s / %s", pl.site.Network.L3.NTPAddress, pl.saved.Network.L3.NTPAddress)
+	}
+	if n.got == nil || !hasNTP(*n.got) {
+		t.Error("node b's host network plan lost the NTP address")
+	}
+	// Floating: neither of node b's own addresses.
+	for _, own := range []netip.Addr{nb.Transit, nb.Loopback, nb.Link, nb.Peer.Loopback, nb.Peer.Link} {
+		if own.String() == ntp {
+			t.Errorf("the NTP address is node address %s", own)
+		}
+	}
+
+	// Node a, after the deploy: dummy-ntp holds the address on its host.
+	na := useNode(t, haNodeYAML)
+	ha := pairHost("192.0.2.229", "198.51.100.229", "203.0.113.48", "203.0.113.47")
+	ha.Links = append(ha.Links, agentapi.NetLink{Name: "dummy-ntp", Kind: "dummy", Up: true, Addresses: []agentapi.NetAddr{{CIDR: ntp + "/32", Family: 4}}})
+	curA := (&network.HA{Node: *na}).Identity(modelA)
+	pl, _ = planOn(t, ha, "192.0.2.229", curA, s, owned)
+	if errs := errorsOf(pl.preview.Problems); len(errs) > 0 {
+		t.Fatalf("node a refuses the NTP address it holds: %v", errs)
+	}
+	if pl.site.Network.L3.NTPAddress != ntp {
+		t.Errorf("node a's NTP address changed: %s", pl.site.Network.L3.NTPAddress)
 	}
 }
