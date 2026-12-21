@@ -50,6 +50,7 @@ var DissolveSteps = []string{
 	"Stop the HA controller (the node keeps serving)",
 	"Move the identity and the pair's keys aside",
 	"Remove the HA units and the pair link",
+	"Release the databases (single-node settings)",
 	"Redeploy the core as a single node",
 	"Clear the runtime state",
 	"Summary",
@@ -213,103 +214,27 @@ func (e *Env) Dissolve(ctx context.Context) error {
 			return err
 		}},
 		{name: DissolveSteps[1], disrupts: "nothing: a stopped controller changes nothing on the host (a clean stop disarms the softdog)", do: func(ctx context.Context, r *run) error {
-			if _, err := r.cmd(ctx, "systemctl", "disable", "--now", ControllerUnit, RenderTimer); err != nil {
-				return err
-			}
-			if _, err := r.query(ctx, "nft", "list", "table", "inet", GuardTable); err == nil {
-				if _, err := r.cmd(ctx, "nft", "delete", "table", "inet", GuardTable); err != nil {
-					return err
-				}
-			}
-			for _, p := range []string{SoftdogLoadFile, SoftdogOptionsFile, NoAutoUpgradeFile} {
-				if _, err := r.remove(p); err != nil {
-					return err
-				}
-			}
-			return nil
+			return r.stopController(ctx)
 		}},
 		{name: DissolveSteps[2], do: func(ctx context.Context, r *run) error {
-			for _, m := range [][2]string{
-				{hanode.Path, filepath.Join(dir, "node.yaml")},
-				{hanode.ConfigDir, filepath.Join(dir, "ha")},
-				{hanode.WireGuardKeyFile, filepath.Join(dir, filepath.Base(hanode.WireGuardKeyFile))},
-			} {
-				if _, err := r.move(m[0], m[1]); err != nil {
-					return err
-				}
-			}
-			return nil
+			return r.moveIdentity(dir, false)
 		}},
 		{name: DissolveSteps[3], disrupts: "the pair link ha0 goes down (the peer is gone); the network functions keep running", do: func(ctx context.Context, r *run) error {
-			drops, err := r.haDropins()
-			if err != nil {
-				return err
-			}
-			for _, p := range drops {
-				if _, err := r.remove(p); err != nil {
-					return err
-				}
-			}
-			if ents, err := os.ReadDir(r.path(hanode.ActiveTargetWants)); err == nil {
-				for _, e := range ents {
-					if _, err := r.remove(filepath.Join(hanode.ActiveTargetWants, e.Name())); err != nil {
-						return err
-					}
-				}
-				if _, err := r.remove(hanode.ActiveTargetWants); err != nil {
-					return err
-				}
-			}
-			if _, err := r.remove(hanet.TargetPath); err != nil {
-				return err
-			}
-			h := network.HA{Node: node}
-			for _, f := range h.LinkFiles() {
-				if _, err := r.remove(filepath.Join(NetworkDir, f.Name)); err != nil {
-					return err
-				}
-			}
-			if _, err := r.cmd(ctx, "systemctl", "daemon-reload"); err != nil {
-				return err
-			}
-			if _, err := r.cmd(ctx, "networkctl", "reload"); err != nil {
-				return err
-			}
-			if _, err := r.query(ctx, "ip", "link", "show", hanode.LinkInterface); err == nil {
-				if _, err := r.cmd(ctx, "networkctl", "delete", hanode.LinkInterface); err != nil {
-					return err
-				}
-			}
-			return nil
+			return r.removeHAUnits(ctx, node)
 		}},
-		{name: DissolveSteps[4], disrupts: "the web UI restarts (about 5 s, as a single node); the deployment puts the service addresses back into the persistent files (the same addresses: nothing goes down) and enables the services at boot again", do: func(ctx context.Context, r *run) error {
+		{name: DissolveSteps[4], disrupts: "nothing restarts: the files take effect at the next start", do: func(ctx context.Context, r *run) error {
+			return r.releaseData(ctx, node)
+		}},
+		{name: DissolveSteps[5], disrupts: "the web UI restarts (about 5 s, as a single node); the deployment puts the service addresses back into the persistent files (the same addresses: nothing goes down) and enables the services at boot again", do: func(ctx context.Context, r *run) error {
 			return r.redeploySingle(ctx, node)
 		}},
-		{name: DissolveSteps[5], do: func(ctx context.Context, r *run) error {
-			for _, p := range []string{hanode.ActiveMarker, hanode.AppliedFile} {
-				if _, err := r.remove(p); err != nil {
-					return err
-				}
-			}
-			ents, err := os.ReadDir(r.path(hanode.NetworkDropinDir))
-			if err != nil && !errors.Is(err, os.ErrNotExist) {
-				return err
-			}
-			for _, e := range ents {
-				name := strings.TrimSuffix(e.Name(), ".d")
-				if !e.IsDir() || name == e.Name() || !strings.HasPrefix(name, network.FilePrefix) {
-					continue
-				}
-				if _, err := r.remove(hanet.DropinPath(hanode.NetworkDropinDir, name)); err != nil {
-					return err
-				}
-			}
-			return nil
-		}},
 		{name: DissolveSteps[6], do: func(ctx context.Context, r *run) error {
+			return r.clearRuntime()
+		}},
+		{name: DissolveSteps[7], do: func(ctx context.Context, r *run) error {
 			r.note("this node is a single node again and keeps serving")
 			r.note("the old identity, keys and passwords are in %s (root only)", orNone(dir))
-			r.note("reboot at a quiet moment so nothing of the pair remains under /run; the databases keep their pair settings (binary log, replica set rs0 with one member), which is harmless")
+			r.note("reboot at a quiet moment so nothing of the pair remains under /run; the databases keep their data and binary log, and MongoDB its replica set rs0 (this node is its only voter), which is harmless")
 			r.note("reinstall the other node before you use it again: it still holds a copy of this core")
 			if dir != "" {
 				if _, err := r.remove(filepath.Join(dir, dissolvingMarker)); err != nil {
@@ -320,6 +245,133 @@ func (e *Env) Dissolve(ctx context.Context) error {
 		}},
 	}
 	return e.runSteps(ctx, "EasyOpen5GS HA: dissolve the pair (this node stays, as a single node)", steps)
+}
+
+// stopController stops and disables the HA controller and the standby's
+// render timer, removes the controller's egress guard and the softdog and
+// no-upgrade files (dissolve, leave).
+func (r *run) stopController(ctx context.Context) error {
+	if _, err := r.cmd(ctx, "systemctl", "disable", "--now", ControllerUnit, RenderTimer); err != nil {
+		return err
+	}
+	if _, err := r.query(ctx, "nft", "list", "table", "inet", GuardTable); err == nil {
+		if _, err := r.cmd(ctx, "nft", "delete", "table", "inet", GuardTable); err != nil {
+			return err
+		}
+	}
+	for _, p := range []string{SoftdogLoadFile, SoftdogOptionsFile, NoAutoUpgradeFile} {
+		if _, err := r.remove(p); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// moveIdentity moves the node identity, the pair's keys and passwords and
+// the WireGuard key into dir; with state also the controller's state (term,
+// maintenance, re-seed flags).
+func (r *run) moveIdentity(dir string, state bool) error {
+	moves := [][2]string{
+		{hanode.Path, filepath.Join(dir, "node.yaml")},
+		{hanode.ConfigDir, filepath.Join(dir, "ha")},
+		{hanode.WireGuardKeyFile, filepath.Join(dir, filepath.Base(hanode.WireGuardKeyFile))},
+	}
+	if state {
+		moves = append(moves, [2]string{ha.StateFile, filepath.Join(dir, filepath.Base(ha.StateFile))})
+	}
+	for _, m := range moves {
+		if _, err := r.move(m[0], m[1]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// removeHAUnits removes the HA unit drop-ins, the active target and its
+// links, and the pair link's network files, and takes ha0 down.
+func (r *run) removeHAUnits(ctx context.Context, node hanode.Node) error {
+	drops, err := r.haDropins()
+	if err != nil {
+		return err
+	}
+	for _, p := range drops {
+		if _, err := r.remove(p); err != nil {
+			return err
+		}
+	}
+	if ents, err := os.ReadDir(r.path(hanode.ActiveTargetWants)); err == nil {
+		for _, e := range ents {
+			if _, err := r.remove(filepath.Join(hanode.ActiveTargetWants, e.Name())); err != nil {
+				return err
+			}
+		}
+		if _, err := r.remove(hanode.ActiveTargetWants); err != nil {
+			return err
+		}
+	}
+	if _, err := r.remove(hanet.TargetPath); err != nil {
+		return err
+	}
+	h := network.HA{Node: node}
+	for _, f := range h.LinkFiles() {
+		if _, err := r.remove(filepath.Join(NetworkDir, f.Name)); err != nil {
+			return err
+		}
+	}
+	if _, err := r.cmd(ctx, "systemctl", "daemon-reload"); err != nil {
+		return err
+	}
+	if _, err := r.cmd(ctx, "networkctl", "reload"); err != nil {
+		return err
+	}
+	if _, err := r.query(ctx, "ip", "link", "show", hanode.LinkInterface); err == nil {
+		if _, err := r.cmd(ctx, "networkctl", "delete", hanode.LinkInterface); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// releaseData gives the databases a single node's settings (hadb.Release):
+// MariaDB writable and no longer a replica, nothing bound to or waiting for
+// the pair link. The data stays.
+func (r *run) releaseData(ctx context.Context, node hanode.Node) error {
+	if r.dry {
+		r.note("would stop MariaDB's replication and make it writable, and drop the pair link from the databases' settings (the data stays)")
+		return nil
+	}
+	if r.env.Data == nil {
+		return errors.New("no database access in this environment")
+	}
+	if err := r.env.Data(node).Release(ctx); err != nil {
+		return fmt.Errorf("databases: %w", err)
+	}
+	r.note("MariaDB no longer replicates and is writable; the databases no longer bind to or wait for the pair link (the data stays)")
+	return nil
+}
+
+// clearRuntime removes the controller's runtime files and the floating
+// addresses' network drop-ins under /run.
+func (r *run) clearRuntime() error {
+	for _, p := range []string{hanode.ActiveMarker, hanode.AppliedFile} {
+		if _, err := r.remove(p); err != nil {
+			return err
+		}
+	}
+	ents, err := os.ReadDir(r.path(hanode.NetworkDropinDir))
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	for _, e := range ents {
+		name := strings.TrimSuffix(e.Name(), ".d")
+		if !e.IsDir() || name == e.Name() || !strings.HasPrefix(name, network.FilePrefix) {
+			continue
+		}
+		if _, err := r.remove(hanet.DropinPath(hanode.NetworkDropinDir, name)); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // redeploySingle asks the API to deploy the plan in force (as adopt does)

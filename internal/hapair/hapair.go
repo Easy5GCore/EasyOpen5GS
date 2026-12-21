@@ -84,6 +84,9 @@ type DataSetup interface {
 	Install(ctx context.Context) (bool, error)
 	ProvisionUsers(ctx context.Context) error
 	Promote(ctx context.Context, forced bool) error
+	// Release gives the databases a single node's settings after the node
+	// left its pair (dissolve, leave); the data stays.
+	Release(ctx context.Context) error
 }
 
 // KEKStore reads and seals the key-encryption key (backup.SystemdCreds).

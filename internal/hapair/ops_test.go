@@ -91,9 +91,16 @@ func TestDissolve(t *testing.T) {
 		t.Errorf("kept: %v", tree(t, h.path(kept)))
 	}
 	stop := indexOf(t, h.events, "cmd systemctl disable --now "+ControllerUnit)
+	release := indexOf(t, h.events, "data Release")
 	deploy := indexOf(t, h.events, "persistent files rewritten with floating addresses")
 	if stop > deploy {
 		t.Error("the controller was stopped after the redeploy")
+	}
+	// The databases get a single node's settings before the redeploy (a
+	// dissolved node came back read-only after a reboot, its databases
+	// waiting for the pair link).
+	if release > deploy {
+		t.Error("the databases were released after the redeploy")
 	}
 	noSecrets(t, out.String())
 

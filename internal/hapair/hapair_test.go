@@ -68,6 +68,7 @@ type host struct {
 	status ha.Status
 	fresh  bool
 	ctl    string // the controller's systemctl is-active answer
+	target string // the active target's systemctl is-active answer ("" inactive)
 	kek    []byte
 	// dropinsAtRewrite are the floating drop-ins that existed when the
 	// persistent files lost their floating addresses (the API's deploy).
@@ -182,6 +183,11 @@ func (h *host) Run(ctx context.Context, name string, args ...string) (string, er
 	switch line {
 	case "systemctl is-active " + ControllerUnit:
 		return h.ctl + "\n", nil
+	case "systemctl is-active " + hanode.ActiveTarget:
+		if h.target == "" {
+			return "inactive\n", errors.New("exit status 3")
+		}
+		return h.target + "\n", nil
 	case "vtysh -c show ip ospf database router json", "vtysh -c show ip ospf database network json":
 		h.mu.Lock()
 		if h.vtysh == nil {
@@ -263,6 +269,7 @@ func (d data) EnsureSecrets(ctx context.Context) error {
 }
 func (d data) Install(ctx context.Context) (bool, error) { d.h.event("data Install"); return true, nil }
 func (d data) ProvisionUsers(ctx context.Context) error  { d.h.event("data ProvisionUsers"); return nil }
+func (d data) Release(ctx context.Context) error         { d.h.event("data Release"); return nil }
 func (d data) Promote(ctx context.Context, forced bool) error {
 	d.h.event("data Promote forced=%t", forced)
 	return nil
