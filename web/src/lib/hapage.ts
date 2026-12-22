@@ -1039,6 +1039,8 @@ export interface IMSPairLine {
 export interface IMSPairModel {
   cards: IMSPairCard[];
   wires: IMSPairWire[];
+  /** When EasyIMS's report arrived (its last heartbeat): the lines glow once per report. */
+  at: string;
   /** The pair link, the management heartbeat and the replication, in that order. */
   lines: IMSPairLine[];
 }
@@ -1228,7 +1230,7 @@ export function imsPairModel(l: IMSLinkLike, nodes: IMSNodeLike[], c: { tone: To
     const serviceTone: Tone = i.holds === false && !peerHolds && i.role === "active" ? "warn" : "neutral";
     return { id: i.id, title: `EasyIMS ${i.id.toUpperCase()}`, hostname: i.hostname || "", role: i.role || "", calling, rows, service, serviceNote, serviceTone };
   });
-  return { cards, wires, lines: imsPairLines(p.health) };
+  return { cards, wires, at: p.at ?? "", lines: imsPairLines(p.health) };
 }
 
 /**
