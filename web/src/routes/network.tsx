@@ -50,6 +50,7 @@ import {
 import { RoutingTab } from "@/routes/network/routing/RoutingTab";
 import { CorePoolsCard } from "@/routes/network/routing/pools";
 import { InterfaceCards } from "@/components/network/InterfaceCards";
+import { IPInformation } from "@/components/network/IPInformation";
 import { useRoutingStatus } from "@/routes/network/routing/status";
 import { fmtUptime, stateTone as routingTone, summary as routingSummary } from "@/lib/routing";
 import { listText, parseList } from "@/lib/listfield";
@@ -389,6 +390,7 @@ export function NetworkPage() {
           onChange={(fn) => change((m) => fn(m))}
         />
       )}
+      {tab === "ip" && <IPInformation />}
       {tab === "routing" && (
         <RoutingTab
           model={model}

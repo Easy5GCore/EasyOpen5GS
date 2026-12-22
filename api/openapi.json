@@ -10010,6 +10010,265 @@
         ],
         "type": "object"
       },
+      "IPInfoBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/IPInfoBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/IPInfoGroup"
+            },
+            "type": "array"
+          },
+          "links": {
+            "items": {
+              "$ref": "#/components/schemas/IPInfoLink"
+            },
+            "type": "array"
+          },
+          "local_node": {
+            "enum": [
+              "",
+              "a",
+              "b"
+            ],
+            "type": "string"
+          },
+          "notes": {
+            "description": "What is this node's live view and what comes from the pair's identity",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "paired": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "paired",
+          "at",
+          "groups",
+          "links",
+          "notes"
+        ],
+        "type": "object"
+      },
+      "IPInfoGroup": {
+        "additionalProperties": false,
+        "properties": {
+          "hostname": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "host",
+              "floating",
+              "ims"
+            ],
+            "type": "string"
+          },
+          "local": {
+            "description": "The node that answered this request",
+            "type": "boolean"
+          },
+          "node": {
+            "description": "Host groups of a pair: which node",
+            "enum": [
+              "",
+              "a",
+              "b"
+            ],
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "role": {
+            "description": "Host groups: the node's role",
+            "enum": [
+              "",
+              "active",
+              "standby",
+              "single",
+              "unknown"
+            ],
+            "type": "string"
+          },
+          "sections": {
+            "items": {
+              "$ref": "#/components/schemas/IPInfoSection"
+            },
+            "type": "array"
+          },
+          "title": {
+            "description": "Node A, Node B, This Node, Service Addresses (Floating), Linked EasyIMS",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "title",
+          "sections"
+        ],
+        "type": "object"
+      },
+      "IPInfoLink": {
+        "additionalProperties": false,
+        "properties": {
+          "announces": {
+            "description": "What crosses the link (prefixes)",
+            "type": "string"
+          },
+          "detail": {
+            "description": "Area, role, AS numbers, ports",
+            "type": "string"
+          },
+          "from_address": {
+            "type": "string"
+          },
+          "from_host": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "pair",
+              "heartbeat",
+              "ospf",
+              "bgp",
+              "bfd"
+            ],
+            "type": "string"
+          },
+          "protocol": {
+            "description": "OSPF, BGP, WireGuard, Heartbeat, BFD",
+            "type": "string"
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "Live",
+              "Pair Identity",
+              "Core Plan",
+              "Routing",
+              "Heartbeat",
+              "EasyIMS Link"
+            ],
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "to_address": {
+            "type": "string"
+          },
+          "to_host": {
+            "type": "string"
+          },
+          "tone": {
+            "enum": [
+              "ok",
+              "warn",
+              "bad",
+              "idle"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "protocol",
+          "from_host",
+          "from_address",
+          "to_host",
+          "to_address",
+          "detail",
+          "state",
+          "tone",
+          "purpose",
+          "source"
+        ],
+        "type": "object"
+      },
+      "IPInfoRow": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "description": "The address, with its prefix when known (a service /32), or with its port for a metrics endpoint",
+            "type": "string"
+          },
+          "interface": {
+            "description": "The interface that carries it; empty when it is not known (the peer's management interface)",
+            "type": "string"
+          },
+          "nf": {
+            "description": "The network function it belongs to (AMF, UPF...), when it belongs to one",
+            "type": "string"
+          },
+          "purpose": {
+            "description": "What the address is for, in plain words",
+            "type": "string"
+          },
+          "source": {
+            "description": "Where this node got the row",
+            "enum": [
+              "Live",
+              "Pair Identity",
+              "Core Plan",
+              "Routing",
+              "Heartbeat",
+              "EasyIMS Link"
+            ],
+            "type": "string"
+          },
+          "state": {
+            "description": "A short state chip: Held Now, Not Held, Announced...",
+            "type": "string"
+          }
+        },
+        "required": [
+          "address",
+          "purpose",
+          "source"
+        ],
+        "type": "object"
+      },
+      "IPInfoSection": {
+        "additionalProperties": false,
+        "properties": {
+          "note": {
+            "type": "string"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/IPInfoRow"
+            },
+            "type": "array"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "rows"
+        ],
+        "type": "object"
+      },
       "IPerfCell": {
         "additionalProperties": false,
         "properties": {
@@ -35717,6 +35976,39 @@
           }
         },
         "summary": "Network model and live state",
+        "tags": [
+          "network"
+        ],
+        "x-permission": "network.read"
+      }
+    },
+    "/network/addresses": {
+      "get": {
+        "description": "The IP Information tab: the addresses by host (management, transit, BGP loopback, pair link, NF metrics), the floating service addresses by function with the UE pools, and the linked EasyIMS, each with what it is for; then the OSPF adjacencies, BGP sessions, the pair link and the management heartbeat. The answering node's addresses are live; the other node's come from the pair's identity. Needs network.read.",
+        "operationId": "getNetworkAddresses",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IPInfoBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Every IP address in use in the cluster and every routing link between its hosts",
         "tags": [
           "network"
         ],

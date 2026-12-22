@@ -314,6 +314,7 @@ func (s *Server) handler() http.Handler {
 		s.registerConfig()
 		s.registerNetwork()
 		s.registerRouting()
+		s.registerIPInfo()
 		s.registerHost()
 		s.registerChrony()
 		s.registerLogs()
