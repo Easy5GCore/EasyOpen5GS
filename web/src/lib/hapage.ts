@@ -747,16 +747,16 @@ export function pairDiagramModel(s: HAStatusLike, ids: DiagramIdentity[] = []): 
   let holderWords: string;
   switch (p.holder) {
     case "none":
-      holderWords = p.known ? "Announced by No Node" : "Unknown (No Fresh OSPF Reading)";
+      holderWords = p.known ? "Advertised by No Node" : "Unknown (No Fresh OSPF Reading)";
       break;
     case "both":
-      holderWords = "Announced by Both Nodes (Lower Cost Wins)";
+      holderWords = "Advertised by Both Nodes (Lower Cost Wins)";
       break;
     case "foreign":
-      holderWords = `Also Announced Outside the Pair: ${p.foreign.join(", ")}`;
+      holderWords = `Also Advertised Outside the Pair: ${p.foreign.join(", ")}`;
       break;
     default:
-      holderWords = `Announced by ${nodeName(holdsSelf ? self.id : peer.id)}`;
+      holderWords = `Advertised by ${nodeName(holdsSelf ? self.id : peer.id)}`;
   }
   return {
     upstream: p.upstream,
@@ -810,11 +810,6 @@ export const capFirst = (t: string): string => (t ? t.charAt(0).toUpperCase() + 
 /** nodeName names a node with its capital letter: "a" to "Node A". */
 export const nodeName = (id: string): string => `Node ${(id || "?").toUpperCase()}`;
 
-/** diagramTerm words a term for the drawing: "2 (Floating Cost 59998)", "1 (Not Announcing)". */
-export function diagramTerm(term: number, cost: number): string {
-  return cost > 0 && cost <= 60000 ? `${term} (Floating Cost ${cost})` : `${term} (Not Announcing)`;
-}
-
 /** areaText shows an OSPF area: dotted quads below 0.1.0.0 as a number ("0.0.0.0" to "0"), others as entered. */
 export function areaText(area: string): string {
   const m = /^(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(area.trim());
@@ -857,8 +852,16 @@ export interface IMSSessionLike {
   received: number;
   cause?: string;
 }
+/** NodeIfaces are a node's interface names by role, as the node reported them. */
+export interface NodeIfaces {
+  transit?: string;
+  management?: string;
+  link?: string;
+  bgp?: string;
+}
 export interface IMSNodeLike {
   node: string;
+  interfaces?: NodeIfaces | null;
   local?: boolean;
   reported: boolean;
   detail?: string;
@@ -931,6 +934,8 @@ export interface IMSModel {
   contact: { text: string; tone: Tone };
   /** For the drawing. */
   card: IMSCardModel;
+  /** Each node's interface names (a and b), with or without a linked EasyIMS. */
+  ifaces: Record<string, NodeIfaces>;
   wires: IMSWire[];
   /** Conditions worth a banner: the session to the active node down, EasyIMS silent. */
   warnings: { tone: Tone; text: string }[];
@@ -1015,7 +1020,7 @@ export function imsWire(n: IMSNodeLike): IMSWire {
     state: "UP",
     lines: [
       `Uptime: ${durationText(s.up_seconds)}`,
-      `Announcing: ${announcing ? plural(s.sent, "Pool", "Pools") : "Nothing"}`,
+      `Advertising: ${announcing ? plural(s.sent, "UE Pool", "UE Pools") : "Nothing"}`,
       ...(s.received > 0 ? [`Learning: ${plural(s.received, "Prefix", "Prefixes")}`] : []),
     ],
   };
@@ -1038,8 +1043,10 @@ export function imsContact(l: IMSLinkLike, nowMs: number): { text: string; tone:
  */
 export function imsModel(b: IMSBodyLike | null | undefined, roles: Record<string, string>, nowMs: number): IMSModel | null {
   if (!b) return null;
+  const ifaces: Record<string, NodeIfaces> = {};
+  for (const n of b.nodes) if (n.interfaces) ifaces[n.node] = n.interfaces;
   if (!b.linked || !b.link)
-    return { linked: false, name: "", linkId: "", paired: "", bgp: "", contact: { text: "", tone: "neutral" }, card: { status: { word: "Not Linked", tone: "neutral" }, rows: [] }, wires: [], warnings: [] };
+    return { linked: false, name: "", linkId: "", paired: "", bgp: "", contact: { text: "", tone: "neutral" }, card: { status: { word: "Not Linked", tone: "neutral" }, rows: [] }, ifaces, wires: [], warnings: [] };
   const l = b.link;
   const c = imsContact(l, nowMs);
   const wires = b.nodes.map(imsWire);
@@ -1069,6 +1076,7 @@ export function imsModel(b: IMSBodyLike | null | undefined, roles: Record<string
         : "",
     contact: { text: c.text, tone: c.tone },
     card: imsCard(l, c, wires, warnings, nowMs),
+    ifaces,
     wires,
     warnings,
   };
@@ -1087,7 +1095,7 @@ function imsCard(l: IMSLinkLike, c: { tone: Tone; silent: boolean; seconds: numb
   const from = wires.filter((w) => w.announcing);
   rows.push({
     k: "UE Pools",
-    v: from.length === 0 ? "None Announced" : from.map((w) => `${plural(w.sent, "Pool", "Pools")} From ${nodeName(w.node)}`).join(", "),
+    v: from.length === 0 ? "None Advertised" : from.map((w) => `${w.sent} From ${nodeName(w.node)}`).join(", "),
     tone: from.length === 1 ? undefined : from.length === 0 ? "warn" : "err",
   });
   const status = c.silent ? { word: c.seconds === null ? "No Contact" : "Silent", tone: c.seconds === null ? ("warn" as Tone) : ("err" as Tone) } : warnings.some((w) => w.tone === "err") ? { word: "Attention", tone: "err" as Tone } : warnings.length ? { word: "Attention", tone: "warn" as Tone } : { word: "Linked", tone: "ok" as Tone };

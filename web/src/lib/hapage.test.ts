@@ -9,7 +9,6 @@ import {
   IMS_SILENT_S,
   areaText,
   capFirst,
-  diagramTerm,
   nodeName,
   transitArea,
   wrapWords,
@@ -369,7 +368,7 @@ test("pairDiagramModel puts node a left and the addresses on the announcing node
   assert.equal(m.nodes[1].holds, false);
   assert.deepEqual(m.nodes[1].addresses, []);
   assert.equal(m.holderTone, "ok");
-  assert.equal(m.holderWords, "Announced by Node A");
+  assert.equal(m.holderWords, "Advertised by Node A");
   // node b's own view: itself on the right
   const b = pairDiagramModel(status({ node: "b", role: "standby", routing: { ...status().routing, own_cost: 0, peer_holds: true, peer_cost: 59997 } }, { node: "a" }));
   assert.equal(b.nodes[0].id, "a");
@@ -479,8 +478,8 @@ test("imsWire: established announcing, established standby, down, unknown", () =
   assert.equal(none.line1, "no BGP neighbor");
   // The drawing's words: state in capitals, "Label: Value" lines.
   assert.equal(up.state, "UP");
-  assert.deepEqual(up.lines, ["Uptime: 2 h 4 min", "Announcing: 3 Pools", "Learning: 1 Prefix"]);
-  assert.deepEqual(sb.lines, ["Uptime: 2 h 4 min", "Announcing: Nothing"]);
+  assert.deepEqual(up.lines, ["Uptime: 2 h 4 min", "Advertising: 3 UE Pools", "Learning: 1 Prefix"]);
+  assert.deepEqual(sb.lines, ["Uptime: 2 h 4 min", "Advertising: Nothing"]);
   assert.equal(down.state, "DOWN");
   assert.equal(down.lines[0], "State: Active");
   assert.equal(unk.state, "UNKNOWN");
@@ -538,6 +537,8 @@ test("imsModel: EasyIMS silent warns, with the time", () => {
 });
 
 test("imsModel: not linked is the placeholder, no answer yet is null", () => {
+  const withIfaces = imsModel({ paired: true, linked: false, nodes: [{ node: "a", reported: true, interfaces: { transit: "ens19", link: "ha0" } }, { node: "b", reported: false }] }, ROLES, NOW)!;
+  assert.deepEqual(withIfaces.ifaces, { a: { transit: "ens19", link: "ha0" } });
   const m = imsModel({ paired: true, linked: false, nodes: [] }, ROLES, NOW)!;
   assert.deepEqual([m.linked, m.wires.length, m.warnings.length], [false, 0, 0]);
   assert.equal(imsModel(undefined, ROLES, NOW), null);
@@ -546,8 +547,6 @@ test("imsModel: not linked is the placeholder, no answer yet is null", () => {
 test("drawing words: node names, terms, OSPF areas, word wrap", () => {
   assert.equal(nodeName("b"), "Node B");
   assert.equal(capFirst("healthy"), "Healthy");
-  assert.equal(diagramTerm(2, 59998), "2 (Floating Cost 59998)");
-  assert.equal(diagramTerm(1, 0), "1 (Not Announcing)");
   assert.equal(areaText("0.0.0.0"), "0");
   assert.equal(areaText("0.0.0.51"), "51");
   assert.equal(areaText("0.0.1.0"), "256");
@@ -588,8 +587,9 @@ test("imsModel: the drawing's EasyIMS card", () => {
   assert.equal(row("MGMT"), "192.0.2.40");
   assert.equal(row("Version"), "1.2.3");
   assert.equal(row("Last Contact"), "20 s ago (Node A)");
-  assert.equal(row("UE Pools"), "3 Pools From Node A");
+  assert.equal(row("UE Pools"), "3 From Node A");
   assert.deepEqual(m.card.status, { word: "Linked", tone: "ok" });
+  assert.deepEqual(m.ifaces, {});
   // The UI URL wins over the calling address.
   Object.assign(body.link, { ui_url: "https://198.51.100.20:8443/" });
   assert.equal(imsModel(body, ROLES, NOW)!.card.rows.find((r) => r.k === "MGMT")?.v, "198.51.100.20");

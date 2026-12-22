@@ -1,6 +1,6 @@
 import { useId, type ReactNode } from "react";
 import { ageText, heartbeatTone, roleView, type HAStatusLike, type Tone } from "@/lib/ha";
-import { capFirst, diagramTerm, nodeName, pairDiagramModel, replicationView, type DiagramIdentity, type DiagramNode, type IMSModel, type IMSWire } from "@/lib/hapage";
+import { capFirst, nodeName, pairDiagramModel, replicationView, type DiagramIdentity, type DiagramNode, type IMSModel, type IMSWire, type NodeIfaces } from "@/lib/hapage";
 
 /*
  * The pair as a reference-architecture picture, in the visual language of the
@@ -186,23 +186,59 @@ function rowsOf(n: DiagramNode): [string, string][] {
   if (n.loopback) r.push(["Node /32", n.loopback]);
   if (n.link) r.push(["ha0 Link", n.link]);
   if (n.management) r.push(["MGMT", n.management]);
-  r.push(["Term", n.self ? diagramTerm(n.term, n.cost ?? 0) : String(n.term)], ["Data Term", String(n.dataTerm)], ["Health", clip(capFirst(n.healthWords.replace(/ · /g, ", ")), 30)]);
+  r.push(["Term", String(n.term)], ["Data Term", String(n.dataTerm)], ["Health", clip(capFirst(n.healthWords.replace(/ · /g, ", ")), 30)]);
   if (n.notEligible) r.push(["Takeover", clip(capFirst(n.notEligible), 30)]);
   r.push(["MariaDB", clip(n.mariadb || "—", 30)]);
   r.push(["MongoDB", n.mongo || "—"]);
   return r;
 }
 
-/** WireLabel is the bold title and muted lines beside a vertical wire, set toward the middle of the drawing. */
-function WireLabel({ x, y, side, title, color, lines }: { x: number; y: number; side: "left" | "right"; title: string; color: string; lines: string[] }) {
-  const anchor = side === "left" ? "start" : "end";
+/** textW estimates a label's width in the drawing (no layout pass). */
+const textW = (t: string, size: number, mono?: boolean, bold?: boolean) => t.length * size * (mono ? 0.61 : bold ? 0.6 : 0.54);
+
+/** Bubble is a short state in a capsule beside a vertical wire, set toward the middle of the drawing. */
+function Bubble({ x, y, side, text, color }: { x: number; y: number; side: "left" | "right"; text: string; color: { c: string; s: string } }) {
+  const w = textW(text, 11.5, false, true) + 22;
+  const x0 = side === "left" ? x : x - w;
   return (
     <g>
-      <T x={x} y={y} anchor={anchor} fill={color} size={12} weight={700}>
+      <rect x={x0} y={y} width={w} height={22} rx={11} fill={color.s} stroke={color.c} />
+      <T x={x0 + w / 2} y={y + 15} anchor="middle" fill={color.c} size={11.5} weight={700}>
+        {text}
+      </T>
+    </g>
+  );
+}
+
+/** IfaceChip names an interface where its wire leaves a card: a small tag on the wire. */
+function IfaceChip({ x, y, name, anchor = "middle" }: { x: number; y: number; name?: string; anchor?: "start" | "middle" | "end" }) {
+  if (!name) return null;
+  const w = textW(name, 10.5, true) + 14;
+  const x0 = anchor === "start" ? x : anchor === "end" ? x - w : x - w / 2;
+  return (
+    <g>
+      <title>{`Interface ${name}`}</title>
+      <rect x={x0} y={y - 8} width={w} height={16} rx={4} fill={PANEL} stroke={LINE} />
+      <T x={x0 + w / 2} y={y + 3.8} anchor="middle" fill={MUTE} size={10.5} mono>
+        {name}
+      </T>
+    </g>
+  );
+}
+
+/** LabelCard is a wire's title and detail lines in a small card beside a vertical wire, toward the middle. */
+function LabelCard({ x, y, side, title, color, lines }: { x: number; y: number; side: "left" | "right"; title: string; color: string; lines: string[] }) {
+  const w = Math.max(textW(title, 11, false, true), ...lines.map((l) => textW(l, 10.5))) + 20;
+  const h = 22 + lines.length * 14 + 4;
+  const x0 = side === "left" ? x : x - w;
+  return (
+    <g>
+      <rect x={x0} y={y} width={w} height={h} rx={6} fill={PG} stroke={color} />
+      <T x={x0 + 10} y={y + 16} fill={color} size={11} weight={700}>
         {title}
       </T>
       {lines.map((l, i) => (
-        <T key={l} x={x} y={y + 16 + i * 15} anchor={anchor} fill={MUTE} size={12}>
+        <T key={l} x={x0 + 10} y={y + 31 + i * 14} fill={MUTE} size={10.5}>
           {l}
         </T>
       ))}
@@ -210,7 +246,7 @@ function WireLabel({ x, y, side, title, color, lines }: { x: number; y: number; 
   );
 }
 
-function NodeCard({ n, x, h, cx, rowsN }: { n: DiagramNode; x: number; h: number; cx: number; rowsN: number }) {
+function NodeCard({ n, x, h, cx, rowsN, ifc }: { n: DiagramNode; x: number; h: number; cx: number; rowsN: number; ifc?: NodeIfaces }) {
   const rows = rowsOf(n);
   const shown = n.addresses.slice(0, 4);
   const y0 = CY + 58 + rowsN * ROW + 14;
@@ -248,45 +284,48 @@ function NodeCard({ n, x, h, cx, rowsN }: { n: DiagramNode; x: number; h: number
         Service /32s
       </T>
       {shown.length === 0 ? (
-        <Pill x={x + 12} y={y0 + 16} w={CW - 24} left={n.known ? (n.otherHolds ? "None: Peer Announces Them" : "None Announced") : "Unknown"} right="" tone={n.known && !n.otherHolds ? "warn" : "neutral"} dashed />
+        <Pill x={x + 12} y={y0 + 16} w={CW - 24} left={n.known ? (n.otherHolds ? "None: Peer Advertises Them" : "None Advertised") : "Unknown"} right="" tone={n.known && !n.otherHolds ? "warn" : "neutral"} dashed />
       ) : (
-        shown.map((a, i) => <Pill key={a} x={x + 12} y={y0 + 16 + i * 28} w={CW - 24} left={a} right={n.holds ? `Cost ${n.cost ?? "?"}` : "Floating"} tone={double ? "err" : "ok"} />)
+        shown.map((a, i) => <Pill key={a} x={x + 12} y={y0 + 16 + i * 28} w={CW - 24} left={a} right="" tone={double ? "err" : "ok"} />)
       )}
       {n.addresses.length > shown.length && (
         <T x={x + 14} y={y0 + 16 + shown.length * 28 + 14} fill={MUTE} size={12}>
           {`+${n.addresses.length - shown.length} More`}
         </T>
       )}
-      <WireLabel
+      <Bubble
         x={side === "left" ? cx + 10 : cx - 10}
-        y={BUS + 26}
+        y={BUS + 12}
         side={side}
-        color={n.attached ? BLUE : tok.err.c}
-        title={n.attached ? (n.holds ? "OSPF: Announcing" : "OSPF: Attached") : "OSPF: Not Attached"}
-        lines={n.attached ? [n.holds ? `Cost ${n.cost ?? "?"}` : "Not Announcing"] : []}
+        color={n.attached ? { c: BLUE, s: BFILL } : tok.err}
+        text={n.attached ? (n.holds ? "OSPF: Advertising" : "OSPF: Attached") : "OSPF: Not Attached"}
       />
+      <IfaceChip x={cx} y={CY - 16} name={ifc?.transit} />
     </g>
   );
 }
 
-/** Pulse flashes a heartbeat wire and sends a spark each way along it; remounted (keyed) on every new heartbeat. */
-function Pulse({ x0, x1, y, color }: { x0: number; x1: number; y: number; color: string }) {
+/**
+ * Pulse flashes a wire and sends a spark along it (both ways, or one way
+ * from x0 to x1); remounted (keyed) on every new heartbeat or replication step.
+ */
+function Pulse({ x0, x1, y, color, oneWay }: { x0: number; x1: number; y: number; color: string; oneWay?: boolean }) {
   return (
     <g className="ha-pulse" aria-hidden>
       <line className="ha-flash" x1={x0} y1={y} x2={x1} y2={y} stroke={color} strokeWidth={9} strokeLinecap="round" />
       <line className="ha-spark" x1={x0} y1={y} x2={x1} y2={y} stroke={color} strokeWidth={4} strokeLinecap="round" />
-      <line className="ha-spark" x1={x1} y1={y} x2={x0} y2={y} stroke={color} strokeWidth={4} strokeLinecap="round" />
+      {!oneWay && <line className="ha-spark" x1={x1} y1={y} x2={x0} y2={y} stroke={color} strokeWidth={4} strokeLinecap="round" />}
     </g>
   );
 }
 
 const IMS_ROWS = 6;
 const IMS_H = 58 + IMS_ROWS * ROW + 8;
-const IMS_GAP = 92;
+const IMS_GAP = 118;
 /** Vertical room the EasyIMS block takes below the node cards. */
 const imsBlockH = (ims: IMSModel | null | undefined) => (!ims ? 0 : ims.linked ? IMS_GAP + IMS_H + 14 : 34 + 64 + 14);
 
-function ImsWire({ w, cx, side, yb, boxY }: { w: IMSWire; cx: number; side: "left" | "right"; yb: number; boxY: number }) {
+function ImsWire({ w, cx, side, yb, boxY, ifc }: { w: IMSWire; cx: number; side: "left" | "right"; yb: number; boxY: number; ifc?: NodeIfaces }) {
   const t = tok[w.tone];
   const ym = boxY + IMS_H / 2;
   const bx = side === "left" ? W / 2 - CW / 2 : W / 2 + CW / 2;
@@ -296,7 +335,8 @@ function ImsWire({ w, cx, side, yb, boxY }: { w: IMSWire; cx: number; side: "lef
       <path d={`M${cx} ${yb} V${ym} H${bx}`} fill="none" stroke={t.c} strokeWidth={2} strokeDasharray={w.dashed ? "6 4" : undefined} />
       <circle cx={cx} cy={yb} r={4} fill={PANEL} stroke={t.c} strokeWidth={2} />
       <circle cx={bx} cy={ym} r={4} fill={PANEL} stroke={t.c} strokeWidth={2} />
-      <WireLabel x={side === "left" ? cx + 10 : cx - 10} y={yb + 24} side={side} color={t.c} title={`BGP: To ${nodeName(w.node)} (${w.state})`} lines={w.lines.map((l) => clip(l, 40))} />
+      <IfaceChip x={cx} y={yb + 18} name={ifc?.bgp} />
+      <LabelCard x={side === "left" ? cx + 10 : cx - 10} y={yb + 32} side={side} color={t.c} title={`BGP: To ${nodeName(w.node)} (${w.state})`} lines={w.lines.map((l) => clip(l, 40))} />
     </g>
   );
 }
@@ -325,7 +365,7 @@ function ImsBox({ ims, acx, bcx, yb }: { ims: IMSModel; acx: number; bcx: number
   return (
     <g role="group" aria-label={`EasyIMS ${ims.name}: ${st.word}`}>
       {ims.wires.map((w) => (
-        <ImsWire key={w.node} w={w} cx={w.node === "a" ? acx : bcx} side={w.node === "a" ? "left" : "right"} yb={yb} boxY={y} />
+        <ImsWire key={w.node} w={w} cx={w.node === "a" ? acx : bcx} side={w.node === "a" ? "left" : "right"} yb={yb} boxY={y} ifc={ims.ifaces[w.node]} />
       ))}
       <rect x={x} y={y} width={CW} height={IMS_H} rx={4} fill={PG} stroke={bad ? color.c : LINE} strokeWidth={bad ? 2 : 1} />
       <ServerIcon x={x + 12} y={y + 11} led={color.c} />
@@ -393,6 +433,8 @@ export function PairDiagram({ status, now, identities, ims, area }: { status: HA
   const repColor = rep.stale || !act ? tok.err.c : tok.ok.c;
   const holdsTone = tok[m.holderTone];
   const alertsN = status.alerts?.length ?? 0;
+  const ifaces = ims?.ifaces ?? {};
+  const repKey = `${status.position.mariadb}|${status.position.mongo}|${status.peer.position.mariadb}|${status.peer.position.mongo}`;
   const transit = area ? `L3 Transit - OSPF Area ${area}` : "L3 Transit - OSPF";
   const label = `The pair: upstream router ${m.upstream}; ${nodeName(a.id)} ${roleView(a.role).word}, ${nodeName(b.id)} ${roleView(b.role).word}; service addresses: ${m.holderWords}; pair link heard ${ageText(status.peer.seen_link, now)}, management heartbeat heard ${ageText(status.peer.seen_mgmt, now)}; replication: ${rep.lines.join(", ")}.${ims ? (ims.linked ? ` Linked EasyIMS ${ims.name}: ${ims.wires.map((w) => `BGP to ${nodeName(w.node)} ${w.state}`).join(", ")}.` : " No EasyIMS linked.") : ""}`;
 
@@ -431,15 +473,15 @@ export function PairDiagram({ status, now, identities, ims, area }: { status: HA
               </g>
             );
           })}
-          <NodeCard n={a} x={AX} h={CH} cx={acx} rowsN={rowsN} />
-          <NodeCard n={b} x={BX} h={CH} cx={bcx} rowsN={rowsN} />
+          <NodeCard n={a} x={AX} h={CH} cx={acx} rowsN={rowsN} ifc={ifaces[a.id]} />
+          <NodeCard n={b} x={BX} h={CH} cx={bcx} rowsN={rowsN} ifc={ifaces[b.id]} />
           {/* pair link and management heartbeat: green good, amber late, red down; a pulse per new heartbeat */}
           {(
             [
-              ["Pair Link: ha0 (WireGuard)", lineY.link, heartbeatTone(status.peer.seen_link, now), status.peer.seen_link],
-              ["Management Heartbeat", lineY.mgmt, heartbeatTone(status.peer.seen_mgmt, now), status.peer.seen_mgmt],
+              ["Pair Link: WireGuard", lineY.link, heartbeatTone(status.peer.seen_link, now), status.peer.seen_link, "link"],
+              ["Management Heartbeat", lineY.mgmt, heartbeatTone(status.peer.seen_mgmt, now), status.peer.seen_mgmt, "management"],
             ] as const
-          ).map(([name, y, tone, ts]) => (
+          ).map(([name, y, tone, ts, role]) => (
             <g key={name}>
               <title>{`${name}: last valid heartbeat ${ageText(ts, now)}`}</title>
               <line x1={gx0} y1={y} x2={gx1} y2={y} stroke={tok[tone].c} strokeWidth={2} strokeDasharray={tone === "err" ? "6 4" : undefined} />
@@ -449,12 +491,15 @@ export function PairDiagram({ status, now, identities, ims, area }: { status: HA
               <T x={gm} y={y - 12} anchor="middle" fill={tok[tone].c} size={12} weight={700}>
                 {name}
               </T>
+              <IfaceChip x={gx0 + 10} y={y + 17} name={ifaces[a.id]?.[role]} anchor="start" />
+              <IfaceChip x={gx1 - 10} y={y + 17} name={ifaces[b.id]?.[role]} anchor="end" />
             </g>
           ))}
           {/* replication: active to standby, green good, red unknown */}
           <g>
             <title>{`Replication (MariaDB, MongoDB): ${rep.lines.join(", ")}`}</title>
             <line x1={aFirst || !act ? gx0 : gx1} y1={lineY.repl} x2={aFirst || !act ? gx1 : gx0} y2={lineY.repl} stroke={repColor} strokeWidth={2} strokeDasharray={rep.stale || !act ? "6 4" : undefined} />
+            {act && !rep.stale && <Pulse key={repKey} x0={aFirst ? gx0 : gx1} x1={aFirst ? gx1 : gx0} y={lineY.repl} color={repColor} oneWay />}
             {act && !rep.stale && (
               <polygon
                 points={aFirst ? `${gx1 - 2},${lineY.repl} ${gx1 - 12},${lineY.repl - 5} ${gx1 - 12},${lineY.repl + 5}` : `${gx0 + 2},${lineY.repl} ${gx0 + 12},${lineY.repl - 5} ${gx0 + 12},${lineY.repl + 5}`}
@@ -492,8 +537,8 @@ export function PairDiagram({ status, now, identities, ims, area }: { status: HA
       <figcaption className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-[12px] text-fg-muted">
         <LegendBox color="var(--color-ok)" text="Active Node" />
         <LegendBox color={BLUE} text="Standby Node" />
-        <LegendItem color={BLUE} text="OSPF Transit (Bold: Announcing Node)" />
-        <LegendItem color="var(--color-ok)" text="Link Good (Heartbeats Pulse)" />
+        <LegendItem color={BLUE} text="OSPF Transit (Bold: Advertising Node)" />
+        <LegendItem color="var(--color-ok)" text="Link Good (Pulses on Each Heartbeat or Replication Step)" />
         <LegendItem color="var(--color-warn)" text="Heartbeat Late (Over 3 s)" />
         <LegendItem color="var(--color-err)" text="Link Bad or Not Attached" dashed />
       </figcaption>

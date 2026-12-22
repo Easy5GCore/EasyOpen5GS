@@ -7778,6 +7778,8 @@ export interface components {
              */
             at?: string;
             detail?: string;
+            /** @description The node's interface names by role, as it reported them */
+            interfaces?: components["schemas"]["HANodeInterfaces"];
             /** @description The node that answered this request */
             local: boolean;
             /** @enum {string} */
@@ -7881,6 +7883,16 @@ export interface components {
             transit_interface?: string;
             upstream_rid: string;
             wireguard_public_key?: string;
+        };
+        HANodeInterfaces: {
+            /** @description The BGP loopback interface EasyIMS peers with */
+            bgp?: string;
+            /** @description The WireGuard pair-link interface (ha0) */
+            link?: string;
+            /** @description The interface holding the management address */
+            management?: string;
+            /** @description The L3 transit interface to the upstream router (OSPF) */
+            transit?: string;
         };
         HAOffer: {
             /**

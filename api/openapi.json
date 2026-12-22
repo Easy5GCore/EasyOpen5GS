@@ -7878,6 +7878,10 @@
           "detail": {
             "type": "string"
           },
+          "interfaces": {
+            "$ref": "#/components/schemas/HANodeInterfaces",
+            "description": "The node's interface names by role, as it reported them"
+          },
           "local": {
             "description": "The node that answered this request",
             "type": "boolean"
@@ -8161,6 +8165,28 @@
           "hostname",
           "interfaces"
         ],
+        "type": "object"
+      },
+      "HANodeInterfaces": {
+        "additionalProperties": false,
+        "properties": {
+          "bgp": {
+            "description": "The BGP loopback interface EasyIMS peers with",
+            "type": "string"
+          },
+          "link": {
+            "description": "The WireGuard pair-link interface (ha0)",
+            "type": "string"
+          },
+          "management": {
+            "description": "The interface holding the management address",
+            "type": "string"
+          },
+          "transit": {
+            "description": "The L3 transit interface to the upstream router (OSPF)",
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "HAOffer": {

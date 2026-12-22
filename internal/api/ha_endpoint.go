@@ -36,6 +36,8 @@ type Endpoints struct {
 	// BGP reads this node's own BGP neighbors from FRR (through the agent
 	// alone: the standby has no database). nil: none can be read.
 	BGP func(ctx context.Context) ([]network.BGPNeighbor, error)
+	// Node reads this host's identity (its interfaces), for the report.
+	Node func(ctx context.Context) (*agentapi.HANode, error)
 	// FetchReport reads the peer's signed IMS report (tests replace it).
 	FetchReport func(ctx context.Context, base string, key []byte, out any) error
 
@@ -54,6 +56,7 @@ func NewEndpoints(listen string, tls *tlsutil.Store, ha hactl.Control, agent *ag
 	if agent != nil {
 		e.Key = agent.HAEndpointKey
 		e.BGP = func(ctx context.Context) ([]network.BGPNeighbor, error) { return network.BGPNeighborsNow(ctx, agent) }
+		e.Node = agent.HANode
 	}
 	e.Peer = &haendpoint.Tracker{Key: e.endpointKey, Peer: e.peerBase}
 	return e

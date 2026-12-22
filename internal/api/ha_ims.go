@@ -19,6 +19,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/Easy5GCore/EasyOpen5GS/internal/agentapi"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/auth"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/core"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/haendpoint"
@@ -39,10 +40,56 @@ type HAIMSNeighbor struct {
 // HAIMSReport is what one node sees of its BGP sessions (the signed answer
 // of GET /ha/ims-report).
 type HAIMSReport struct {
-	Node      string          `json:"node" doc:"The reporting node: a or b"`
-	At        time.Time       `json:"at" doc:"When the node read FRR"`
-	Neighbors []HAIMSNeighbor `json:"neighbors"`
-	Error     string          `json:"error,omitempty" required:"false" doc:"Why the node could not read its sessions (FRR or BGP not running)"`
+	Node       string            `json:"node" doc:"The reporting node: a or b"`
+	At         time.Time         `json:"at" doc:"When the node read FRR"`
+	Neighbors  []HAIMSNeighbor   `json:"neighbors"`
+	Interfaces *HANodeInterfaces `json:"interfaces,omitempty" required:"false" doc:"The node's own interface names (older nodes do not send them)"`
+	Error      string            `json:"error,omitempty" required:"false" doc:"Why the node could not read its sessions (FRR or BGP not running)"`
+}
+
+// HANodeInterfaces names a node's interfaces by role: the pair drawing
+// labels its wires with them. Each node reports its own (the nodes may
+// differ); "" when the node has none.
+type HANodeInterfaces struct {
+	Transit    string `json:"transit,omitempty" required:"false" doc:"The L3 transit interface to the upstream router (OSPF)"`
+	Management string `json:"management,omitempty" required:"false" doc:"The interface holding the management address"`
+	Link       string `json:"link,omitempty" required:"false" doc:"The WireGuard pair-link interface (ha0)"`
+	BGP        string `json:"bgp,omitempty" required:"false" doc:"The BGP loopback interface EasyIMS peers with"`
+}
+
+// nodeInterfaces finds a node's interfaces by role from its identity: each
+// by the address it holds (the BGP loopback by name when its address is
+// not found), the transit as the identity names it.
+func nodeInterfaces(n *agentapi.HANode) *HANodeInterfaces {
+	if n == nil {
+		return nil
+	}
+	holding := func(addr string) string {
+		if addr == "" {
+			return ""
+		}
+		for _, l := range n.Interfaces {
+			if slices.Contains(l.Addresses, addr) {
+				return l.Name
+			}
+		}
+		return ""
+	}
+	out := &HANodeInterfaces{Transit: n.TransitInterface, Management: holding(n.Self.Management), Link: holding(n.Self.Link)}
+	if out.Transit == "" {
+		out.Transit = holding(n.Self.Transit)
+	}
+	if out.BGP = holding(n.Self.Loopback); out.BGP == "" {
+		for _, l := range n.Interfaces {
+			if l.Name == "dummy-bgp" {
+				out.BGP = l.Name
+			}
+		}
+	}
+	if *out == (HANodeInterfaces{}) {
+		return nil
+	}
+	return out
 }
 
 // HAIMSReportSigned is the report with its MAC.
@@ -58,6 +105,11 @@ func (e *Endpoints) LocalReport(ctx context.Context) (HAIMSReport, error) {
 		return HAIMSReport{}, errEndpointNotPaired
 	}
 	r := HAIMSReport{Node: string(mode.Node.ID), At: time.Now().UTC(), Neighbors: []HAIMSNeighbor{}}
+	if e.Node != nil {
+		if n, err := e.Node(ctx); err == nil {
+			r.Interfaces = nodeInterfaces(n)
+		}
+	}
 	if e.BGP == nil {
 		r.Error = "this node cannot read FRR"
 		return r, nil
@@ -152,6 +204,8 @@ type HAIMSNode struct {
 	At       *time.Time    `json:"at,omitempty" required:"false" doc:"When the node read FRR"`
 	Detail   string        `json:"detail,omitempty" required:"false"`
 	Session  *HAIMSSession `json:"session,omitempty" required:"false" doc:"Absent when the node has no BGP neighbor for EasyIMS (or did not report)"`
+	// Interfaces are the node's interface names, for the pair drawing.
+	Interfaces *HANodeInterfaces `json:"interfaces,omitempty" required:"false" doc:"The node's interface names by role, as it reported them"`
 }
 
 // HAIMSLink is the paired EasyIMS.
@@ -194,6 +248,9 @@ func sessionOf(r HAIMSReport, address string) *HAIMSSession {
 // nodeView turns a report (or the reason there is none) into a node's view.
 func nodeView(node string, local bool, r *HAIMSReport, why error, address string) HAIMSNode {
 	v := HAIMSNode{Node: node, Local: local}
+	if r != nil && why == nil {
+		v.Interfaces = r.Interfaces
+	}
 	switch {
 	case why != nil:
 		v.Detail = "not reachable: " + why.Error()
@@ -298,29 +355,33 @@ func (s *Server) imsBody(ctx context.Context) HAIMSBody {
 	out := HAIMSBody{Nodes: []HAIMSNode{}}
 	mode, err := s.d.HA.Mode()
 	out.Paired = err == nil && mode.Paired
-	if s.d.Link == nil {
-		return out
-	}
-	l, err := s.activeLink(ctx, s.d.Link)
-	if err != nil || l == nil {
-		return out
-	}
-	var site *core.Site
-	if s.d.Core != nil {
-		if p, err := s.d.Core.Plans(ctx); err == nil && p != nil {
-			site = p.Applied
+	if s.d.Link != nil {
+		if l, err := s.activeLink(ctx, s.d.Link); err == nil && l != nil {
+			var site *core.Site
+			if s.d.Core != nil {
+				if p, err := s.d.Core.Plans(ctx); err == nil && p != nil {
+					site = p.Applied
+				}
+			}
+			out.Linked, out.Link = true, linkOf(l, site)
 		}
 	}
-	out.Linked, out.Link = true, linkOf(l, site)
+	// The nodes' reports also carry their interface names, which the pair
+	// drawing shows with or without a linked EasyIMS.
 	if !out.Paired || s.d.Endpoints == nil {
 		return out
 	}
 	local, lerr := s.d.Endpoints.LocalReport(ctx)
 	peer, perr := s.d.Endpoints.PeerReport(ctx)
 	self := string(mode.Node.ID)
-	a := out.Link.BGPAddress
+	a := ""
+	if out.Link != nil {
+		a = out.Link.BGPAddress
+	}
 	noAddr := ""
-	if a == "" && len(out.Link.BGPCandidates) > 1 {
+	if !out.Linked {
+		noAddr = "no EasyIMS is linked"
+	} else if a == "" && len(out.Link.BGPCandidates) > 1 {
 		noAddr = "several BGP neighbors in the core plan could be EasyIMS (" + strings.Join(out.Link.BGPCandidates, ", ") + "): none is picked"
 	}
 	views := []HAIMSNode{nodeView(self, true, &local, lerr, a), nodeView(string(mode.Node.Peer.ID), false, &peer, perr, a)}

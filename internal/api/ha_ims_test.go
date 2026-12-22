@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Easy5GCore/EasyOpen5GS/internal/agentapi"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/core"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/haendpoint"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/link"
@@ -155,5 +156,42 @@ func TestFindIMSBGP(t *testing.T) {
 	v := linkOf(&link.Link{}, planWith("203.0.113.5"))
 	if v.BGPAddress != "203.0.113.5" || v.BGPAS != 65010 || v.BGPSource != "plan" {
 		t.Errorf("linkOf: %+v", v)
+	}
+}
+
+// Each node names its own interfaces by role: transit from the identity
+// (else the interface holding the transit address), management and the
+// pair link by the address they hold, the BGP loopback by its name.
+func TestNodeInterfaces(t *testing.T) {
+	n := &agentapi.HANode{
+		Self:             agentapi.HAIdentity{Management: "192.0.2.22", Transit: "198.51.100.22", Link: "203.0.113.31", Loopback: "203.0.113.30"},
+		TransitInterface: "ens19",
+		Interfaces: []agentapi.HAHostLink{
+			{Name: "eth0", Addresses: []string{"192.0.2.22"}},
+			{Name: "ens19", Addresses: []string{"198.51.100.22"}},
+			{Name: "ha0", Addresses: []string{"203.0.113.31"}},
+			{Name: "dummy-amf", Addresses: []string{"203.0.113.32"}},
+			{Name: "dummy-bgp", Addresses: []string{"203.0.113.30"}},
+		},
+	}
+	got := nodeInterfaces(n)
+	want := HANodeInterfaces{Transit: "ens19", Management: "eth0", Link: "ha0", BGP: "dummy-bgp"}
+	if got == nil || *got != want {
+		t.Fatalf("got %+v, want %+v", got, want)
+	}
+	n.TransitInterface = ""
+	if got := nodeInterfaces(n); got.Transit != "ens19" {
+		t.Errorf("transit from its address: %q", got.Transit)
+	}
+	if nodeInterfaces(&agentapi.HANode{}) != nil || nodeInterfaces(nil) != nil {
+		t.Error("a node with nothing known should report no interfaces")
+	}
+	// The view carries a report's interfaces, not a failed one's.
+	r := &HAIMSReport{Node: "a", Interfaces: &want}
+	if v := nodeView("a", true, r, nil, ""); v.Interfaces == nil || v.Interfaces.Link != "ha0" {
+		t.Errorf("view interfaces: %+v", v.Interfaces)
+	}
+	if v := nodeView("b", false, r, errors.New("timeout"), ""); v.Interfaces != nil {
+		t.Errorf("unreachable node kept interfaces: %+v", v.Interfaces)
 	}
 }
