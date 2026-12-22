@@ -7,6 +7,7 @@ import { HAStatusView } from "@/components/ha/HAStatus";
 import { ProgressSteps } from "@/components/ha/shared";
 import { StandbyLeave } from "@/components/ha/StandbyLeave";
 import { standbyAddress } from "@/lib/ha";
+import type { IMSBodyLike, RoutingStatusLike } from "@/lib/hapage";
 
 /**
  * StandbyGate asks the node's role first (public endpoint). A node of a pair
@@ -41,6 +42,14 @@ function StandbyPage({ node, role, peer }: { node: string; role: string; peer: s
     queryFn: () => unwrap(api.GET("/ha/status")),
     refetchInterval: 3_000,
   });
+  // The diagram's inputs: this node's identities and routing, and the active node's EasyIMS view (public on the standby).
+  const diagram = useQuery({
+    queryKey: ["ha-standby-diagram"],
+    queryFn: () => unwrap(api.GET("/ha/diagram")),
+    refetchInterval: 3_000,
+    retry: false,
+  });
+  const d = diagram.data;
   // A node that joined from the web UI shows its join's steps (public).
   const join = useQuery({
     queryKey: ["ha-standby-join"],
@@ -60,7 +69,7 @@ function StandbyPage({ node, role, peer }: { node: string; role: string; peer: s
       <div className="mb-6 flex justify-center">
         <Logo large />
       </div>
-      <main className="w-full max-w-4xl space-y-5">
+      <main className="w-full max-w-6xl space-y-5">
         <div className="rounded-xl border border-line bg-surface p-6 shadow-sm">
           <h1 className="text-lg font-semibold">
             {role === "unknown" ? `Node ${node} is not active` : `Node ${node} is the ${role} node`}
@@ -85,7 +94,14 @@ function StandbyPage({ node, role, peer }: { node: string; role: string; peer: s
             </div>
           </Card>
         )}
-        {status.data?.paired && <HAStatusView body={status.data} />}
+        {status.data?.paired && (
+          <HAStatusView
+            body={status.data}
+            ims={(d?.ims ?? null) as IMSBodyLike | null}
+            identities={d?.node ? [d.node.self, d.node.peer] : undefined}
+            routingView={(d?.routing ?? null) as RoutingStatusLike | null}
+          />
+        )}
         {status.error && <Callout tone="warn">The status could not be read; this node's HA controller may be starting.</Callout>}
         <StandbyLeave node={node} peer={node === "a" ? "b" : node === "b" ? "a" : ""} />
       </main>

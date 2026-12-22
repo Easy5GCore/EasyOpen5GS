@@ -1880,6 +1880,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/ha/diagram": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The HA diagram's inputs: status, identities, the EasyIMS view and routing
+         * @description What the HA page draws its diagram from, in one answer. Needs ha.read. The standby serves it without a sign-in (like its /ha/status): its own status, identities and routing, and the EasyIMS view read from the active node's signed report (ims_error says why it is missing).
+         */
+        get: operations["getHADiagram"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/ha/dissolve": {
         parameters: {
             query?: never;
@@ -1992,6 +2012,26 @@ export interface paths {
          * @description Needs no sign-in; the standby serves it too. The BGP neighbors this node's FRR reports (address, AS, state, uptime, prefixes), with a MAC under a key both nodes derive from the pair key. The active node reads its peer's report this way for GET /ha/ims. A single node answers 404 ha.not_paired.
          */
         get: operations["getHAIMSReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ha/ims-view-report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The active node's EasyIMS view, signed for its standby (public)
+         * @description Needs no sign-in; only the active node serves it (the standby has no database). GET /ha/ims's answer with a MAC under a key both nodes derive from the pair key: the standby reads it so its page draws the same diagram. Kept 3 s. A single node answers 404 ha.not_paired.
+         */
+        get: operations["getHAIMSViewReport"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7674,6 +7714,24 @@ export interface components {
             ok: boolean;
             warning?: boolean;
         };
+        HADiagramBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/HADiagramBody.json
+             */
+            readonly $schema?: string;
+            /** @description As GET /ha/ims: each node's BGP sessions with EasyIMS and the EasyIMS pair as last reported; absent when it cannot be read */
+            ims?: components["schemas"]["HAIMSBody"];
+            /** @description Why ims is absent */
+            ims_error?: string;
+            /** @description As GET /ha/settings node: both nodes' identities; absent when the agent cannot be read */
+            node?: components["schemas"]["HANode"];
+            /** @description As GET /network/routing/status; absent when it cannot be read */
+            routing?: components["schemas"]["NetworkRoutingStatus"];
+            /** @description As GET /ha/status: this node's HA status with its view of the peer */
+            status: components["schemas"]["HAStatusBody"];
+        };
         HADissolveInput: {
             /**
              * Format: uri
@@ -7942,6 +8000,18 @@ export interface components {
             state: string;
             /** Format: int64 */
             up_seconds: number;
+        };
+        HAIMSViewReportSigned: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/HAIMSViewReportSigned.json
+             */
+            readonly $schema?: string;
+            /** @description HMAC-SHA256 over the report's bytes with a key derived from the pair key (hex) */
+            mac: string;
+            /** @description The node's report (JSON) */
+            report: unknown;
         };
         HAIdentity: {
             hostname: string;
@@ -10182,22 +10252,6 @@ export interface components {
              *     ]
              */
             paths: string[];
-        };
-        LinkHABody: {
-            /**
-             * Format: uri
-             * @description A URL to the JSON Schema for this object.
-             * @example /api/v1/schemas/LinkHABody.json
-             */
-            readonly $schema?: string;
-            /** @description As GET /ha/ims: each node's BGP sessions with EasyIMS and the EasyIMS pair as last reported */
-            ims: components["schemas"]["HAIMSBody"];
-            /** @description As GET /ha/settings node: both nodes' identities; absent when the agent cannot be read */
-            node?: components["schemas"]["HANode"];
-            /** @description As GET /network/routing/status; absent when it cannot be read */
-            routing?: components["schemas"]["NetworkRoutingStatus"];
-            /** @description As GET /ha/status: this node's HA status with its view of the peer */
-            status: components["schemas"]["HAStatusBody"];
         };
         LinkHeartbeat: {
             /**
@@ -18711,6 +18765,35 @@ export interface operations {
             };
         };
     };
+    getHADiagram: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HADiagramBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     dissolveHAPair: {
         parameters: {
             query?: never;
@@ -18886,6 +18969,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HAIMSReportSigned"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getHAIMSViewReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HAIMSViewReportSigned"];
                 };
             };
             /** @description Error */
@@ -20728,7 +20840,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["LinkHABody"];
+                    "application/json": components["schemas"]["HADiagramBody"];
                 };
             };
             /** @description Error */

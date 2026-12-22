@@ -23,7 +23,7 @@ import {
   type HAStatusLike,
   type Tone,
 } from "@/lib/ha";
-import { alertHelp, fieldHelp, imsModel, imsName, nodeName, nodeRoles, takeoverView, transitInfo, type IMSBodyLike, type IMSModel } from "@/lib/hapage";
+import { alignRows, alertHelp, fieldHelp, imsModel, imsName, nodeName, nodeRoles, takeoverView, transitInfo, type IMSBodyLike, type IMSModel, type DiagramIdentity, type RoutingStatusLike } from "@/lib/hapage";
 
 export type HAStatusBody = Schemas["HAStatusBody"];
 
@@ -172,14 +172,15 @@ export function ImsCard({ m }: { m: IMSModel }) {
  * alerts with what they mean. Read-only: the High availability page's
  * Overview and the standby page both use it. Its cards stack in one column.
  */
-export function HAStatusView({ body, maintenanceReason, ims }: { body: HAStatusBody; maintenanceReason?: string; ims?: IMSBodyLike | null }) {
+export function HAStatusView({ body, maintenanceReason, ims, identities, routingView }: { body: HAStatusBody; maintenanceReason?: string; ims?: IMSBodyLike | null; identities?: DiagramIdentity[]; routingView?: RoutingStatusLike | null }) {
   const now = useNow();
   const settings = useHASettings();
-  const idents = settings.data ? [settings.data.node.self, settings.data.node.peer] : undefined;
+  // The standby page passes the identities and routing (it has no sign-in for /ha/settings or the routing status).
+  const idents = identities ?? (settings.data ? [settings.data.node.self, settings.data.node.peer] : undefined);
   const s = body.status as unknown as HAStatusLike;
   // The transit's OSPF area and subnet for the drawing (needs network.read; unknown without it).
   const routing = useQuery({ queryKey: ["ha-transit-routing"], queryFn: () => unwrap(api.GET("/network/routing/status")), refetchInterval: 60_000, retry: false });
-  const transit = transitInfo(routing.data, s.routing?.upstream ?? "");
+  const transit = transitInfo(routingView ?? routing.data, s.routing?.upstream ?? "");
   const peerName = s.peer.node || (s.node === "a" ? "b" : "a");
   const r = s.routing ?? { known: false, attached: false, upstream: "", exclusive: false, peer_routed: false, peer_holds: false };
   const take = takeoverView(s, now);
@@ -188,11 +189,13 @@ export function HAStatusView({ body, maintenanceReason, ims }: { body: HAStatusB
     ["Term", termText(s.term, s.cost), "status.term"],
     ["Data Term", s.data_term === s.term || s.role !== "active" ? s.data_term : <Badge tone="warn">{s.data_term} (behind its term)</Badge>, "status.data_term"],
     ["Health", <span className={s.health.ok ? "" : "text-err"}>{healthText(s.health)}</span>, "status.health"],
+    ["Attached (Its View)", s.isolated ? <Badge tone="err">Not attached: this node's API refuses writes</Badge> : yesNo(r.attached, "Attached", "Not attached"), "status.routing.attached"],
+    ["Same Pair Settings", yesNo(s.peer.identity_ok, "Yes", "No: the identities differ"), "identity.id"],
+    ["Management", mono(idents?.find((i) => i.id === s.node)?.management || "—"), "identity.management"],
     ["Watchdog", s.watchdog ? toned(watchdogText(s.watchdog)) : "—", "status.watchdog"],
     ["Maintenance", s.maintenance ? <Badge tone="warn">{maintenanceReason ? `On: ${maintenanceReason}` : "On"}</Badge> : "Off", "status.maintenance"],
     ["Doing", s.action ? `${s.action.kind}: ${s.action.reason} (deadline ${fmtTime(s.action.deadline)})` : s.detail || "nothing in progress", "status.action"],
   ];
-  if (s.isolated) selfRows.push(["Isolated", <Badge tone="err">Not attached: this node's API refuses writes</Badge>]);
   if (s.max_stall_s !== undefined) selfRows.push(["Longest Stall", `${s.max_stall_s.toFixed(2)} s since the controller started`]);
   const peerRows: Row[] = [
     ["Term", s.peer.term, "status.term"],
@@ -202,8 +205,9 @@ export function HAStatusView({ body, maintenanceReason, ims }: { body: HAStatusB
     ["Same Pair Settings", yesNo(s.peer.identity_ok, "Yes", "No: the identities differ"), "identity.id"],
     ["Management", mono(s.peer.management || "—"), "identity.management"],
   ];
-  const self = <NodePanel key="self" title={nodeName(s.node || "?")} role={s.role} rows={selfRows} self />;
-  const peer = <NodePanel key="peer" title={nodeName(peerName)} role={s.peer.role} rows={peerRows} />;
+  const [selfAligned, peerAligned] = alignRows(selfRows, peerRows, <span className="text-fg-muted">Not Reported</span>);
+  const self = <NodePanel key="self" title={nodeName(s.node || "?")} role={s.role} rows={selfAligned} self />;
+  const peer = <NodePanel key="peer" title={nodeName(peerName)} role={s.peer.role} rows={peerAligned} />;
   return (
     <SystemTabStack>
       {body.stale && (

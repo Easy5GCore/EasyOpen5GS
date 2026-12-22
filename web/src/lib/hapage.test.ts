@@ -5,6 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { HAStatusLike } from "./ha.ts";
 import {
+  alignRows,
   ALERT_HELP,
   IMS_SILENT_S,
   areaText,
@@ -736,4 +737,15 @@ test("imsPairLines words the EasyIMS pair's three lines, the arrow top to bottom
   assert.deepEqual([imsPairLines({ replication_ok: false, replication_lag_seconds: 90, replication_from: "a" })[2].detail], ["1 min Behind"]);
   const lost = imsPairLines({ replication_ok: false })[2];
   assert.deepEqual([lost.title, lost.detail, lost.tone, lost.dashed], ["Replication: No Active Node", "Not Following", "err", true]);
+});
+
+test("alignRows: both panels get the same rows in the same order", () => {
+  const self: [string, string, string?][] = [["Term", "2", "t"], ["Health", "ok"], ["Watchdog", "fed", "w"], ["Longest Stall", "0.1 s"]];
+  const peer: [string, string, string?][] = [["Term", "1", "t"], ["Health", "ok"], ["Management", "10.0.0.2", "m"]];
+  const [a, b] = alignRows(self, peer, "-");
+  assert.deepEqual(a.map((r) => r[0]), ["Term", "Health", "Management", "Watchdog", "Longest Stall"]);
+  assert.deepEqual(b.map((r) => r[0]), a.map((r) => r[0]));
+  assert.deepEqual(a[2], ["Management", "-", "m"]);
+  assert.deepEqual(b[3], ["Watchdog", "-", "w"]);
+  assert.equal(b[0][1], "1");
 });
