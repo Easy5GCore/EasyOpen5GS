@@ -13643,6 +13643,625 @@
         ],
         "type": "object"
       },
+      "LinkDNNServers": {
+        "additionalProperties": false,
+        "properties": {
+          "dnn": {
+            "examples": [
+              "internet"
+            ],
+            "type": "string"
+          },
+          "servers": {
+            "examples": [
+              [
+                "203.0.113.13",
+                "9.9.9.9"
+              ]
+            ],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "dnn",
+          "servers"
+        ],
+        "type": "object"
+      },
+      "LinkDNSDNN": {
+        "additionalProperties": false,
+        "properties": {
+          "dns": {
+            "examples": [
+              [
+                "9.9.9.9"
+              ]
+            ],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "ipv4_pool": {
+            "examples": [
+              "10.45.0.0/24"
+            ],
+            "type": "string"
+          },
+          "ipv6_pool": {
+            "description": "Empty: the core hands out IPv4 only",
+            "examples": [
+              ""
+            ],
+            "type": "string"
+          },
+          "name": {
+            "examples": [
+              "internet"
+            ],
+            "type": "string"
+          },
+          "purpose": {
+            "description": "empty: data; ims: IMS signalling; ut: XCAP/Ut",
+            "enum": [
+              "",
+              "ims",
+              "ut"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "ipv4_pool",
+          "ipv6_pool",
+          "dns",
+          "purpose"
+        ],
+        "type": "object"
+      },
+      "LinkDNSFacts": {
+        "additionalProperties": false,
+        "properties": {
+          "dnns": {
+            "items": {
+              "$ref": "#/components/schemas/LinkDNSDNN"
+            },
+            "type": "array"
+          },
+          "ims": {
+            "$ref": "#/components/schemas/LinkDNSIMS"
+          },
+          "local_records": {
+            "description": "The plan's local records (dns.records)",
+            "items": {
+              "$ref": "#/components/schemas/CoreDNSRecord"
+            },
+            "type": "array"
+          },
+          "nfs": {
+            "description": "Every network function EasyOpen5GS knows, enabled or not",
+            "items": {
+              "$ref": "#/components/schemas/LinkDNSNF"
+            },
+            "type": "array"
+          },
+          "ran_bindings": {
+            "description": "The RAN-facing listeners (S1-MME, S1-U, N2, N3)",
+            "items": {
+              "$ref": "#/components/schemas/LinkDNSRANBinding"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "nfs",
+          "ran_bindings",
+          "dnns",
+          "ims",
+          "local_records"
+        ],
+        "type": "object"
+      },
+      "LinkDNSIMS": {
+        "additionalProperties": false,
+        "properties": {
+          "dns": {
+            "description": "EasyIMS's DNS server (the ims subdomain's delegation); empty while off",
+            "examples": [
+              "192.0.2.72"
+            ],
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "epdg": {
+            "description": "The ePDG's address (epdg.epc.mnc\u003cMNC\u003e.mcc\u003cMCC\u003e.pub.3gppnetwork.org); empty while off",
+            "examples": [
+              "192.0.2.50"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "enabled",
+          "dns",
+          "epdg"
+        ],
+        "type": "object"
+      },
+      "LinkDNSManifest": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/LinkDNSManifest.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "client_addresses": {
+            "description": "Every address this core may send DNS queries from (management, transit, the NF and DNS /32s, BGP peering, L2 bindings, the host's interfaces): a central server answers host-local records only to these",
+            "examples": [
+              [
+                "198.51.100.20",
+                "192.0.2.20",
+                "203.0.113.1"
+              ]
+            ],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "deployed": {
+            "description": "A core plan has been deployed. false: dns, zones, facts and client_addresses are empty (BIND serves nothing of the core yet)",
+            "type": "boolean"
+          },
+          "dns": {
+            "$ref": "#/components/schemas/LinkDNSService"
+          },
+          "domains": {
+            "$ref": "#/components/schemas/LinkCoreDomains"
+          },
+          "facts": {
+            "$ref": "#/components/schemas/LinkDNSFacts"
+          },
+          "generated_at": {
+            "examples": [
+              "2026-12-17T08:00:00Z"
+            ],
+            "type": "string"
+          },
+          "instance_id": {
+            "description": "This core's stable instance ID",
+            "examples": [
+              "8d0c5a8e-3c1e-4a8e-9a43-1f0d6f5b2c11"
+            ],
+            "type": "string"
+          },
+          "mode": {
+            "description": "The core's network mode",
+            "enum": [
+              "l2",
+              "l3"
+            ],
+            "type": "string"
+          },
+          "plmn": {
+            "$ref": "#/components/schemas/LinkPLMN"
+          },
+          "product": {
+            "$ref": "#/components/schemas/LinkDNSProduct"
+          },
+          "revision": {
+            "description": "Increases whenever the content changes (generated_at is not content); also every zone's SOA serial",
+            "examples": [
+              7
+            ],
+            "format": "int64",
+            "type": "integer"
+          },
+          "schema": {
+            "description": "The manifest's schema",
+            "examples": [
+              "easyopen5gs.dns/v1"
+            ],
+            "type": "string"
+          },
+          "zones": {
+            "description": "Exactly the zones BIND serves, in the order named.conf.local lists them",
+            "items": {
+              "$ref": "#/components/schemas/LinkDNSZone"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "schema",
+          "instance_id",
+          "revision",
+          "generated_at",
+          "product",
+          "deployed",
+          "mode",
+          "plmn",
+          "domains",
+          "dns",
+          "zones",
+          "facts",
+          "client_addresses"
+        ],
+        "type": "object"
+      },
+      "LinkDNSNF": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "description": "Where it listens (empty: none in the plan)",
+            "examples": [
+              "203.0.113.8"
+            ],
+            "type": "string"
+          },
+          "enabled": {
+            "description": "The core type runs it",
+            "type": "boolean"
+          },
+          "fqdn": {
+            "examples": [
+              "amf.5gc.mnc001.mcc001.3gppnetwork.org"
+            ],
+            "type": "string"
+          },
+          "nf": {
+            "examples": [
+              "amf"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "nf",
+          "fqdn",
+          "address",
+          "enabled"
+        ],
+        "type": "object"
+      },
+      "LinkDNSProduct": {
+        "additionalProperties": false,
+        "properties": {
+          "core_build": {
+            "$ref": "#/components/schemas/CoreBuildInfo"
+          },
+          "name": {
+            "examples": [
+              "EasyOpen5GS"
+            ],
+            "type": "string"
+          },
+          "version": {
+            "examples": [
+              "1.0.0"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "version",
+          "core_build"
+        ],
+        "type": "object"
+      },
+      "LinkDNSRANBinding": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "examples": [
+              "203.0.113.8"
+            ],
+            "type": "string"
+          },
+          "fqdn": {
+            "examples": [
+              "n2.amf.5gc.mnc001.mcc001.3gppnetwork.org"
+            ],
+            "type": "string"
+          },
+          "interface": {
+            "description": "S1-MME, S1-U, N2 or N3",
+            "examples": [
+              "N2"
+            ],
+            "type": "string"
+          },
+          "nf": {
+            "examples": [
+              "amf"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "nf",
+          "interface",
+          "fqdn",
+          "address"
+        ],
+        "type": "object"
+      },
+      "LinkDNSRR": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "description": "The owner (FQDN with a trailing dot)",
+            "examples": [
+              "amf.5gc.mnc001.mcc001.3gppnetwork.org."
+            ],
+            "type": "string"
+          },
+          "rdata": {
+            "description": "Presentation form; names are absolute (trailing dot)",
+            "examples": [
+              "203.0.113.8"
+            ],
+            "type": "string"
+          },
+          "reason": {
+            "description": "Why, in words, with the plan field it comes from",
+            "examples": [
+              "AMF address (network.l3.nf_addresses.amf)"
+            ],
+            "type": "string"
+          },
+          "rule": {
+            "description": "The stable ID of what made the record: nf.address, nf.ran-binding, nf.metrics, mme.gummei, amf.guami, epc.apn, epc.gw-alias, ims.delegation, epdg.name, local.record, zone.ns (the zone's name server and its glue), zone.child (a core zone inside a PLMN parent)",
+            "examples": [
+              "nf.address"
+            ],
+            "type": "string"
+          },
+          "scope": {
+            "description": "host-local: the address is a loopback (127.0.0.0/8, ::1), meaningful only on this core: answer it only to client_addresses",
+            "enum": [
+              "global",
+              "host-local"
+            ],
+            "examples": [
+              "global"
+            ],
+            "type": "string"
+          },
+          "ttl": {
+            "examples": [
+              300
+            ],
+            "format": "int64",
+            "type": "integer"
+          },
+          "type": {
+            "enum": [
+              "A",
+              "NS"
+            ],
+            "examples": [
+              "A"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "type",
+          "ttl",
+          "rdata",
+          "rule",
+          "reason",
+          "scope"
+        ],
+        "type": "object"
+      },
+      "LinkDNSRecursion": {
+        "additionalProperties": false,
+        "properties": {
+          "clients": {
+            "description": "The clients ACL BIND renders (dns.clients, then the UE pools of the DNNs that hand out BIND's address, then the ePDG)",
+            "examples": [
+              [
+                "198.51.100.128/25",
+                "10.45.0.0/24"
+              ]
+            ],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "enabled": {
+            "description": "BIND recurses: for this host and the clients, or for this host only to follow the IMS delegation",
+            "type": "boolean"
+          },
+          "ue_dns": {
+            "description": "The DNS servers each DNN hands its UEs",
+            "items": {
+              "$ref": "#/components/schemas/LinkDNNServers"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "enabled",
+          "clients",
+          "ue_dns"
+        ],
+        "type": "object"
+      },
+      "LinkDNSSOA": {
+        "additionalProperties": false,
+        "properties": {
+          "expire": {
+            "examples": [
+              604800
+            ],
+            "format": "int64",
+            "type": "integer"
+          },
+          "minimum": {
+            "description": "The negative-caching TTL",
+            "examples": [
+              300
+            ],
+            "format": "int64",
+            "type": "integer"
+          },
+          "mname": {
+            "examples": [
+              "ns.5gc.mnc001.mcc001.3gppnetwork.org."
+            ],
+            "type": "string"
+          },
+          "refresh": {
+            "examples": [
+              3600
+            ],
+            "format": "int64",
+            "type": "integer"
+          },
+          "retry": {
+            "examples": [
+              900
+            ],
+            "format": "int64",
+            "type": "integer"
+          },
+          "rname": {
+            "examples": [
+              "hostmaster.5gc.mnc001.mcc001.3gppnetwork.org."
+            ],
+            "type": "string"
+          },
+          "serial": {
+            "description": "The manifest's revision: increases whenever any zone's content changes (this core's own BIND numbers its files YYYYMMDDnn)",
+            "examples": [
+              7
+            ],
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "mname",
+          "rname",
+          "refresh",
+          "retry",
+          "expire",
+          "minimum",
+          "serial"
+        ],
+        "type": "object"
+      },
+      "LinkDNSService": {
+        "additionalProperties": false,
+        "properties": {
+          "delegations": {
+            "description": "NS delegations of the IMS zones to EasyIMS's DNS (as in the core manifest)",
+            "items": {
+              "$ref": "#/components/schemas/LinkDelegation"
+            },
+            "type": "array"
+          },
+          "listen": {
+            "description": "Addresses BIND listens on besides the loopback (127.0.0.1, ::1)",
+            "examples": [
+              [
+                "203.0.113.13"
+              ]
+            ],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "mode": {
+            "description": "local: this core's BIND serves the zones (always, for now); easydns: EasyDNS serves them (later)",
+            "enum": [
+              "local",
+              "easydns"
+            ],
+            "examples": [
+              "local"
+            ],
+            "type": "string"
+          },
+          "recursion": {
+            "$ref": "#/components/schemas/LinkDNSRecursion"
+          }
+        },
+        "required": [
+          "mode",
+          "listen",
+          "recursion",
+          "delegations"
+        ],
+        "type": "object"
+      },
+      "LinkDNSZone": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "description": "The zone (no trailing dot)",
+            "examples": [
+              "5gc.mnc001.mcc001.3gppnetwork.org"
+            ],
+            "type": "string"
+          },
+          "purpose": {
+            "description": "core-5gc and core-epc: the core's 3GPP zones; plmn-parent and plmn-pub-parent: the PLMN domains that delegate ims to EasyIMS; local: a zone of a local record",
+            "enum": [
+              "core-5gc",
+              "core-epc",
+              "plmn-parent",
+              "plmn-pub-parent",
+              "local"
+            ],
+            "type": "string"
+          },
+          "records": {
+            "description": "Every record the zone file holds (the SOA aside), in its order",
+            "items": {
+              "$ref": "#/components/schemas/LinkDNSRR"
+            },
+            "type": "array"
+          },
+          "soa": {
+            "$ref": "#/components/schemas/LinkDNSSOA"
+          },
+          "ttl": {
+            "description": "The zone's default TTL (seconds)",
+            "examples": [
+              300
+            ],
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "purpose",
+          "ttl",
+          "soa",
+          "records"
+        ],
+        "type": "object"
+      },
       "LinkDashboard": {
         "additionalProperties": false,
         "properties": {
@@ -14042,7 +14661,7 @@
             "type": "string"
           },
           "ims_revision": {
-            "description": "The revision of EasyIMS's current IMS manifest",
+            "description": "EasyIMS: the revision of its current IMS manifest. EasyDNS: 0 or absent",
             "examples": [
               17
             ],
@@ -14050,18 +14669,17 @@
             "type": "integer"
           },
           "sent_at": {
-            "description": "EasyIMS's clock when it sent this (time.skew)",
+            "description": "The peer's clock when it sent this (time.skew)",
             "format": "date-time",
             "type": "string"
           },
           "status": {
             "additionalProperties": {},
-            "description": "EasyIMS's status: deployed, registered_ues, calls_active, rx, n5, bgp, dns_forward, checks[], version (EasyIMS's running version; the core keeps it as the link's peer version). Kept as sent and shown on the core's IMS card",
+            "description": "The peer's status, kept as sent and shown on the core's IMS \u0026 voice page. EasyIMS: deployed, registered_ues, calls_active, rx, n5, bgp, dns_forward, checks[], version (its running version; the core keeps it as the link's peer version); EasyDNS: its own summary (zones served, checks[])",
             "type": "object"
           }
         },
         "required": [
-          "ims_revision",
           "sent_at"
         ],
         "type": "object"
@@ -14100,6 +14718,18 @@
             "description": "The core is linked to an EasyIMS",
             "type": "boolean"
           },
+          "linked_kinds": {
+            "description": "The peer kinds the core is linked to (easyims, easydns): one link per kind",
+            "examples": [
+              [
+                "easyims"
+              ]
+            ],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "pairing_open": {
             "description": "An unexpired pairing code exists",
             "type": "boolean"
@@ -14120,6 +14750,7 @@
           "link_api",
           "pairing_open",
           "linked",
+          "linked_kinds",
           "tls"
         ],
         "type": "object"
@@ -15050,9 +15681,20 @@
             "type": "string"
           },
           "host": {
-            "description": "host[:port] EasyIMS reaches this core at (in the pairing link); absent: the address this request came to",
+            "description": "host[:port] the peer reaches this core at (in the pairing link); absent: the address this request came to",
             "examples": [
               "core.example.net:8443"
+            ],
+            "type": "string"
+          },
+          "peer_kind": {
+            "description": "The peer the code pairs: easyims (absent: the default) or easydns. Only that kind's POST /link/pair accepts it",
+            "enum": [
+              "easyims",
+              "easydns"
+            ],
+            "examples": [
+              "easyims"
             ],
             "type": "string"
           },
@@ -15065,10 +15707,10 @@
                 "type": "null"
               }
             ],
-            "description": "What EasyIMS may apply on its own; absent: auto_apply brief, no core approval, metrics shared"
+            "description": "EasyIMS only: what it may apply on its own; absent: auto_apply brief, no core approval, metrics shared. Ignored for EasyDNS (it applies nothing)"
           },
           "scopes": {
-            "description": "Optional scopes granted on top of link.peer: subscribers.read, subscribers.keys (SIM keys; off unless listed), subscribers.ims_access, core.restart_mobility. Absent: the defaults (all but subscribers.keys)",
+            "description": "Optional scopes granted on top of link.peer. EasyIMS: subscribers.read, subscribers.keys (SIM keys; off unless listed), subscribers.ims_access, core.restart_mobility; absent: the defaults (all but subscribers.keys). EasyDNS: dns.read, always granted",
             "examples": [
               [
                 "subscribers.read",
@@ -15118,9 +15760,20 @@
             "type": "string"
           },
           "pairing_link": {
-            "description": "Paste on EasyIMS's Packet core page",
+            "description": "Paste on EasyIMS's Packet core page (EasyDNS: its core pairing; the link then ends in \u0026kind=easydns)",
             "examples": [
               "eo5glink://core.example.net:8443?v=1\u0026code=K7QF-9MZD-2WXC-HT4N-PV8R-6JLA\u0026pin=sha256:3q2-7wQ9uYdM0kW1Z1o1n7b6q6m1e9cX0kq2b3b4d5c\u0026exp=2026-12-17T08:15:00Z"
+            ],
+            "type": "string"
+          },
+          "peer_kind": {
+            "description": "The peer the code pairs",
+            "enum": [
+              "easyims",
+              "easydns"
+            ],
+            "examples": [
+              "easyims"
             ],
             "type": "string"
           },
@@ -15148,6 +15801,7 @@
           }
         },
         "required": [
+          "peer_kind",
           "pairing_link",
           "code",
           "pin",
@@ -15339,7 +15993,7 @@
                 "type": "null"
               }
             ],
-            "description": "Optional: stored as the first intent; the answer then carries its plan"
+            "description": "EasyIMS only, optional: stored as the first intent; the answer then carries its plan"
           },
           "peer": {
             "$ref": "#/components/schemas/LinkPeer"
@@ -15458,6 +16112,11 @@
             "type": "string"
           },
           "kind": {
+            "description": "easyims or easydns: the pairing code's peer kind (a mismatch answers 401 link.code_invalid)",
+            "enum": [
+              "easyims",
+              "easydns"
+            ],
             "examples": [
               "easyims"
             ],
@@ -15476,7 +16135,7 @@
             "type": "array"
           },
           "name": {
-            "description": "EasyIMS's name (its host name); the link's principal is link:\u003cname\u003e",
+            "description": "The peer's name (its host name); the link's principal is link:\u003cname\u003e (EasyDNS: link:dns-\u003cname\u003e)",
             "examples": [
               "ims.example.net"
             ],
@@ -16100,6 +16759,24 @@
           "core_status": {
             "$ref": "#/components/schemas/LinkCoreStatus"
           },
+          "dns_etag": {
+            "description": "EasyDNS link: the DNS manifest's ETag; empty for EasyIMS",
+            "examples": [
+              "\"d7-4e1f0a2b\""
+            ],
+            "type": "string"
+          },
+          "dns_revision": {
+            "description": "EasyDNS link: the DNS manifest's revision (GET /link/dns when it changed); null for EasyIMS",
+            "examples": [
+              7
+            ],
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "drift": {
             "anyOf": [
               {
@@ -16161,6 +16838,17 @@
           "overridden": {
             "type": "boolean"
           },
+          "peer_kind": {
+            "description": "The linked peer's kind",
+            "enum": [
+              "easyims",
+              "easydns"
+            ],
+            "examples": [
+              "easyims"
+            ],
+            "type": "string"
+          },
           "pending": {
             "$ref": "#/components/schemas/LinkPendingView"
           },
@@ -16182,8 +16870,11 @@
         "required": [
           "link_state",
           "link_id",
+          "peer_kind",
           "core_revision",
           "core_etag",
+          "dns_revision",
+          "dns_etag",
           "intent_revision",
           "intent_applied_revision",
           "pending_changes",
@@ -16378,7 +17069,7 @@
             "type": "string"
           },
           "mode": {
-            "description": "detach: the core keeps its IMS settings (now managed by hand) and the token is revoked at once; remove: a plan that turns the IMS settings off (disruptive): sent without acknowledge_impact it is returned for review, with it the change runs and the token is revoked when it finishes",
+            "description": "detach: the core keeps its IMS settings (now managed by hand) and the token is revoked at once; remove: a plan that turns the IMS settings off (disruptive): sent without acknowledge_impact it is returned for review, with it the change runs and the token is revoked when it finishes. EasyDNS: every mode unlinks at once (it owns nothing on the core)",
             "enum": [
               "detach",
               "remove"
@@ -16489,7 +17180,7 @@
                 "type": "null"
               }
             ],
-            "description": "EasyIMS's last status report"
+            "description": "The peer's last status report"
           },
           "link_id": {
             "type": "string"
@@ -16527,6 +17218,17 @@
               }
             ]
           },
+          "peer_kind": {
+            "description": "The peer kind this view is about (GET /link?kind=)",
+            "enum": [
+              "easyims",
+              "easydns"
+            ],
+            "examples": [
+              "easyims"
+            ],
+            "type": "string"
+          },
           "policy": {
             "$ref": "#/components/schemas/LinkPolicy"
           },
@@ -16561,6 +17263,7 @@
         },
         "required": [
           "state",
+          "peer_kind",
           "peer",
           "scopes",
           "policy",
@@ -23361,7 +24064,7 @@
             "type": "integer"
           },
           "link": {
-            "description": "The EasyIMS link's principal: created at pairing, removed at unlink; manage it on the IMS page",
+            "description": "A link's principal (EasyIMS: link:\u003cname\u003e, EasyDNS: link:dns-\u003cname\u003e): created at pairing, removed at unlink; manage it on the IMS page",
             "type": "boolean"
           },
           "name": {
@@ -34314,17 +35017,32 @@
     },
     "/link": {
       "delete": {
-        "description": "detach (default): 200 {state:unlinked}; the link token is revoked at once and the IMS settings stay as ordinary settings. remove without acknowledge_impact: 200 with the removal plan; with acknowledge_impact=disruptive and the plan's expect: 202 with the change (the token is revoked when it finishes). 404 link.not_linked when not linked.",
+        "description": "kind=easyims (the default): detach (default): 200 {state:unlinked}; the link token is revoked at once and the IMS settings stay as ordinary settings. remove without acknowledge_impact: 200 with the removal plan; with acknowledge_impact=disruptive and the plan's expect: 202 with the change (the token is revoked when it finishes). kind=easydns: 200 {state:unlinked}, the token is revoked at once. 404 link.not_linked when not linked.",
         "operationId": "deleteLink",
         "parameters": [
           {
-            "description": "detach: keep the IMS settings (now managed by hand); remove: turn them off (a disruptive plan; review it first without acknowledge_impact)",
+            "description": "The link's peer kind: easyims (the default) or easydns",
+            "explode": false,
+            "in": "query",
+            "name": "kind",
+            "schema": {
+              "default": "easyims",
+              "description": "The link's peer kind: easyims (the default) or easydns",
+              "enum": [
+                "easyims",
+                "easydns"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "detach: keep the IMS settings (now managed by hand); remove: turn them off (a disruptive plan; review it first without acknowledge_impact). EasyDNS: both just unlink",
             "explode": false,
             "in": "query",
             "name": "mode",
             "schema": {
               "default": "detach",
-              "description": "detach: keep the IMS settings (now managed by hand); remove: turn them off (a disruptive plan; review it first without acknowledge_impact)",
+              "description": "detach: keep the IMS settings (now managed by hand); remove: turn them off (a disruptive plan; review it first without acknowledge_impact). EasyDNS: both just unlink",
               "enum": [
                 "detach",
                 "remove"
@@ -34379,15 +35097,32 @@
             "description": "Error"
           }
         },
-        "summary": "Unlink EasyIMS from the core side",
+        "summary": "Unlink EasyIMS or EasyDNS from the core side",
         "tags": [
           "link"
         ],
         "x-permission": "link.manage"
       },
       "get": {
-        "description": "State (pairing, linked, subscribers_only, out_of_step, unreachable, overridden, unlinked), the peer, scopes, policy, allowed sources, the stored intent, the core's status and checks, EasyIMS's last heartbeat and the newest changes.",
+        "description": "The link of a peer kind (kind=easyims, the default, or easydns): state (pairing, linked, subscribers_only, out_of_step, unreachable, overridden, unlinked), the peer, scopes, policy, allowed sources, the stored intent, the core's status and checks, the peer's last heartbeat and the newest changes. pairing: a code of that kind is open.",
         "operationId": "getLink",
+        "parameters": [
+          {
+            "description": "The link's peer kind: easyims (the default) or easydns",
+            "explode": false,
+            "in": "query",
+            "name": "kind",
+            "schema": {
+              "default": "easyims",
+              "description": "The link's peer kind: easyims (the default) or easydns",
+              "enum": [
+                "easyims",
+                "easydns"
+              ],
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -34410,7 +35145,7 @@
             "description": "Error"
           }
         },
-        "summary": "The EasyIMS link as the core's IMS card shows it",
+        "summary": "A link as the core's IMS \u0026 voice page shows it",
         "tags": [
           "link"
         ],
@@ -34419,7 +35154,7 @@
     },
     "/link/changes": {
       "get": {
-        "description": "The link token or a session with config.read. Filter by intent_revision to find the change a lost apply reply started.",
+        "description": "The EasyIMS link token or a session with config.read (the EasyIMS link's changes). Filter by intent_revision to find the change a lost apply reply started.",
         "operationId": "listLinkChanges",
         "parameters": [
           {
@@ -34481,7 +35216,7 @@
     },
     "/link/changes/{id}": {
       "get": {
-        "description": "status: pending_approval, running, succeeded, failed, rolled_back, partial, rejected or expired (a pending approval expires after 24 h). core_version_id is the core version the deployment recorded (History). draft_rebase says how the administrator's draft was brought in line (ok, not_needed, conflict).",
+        "description": "status: pending_approval, running, succeeded, failed, rolled_back, partial, rejected or expired (a pending approval expires after 24 h). core_version_id is the core version the deployment recorded (History). draft_rebase says how the administrator's draft was brought in line (ok, not_needed, conflict). The EasyIMS link token or a session with config.read.",
         "operationId": "getLinkChange",
         "parameters": [
           {
@@ -34642,8 +35377,25 @@
     },
     "/link/checks/run": {
       "post": {
-        "description": "Same answer as GET /link/status, computed now. At most one run per 10 s (429 link.rate_limited with Retry-After).",
+        "description": "Same answer as GET /link/status, computed now. The EasyIMS link token, or a session with config.read for the link of kind (easyims by default). At most one run per 10 s (429 link.rate_limited with Retry-After).",
         "operationId": "runLinkChecks",
+        "parameters": [
+          {
+            "description": "The link's peer kind: easyims (the default) or easydns",
+            "explode": false,
+            "in": "query",
+            "name": "kind",
+            "schema": {
+              "default": "easyims",
+              "description": "The link's peer kind: easyims (the default) or easydns",
+              "enum": [
+                "easyims",
+                "easydns"
+              ],
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -34779,6 +35531,75 @@
         "x-permission": "link.peer"
       }
     },
+    "/link/dns": {
+      "get": {
+        "description": "The EasyDNS link token (dns.read) or a session with config.read. From the plan in force (what BIND serves), never a draft: deployed=false and no zones before the first deployment. The zones in named.conf.local's order, each with its SOA and every record of its zone file (FQDNs absolute, the rule that made it, the plan field in reason, scope host-local for loopback addresses), BIND's listen addresses, recursion clients, UE DNS and IMS delegations, the plan facts (NFs, RAN bindings, DNNs, IMS, local records) and client_addresses (where the core asks from). revision (also the SOA serial) increases whenever the content changes. If-None-Match with the ETag answers 304. wait=N (0-60 s) long-polls: the answer comes as soon as the revision differs from If-None-Match's (or from the current one without it), else after N seconds (304 when If-None-Match still matches). The EasyIMS link's token gets 403 link.scope_missing.",
+        "operationId": "getLinkDNS",
+        "parameters": [
+          {
+            "description": "The ETag of the DNS manifest held: 304 when unchanged (after wait, when given)",
+            "in": "header",
+            "name": "If-None-Match",
+            "schema": {
+              "description": "The ETag of the DNS manifest held: 304 when unchanged (after wait, when given)",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Long poll: wait up to this many seconds for the revision to change (a core deployment wakes it at once); 0: answer at once",
+            "explode": false,
+            "in": "query",
+            "name": "wait",
+            "schema": {
+              "description": "Long poll: wait up to this many seconds for the revision to change (a core deployment wakes it at once); 0: answer at once",
+              "examples": [
+                30
+              ],
+              "format": "int64",
+              "maximum": 60,
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkDNSManifest"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "description": "\"d\u003crevision\u003e-\u003chash\u003e\"",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The DNS manifest: every zone and record the core's BIND serves (EasyDNS)",
+        "tags": [
+          "link"
+        ],
+        "x-permission": "",
+        "x-permission-conditional": "config.read dns.read link.peer"
+      }
+    },
     "/link/ha": {
       "get": {
         "description": "The link token or a session with ha.read. This node's HA status, both nodes' identities, the EasyIMS view (GET /ha/ims) and the routing status: what this core's HA page draws its diagram from, so EasyIMS draws the same one. Read live; only the active node answers the link.",
@@ -34815,7 +35636,7 @@
     },
     "/link/heartbeat": {
       "post": {
-        "description": "Link token. Records EasyIMS's revision and status (shown on the core's IMS card; time.skew from sent_at) and answers with the core's status: when core_revision changed, GET /link/manifest.",
+        "description": "Link token (EasyIMS or EasyDNS). Records the peer's revision and status (shown on the core's IMS \u0026 voice page; time.skew from sent_at) and answers with the core's status: when core_revision changed, GET /link/manifest; for EasyDNS, when dns_revision changed, GET /link/dns.",
         "operationId": "linkHeartbeat",
         "requestBody": {
           "content": {
@@ -34849,7 +35670,7 @@
             "description": "Error"
           }
         },
-        "summary": "EasyIMS's status exchange (every 60 s)",
+        "summary": "The peer's status exchange (every 60 s)",
         "tags": [
           "link"
         ],
@@ -34858,7 +35679,7 @@
     },
     "/link/hello": {
       "get": {
-        "description": "Public. Product, instance ID, supported link API versions and the appliance CA (PEM) with its pin, so EasyIMS can verify the pairing link's pin before it sends the code. No version string (no unauthenticated fingerprinting).",
+        "description": "Public. Product, instance ID, supported link API versions, the peer kinds linked, and the appliance CA (PEM) with its pin, so the peer can verify the pairing link's pin before it sends the code. No version string (no unauthenticated fingerprinting).",
         "operationId": "linkHello",
         "responses": {
           "200": {
@@ -34883,7 +35704,7 @@
           }
         },
         "security": [],
-        "summary": "Greet EasyIMS before pairing (public)",
+        "summary": "Greet EasyIMS or EasyDNS before pairing (public)",
         "tags": [
           "link"
         ],
@@ -34892,7 +35713,7 @@
     },
     "/link/ims": {
       "get": {
-        "description": "The link token or a session with config.read. plan is null when the core already matches (in_sync) or no intent is stored.",
+        "description": "The EasyIMS link token or a session with config.read. plan is null when the core already matches (in_sync) or no intent is stored.",
         "operationId": "getLinkIMS",
         "parameters": [
           {
@@ -35154,7 +35975,7 @@
     },
     "/link/manifest": {
       "get": {
-        "description": "The link token or a session with config.read. Domains, DNS zones and delegations, Rx (PCRF), N5 (SCP/PCF), HSS, DNNs with pools and NAT exemption, BGP, egress sources, capabilities, metrics URLs, core_build and pending restarts. revision increases whenever the content changes. If-None-Match with the ETag answers 304.",
+        "description": "A link token (EasyIMS or EasyDNS) or a session with config.read. Domains, DNS zones and delegations, Rx (PCRF), N5 (SCP/PCF), HSS, DNNs with pools and NAT exemption, BGP, egress sources, capabilities, metrics URLs, core_build and pending restarts. revision increases whenever the content changes. If-None-Match with the ETag answers 304.",
         "operationId": "getLinkManifest",
         "parameters": [
           {
@@ -35207,7 +36028,7 @@
     },
     "/link/pair": {
       "post": {
-        "description": "Public; the one-time code is the credential. Answers 201 with the link token (bound to the request's source address, scoped to /link/*), the core manifest, and, when ims_manifest is sent, the stored intent and its plan. A retry by the same EasyIMS instance within 10 minutes returns the same answer. Errors: 401 link.code_invalid (wrong, expired, used or burnt: one uniform answer), 404 link.pairing_closed, 409 link.already_linked, 422 link.invalid or link.schema_unsupported, 429 link.rate_limited (10 per minute per address; Retry-After). Five wrong codes burn every open code.",
+        "description": "Public; the one-time code is the credential. Answers 201 with the link token (bound to the request's source address, scoped to /link/*), the core manifest, and, when ims_manifest is sent, the stored intent and its plan. A retry by the same EasyIMS instance within 10 minutes returns the same answer. Errors: 401 link.code_invalid (wrong, expired, used, burnt or minted for another peer kind: one uniform answer), 404 link.pairing_closed, 409 link.already_linked (one link per peer kind: an EasyIMS and an EasyDNS link coexist), 422 link.invalid or link.schema_unsupported, 429 link.rate_limited (10 per minute per address; Retry-After). Five wrong codes burn every open code. peer.kind must equal the code's peer_kind.",
         "operationId": "linkPair",
         "requestBody": {
           "content": {
@@ -35295,8 +36116,24 @@
     },
     "/link/pairing-codes": {
       "delete": {
-        "description": "Every unused, unexpired pairing code stops working at once (EasyIMS then gets 401 link.code_invalid). A link already made with a code is not affected: unlink it with DELETE /link. 200 with the number revoked (0 when none was open).",
+        "description": "Every unused, unexpired pairing code of the kind given (without kind: of every peer kind) stops working at once (the peer then gets 401 link.code_invalid). A link already made with a code is not affected: unlink it with DELETE /link. 200 with the number revoked (0 when none was open).",
         "operationId": "linkRevokePairingCodes",
+        "parameters": [
+          {
+            "description": "Revoke only this peer kind's pairing links; absent: every kind's",
+            "explode": false,
+            "in": "query",
+            "name": "kind",
+            "schema": {
+              "description": "Revoke only this peer kind's pairing links; absent: every kind's",
+              "enum": [
+                "easyims",
+                "easydns"
+              ],
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -35326,7 +36163,7 @@
         "x-permission": "link.manage"
       },
       "post": {
-        "description": "The core's administrator mints a one-time pairing link (eo5glink://host?v=1\u0026code=…\u0026pin=sha256:…\u0026exp=…) to paste on EasyIMS. It carries the scopes the link token gets (link.peer plus the ones listed) and the policy (what EasyIMS may apply without a person). The code is shown once and stored as a hash; it expires after ttl_minutes (default 15). Errors: 409 link.no_appliance_ca, 422 link.invalid.",
+        "description": "The core's administrator mints a one-time pairing link (eo5glink://host?v=1\u0026code=…\u0026pin=sha256:…\u0026exp=…, EasyDNS: …\u0026kind=easydns) to paste on the peer. peer_kind (easyims, the default, or easydns) is the only kind it pairs. It carries the scopes the link token gets (link.peer plus the ones listed; EasyDNS: dns.read, always) and, for EasyIMS, the policy (what it may apply without a person). The code is shown once and stored as a hash; it expires after ttl_minutes (default 15). Errors: 409 link.no_appliance_ca, 422 link.invalid.",
         "operationId": "linkMintPairingCode",
         "requestBody": {
           "content": {
@@ -35360,7 +36197,7 @@
             "description": "Error"
           }
         },
-        "summary": "Make a pairing link for EasyIMS",
+        "summary": "Make a pairing link for EasyIMS or EasyDNS",
         "tags": [
           "link"
         ],
@@ -35369,8 +36206,25 @@
     },
     "/link/settings": {
       "put": {
-        "description": "policy: what EasyIMS may apply on its own. allowed_sources: where the link token works from. override=true: the core's administrator takes the IMS settings over (the IMS form unlocks; link writes get 409 link.overridden); override=false gives them back (EasyIMS's next sync plans its intent again). 404 link.not_linked without a link.",
+        "description": "policy: what EasyIMS may apply on its own. allowed_sources: where the link token works from. override=true: the core's administrator takes the IMS settings over (the IMS form unlocks; link writes get 409 link.overridden); override=false gives them back (EasyIMS's next sync plans its intent again). kind=easydns: allowed_sources only (422 link.invalid for policy or override). 404 link.not_linked without a link of that kind.",
         "operationId": "putLinkSettings",
+        "parameters": [
+          {
+            "description": "The link's peer kind: easyims (the default) or easydns",
+            "explode": false,
+            "in": "query",
+            "name": "kind",
+            "schema": {
+              "default": "easyims",
+              "description": "The link's peer kind: easyims (the default) or easydns",
+              "enum": [
+                "easyims",
+                "easydns"
+              ],
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -35412,8 +36266,25 @@
     },
     "/link/status": {
       "get": {
-        "description": "The heartbeat's answer without sending one: link_state, core revision and ETag, applied intent revision, pending changes, core status, the core-side checks (§7.2), drift, pending restart and core_build.",
+        "description": "The heartbeat's answer without sending one: link_state, core revision and ETag, applied intent revision, pending changes, core status, the core-side checks (§7.2), drift, pending restart and core_build. A link token gets its own link's (EasyDNS: with dns_revision and dns_etag); a session with config.read the link of kind (easyims by default).",
         "operationId": "getLinkStatus",
+        "parameters": [
+          {
+            "description": "The link's peer kind: easyims (the default) or easydns",
+            "explode": false,
+            "in": "query",
+            "name": "kind",
+            "schema": {
+              "default": "easyims",
+              "description": "The link's peer kind: easyims (the default) or easydns",
+              "enum": [
+                "easyims",
+                "easydns"
+              ],
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -35620,7 +36491,7 @@
     },
     "/link/token/rotate": {
       "post": {
-        "description": "Link token. A new token with the same scopes and sources; the old one keeps working for 10 minutes.",
+        "description": "Link token (EasyIMS or EasyDNS). A new token with the same scopes and sources; the old one keeps working for 10 minutes.",
         "operationId": "rotateLinkToken",
         "responses": {
           "200": {
@@ -35702,7 +36573,7 @@
     },
     "/link/unpair": {
       "post": {
-        "description": "Link token. detach: 200 {state:unlinked}, the token is revoked at once (the next call gets 401 link.token_revoked with link_state=unlinked). remove: without acknowledge_impact 200 with the removal plan; with acknowledge_impact=disruptive and its expect 202 with the change; the token is revoked when it finishes.",
+        "description": "Link token. detach: 200 {state:unlinked}, the token is revoked at once (the next call gets 401 link.token_revoked with link_state=unlinked). remove (EasyIMS): without acknowledge_impact 200 with the removal plan; with acknowledge_impact=disruptive and its expect 202 with the change; the token is revoked when it finishes. EasyDNS: every mode unlinks at once.",
         "operationId": "linkUnpair",
         "requestBody": {
           "content": {
@@ -35736,7 +36607,7 @@
             "description": "Error"
           }
         },
-        "summary": "Unlink from the EasyIMS side",
+        "summary": "Unlink from the peer's side (EasyIMS or EasyDNS)",
         "tags": [
           "link"
         ],

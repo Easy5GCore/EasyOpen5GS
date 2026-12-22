@@ -108,7 +108,14 @@ type Provisioner struct {
 	settle time.Duration
 	// imsOwner says who owns site.ims ("", "local", "link:<id>"; link.go).
 	imsOwner func(ctx context.Context) string
+	// onSave runs after the plans are saved (SetOnSave).
+	onSave func()
 }
+
+// SetOnSave installs what runs after every save of the core's plans (a
+// deployment, a rollback, a draft): the link wakes the DNS manifest's long
+// polls with it.
+func (p *Provisioner) SetOnSave(fn func()) { p.onSave = fn }
 
 // Options configure a Provisioner.
 type Options struct {
@@ -206,6 +213,9 @@ func (p *Provisioner) save(ctx context.Context, st stored) error {
 		return err
 	}
 	_, err = p.db.ExecContext(ctx, `INSERT INTO app_settings (name, value) VALUES (?, ?) ON DUPLICATE KEY UPDATE value = VALUES(value)`, settingName, string(b))
+	if err == nil && p.onSave != nil {
+		p.onSave()
+	}
 	return err
 }
 

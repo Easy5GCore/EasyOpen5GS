@@ -102,13 +102,7 @@ func BuildCoreManifest(in ManifestInput) CoreManifest {
 		m.Warnings = append(m.Warnings, ManifestNote{Code: "link.dns_local_only",
 			Message: "The core's DNS answers this host only: keep the core's epc/5gc names on EasyIMS with this manifest's addresses"})
 	}
-	if ims.Enabled && ims.DNS != "" {
-		for _, parent := range core.ParentZones(s) {
-			z := "ims." + parent
-			m.DNS.Delegations = append(m.DNS.Delegations, Delegation{Zone: z, Parent: parent, Method: "ns",
-				NS: []NSGlue{{Name: "ns." + z, Address: ims.DNS}}})
-		}
-	}
+	m.DNS.Delegations = append(m.DNS.Delegations, imsDelegations(s)...)
 
 	// Rx: the PCRF.
 	m.Rx = CoreRx{Available: has4G, Transport: "tcp"}
@@ -340,6 +334,20 @@ func bgpNodes(pa string, asn uint32, p *PairView) []CoreBGPNode {
 		{Node: string(p.Node.Peer.ID), Hostname: p.Node.Peer.Hostname, Address: peer.String(), ASN: asn, Role: role(p.PeerRole)},
 	}
 	slices.SortFunc(out, func(x, y CoreBGPNode) int { return strings.Compare(x.Node, y.Node) })
+	return out
+}
+
+// imsDelegations are the NS delegations of the IMS zones to EasyIMS's DNS
+// (a normalized site; none without the IMS settings or EasyIMS's DNS).
+func imsDelegations(s core.Site) []Delegation {
+	out := []Delegation{}
+	if !s.IMS.Enabled || s.IMS.DNS == "" {
+		return out
+	}
+	for _, parent := range core.ParentZones(s) {
+		z := "ims." + parent
+		out = append(out, Delegation{Zone: z, Parent: parent, Method: "ns", NS: []NSGlue{{Name: "ns." + z, Address: s.IMS.DNS}}})
+	}
 	return out
 }
 

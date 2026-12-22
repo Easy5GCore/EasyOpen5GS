@@ -425,9 +425,9 @@ func (s *Server) authenticate(next http.Handler) http.Handler {
 			_, _ = w.Write([]byte(`{"title":"Forbidden","status":403,"detail":"` + auth.ErrSetupNeeded.Error() + `"}`))
 			return
 		}
-		// The EasyIMS link's token reaches /link/* only.
+		// A link's token (EasyIMS or EasyDNS) reaches /link/* only.
 		if p != nil && isLinkPrincipal(p) && !strings.HasPrefix(r.URL.Path, "/api/v1/link") {
-			writeProblem(w, problem(http.StatusForbidden, "link.scope_missing", "the EasyIMS link's token works on /api/v1/link/* only"))
+			writeProblem(w, problem(http.StatusForbidden, "link.scope_missing", "a link's token works on /api/v1/link/* only"))
 			return
 		}
 		if p != nil {
@@ -505,7 +505,7 @@ func (s *Server) auditWrite(ctx context.Context, e audit.Entry) {
 	}
 }
 
-// isLinkPrincipal: the EasyIMS link's service principal.
+// isLinkPrincipal: a link's service principal (EasyIMS or EasyDNS).
 func isLinkPrincipal(p *auth.Principal) bool {
 	return p.Kind == auth.KindService && p.Can(auth.PermLinkPeer)
 }
@@ -518,14 +518,14 @@ func tokenProblem(te *auth.TokenError) *ProblemDetails {
 		return problem(http.StatusUnauthorized, "auth.token_expired", te.Error())
 	case "revoked":
 		if isLink {
-			p := problem(http.StatusUnauthorized, "link.token_revoked", "this EasyIMS is no longer linked to the core (the link token was revoked)")
+			p := problem(http.StatusUnauthorized, "link.token_revoked", "this EasyIMS or EasyDNS is no longer linked to the core (the link token was revoked)")
 			p.LinkState = "unlinked"
 			return p
 		}
 		return problem(http.StatusUnauthorized, "auth.token_revoked", te.Error())
 	case "source_not_allowed":
 		if isLink {
-			return problem(http.StatusUnauthorized, "link.source_not_allowed", "the link token works only from the address EasyIMS paired from (change it on the core's IMS page)")
+			return problem(http.StatusUnauthorized, "link.source_not_allowed", "the link token works only from the address the peer paired from (change it on the core's IMS page)")
 		}
 		return problem(http.StatusUnauthorized, "auth.source_not_allowed", te.Error())
 	}

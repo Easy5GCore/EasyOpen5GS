@@ -53,13 +53,16 @@ const (
 	PermHAWrite Permission = "ha.write"
 )
 
-// Link scopes: held only by the EasyIMS link's service principal (role
-// ims-link), never by people. A pairing code grants a subset of the
-// optional ones; link.peer is always granted.
+// Link scopes: held only by a link's service principal (role ims-link for
+// EasyIMS, dns-link for EasyDNS), never by people. A pairing code grants a
+// subset of the optional ones; link.peer is always granted.
 const (
 	PermLinkPeer             Permission = "link.peer"
 	PermSubscribersIMSAccess Permission = "subscribers.ims_access"
 	PermCoreRestartMobility  Permission = "core.restart_mobility"
+	// PermDNSRead reads the core's DNS manifest (GET /link/dns): always
+	// granted to an EasyDNS link, never to an EasyIMS one.
+	PermDNSRead Permission = "dns.read"
 )
 
 // LinkScopes lists the link-only scopes with a description.
@@ -67,9 +70,10 @@ var LinkScopes = []struct {
 	Name        Permission `json:"name"`
 	Description string     `json:"description"`
 }{
-	{PermLinkPeer, "Call the link API (/api/v1/link/*) as the paired EasyIMS"},
+	{PermLinkPeer, "Call the link API (/api/v1/link/*) as the paired EasyIMS or EasyDNS"},
 	{PermSubscribersIMSAccess, "Give subscribers the ims and xcap sessions with IMS QoS (POST /link/subscribers/ims-access)"},
 	{PermCoreRestartMobility, "Restart the MME and AMF after subscriber APN/DNN changes (POST /link/core/restart-mobility)"},
+	{PermDNSRead, "Read the core's DNS manifest: its zones, records and DNS clients (GET /link/dns), as the paired EasyDNS"},
 }
 
 // ValidLinkScope reports whether p may be granted to a link token: a link
@@ -156,9 +160,16 @@ var BuiltinRoles = []BuiltinRole{
 }
 
 // Built-in roles for service accounts (automation); people can hold them
-// too. RoleIMSLink is the EasyIMS link's: every link scope, narrowed by the
-// link token to the scopes granted at pairing.
-const RoleIMSLink = "ims-link"
+// too. RoleIMSLink is the EasyIMS link's: every EasyIMS link scope, narrowed
+// by the link token to the scopes granted at pairing. RoleDNSLink is the
+// EasyDNS link's: link.peer and dns.read only.
+const (
+	RoleIMSLink = "ims-link"
+	RoleDNSLink = "dns-link"
+)
+
+// LinkRoles are the roles only pairing grants.
+var LinkRoles = []string{RoleIMSLink, RoleDNSLink}
 
 func init() {
 	var reads []Permission
@@ -173,6 +184,8 @@ func init() {
 			Permissions: []Permission{PermSubscribersRead, PermSubscribersWrite}},
 		BuiltinRole{Name: RoleIMSLink, Description: "The EasyIMS link's service account (link scopes only)",
 			Permissions: []Permission{PermLinkPeer, PermSubscribersRead, PermSubscribersKeys, PermSubscribersIMSAccess, PermCoreRestartMobility}},
+		BuiltinRole{Name: RoleDNSLink, Description: "The EasyDNS link's service account (link.peer and dns.read only)",
+			Permissions: []Permission{PermLinkPeer, PermDNSRead}},
 	)
 }
 

@@ -364,7 +364,7 @@ func (s *Server) imsBody(ctx context.Context) HAIMSBody {
 	mode, err := s.d.HA.Mode()
 	out.Paired = err == nil && mode.Paired
 	if s.d.Link != nil {
-		if l, err := s.activeLink(ctx, s.d.Link); err == nil && l != nil {
+		if l, err := s.activeLink(ctx, s.d.Link, link.PeerEasyIMS); err == nil && l != nil {
 			var site *core.Site
 			if s.d.Core != nil {
 				if p, err := s.d.Core.Plans(ctx); err == nil && p != nil {

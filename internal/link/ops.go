@@ -87,7 +87,9 @@ func (s *Service) Manifest(ctx context.Context) (*CoreManifest, string, error) {
 	if err != nil {
 		return nil, "", err
 	}
-	l, err := s.active(ctx)
+	// The EasyIMS link's intent and pending restart (an EasyDNS link has
+	// neither).
+	l, err := s.active(ctx, PeerEasyIMS)
 	if err != nil {
 		return nil, "", err
 	}
@@ -233,12 +235,13 @@ func (s *Service) Change(ctx context.Context, l *Link, id string) (*ChangeView, 
 	return &v, nil
 }
 
-// Changes lists changes, newest first (l nil: every link's).
+// Changes lists changes, newest first (l nil: the EasyIMS link's, the
+// only kind that makes changes; every link's without one).
 func (s *Service) Changes(ctx context.Context, l *Link, revision int64, limit int) ([]ChangeSummary, error) {
 	id := ""
 	if l != nil {
 		id = l.ID
-	} else if cur, err := s.active(ctx); err == nil && cur != nil {
+	} else if cur, err := s.active(ctx, PeerEasyIMS); err == nil && cur != nil {
 		id = cur.ID
 	}
 	if limit <= 0 || limit > 200 {
@@ -383,7 +386,7 @@ func (s *Service) finalize(ctx context.Context, id string, j *jobs.Job) (*Change
 			return nil, err
 		}
 	}
-	s.audit(ctx, "link.change."+c.Status, "link:"+l.Peer.Name, map[string]any{"change_id": c.ID, "kind": c.Kind, "job_id": c.JobID}, nil)
+	s.audit(ctx, "link.change."+c.Status, principalName(kindOf(l), l.Peer.Name), map[string]any{"change_id": c.ID, "kind": c.Kind, "job_id": c.JobID}, nil)
 	return c, nil
 }
 
@@ -703,7 +706,7 @@ func (s *Service) Intent(ctx context.Context, l *Link, diffs bool) (*IntentView,
 
 // UnpairRequest unlinks.
 type UnpairRequest struct {
-	Mode              string `json:"mode" enum:"detach,remove" example:"detach" doc:"detach: the core keeps its IMS settings (now managed by hand) and the token is revoked at once; remove: a plan that turns the IMS settings off (disruptive): sent without acknowledge_impact it is returned for review, with it the change runs and the token is revoked when it finishes"`
+	Mode              string `json:"mode" enum:"detach,remove" example:"detach" doc:"detach: the core keeps its IMS settings (now managed by hand) and the token is revoked at once; remove: a plan that turns the IMS settings off (disruptive): sent without acknowledge_impact it is returned for review, with it the change runs and the token is revoked when it finishes. EasyDNS: every mode unlinks at once (it owns nothing on the core)"`
 	AcknowledgeImpact string `json:"acknowledge_impact,omitempty" required:"false" enum:",disruptive"`
 	Expect            string `json:"expect,omitempty" required:"false" doc:"remove: the reviewed plan's expect"`
 }
@@ -728,6 +731,15 @@ func (s *Service) Unpair(ctx context.Context, l *Link, in UnpairRequest, actor a
 	}
 	if l.State == StateUnlinked {
 		return nil, errf(404, "not_found", "not linked")
+	}
+	if kindOf(l) == PeerEasyDNS {
+		// EasyDNS owns nothing on the core: every mode just unlinks.
+		switch in.Mode {
+		case "", "detach", "remove":
+			s.unlinkLocked(ctx, l, "detach")
+			s.audit(ctx, "link.unlink", actor.Name, map[string]any{"link_id": l.ID, "peer_kind": PeerEasyDNS, "mode": "detach"}, nil)
+			return &UnpairResult{State: LinkUnlinked}, nil
+		}
 	}
 	switch in.Mode {
 	case "", "detach":
@@ -818,16 +830,20 @@ type Settings struct {
 	Override       *bool    `json:"override,omitempty" required:"false" doc:"true: the core's administrator takes the IMS settings over (link writes get link.overridden); false: give them back to the link"`
 }
 
-// UpdateSettings applies Settings.
-func (s *Service) UpdateSettings(ctx context.Context, in Settings, actor audit.Actor) (*Link, error) {
+// UpdateSettings applies Settings to a peer kind's link.
+func (s *Service) UpdateSettings(ctx context.Context, kind string, in Settings, actor audit.Actor) (*Link, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	l, err := s.active(ctx)
+	l, err := s.active(ctx, kind)
 	if err != nil {
 		return nil, err
 	}
 	if l == nil {
 		return nil, errf(404, "not_found", "not linked")
+	}
+	if kindOf(l) == PeerEasyDNS && (in.Policy != nil || in.Override != nil) {
+		return nil, &Error{Status: 422, Code: "link.invalid", Detail: "an EasyDNS link has no policy or IMS settings to override: only allowed_sources applies",
+			Errors: []FieldError{{Location: "body", Message: "allowed_sources only"}}}
 	}
 	if in.Policy != nil {
 		if e := checkPolicy(*in.Policy); e != nil {
@@ -879,7 +895,7 @@ func (s *Service) RotateToken(ctx context.Context, l *Link) (*RotateResult, erro
 		return nil, err
 	}
 	perms := permsOf(l.Scopes)
-	tok, err := s.d.Principals.CreateToken(ctx, l.PrincipalID, "EasyIMS link", tokenOpts(perms, l.AllowedSources))
+	tok, err := s.d.Principals.CreateToken(ctx, l.PrincipalID, peerTitle(kindOf(l))+" link", tokenOpts(perms, l.AllowedSources))
 	if err != nil {
 		return nil, err
 	}
@@ -894,6 +910,6 @@ func (s *Service) RotateToken(ctx context.Context, l *Link) (*RotateResult, erro
 	if err := s.d.Store.SaveLink(ctx, l); err != nil {
 		return nil, err
 	}
-	s.audit(ctx, "link.token_rotate", "link:"+l.Peer.Name, map[string]any{"link_id": l.ID}, nil)
+	s.audit(ctx, "link.token_rotate", principalName(kindOf(l), l.Peer.Name), map[string]any{"link_id": l.ID}, nil)
 	return &RotateResult{Token: tok.Token, TokenPrefix: tok.Prefix, OldValidUntil: until, AllowedSources: l.AllowedSources}, nil
 }
