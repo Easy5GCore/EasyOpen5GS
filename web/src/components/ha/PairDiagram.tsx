@@ -320,12 +320,22 @@ function Pulse({ x0, x1, y, color }: { x0: number; x1: number; y: number; color:
 const IMS_ROWS = 6;
 const IMS_H = 58 + IMS_ROWS * ROW + 8;
 const IMS_GAP = 118;
-/** An EasyIMS pair: room for four BGP wires, then a card per EasyIMS node. */
+/**
+ * An EasyIMS pair, drawn without a single crossing: EasyIMS A centred under
+ * the nodes, EasyIMS B under it, their pair link between them. Each core
+ * node's BGP loopback drops one stub that splits in two: the inner branch
+ * enters EasyIMS A from that node's side, the outer one runs outside it to
+ * EasyIMS B.
+ */
 const PAIR_ROWS = 5;
 const PAIR_H = 58 + PAIR_ROWS * ROW + 8;
-const PAIR_GAP = 222;
+/** From the node cards' bottom to EasyIMS A's top: the stubs and the EasyIMS A labels. */
+const PAIR_TOP = 124;
+/** Between EasyIMS A and EasyIMS B: their pair link. */
+const PAIR_LINK = 84;
+const PAIR_X = W / 2 - CW / 2;
 /** Vertical room the EasyIMS block takes below the node cards. */
-const imsBlockH = (ims: IMSModel | null | undefined) => (!ims ? 0 : !ims.linked ? 34 + 64 + 14 : ims.pair ? PAIR_GAP + PAIR_H + 14 : IMS_GAP + IMS_H + 14);
+const imsBlockH = (ims: IMSModel | null | undefined) => (!ims ? 0 : !ims.linked ? 34 + 64 + 14 : ims.pair ? PAIR_TOP + PAIR_H + PAIR_LINK + PAIR_H + 14 : IMS_GAP + IMS_H + 14);
 
 function ImsWire({ w, cx, side, yb, boxY, ifc }: { w: IMSWire; cx: number; side: "left" | "right"; yb: number; boxY: number; ifc?: NodeIfaces }) {
   const t = tok[w.tone];
@@ -395,49 +405,33 @@ function ImsBox({ ims, acx, bcx, yb }: { ims: IMSModel; acx: number; bcx: number
   );
 }
 
-/**
- * The four BGP wires of an EasyIMS pair, core node to EasyIMS node. The
- * straight ones run down the outer edges (A to IMS A, B to IMS B); the
- * crossing ones run through the gap between the cards at two heights, so
- * they cross once, drawn with a hop.
- */
-const PX = {
-  aa: AX + 30,
-  bb: BX + CW - 30,
-  ab: { s: AX + CW - 30, e: BX + 50, dy: 70 },
-  ba: { s: BX + 30, e: AX + CW - 50, dy: 156 },
-};
+/** The x of a core node's stub, and of its inner (to EasyIMS A) and outer (to EasyIMS B) branches; B mirrors A. */
+function pairXs(node: string): { stub: number; inner: number; outer: number; dir: 1 | -1 } {
+  const m = (x: number) => (node === "a" ? x : W - x);
+  return { stub: m(AX + 65), inner: m(AX + 100), outer: m(AX + 30), dir: node === "a" ? 1 : -1 };
+}
 
-function PairWire({ w, yb, top, ifc }: { w: IMSPairWire; yb: number; top: number; ifc?: NodeIfaces }) {
+/** PairWire is one core node's branch to one EasyIMS node, with its label card on the node's side. */
+function PairWire({ w, yb }: { w: IMSPairWire; yb: number }) {
   const t = tok[w.tone];
-  const k = `${w.node}${w.ims}`;
-  let d: string;
-  let card: ReactNode;
-  let s: number;
-  let e: number;
-  const title = w.title;
-  if (k === "aa" || k === "bb") {
-    s = e = k === "aa" ? PX.aa : PX.bb;
-    d = `M${s} ${yb} V${top}`;
-    card = <LabelCard x={k === "aa" ? s + 10 : s - 10} y={yb + 86} side={k === "aa" ? "left" : "right"} color={t.c} title={title} lines={w.lines.map((l) => clip(l, 36))} />;
-  } else {
-    const r = k === "ab" ? PX.ab : PX.ba;
-    s = r.s;
-    e = r.e;
-    const y = yb + r.dy;
-    // A to IMS B hops over B to IMS A's drop.
-    d = k === "ab" ? `M${s} ${yb} V${y} H${PX.ba.s - 6} A6 6 0 0 1 ${PX.ba.s + 6} ${y} H${e} V${top}` : `M${s} ${yb} V${y} H${e} V${top}`;
-    const h = 22 + w.lines.length * 14 + 4;
-    card = <LabelCard x={W / 2 - labelW(title, w.lines) / 2} y={k === "ab" ? y - 6 - h : y + 6} side="left" color={t.c} title={title} lines={w.lines.map((l) => clip(l, 36))} />;
-  }
+  const x = pairXs(w.node);
+  const yj = yb + 34;
+  const upper = w.ims === "a";
+  const ty = yb + PAIR_TOP + (upper ? 0 : PAIR_H + PAIR_LINK);
+  const ym = ty + PAIR_H / 2;
+  const bx = x.dir === 1 ? PAIR_X : PAIR_X + CW;
+  const xv = upper ? x.inner : x.outer;
+  const lines = w.lines.map((l) => clip(l, 36));
+  const side = x.dir === 1 ? "left" : "right";
+  // EasyIMS A's labels sit under the split, B's beside the outer branch, level with EasyIMS A.
+  const ly = upper ? yj + 14 : ym - PAIR_H / 2 + 26;
+  const lx = xv + 10 * x.dir;
   return (
     <g>
-      <title>{`${title}: ${w.line1}; ${w.line2}`}</title>
-      <path d={d} fill="none" stroke={t.c} strokeWidth={2} strokeDasharray={w.dashed ? "6 4" : undefined} />
-      <circle cx={s} cy={yb} r={4} fill={PANEL} stroke={t.c} strokeWidth={2} />
-      <circle cx={e} cy={top} r={4} fill={PANEL} stroke={t.c} strokeWidth={2} />
-      {(k === "aa" || k === "bb") && <IfaceChip x={s} y={yb + 18} name={ifc?.bgp} />}
-      {card}
+      <title>{`${w.title}: ${w.line1}; ${w.line2}`}</title>
+      <path d={`M${x.stub} ${yj} H${xv} V${ym} H${bx}`} fill="none" stroke={t.c} strokeWidth={2} strokeDasharray={w.dashed ? "6 4" : undefined} />
+      <circle cx={bx} cy={ym} r={4} fill={PANEL} stroke={t.c} strokeWidth={2} />
+      <LabelCard x={lx} y={ly} side={side} color={t.c} title={w.title} lines={lines} />
     </g>
   );
 }
@@ -472,30 +466,44 @@ function PairCard({ c, x, y }: { c: IMSPairCard; x: number; y: number }) {
   );
 }
 
-/** ImsPairBlock is a linked EasyIMS pair: EasyIMS A under node A, EasyIMS B under node B, their own pair link between them, and the four BGP sessions. */
+/** ImsPairBlock is a linked EasyIMS pair: EasyIMS A, EasyIMS B under it with their pair link between them, and the four BGP sessions, no wire crossing another. */
 function ImsPairBlock({ p, yb, ifaces }: { p: IMSPairModel; yb: number; ifaces: Record<string, NodeIfaces> }) {
-  const top = yb + PAIR_GAP;
-  const ly = top + 72;
+  const topA = yb + PAIR_TOP;
+  const topB = topA + PAIR_H + PAIR_LINK;
   const lk = p.link;
   const lt = tok[lk?.tone ?? "neutral"];
+  const y0 = topA + PAIR_H;
+  const mid = y0 + PAIR_LINK / 2;
+  const cards = Object.fromEntries(p.cards.map((c) => [c.id, c]));
   return (
     <g role="group" aria-label={`EasyIMS pair: ${p.cards.map((c) => `${c.title} ${roleView(c.role).word}`).join(", ")}`}>
+      {/* each node's BGP loopback: one stub, split toward both EasyIMS nodes */}
+      {["a", "b"].map((n) => {
+        const x = pairXs(n);
+        return (
+          <g key={n}>
+            <line x1={x.stub} y1={yb} x2={x.stub} y2={yb + 34} stroke={MUTE} strokeWidth={2} />
+            <circle cx={x.stub} cy={yb} r={4} fill={PANEL} stroke={MUTE} strokeWidth={2} />
+            <circle cx={x.stub} cy={yb + 34} r={3} fill={MUTE} />
+            <IfaceChip x={x.stub + 8 * x.dir} y={yb + 17} name={ifaces[n]?.bgp} anchor={x.dir === 1 ? "start" : "end"} />
+          </g>
+        );
+      })}
       {p.wires.map((w) => (
-        <PairWire key={`${w.node}${w.ims}`} w={w} yb={yb} top={top} ifc={ifaces[w.node]} />
+        <PairWire key={`${w.node}${w.ims}`} w={w} yb={yb} />
       ))}
-      {p.cards.map((c) => (
-        <PairCard key={c.id} c={c} x={c.id === "a" ? AX : BX} y={top} />
-      ))}
+      {cards.a && <PairCard c={cards.a} x={PAIR_X} y={topA} />}
+      {cards.b && <PairCard c={cards.b} x={PAIR_X} y={topB} />}
       <g>
         <title>{lk ? [lk.title, ...lk.lines].join(", ") : "The EasyIMS pair link: EasyIMS does not report it"}</title>
-        <line x1={AX + CW} y1={ly} x2={BX} y2={ly} stroke={lt.c} strokeWidth={2} strokeDasharray={!lk || lk.dashed ? "6 4" : undefined} />
-        <circle cx={AX + CW} cy={ly} r={4} fill={PANEL} stroke={lt.c} strokeWidth={2} />
-        <circle cx={BX} cy={ly} r={4} fill={PANEL} stroke={lt.c} strokeWidth={2} />
-        <T x={W / 2} y={ly - 12} anchor="middle" fill={lt.c} size={12} weight={700}>
+        <line x1={W / 2} y1={y0} x2={W / 2} y2={topB} stroke={lt.c} strokeWidth={2} strokeDasharray={!lk || lk.dashed ? "6 4" : undefined} />
+        <circle cx={W / 2} cy={y0} r={4} fill={PANEL} stroke={lt.c} strokeWidth={2} />
+        <circle cx={W / 2} cy={topB} r={4} fill={PANEL} stroke={lt.c} strokeWidth={2} />
+        <T x={W / 2 + 14} y={mid - (lk?.lines.length ? 4 : -4)} fill={lt.c} size={12} weight={700}>
           {lk ? lk.title : "IMS Pair Link"}
         </T>
         {(lk?.lines ?? []).map((t, i) => (
-          <T key={t} x={W / 2} y={ly + 20 + i * 15} anchor="middle" fill={MUTE} size={12}>
+          <T key={t} x={W / 2 + 14} y={mid + 13 + i * 15} fill={MUTE} size={12}>
             {t}
           </T>
         ))}
