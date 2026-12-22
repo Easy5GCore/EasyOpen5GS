@@ -59,6 +59,12 @@ const (
 	ActRestart = "restart"
 	ActStop    = "stop"
 	ActNone    = "none"
+	// ActReload: the unit re-reads its changed configuration and keeps
+	// running.
+	ActReload = "reload"
+	// ActReapply: every deployment re-applies or re-checks this, with no
+	// traffic impact (not a change: "nothing to deploy" still holds).
+	ActReapply = "reapply"
 )
 
 // PreviewFile is one file a deployment writes, with the live file (secrets
@@ -91,7 +97,7 @@ const (
 // UnitAction is what a deployment does with a service.
 type UnitAction struct {
 	Unit   string `json:"unit"`
-	Action string `json:"action" enum:"start,restart,stop,none"`
+	Action string `json:"action" enum:"start,restart,reload,stop,reapply,none"`
 	Reason string `json:"reason"`
 }
 
@@ -418,6 +424,16 @@ func (p *Provisioner) unitPlan(ctx context.Context, pl *plan) ([]UnitAction, err
 	var out []UnitAction
 	for _, u := range pl.enable {
 		st := byName[u]
+		// The UE NAT is reloaded by every deployment (see "Load the UE NAT").
+		if u == core.NATUnit && st.ActiveState == "active" {
+			const how = "the NAT table is replaced in one nftables transaction, with no gap"
+			if len(why[u]) > 0 {
+				out = append(out, UnitAction{Unit: u, Action: ActReload, Reason: "configuration changed: " + strings.Join(why[u], ", ") + "; " + how})
+			} else {
+				out = append(out, UnitAction{Unit: u, Action: ActReapply, Reason: "reloaded by every deployment: " + how})
+			}
+			continue
+		}
 		switch {
 		case st.LoadState == "not-found":
 			out = append(out, UnitAction{Unit: u, Action: ActStart, Reason: "installed by this deployment"})
@@ -443,9 +459,15 @@ func (p *Provisioner) unitPlan(ctx context.Context, pl *plan) ([]UnitAction, err
 	if len(why[core.NTPUnit]) > 0 {
 		out = append(out, UnitAction{Unit: core.NTPUnit, Action: ActRestart, Reason: ntpRestartReason(pl.site)})
 	}
+	// Every deployment applies the kernel settings and checks the core's
+	// names resolve through BIND (the NFs' start gate): neither touches
+	// traffic.
 	if len(why["systemd-sysctl.service"]) > 0 {
 		out = append(out, UnitAction{Unit: "systemd-sysctl.service", Action: ActRestart, Reason: "applies " + core.SysctlPath})
+	} else {
+		out = append(out, UnitAction{Unit: "systemd-sysctl.service", Action: ActReapply, Reason: "every deployment re-applies " + core.SysctlPath + " (kernel settings only, no traffic impact)"})
 	}
+	out = append(out, UnitAction{Unit: core.DNSReadyUnit, Action: ActReapply, Reason: "every deployment checks the core's names resolve through BIND (a one-shot check, no traffic impact)"})
 	for _, u := range pl.disable {
 		st := byName[u]
 		if st.LoadState == "not-found" || st.LoadState == "" {

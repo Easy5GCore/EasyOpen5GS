@@ -541,7 +541,7 @@ func (c coreSites) PreviewRollback(ctx context.Context, id uint64, pv *HistoryPr
 		}
 	}
 	for _, u := range rp.Preview.Units {
-		if u.Action != provision.ActNone {
+		if u.Action != provision.ActNone && u.Action != provision.ActReapply {
 			pv.Effects = append(pv.Effects, fmt.Sprintf("%s %s: %s", u.Action, u.Unit, u.Reason))
 		}
 	}

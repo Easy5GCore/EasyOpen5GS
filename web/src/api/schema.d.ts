@@ -7197,7 +7197,7 @@ export interface components {
         };
         CoreUnitAction: {
             /** @enum {string} */
-            action: "start" | "restart" | "stop" | "none";
+            action: "start" | "restart" | "reload" | "stop" | "reapply" | "none";
             reason: string;
             unit: string;
         };
@@ -10965,7 +10965,7 @@ export interface components {
              * @example restart
              * @enum {string}
              */
-            action: "start" | "restart" | "stop" | "none";
+            action: "start" | "restart" | "reload" | "stop" | "none";
             /**
              * @example disruptive
              * @enum {string}

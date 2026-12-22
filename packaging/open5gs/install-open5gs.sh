@@ -7,7 +7,7 @@
 #     kept for a rollback);
 #   - our systemd units (open5gs-<nf>d.service, easyopen5gs-dns-ready,
 #     easyopen5gs-mongo-ready), /usr/bin/open5gs-<nf>d links, the open5gs
-#     account, /var/log/open5gs and its logrotate file;
+#     account, /var/log/open5gs and its logrotate file, /var/lib/open5gs;
 #   - per-host TLS certificates for freeDiameter, only where none exist, and
 #     /etc/open5gs/hnet for the SUCI keys the agent generates (the packages'
 #     sample keys no configuration names are removed: hnet-samples.sh);
@@ -319,6 +319,10 @@ getent group open5gs >/dev/null || groupadd --system open5gs
 getent passwd open5gs >/dev/null ||
 	useradd --system --gid open5gs --home-dir /var/run/open5gs --no-create-home --shell /usr/sbin/nologin open5gs
 mkdir_new 0755 open5gs:open5gs /var/log/open5gs
+# The GTP-C restart counters (MME, SGW-C, SMF: <nf>-gtpc-restart-counter):
+# without the directory each start logs an error and counts from its start
+# time instead.
+mkdir_new 0750 open5gs:open5gs /var/lib/open5gs
 mkdir_new 0755 root:root /etc/open5gs /etc/freeDiameter /etc/open5gs/tls /etc/open5gs/hnet
 
 # TLS for freeDiameter, which requires a certificate whose owner is the NF's

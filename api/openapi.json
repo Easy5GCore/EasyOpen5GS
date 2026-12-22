@@ -5893,7 +5893,9 @@
             "enum": [
               "start",
               "restart",
+              "reload",
               "stop",
+              "reapply",
               "none"
             ],
             "type": "string"
@@ -15681,6 +15683,7 @@
             "enum": [
               "start",
               "restart",
+              "reload",
               "stop",
               "none"
             ],

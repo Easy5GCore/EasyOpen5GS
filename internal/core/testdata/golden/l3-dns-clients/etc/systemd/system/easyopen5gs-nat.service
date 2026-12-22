@@ -10,6 +10,10 @@ After=nftables.service
 Type=oneshot
 RemainAfterExit=yes
 ExecStart=/usr/sbin/nft -f /etc/easyopen5gs/ue-nat.nft
+# The file declares, deletes and defines its table in one nftables
+# transaction: a reload replaces the NAT with no gap (a restart deletes the
+# table first).
+ExecReload=/usr/sbin/nft -f /etc/easyopen5gs/ue-nat.nft
 ExecStop=-/usr/sbin/nft delete table ip easyopen5gs_nat
 
 [Install]

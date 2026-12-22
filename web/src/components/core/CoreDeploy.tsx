@@ -57,6 +57,8 @@ const statusLabel: Record<string, string> = {
 
 const actionTone = {
   restart: "warn",
+  reload: "info",
+  reapply: "neutral",
   start: "info",
   stop: "err",
   none: "neutral",
@@ -64,6 +66,8 @@ const actionTone = {
 
 const actionLabel: Record<string, string> = {
   restart: "restart",
+  reload: "reload",
+  reapply: "re-applied",
   start: "start",
   stop: "stop",
   none: "keeps running",
@@ -238,7 +242,9 @@ export function ReviewStep({
   const changedFiles = files.filter((f) => f.status !== "unchanged");
   const shownFiles = allFiles ? files : changedFiles;
   const units = p?.units ?? [];
-  const actedUnits = units.filter((u) => u.action !== "none");
+  // Routine re-applies (kernel settings, the NAT, the DNS check) happen on
+  // every deployment and change nothing: they do not count as acted.
+  const actedUnits = units.filter((u) => u.action !== "none" && u.action !== "reapply");
   const shownUnits = allUnits ? units : actedUnits;
   const unacked = risks.filter((r) => !acked.includes(r.id));
   // A deployed core whose files, services and network all match this

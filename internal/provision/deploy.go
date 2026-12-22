@@ -486,7 +486,16 @@ func (p *Provisioner) deploySpec(req DeployRequest, prev stored, pl *plan) jobs.
 				return err
 			}
 			touched = append(touched, core.NATUnit)
-			if _, err := p.traced.UnitAction(sc, core.NATUnit, "restart"); err != nil {
+			// Running: reload, which replaces the table in one transaction
+			// (no window without NAT); a restart deletes it first. A unit
+			// that cannot reload (no ExecReload yet) is restarted.
+			if natWas.ActiveState == "active" {
+				if _, err := p.traced.UnitAction(sc, core.NATUnit, "reload"); err != nil {
+					if _, err := p.traced.UnitAction(sc, core.NATUnit, "restart"); err != nil {
+						return err
+					}
+				}
+			} else if _, err := p.traced.UnitAction(sc, core.NATUnit, "restart"); err != nil {
 				return err
 			}
 			var nat []string
