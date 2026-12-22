@@ -7,6 +7,12 @@ import type { HAStatusLike } from "./ha.ts";
 import {
   ALERT_HELP,
   IMS_SILENT_S,
+  areaText,
+  capFirst,
+  diagramTerm,
+  nodeName,
+  transitArea,
+  wrapWords,
   durationText,
   imsContact,
   imsModel,
@@ -363,7 +369,7 @@ test("pairDiagramModel puts node a left and the addresses on the announcing node
   assert.equal(m.nodes[1].holds, false);
   assert.deepEqual(m.nodes[1].addresses, []);
   assert.equal(m.holderTone, "ok");
-  assert.match(m.holderWords, /node a/);
+  assert.equal(m.holderWords, "Announced by Node A");
   // node b's own view: itself on the right
   const b = pairDiagramModel(status({ node: "b", role: "standby", routing: { ...status().routing, own_cost: 0, peer_holds: true, peer_cost: 59997 } }, { node: "a" }));
   assert.equal(b.nodes[0].id, "a");
@@ -378,7 +384,7 @@ test("pairDiagramModel flags a double or missing announcement", () => {
   assert.equal(both.nodes[0].holdsOk, false);
   const none = pairDiagramModel(status({ maintenance: true, routing: { ...status().routing, own_cost: 0, peer_holds: false } }));
   assert.equal(none.holderTone, "warn");
-  assert.match(none.holderWords, /no node/);
+  assert.match(none.holderWords, /No Node/);
   const foreign = pairDiagramModel(status({ routing: { ...status().routing, foreign: ["203.0.113.9"] } }));
   assert.match(foreign.holderWords, /203\.0\.113\.9/);
 });
@@ -401,13 +407,13 @@ test("pairNotices calls out failover, a lost peer, maintenance, ineligibility an
   assert.deepEqual(pairNotices(status()), []);
   const f = pairNotices(status({ action: { kind: "promote", started: "", deadline: "", reason: "peer silent" } }));
   assert.equal(f[0].tone, "warn");
-  assert.match(f[0].text, /Failover in progress: promote \(peer silent\)/);
+  assert.match(f[0].text, /Failover in Progress: Promote \(peer silent\)/);
   const lost = pairNotices(status({}, { lost: true }));
   assert.equal(lost[0].tone, "err");
-  assert.match(lost[0].text, /Peer lost/);
+  assert.match(lost[0].text, /^Peer Lost: Node [AB] /);
   assert.match(pairNotices(status({ maintenance: true }))[0].text, /Maintenance/);
   const inel = pairNotices(status({ role: "standby", eligible: false, not_eligible: "mongo behind" }));
-  assert.match(inel[0].text, /cannot take over: mongo behind/);
+  assert.match(inel[0].text, /Cannot Take Over: Mongo behind/);
   assert.match(pairNotices(status({ isolated: true }))[0].text, /Isolated/);
   assert.equal(pairDiagramModel(status({ maintenance: true })).notices.length, 1);
 });
@@ -417,17 +423,17 @@ test("replicationView is live while a heartbeat is fresh and unknown once the pe
   const ago = (n: number) => new Date(now - n * 1000).toISOString();
   const live = replicationView(status({}, { seen_link: ago(1), seen_mgmt: ago(2), lost: false }), now);
   assert.equal(live.stale, false);
-  assert.match(live.lines.join(" "), /in step|differ|no position/);
+  assert.match(live.lines.join(" "), /In Step|Differ|None Yet/);
   // one path still heard: still live
   assert.equal(replicationView(status({}, { seen_link: ago(40), seen_mgmt: ago(2) }), now).stale, false);
   // both silent: unknown, with the last known state and its age
   const silent = replicationView(status({}, { seen_link: ago(40), seen_mgmt: ago(45) }), now);
   assert.equal(silent.stale, true);
-  assert.match(silent.lines[1], /^last known: /);
-  assert.match(silent.lines[silent.lines.length - 1], /heard 40 s ago/);
+  assert.match(silent.lines[1], /^Last Known: /);
+  assert.equal(silent.lines[silent.lines.length - 1], "Last Heard: 40 s ago");
   // lost flag alone
   assert.equal(replicationView(status({}, { lost: true, seen_link: ago(1), seen_mgmt: ago(1) }), now).stale, true);
-  assert.match(replicationView(status({}, { lost: true, seen_link: "", seen_mgmt: "" }), now).lines.at(-1) ?? "", /never heard/);
+  assert.equal(replicationView(status({}, { lost: true, seen_link: "", seen_mgmt: "" }), now).lines.at(-1), "Last Heard: Never");
 });
 
 /* ------------------------------------------------------------ linked EasyIMS */
@@ -471,6 +477,16 @@ test("imsWire: established announcing, established standby, down, unknown", () =
   assert.match(unk.line2, /timeout/);
   const none = imsWire({ node: "b", reported: true, detail: "this node has no BGP neighbor for EasyIMS" });
   assert.equal(none.line1, "no BGP neighbor");
+  // The drawing's words: state in capitals, "Label: Value" lines.
+  assert.equal(up.state, "UP");
+  assert.deepEqual(up.lines, ["Uptime: 2 h 4 min", "Announcing: 3 Pools", "Learning: 1 Prefix"]);
+  assert.deepEqual(sb.lines, ["Uptime: 2 h 4 min", "Announcing: Nothing"]);
+  assert.equal(down.state, "DOWN");
+  assert.equal(down.lines[0], "State: Active");
+  assert.equal(unk.state, "UNKNOWN");
+  assert.equal(none.state, "NO NEIGHBOR");
+  assert.equal(none.lines.join(" "), "This node has no BGP neighbor for EasyIMS");
+  for (const w of [up, sb, down, unk, none]) for (const l of w.lines) assert.doesNotMatch(l, / · /);
 });
 
 test("imsContact: fresh, silent past three minutes, never", () => {
@@ -525,6 +541,61 @@ test("imsModel: not linked is the placeholder, no answer yet is null", () => {
   const m = imsModel({ paired: true, linked: false, nodes: [] }, ROLES, NOW)!;
   assert.deepEqual([m.linked, m.wires.length, m.warnings.length], [false, 0, 0]);
   assert.equal(imsModel(undefined, ROLES, NOW), null);
+});
+
+test("drawing words: node names, terms, OSPF areas, word wrap", () => {
+  assert.equal(nodeName("b"), "Node B");
+  assert.equal(capFirst("healthy"), "Healthy");
+  assert.equal(diagramTerm(2, 59998), "2 (Floating Cost 59998)");
+  assert.equal(diagramTerm(1, 0), "1 (Not Announcing)");
+  assert.equal(areaText("0.0.0.0"), "0");
+  assert.equal(areaText("0.0.0.51"), "51");
+  assert.equal(areaText("0.0.1.0"), "256");
+  assert.equal(areaText("10.1.0.0"), "10.1.0.0");
+  assert.equal(areaText("7"), "7");
+  assert.deepEqual(wrapWords("the node could not be asked: timeout", 20), ["the node could not", "be asked: timeout"]);
+});
+
+test("transitArea: the upstream router's interface, else the only one with neighbors", () => {
+  const r = {
+    ospf: {
+      neighbors: [
+        { router_id: "192.0.2.1", interface: "ens19" },
+        { router_id: "198.51.100.7", interface: "ens20" },
+      ],
+      interfaces: [
+        { name: "dummy-amf", area: "0.0.0.0", passive: true, neighbors: 0 },
+        { name: "ens19", area: "0.0.0.0", passive: false, neighbors: 3 },
+        { name: "ens20", area: "0.0.0.51", passive: false, neighbors: 1 },
+      ],
+    },
+  };
+  assert.equal(transitArea(r, "192.0.2.1"), "0");
+  assert.equal(transitArea(r, "198.51.100.7"), "51");
+  // Upstream not a neighbor: two live areas, not known.
+  assert.equal(transitArea(r, "203.0.113.9"), "");
+  assert.equal(transitArea({ ospf: { neighbors: [], interfaces: [{ name: "ens19", area: "0.0.0.0", neighbors: 2 }] } }, "203.0.113.9"), "0");
+  assert.equal(transitArea(undefined, "192.0.2.1"), "");
+});
+
+test("imsModel: the drawing's EasyIMS card", () => {
+  const body = imsBody([{ node: "a", reported: true, session: sess() }, { node: "b", reported: true, session: sess({ sent: 0, received: 0 }) }]);
+  Object.assign(body.link, { version: "1.2.3", last_contact_from: "192.0.2.40" });
+  const m = imsModel(body, ROLES, NOW)!;
+  const row = (k: string) => m.card.rows.find((r) => r.k === k)?.v;
+  assert.equal(row("BGP /32"), "203.0.113.5");
+  assert.equal(row("BGP AS"), "65010");
+  assert.equal(row("MGMT"), "192.0.2.40");
+  assert.equal(row("Version"), "1.2.3");
+  assert.equal(row("Last Contact"), "20 s ago (Node A)");
+  assert.equal(row("UE Pools"), "3 Pools From Node A");
+  assert.deepEqual(m.card.status, { word: "Linked", tone: "ok" });
+  // The UI URL wins over the calling address.
+  Object.assign(body.link, { ui_url: "https://198.51.100.20:8443/" });
+  assert.equal(imsModel(body, ROLES, NOW)!.card.rows.find((r) => r.k === "MGMT")?.v, "198.51.100.20");
+  // Silent EasyIMS: the pill says so.
+  body.link.last_contact_at = iso(400);
+  assert.deepEqual(imsModel(body, ROLES, NOW)!.card.status, { word: "Silent", tone: "err" });
 });
 
 test("nodeRoles maps this node and its peer", () => {

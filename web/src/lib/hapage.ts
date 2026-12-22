@@ -3,7 +3,7 @@
 // pairing wizards' checks, and the explanation of every field. No React, so
 // `npm test` runs them with node --test. Generic over the product: EasyIMS
 // gets the same page (its own words go through `product`).
-import { ageSeconds, ageText, healthText, heartbeatTone, replicationText, type HAStatusLike, type Tone } from "./ha.ts";
+import { ageSeconds, ageText, healthText, heartbeatTone, type HAStatusLike, type Tone } from "./ha.ts";
 
 /* ------------------------------------------------------------ tabs */
 
@@ -617,6 +617,8 @@ export function liveJoin(join?: { state: string } | null): "" | "running" | "fai
 
 /* ------------------------------------------------------------ diagram model */
 
+type HAPositionLike = HAStatusLike["position"];
+
 export interface DiagramNode {
   id: string;
   self: boolean;
@@ -672,12 +674,12 @@ export interface PairDiagramModel {
 /** pairNotices lists the conditions the drawing calls out, worst first. */
 export function pairNotices(s: HAStatusLike): DiagramNotice[] {
   const out: DiagramNotice[] = [];
-  if (s.action && s.action.kind) out.push({ tone: "warn", text: `Failover in progress: ${s.action.kind}${s.action.reason ? ` (${s.action.reason})` : ""}` });
-  if (s.peer?.lost) out.push({ tone: "err", text: `Peer lost: node ${s.peer.node || (s.node === "a" ? "b" : "a")} is silent on both heartbeat paths` });
-  if (s.maintenance) out.push({ tone: "warn", text: "Maintenance mode: no automatic failover" });
-  if (s.role === "standby" && s.eligible === false) out.push({ tone: "warn", text: `This standby cannot take over${s.not_eligible ? `: ${s.not_eligible}` : ""}` });
-  else if (s.peer?.role === "standby" && s.peer.eligible === false && !s.peer.lost) out.push({ tone: "warn", text: "The standby cannot take over right now" });
-  if (s.isolated) out.push({ tone: "err", text: "Isolated: this node lost the upstream router" });
+  if (s.action && s.action.kind) out.push({ tone: "warn", text: `Failover in Progress: ${capFirst(s.action.kind)}${s.action.reason ? ` (${s.action.reason})` : ""}` });
+  if (s.peer?.lost) out.push({ tone: "err", text: `Peer Lost: ${nodeName(s.peer.node || (s.node === "a" ? "b" : "a"))} Is Silent on Both Heartbeat Paths` });
+  if (s.maintenance) out.push({ tone: "warn", text: "Maintenance Mode: No Automatic Failover" });
+  if (s.role === "standby" && s.eligible === false) out.push({ tone: "warn", text: `Standby Cannot Take Over${s.not_eligible ? `: ${capFirst(s.not_eligible)}` : ""}` });
+  else if (s.peer?.role === "standby" && s.peer.eligible === false && !s.peer.lost) out.push({ tone: "warn", text: "Standby Cannot Take Over Right Now" });
+  if (s.isolated) out.push({ tone: "err", text: "Isolated: This Node Lost the Upstream Router" });
   return out;
 }
 
@@ -745,16 +747,16 @@ export function pairDiagramModel(s: HAStatusLike, ids: DiagramIdentity[] = []): 
   let holderWords: string;
   switch (p.holder) {
     case "none":
-      holderWords = p.known ? "announced by no node" : "unknown, no fresh OSPF reading";
+      holderWords = p.known ? "Announced by No Node" : "Unknown (No Fresh OSPF Reading)";
       break;
     case "both":
-      holderWords = "announced by both nodes (the lower cost wins)";
+      holderWords = "Announced by Both Nodes (Lower Cost Wins)";
       break;
     case "foreign":
-      holderWords = `also announced outside the pair: ${p.foreign.join(", ")}`;
+      holderWords = `Also Announced Outside the Pair: ${p.foreign.join(", ")}`;
       break;
     default:
-      holderWords = `announced by node ${holdsSelf ? self.id : peer.id}`;
+      holderWords = `Announced by ${nodeName(holdsSelf ? self.id : peer.id)}`;
   }
   return {
     upstream: p.upstream,
@@ -767,21 +769,80 @@ export function pairDiagramModel(s: HAStatusLike, ids: DiagramIdentity[] = []): 
   };
 }
 
+/** replicationParts words the two databases' replication for the drawing: "MariaDB: In Step", "MongoDB: 3 s Apart". */
+export function replicationParts(self: HAPositionLike, peer: HAPositionLike): string[] {
+  const out: string[] = [];
+  if (self.mariadb && peer.mariadb) out.push(self.mariadb === peer.mariadb ? "MariaDB: In Step" : "MariaDB: Positions Differ");
+  const a = Date.parse(self.mongo);
+  const b = Date.parse(peer.mongo);
+  if (!isNaN(a) && !isNaN(b) && new Date(a).getFullYear() > 1970 && new Date(b).getFullYear() > 1970) {
+    const lag = Math.abs(Math.round((a - b) / 1000));
+    out.push(lag === 0 ? "MongoDB: In Step" : `MongoDB: ${lag} s Apart`);
+  }
+  return out.length ? out : ["Position: None Yet"];
+}
+
 /**
  * replicationView words the replication wire. With the peer lost, or neither
  * heartbeat heard within 10 s, the peer's positions are old: the state is
  * unknown and the text says what was last known and how old it is.
  */
 export function replicationView(s: HAStatusLike, now: number): { stale: boolean; lines: string[] } {
-  const text = replicationText(s.position, s.peer.position);
+  const parts = replicationParts(s.position, s.peer.position);
   const lastHeard = [s.peer.seen_link, s.peer.seen_mgmt].reduce<string | undefined>((best, t) => {
     const a = ageSeconds(t, now);
     if (a === null) return best;
     return best === undefined || a < (ageSeconds(best, now) as number) ? t : best;
   }, undefined);
   const silent = heartbeatTone(s.peer.seen_link, now) === "err" && heartbeatTone(s.peer.seen_mgmt, now) === "err";
-  if (!s.peer.lost && !silent) return { stale: false, lines: text.split(" · ").slice(0, 3) };
-  return { stale: true, lines: ["State unknown: peer not heard", ...text.split(" · ").map((t, i) => (i === 0 ? `last known: ${t}` : t)), lastHeard ? `heard ${ageText(lastHeard, now)}` : "peer never heard"] };
+  if (!s.peer.lost && !silent) return { stale: false, lines: parts.slice(0, 3) };
+  return {
+    stale: true,
+    lines: ["State: Unknown (Peer Not Heard)", ...parts.map((t, i) => (i === 0 ? `Last Known: ${t}` : t)), lastHeard ? `Last Heard: ${ageText(lastHeard, now)}` : "Last Heard: Never"],
+  };
+}
+
+/* ------------------------------------------------------------ drawing words */
+
+/** capFirst capitalises the first letter: "healthy" to "Healthy". */
+export const capFirst = (t: string): string => (t ? t.charAt(0).toUpperCase() + t.slice(1) : t);
+
+/** nodeName names a node with its capital letter: "a" to "Node A". */
+export const nodeName = (id: string): string => `Node ${(id || "?").toUpperCase()}`;
+
+/** diagramTerm words a term for the drawing: "2 (Floating Cost 59998)", "1 (Not Announcing)". */
+export function diagramTerm(term: number, cost: number): string {
+  return cost > 0 && cost <= 60000 ? `${term} (Floating Cost ${cost})` : `${term} (Not Announcing)`;
+}
+
+/** areaText shows an OSPF area: dotted quads below 0.1.0.0 as a number ("0.0.0.0" to "0"), others as entered. */
+export function areaText(area: string): string {
+  const m = /^(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(area.trim());
+  if (!m) return area.trim();
+  const [a, b, c, d] = m.slice(1).map(Number);
+  return a === 0 && b === 0 ? String(c * 256 + d) : area.trim();
+}
+
+export interface RoutingStatusLike {
+  ospf?: {
+    neighbors?: { router_id: string; interface: string }[] | null;
+    interfaces?: { name: string; area: string; passive?: boolean; neighbors?: number }[] | null;
+  } | null;
+}
+
+/**
+ * transitArea is the OSPF area of the transit network: the area of the
+ * interface the upstream router is a neighbor on, else of the only
+ * interface with neighbors. "" when not known.
+ */
+export function transitArea(r: RoutingStatusLike | null | undefined, upstream: string): string {
+  const ifs = r?.ospf?.interfaces ?? [];
+  const n = (r?.ospf?.neighbors ?? []).find((x) => x.router_id === upstream);
+  const own = n ? ifs.find((i) => i.name === n.interface) : undefined;
+  if (own?.area) return areaText(own.area);
+  const live = ifs.filter((i) => !i.passive && (i.neighbors ?? 0) > 0);
+  const areas = [...new Set(live.map((i) => i.area))];
+  return areas.length === 1 ? areaText(areas[0]) : "";
 }
 
 /* ------------------------------------------------------------ linked EasyIMS */
@@ -810,6 +871,8 @@ export interface IMSLinkLike {
   paired_at: string;
   last_contact_at?: string | null;
   last_contact_node?: string;
+  last_contact_from?: string;
+  ui_url?: string;
   bgp_address?: string;
   bgp_as?: number;
   bgp_source?: string;
@@ -850,6 +913,12 @@ export interface IMSWire {
   announcing: boolean;
   /** The session is Established. */
   up: boolean;
+  /** UE pools the node announces to EasyIMS. */
+  sent: number;
+  /** For the drawing: UP, DOWN, UNKNOWN or NO NEIGHBOR. */
+  state: string;
+  /** For the drawing: the detail lines, "Uptime: 2 h 4 min", "Announcing: 3 Pools". */
+  lines: string[];
 }
 
 export interface IMSModel {
@@ -857,21 +926,65 @@ export interface IMSModel {
   name: string;
   linkId: string;
   paired: string;
-  /** "BGP AS 65010 · 203.0.113.5" or "" */
+  /** "AS 65010 · 203.0.113.5" or "" */
   bgp: string;
   contact: { text: string; tone: Tone };
+  /** For the drawing. */
+  card: IMSCardModel;
   wires: IMSWire[];
   /** Conditions worth a banner: the session to the active node down, EasyIMS silent. */
   warnings: { tone: Tone; text: string }[];
 }
 
+/** IMSCardModel is the EasyIMS card in the drawing, built like a node card. */
+export interface IMSCardModel {
+  status: { word: string; tone: Tone };
+  rows: { k: string; v: string; mono?: boolean; tone?: Tone }[];
+}
+
+/** hostOf is the host of a URL ("https://192.0.2.5:8443/" to "192.0.2.5"), "" when it is not one. */
+export function hostOf(u?: string): string {
+  if (!u) return "";
+  try {
+    return new URL(u).hostname.replace(/^\[|\]$/g, "");
+  } catch {
+    return "";
+  }
+}
+
 const IMS_BGP_SOURCE: Record<string, string> = { link: "from the link", heartbeat: "reported by EasyIMS", plan: "the core plan's only BGP neighbor" };
+
+/** wrapWords breaks text into lines of at most n characters (a longer word stays whole). */
+export function wrapWords(t: string, n: number): string[] {
+  const out: string[] = [];
+  let cur = "";
+  for (const w of t.split(/\s+/).filter(Boolean)) {
+    if (cur && cur.length + 1 + w.length > n) {
+      out.push(cur);
+      cur = w;
+    } else cur = cur ? `${cur} ${w}` : w;
+  }
+  if (cur) out.push(cur);
+  return out;
+}
 
 /** imsWire words one node's session with EasyIMS. */
 export function imsWire(n: IMSNodeLike): IMSWire {
   const s = n.session;
   if (!n.reported || !s) {
-    return { node: n.node, tone: "neutral", dashed: true, line1: n.reported ? "no BGP neighbor" : "not known", line2: n.detail || "this node did not report", announcing: false, up: false };
+    const detail = n.detail || "this node did not report";
+    return {
+      node: n.node,
+      tone: "neutral",
+      dashed: true,
+      line1: n.reported ? "no BGP neighbor" : "not known",
+      line2: detail,
+      announcing: false,
+      up: false,
+      sent: 0,
+      state: n.reported ? "NO NEIGHBOR" : "UNKNOWN",
+      lines: wrapWords(capFirst(detail), 34).slice(0, 3),
+    };
   }
   const up = s.state === "Established";
   const learned = s.received > 0 ? ` · learning ${plural(s.received, "prefix", "prefixes")}` : "";
@@ -884,6 +997,9 @@ export function imsWire(n: IMSNodeLike): IMSWire {
       line2: s.cause ? `last reset: ${s.cause}` : "announcing nothing",
       announcing: false,
       up: false,
+      sent: 0,
+      state: "DOWN",
+      lines: [`State: ${s.state || "Unknown"}`, ...(s.cause ? [`Last Reset: ${capFirst(s.cause)}`] : [])],
     };
   }
   const announcing = s.sent > 0;
@@ -895,6 +1011,13 @@ export function imsWire(n: IMSNodeLike): IMSWire {
     line2: `${announcing ? `announcing ${plural(s.sent, "pool", "pools")}` : "announcing nothing"}${learned}`,
     announcing,
     up: true,
+    sent: s.sent,
+    state: "UP",
+    lines: [
+      `Uptime: ${durationText(s.up_seconds)}`,
+      `Announcing: ${announcing ? plural(s.sent, "Pool", "Pools") : "Nothing"}`,
+      ...(s.received > 0 ? [`Learning: ${plural(s.received, "Prefix", "Prefixes")}`] : []),
+    ],
   };
 }
 
@@ -915,7 +1038,8 @@ export function imsContact(l: IMSLinkLike, nowMs: number): { text: string; tone:
  */
 export function imsModel(b: IMSBodyLike | null | undefined, roles: Record<string, string>, nowMs: number): IMSModel | null {
   if (!b) return null;
-  if (!b.linked || !b.link) return { linked: false, name: "", linkId: "", paired: "", bgp: "", contact: { text: "", tone: "neutral" }, wires: [], warnings: [] };
+  if (!b.linked || !b.link)
+    return { linked: false, name: "", linkId: "", paired: "", bgp: "", contact: { text: "", tone: "neutral" }, card: { status: { word: "Not Linked", tone: "neutral" }, rows: [] }, wires: [], warnings: [] };
   const l = b.link;
   const c = imsContact(l, nowMs);
   const wires = b.nodes.map(imsWire);
@@ -944,9 +1068,30 @@ export function imsModel(b: IMSBodyLike | null | undefined, roles: Record<string
         ? `not known: could be ${l.bgp_candidates.join(", ")}`
         : "",
     contact: { text: c.text, tone: c.tone },
+    card: imsCard(l, c, wires, warnings, nowMs),
     wires,
     warnings,
   };
+}
+
+/** imsCard fills the EasyIMS card of the drawing: its addresses, version and contact. */
+function imsCard(l: IMSLinkLike, c: { tone: Tone; silent: boolean; seconds: number | null }, wires: IMSWire[], warnings: { tone: Tone }[], nowMs: number): IMSCardModel {
+  const rows: IMSCardModel["rows"] = [];
+  rows.push({ k: "BGP /32", v: l.bgp_address || (l.bgp_candidates && l.bgp_candidates.length > 1 ? "Not Known" : "—"), mono: !!l.bgp_address });
+  rows.push({ k: "BGP AS", v: l.bgp_as ? String(l.bgp_as) : "—", mono: !!l.bgp_as });
+  const mgmt = hostOf(l.ui_url) || l.last_contact_from || "";
+  rows.push({ k: "MGMT", v: mgmt || "—", mono: !!mgmt });
+  rows.push({ k: "Version", v: l.version || "—", mono: !!l.version });
+  const ago = c.seconds === null ? "Never" : `${ageText(l.last_contact_at, nowMs)}${l.last_contact_node ? ` (${nodeName(l.last_contact_node)})` : ""}`;
+  rows.push({ k: "Last Contact", v: ago, tone: c.tone });
+  const from = wires.filter((w) => w.announcing);
+  rows.push({
+    k: "UE Pools",
+    v: from.length === 0 ? "None Announced" : from.map((w) => `${plural(w.sent, "Pool", "Pools")} From ${nodeName(w.node)}`).join(", "),
+    tone: from.length === 1 ? undefined : from.length === 0 ? "warn" : "err",
+  });
+  const status = c.silent ? { word: c.seconds === null ? "No Contact" : "Silent", tone: c.seconds === null ? ("warn" as Tone) : ("err" as Tone) } : warnings.some((w) => w.tone === "err") ? { word: "Attention", tone: "err" as Tone } : warnings.length ? { word: "Attention", tone: "warn" as Tone } : { word: "Linked", tone: "ok" as Tone };
+  return { status, rows };
 }
 
 /** nodeRoles maps the node ids to their roles from the status (this node and its peer). */

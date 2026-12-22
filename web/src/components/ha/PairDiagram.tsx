@@ -1,17 +1,22 @@
-import { type ReactNode } from "react";
-import { ageText, heartbeatTone, roleView, termText, type HAStatusLike, type Tone } from "@/lib/ha";
-import { pairDiagramModel, replicationView, type DiagramIdentity, type DiagramNode, type IMSModel, type IMSWire } from "@/lib/hapage";
-import { fmtTime } from "@/lib/utils";
+import { useId, type ReactNode } from "react";
+import { ageText, heartbeatTone, roleView, type HAStatusLike, type Tone } from "@/lib/ha";
+import { capFirst, diagramTerm, nodeName, pairDiagramModel, replicationView, type DiagramIdentity, type DiagramNode, type IMSModel, type IMSWire } from "@/lib/hapage";
 
 /*
  * The pair as a reference-architecture picture, in the visual language of the
- * EasyIMS "IMS reference network" diagram: one SVG on a viewBox, an upstream
- * router box on top, the transit bus (thick accent line) with a drop and a
- * port circle per node, each node a titled card with its figures and its
- * service /32s as pills, and labelled wires between the cards (pair link,
- * management heartbeat, replication), and, below the nodes, the linked
- * EasyIMS as a peer box with a BGP wire to each node. Every colour is a theme token, so it
- * follows light and dark; every state is also written as text.
+ * EasyIMS "IMS reference network" diagram: one SVG on a viewBox, the upstream
+ * router on top, the L3 transit bus (thick accent line) with a drop per node,
+ * each node a titled card with its figures and its service /32s as pills,
+ * labelled wires between the cards (pair link, management heartbeat,
+ * replication) and, below the nodes, the linked EasyIMS as a card of the same
+ * build with a BGP wire to each node.
+ *
+ * Colour code: the pair link, the management heartbeat, the replication and
+ * the BGP wires are green when good and red (dashed) when bad, amber while a
+ * heartbeat is late; the active node is framed green, the standby blue. The
+ * heartbeat wires pulse each time a new heartbeat is seen. Every label is
+ * "Label: Value" in title case; every state is also written as text. Every
+ * colour is a theme token, so it follows light and dark.
  */
 
 const W = 860;
@@ -19,8 +24,10 @@ const M = 14;
 const CW = 310;
 const AX = M;
 const BX = W - M - CW;
-const BUS = 132;
-const CY = 196;
+const RH = 78;
+const BUS = 14 + RH + 50;
+const CY = BUS + 72;
+const ROW = 19;
 
 const tok: Record<Tone, { c: string; s: string }> = {
   ok: { c: "var(--color-ok)", s: "var(--color-ok-soft)" },
@@ -36,10 +43,20 @@ const PANEL = "var(--color-surface)";
 const PG = "var(--color-surface-2)";
 const BLUE = "var(--color-accent)";
 const BFILL = "var(--color-accent-soft)";
-const VIOLET = "var(--color-violet)";
 
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
-const word: Record<Tone, string> = { ok: "ok", warn: "late", err: "down", info: "ok", neutral: "unknown" };
+
+/** roleColor: active green, standby blue, moving amber, fault red. */
+function roleColor(role: string): { c: string; s: string } {
+  switch (role) {
+    case "active":
+      return tok.ok;
+    case "standby":
+      return { c: BLUE, s: BFILL };
+    default:
+      return tok[roleView(role).tone];
+  }
+}
 
 type TProps = { x: number; y: number; children: ReactNode; anchor?: "start" | "middle" | "end"; fill?: string; size?: number; weight?: number; mono?: boolean };
 function T({ x, y, children, anchor, fill = INK, size = 12.5, weight = 400, mono }: TProps) {
@@ -50,15 +67,14 @@ function T({ x, y, children, anchor, fill = INK, size = 12.5, weight = 400, mono
   );
 }
 
-function RolePill({ x, y, role }: { x: number; y: number; role: string }) {
-  const v = roleView(role);
-  const t = tok[v.tone];
-  const w = v.word.length * 8 + 22;
+/** StatePill is the capsule in a card's top right corner: ACTIVE, STANDBY, LINKED. */
+function StatePill({ x, y, word, color }: { x: number; y: number; word: string; color: { c: string; s: string } }) {
+  const w = word.length * 8 + 22;
   return (
     <g>
-      <rect x={x - w} y={y} width={w} height={22} rx={11} fill={t.s} stroke={t.c} />
-      <T x={x - w / 2} y={y + 15.5} anchor="middle" fill={t.c} size={11.5} weight={700}>
-        {v.word.toUpperCase()}
+      <rect x={x - w} y={y} width={w} height={22} rx={11} fill={color.s} stroke={color.c} />
+      <T x={x - w / 2} y={y + 15.5} anchor="middle" fill={color.c} size={11.5} weight={700}>
+        {word.toUpperCase()}
       </T>
     </g>
   );
@@ -69,30 +85,98 @@ function Pill({ x, y, w, left, right, tone, dashed }: { x: number; y: number; w:
   return (
     <g>
       <rect x={x} y={y} width={w} height={22} rx={11} fill={t.s} stroke={t.c} strokeDasharray={dashed ? "4 3" : undefined} />
-      <T x={x + 11} y={y + 15.5} fill={tone === "ok" ? BLUE : t.c} size={12} weight={500} mono>
+      <T x={x + 11} y={y + 15.5} fill={t.c} size={12} weight={500} mono>
         {left}
       </T>
-      <T x={x + w - 11} y={y + 15.5} anchor="end" fill={tone === "ok" ? BLUE : t.c} size={11.5}>
+      <T x={x + w - 11} y={y + 15.5} anchor="end" fill={t.c} size={11.5}>
         {right}
       </T>
     </g>
   );
 }
 
-function VmIcon({ x, y }: { x: number; y: number }) {
+/** ServerIcon is a small rack server front: two bays and a status LED. */
+function ServerIcon({ x, y, led }: { x: number; y: number; led: string }) {
   return (
-    <g stroke={BLUE} strokeWidth={1.6} fill="none">
-      <rect x={x} y={y} width={16} height={12} rx={2} />
-      <line x1={x + 4} y1={y + 15} x2={x + 12} y2={y + 15} />
+    <g>
+      <rect x={x} y={y} width={20} height={16} rx={2.5} fill={BFILL} stroke={BLUE} strokeWidth={1.4} />
+      <line x1={x + 3.5} y1={y + 8} x2={x + 16.5} y2={y + 8} stroke={BLUE} strokeWidth={1} />
+      <line x1={x + 3.5} y1={y + 4.5} x2={x + 11} y2={y + 4.5} stroke={BLUE} strokeWidth={1.4} strokeLinecap="round" />
+      <line x1={x + 3.5} y1={y + 11.5} x2={x + 11} y2={y + 11.5} stroke={BLUE} strokeWidth={1.4} strokeLinecap="round" />
+      <circle cx={x + 15} cy={y + 4.5} r={1.6} fill={led} />
+      <circle cx={x + 15} cy={y + 11.5} r={1.6} fill={led} />
     </g>
   );
 }
 
+/** arrow is one arrow on the router's top face, in the face's circle coordinates. */
+function arrow(deg: number, out: boolean, r1 = 6, r2 = 21): string {
+  const a = (deg * Math.PI) / 180;
+  const [ux, uy, px, py] = [Math.cos(a), Math.sin(a), -Math.sin(a), Math.cos(a)];
+  const P = (r: number, w: number) => `${(ux * r + px * w).toFixed(2)},${(uy * r + py * w).toFixed(2)}`;
+  const sw = 2.2;
+  const hw = 5.6;
+  const hl = 7;
+  return out
+    ? [P(r1, sw), P(r2 - hl, sw), P(r2 - hl, hw), P(r2, 0), P(r2 - hl, -hw), P(r2 - hl, -sw), P(r1, -sw)].join(" ")
+    : [P(r2, sw), P(r1 + hl, sw), P(r1 + hl, hw), P(r1, 0), P(r1 + hl, -hw), P(r1 + hl, -sw), P(r2, -sw)].join(" ");
+}
+
+/** RouterIcon is the network-diagram router: a shaded puck with two arrows in and two out on its top face. */
 function RouterIcon({ cx, cy }: { cx: number; cy: number }) {
+  const id = useId().replace(/:/g, "");
+  const rx = 25;
+  const ry = 8.5;
+  const h = 15;
+  const dark = "color-mix(in srgb, var(--color-accent) 55%, #000)";
+  const light = "color-mix(in srgb, var(--color-accent) 70%, #fff)";
   return (
-    <g stroke={BLUE} strokeWidth={1.6} fill="none">
-      <circle cx={cx} cy={cy} r={10} />
-      <path d={`M${cx - 6} ${cy}h12M${cx} ${cy - 6}v12`} />
+    <g aria-hidden>
+      <defs>
+        <linearGradient id={`${id}s`} x1="0" x2="1" y1="0" y2="0">
+          <stop offset="0" style={{ stopColor: dark }} />
+          <stop offset="0.45" style={{ stopColor: "var(--color-accent)" }} />
+          <stop offset="1" style={{ stopColor: dark }} />
+        </linearGradient>
+        <linearGradient id={`${id}t`} x1="0" x2="0" y1="0" y2="1">
+          <stop offset="0" style={{ stopColor: light }} />
+          <stop offset="1" style={{ stopColor: "var(--color-accent)" }} />
+        </linearGradient>
+      </defs>
+      <ellipse cx={cx} cy={cy + h + 4} rx={rx + 2} ry={ry - 2} fill="#000" opacity={0.22} />
+      <path d={`M${cx - rx} ${cy} V${cy + h} A${rx} ${ry} 0 0 0 ${cx + rx} ${cy + h} V${cy} Z`} fill={`url(#${id}s)`} />
+      <ellipse cx={cx} cy={cy} rx={rx} ry={ry} fill={`url(#${id}t)`} stroke={light} strokeWidth={0.8} />
+      <g transform={`translate(${cx} ${cy}) scale(1 ${ry / rx})`} fill="#fff">
+        <polygon points={arrow(-135, false)} />
+        <polygon points={arrow(45, false)} />
+        <polygon points={arrow(-45, true)} />
+        <polygon points={arrow(135, true)} />
+      </g>
+    </g>
+  );
+}
+
+/** RouterBox is the upstream router: the icon, "Upstream Router" and its address centred under it. */
+function RouterBox({ ip, dr, cx }: { ip: string; dr?: string; cx: number }) {
+  const w = 250;
+  const x = cx - w / 2;
+  const tx = x + 72 + (w - 72 - 14) / 2;
+  const mismatch = !!dr && dr !== ip;
+  return (
+    <g role="group" aria-label={`Upstream router ${ip}`}>
+      <rect x={x} y={14} width={w} height={RH} rx={5} fill={PG} stroke={LINE} />
+      <RouterIcon cx={x + 40} cy={14 + RH / 2 - 9} />
+      <T x={tx} y={mismatch ? 40 : 46} anchor="middle" weight={700} size={14}>
+        Upstream Router
+      </T>
+      <T x={tx} y={mismatch ? 59 : 67} anchor="middle" size={13} mono>
+        {ip || "Not Known"}
+      </T>
+      {mismatch && (
+        <T x={tx} y={78} anchor="middle" size={11.5} fill={tok.warn.c} weight={600}>
+          {`DR: ${dr}`}
+        </T>
+      )}
     </g>
   );
 }
@@ -100,45 +184,61 @@ function RouterIcon({ cx, cy }: { cx: number; cy: number }) {
 function rowsOf(n: DiagramNode): [string, string][] {
   const r: [string, string][] = [];
   if (n.loopback) r.push(["Node /32", n.loopback]);
-  if (n.link) r.push(["ha0 link", n.link]);
+  if (n.link) r.push(["ha0 Link", n.link]);
   if (n.management) r.push(["MGMT", n.management]);
-  r.push(
-    ["Term", n.self ? termText(n.term, n.cost ?? 0) : String(n.term)],
-    ["Data term", String(n.dataTerm)],
-    ["Health", clip(n.healthWords, 30)],
-  );
-  if (n.notEligible) r.push(["Takeover", clip(n.notEligible, 30)]);
+  r.push(["Term", n.self ? diagramTerm(n.term, n.cost ?? 0) : String(n.term)], ["Data Term", String(n.dataTerm)], ["Health", clip(capFirst(n.healthWords.replace(/ · /g, ", ")), 30)]);
+  if (n.notEligible) r.push(["Takeover", clip(capFirst(n.notEligible), 30)]);
   r.push(["MariaDB", clip(n.mariadb || "—", 30)]);
   r.push(["MongoDB", n.mongo || "—"]);
   return r;
 }
 
+/** WireLabel is the bold title and muted lines beside a vertical wire, set toward the middle of the drawing. */
+function WireLabel({ x, y, side, title, color, lines }: { x: number; y: number; side: "left" | "right"; title: string; color: string; lines: string[] }) {
+  const anchor = side === "left" ? "start" : "end";
+  return (
+    <g>
+      <T x={x} y={y} anchor={anchor} fill={color} size={12} weight={700}>
+        {title}
+      </T>
+      {lines.map((l, i) => (
+        <T key={l} x={x} y={y + 16 + i * 15} anchor={anchor} fill={MUTE} size={12}>
+          {l}
+        </T>
+      ))}
+    </g>
+  );
+}
+
 function NodeCard({ n, x, h, cx, rowsN }: { n: DiagramNode; x: number; h: number; cx: number; rowsN: number }) {
   const rows = rowsOf(n);
   const shown = n.addresses.slice(0, 4);
-  const y0 = CY + 58 + rowsN * 19 + 14;
-  const holdTone: Tone = n.holdsOk ? "ok" : "err";
+  const y0 = CY + 58 + rowsN * ROW + 14;
+  const double = n.holds && !n.holdsOk;
+  const frame = double ? tok.err : roleColor(n.role);
+  const framed = double || n.role === "active" || n.role === "standby" || n.role === "fault";
+  const side = cx < W / 2 ? "left" : "right";
   return (
-    <g role="group" aria-label={`Node ${n.id}, ${roleView(n.role).word}${n.holds ? ", announces the service addresses" : ""}`}>
-      <title>{`Node ${n.id}: ${roleView(n.role).word}`}</title>
-      <rect x={x} y={CY} width={CW} height={h} rx={4} fill={PG} stroke={n.holds ? tok[holdTone].c : LINE} strokeWidth={n.holds ? 2 : 1} />
-      <VmIcon x={x + 12} y={CY + 12} />
-      <T x={x + 36} y={CY + 22} weight={700} size={14}>
-        Node {n.id}
+    <g role="group" aria-label={`${nodeName(n.id)}, ${roleView(n.role).word}${n.holds ? ", announces the service addresses" : ""}`}>
+      <title>{`${nodeName(n.id)}: ${roleView(n.role).word}`}</title>
+      <rect x={x} y={CY} width={CW} height={h} rx={4} fill={PG} stroke={framed ? frame.c : LINE} strokeWidth={framed ? 2 : 1} />
+      <ServerIcon x={x + 12} y={CY + 11} led={frame.c} />
+      <T x={x + 40} y={CY + 23} weight={700} size={14}>
+        {nodeName(n.id)}
         <tspan dx={8} fill={MUTE} fontWeight={400} fontSize={12}>
-          {n.self ? "this node" : "the peer, as last heard"}
+          {n.self ? "This Node" : "Peer (Last Heard)"}
         </tspan>
       </T>
-      <T x={x + 36} y={CY + 40} fill={MUTE} size={12}>
-        {n.attached ? "attached to the upstream router" : "not attached to the router"}
+      <T x={x + 40} y={CY + 41} fill={n.attached ? MUTE : tok.err.c} size={12}>
+        {n.attached ? "Attached to Upstream Router" : "Not Attached to Upstream Router"}
       </T>
-      <RolePill x={x + CW - 12} y={CY + 10} role={n.role} />
+      <StatePill x={x + CW - 12} y={CY + 10} word={roleView(n.role).word} color={roleColor(n.role)} />
       {rows.map(([k, v], i) => (
         <g key={k}>
-          <T x={x + 14} y={CY + 68 + i * 19} fill={MUTE} size={12}>
+          <T x={x + 14} y={CY + 68 + i * ROW} fill={MUTE} size={12}>
             {k}
           </T>
-          <T x={x + 104} y={CY + 68 + i * 19} size={12} mono={k !== "Health" && k !== "Takeover"} fill={k === "Takeover" ? tok.warn.c : undefined}>
+          <T x={x + 104} y={CY + 68 + i * ROW} size={12} mono={k !== "Health" && k !== "Takeover"} fill={k === "Takeover" ? tok.warn.c : undefined}>
             {v}
           </T>
         </g>
@@ -148,94 +248,104 @@ function NodeCard({ n, x, h, cx, rowsN }: { n: DiagramNode; x: number; h: number
         Service /32s
       </T>
       {shown.length === 0 ? (
-        <Pill x={x + 12} y={y0 + 16} w={CW - 24} left={n.known ? (n.otherHolds ? "none: the peer announces them" : "none announced") : "unknown"} right="" tone={n.known && !n.otherHolds ? "warn" : "neutral"} dashed />
+        <Pill x={x + 12} y={y0 + 16} w={CW - 24} left={n.known ? (n.otherHolds ? "None: Peer Announces Them" : "None Announced") : "Unknown"} right="" tone={n.known && !n.otherHolds ? "warn" : "neutral"} dashed />
       ) : (
-        shown.map((a, i) => <Pill key={a} x={x + 12} y={y0 + 16 + i * 28} w={CW - 24} left={a} right={n.holds ? `cost ${n.cost ?? "?"}` : "floating"} tone={holdTone} />)
+        shown.map((a, i) => <Pill key={a} x={x + 12} y={y0 + 16 + i * 28} w={CW - 24} left={a} right={n.holds ? `Cost ${n.cost ?? "?"}` : "Floating"} tone={double ? "err" : "ok"} />)
       )}
       {n.addresses.length > shown.length && (
         <T x={x + 14} y={y0 + 16 + shown.length * 28 + 14} fill={MUTE} size={12}>
-          +{n.addresses.length - shown.length} more
+          {`+${n.addresses.length - shown.length} More`}
         </T>
       )}
-      <T x={cx + 8} y={BUS + 50} size={12} fill={n.attached ? MUTE : tok.err.c} weight={n.attached ? 400 : 600}>
-        {n.attached ? (n.holds ? `announcing · cost ${n.cost ?? "?"}` : "attached · not announcing") : "not attached"}
-      </T>
+      <WireLabel
+        x={side === "left" ? cx + 10 : cx - 10}
+        y={BUS + 26}
+        side={side}
+        color={n.attached ? BLUE : tok.err.c}
+        title={n.attached ? (n.holds ? "OSPF: Announcing" : "OSPF: Attached") : "OSPF: Not Attached"}
+        lines={n.attached ? [n.holds ? `Cost ${n.cost ?? "?"}` : "Not Announcing"] : []}
+      />
     </g>
   );
 }
 
-const BW = 300;
-const BH = 104;
+/** Pulse flashes a heartbeat wire and sends a spark each way along it; remounted (keyed) on every new heartbeat. */
+function Pulse({ x0, x1, y, color }: { x0: number; x1: number; y: number; color: string }) {
+  return (
+    <g className="ha-pulse" aria-hidden>
+      <line className="ha-flash" x1={x0} y1={y} x2={x1} y2={y} stroke={color} strokeWidth={9} strokeLinecap="round" />
+      <line className="ha-spark" x1={x0} y1={y} x2={x1} y2={y} stroke={color} strokeWidth={4} strokeLinecap="round" />
+      <line className="ha-spark" x1={x1} y1={y} x2={x0} y2={y} stroke={color} strokeWidth={4} strokeLinecap="round" />
+    </g>
+  );
+}
+
+const IMS_ROWS = 6;
+const IMS_H = 58 + IMS_ROWS * ROW + 8;
+const IMS_GAP = 92;
 /** Vertical room the EasyIMS block takes below the node cards. */
-const imsBlockH = (ims: IMSModel | null | undefined) => (!ims ? 0 : ims.linked ? 78 + BH + 14 : 34 + 64 + 14);
+const imsBlockH = (ims: IMSModel | null | undefined) => (!ims ? 0 : ims.linked ? IMS_GAP + IMS_H + 14 : 34 + 64 + 14);
 
 function ImsWire({ w, cx, side, yb, boxY }: { w: IMSWire; cx: number; side: "left" | "right"; yb: number; boxY: number }) {
   const t = tok[w.tone];
-  const ym = boxY + BH / 2;
-  const bx = side === "left" ? W / 2 - BW / 2 : W / 2 + BW / 2;
-  const lx = side === "left" ? cx + 10 : cx - 10;
-  const anchor = side === "left" ? "start" : "end";
+  const ym = boxY + IMS_H / 2;
+  const bx = side === "left" ? W / 2 - CW / 2 : W / 2 + CW / 2;
   return (
     <g>
-      <title>{`EasyIMS to node ${w.node}: ${w.line1}; ${w.line2}`}</title>
+      <title>{`EasyIMS to ${nodeName(w.node)}: ${w.state}; ${w.lines.join("; ")}`}</title>
       <path d={`M${cx} ${yb} V${ym} H${bx}`} fill="none" stroke={t.c} strokeWidth={2} strokeDasharray={w.dashed ? "6 4" : undefined} />
       <circle cx={cx} cy={yb} r={4} fill={PANEL} stroke={t.c} strokeWidth={2} />
       <circle cx={bx} cy={ym} r={4} fill={PANEL} stroke={t.c} strokeWidth={2} />
-      <T x={lx} y={yb + 24} anchor={anchor} fill={t.c} size={12} weight={600}>
-        {`BGP to node ${w.node} · ${w.line1.replace(/^BGP /, "")}`}
-      </T>
-      <T x={lx} y={yb + 41} anchor={anchor} fill={MUTE} size={12}>
-        {clip(w.line2, 46)}
-      </T>
+      <WireLabel x={side === "left" ? cx + 10 : cx - 10} y={yb + 24} side={side} color={t.c} title={`BGP: To ${nodeName(w.node)} (${w.state})`} lines={w.lines.map((l) => clip(l, 40))} />
     </g>
   );
 }
 
-/** ImsBox is the linked EasyIMS drawn as a neighbouring product, or the empty placeholder. */
+/** ImsBox is the linked EasyIMS, drawn as a card of the same build as the nodes, or the empty placeholder. */
 function ImsBox({ ims, acx, bcx, yb }: { ims: IMSModel; acx: number; bcx: number; yb: number }) {
-  const x = W / 2 - BW / 2;
+  const x = W / 2 - CW / 2;
   if (!ims.linked) {
     const y = yb + 34;
     return (
       <g role="group" aria-label="No EasyIMS linked">
-        <rect x={x} y={y} width={BW} height={64} rx={4} fill="none" stroke={LINE} strokeDasharray="6 4" />
+        <rect x={x} y={y} width={CW} height={64} rx={4} fill="none" stroke={LINE} strokeDasharray="6 4" />
         <T x={W / 2} y={y + 28} anchor="middle" fill={MUTE} size={13} weight={600}>
-          No EasyIMS linked
+          No EasyIMS Linked
         </T>
         <T x={W / 2} y={y + 47} anchor="middle" fill={MUTE} size={12}>
-          Pair one from EasyIMS to see its BGP sessions here
+          Pair One From EasyIMS to See Its BGP Sessions Here
         </T>
       </g>
     );
   }
-  const y = yb + 78;
-  const worst = ims.warnings.some((w) => w.tone === "err") ? "err" : ims.warnings.length > 0 ? "warn" : null;
-  const rows: [string, string, string?][] = [
-    ["Link", clip(ims.linkId, 30)],
-    ["Paired", fmtTime(ims.paired)],
-    ["Last contact", clip(ims.contact.text, 30), tok[ims.contact.tone].c],
-  ];
-  if (ims.bgp) rows.push(["BGP", clip(ims.bgp, 30)]);
+  const y = yb + IMS_GAP;
+  const st = ims.card.status;
+  const color = tok[st.tone];
+  const bad = st.tone === "err" || st.tone === "warn";
   return (
-    <g role="group" aria-label={`EasyIMS ${ims.name}, last contact ${ims.contact.text}`}>
+    <g role="group" aria-label={`EasyIMS ${ims.name}: ${st.word}`}>
       {ims.wires.map((w) => (
         <ImsWire key={w.node} w={w} cx={w.node === "a" ? acx : bcx} side={w.node === "a" ? "left" : "right"} yb={yb} boxY={y} />
       ))}
-      <rect x={x} y={y} width={BW} height={BH} rx={4} fill={PG} stroke={worst ? tok[worst].c : LINE} strokeWidth={worst ? 2 : 1} />
-      <VmIcon x={x + 12} y={y + 11} />
-      <T x={x + 36} y={y + 22} weight={700} size={14}>
+      <rect x={x} y={y} width={CW} height={IMS_H} rx={4} fill={PG} stroke={bad ? color.c : LINE} strokeWidth={bad ? 2 : 1} />
+      <ServerIcon x={x + 12} y={y + 11} led={color.c} />
+      <T x={x + 40} y={y + 23} weight={700} size={14}>
         EasyIMS
-        <tspan dx={8} fill={MUTE} fontWeight={400} fontSize={12} fontFamily="var(--font-mono)">
-          {clip(ims.name, 24)}
+        <tspan dx={8} fill={MUTE} fontWeight={400} fontSize={12}>
+          {clip(ims.name, 22)}
         </tspan>
       </T>
-      {rows.map(([k, v, c], i) => (
-        <g key={k}>
-          <T x={x + 14} y={y + 46 + i * 17} fill={MUTE} size={12}>
-            {k}
+      <T x={x + 40} y={y + 41} fill={MUTE} size={12}>
+        BGP Peer of Both Nodes
+      </T>
+      <StatePill x={x + CW - 12} y={y + 10} word={st.word} color={color} />
+      {ims.card.rows.slice(0, IMS_ROWS).map((r, i) => (
+        <g key={r.k}>
+          <T x={x + 14} y={y + 68 + i * ROW} fill={MUTE} size={12}>
+            {r.k}
           </T>
-          <T x={x + 104} y={y + 46 + i * 17} size={12} mono={k !== "Last contact" && k !== "Paired"} fill={c}>
-            {v}
+          <T x={x + 104} y={y + 68 + i * ROW} size={12} mono={r.mono} fill={r.tone && r.tone !== "ok" ? tok[r.tone].c : undefined}>
+            {clip(r.v, 28)}
           </T>
         </g>
       ))}
@@ -243,19 +353,29 @@ function ImsBox({ ims, acx, bcx, yb }: { ims: IMSModel; acx: number; bcx: number
   );
 }
 
+const GAP_LEN = BX - (AX + CW);
+const PULSE_CSS = `
+.ha-pulse .ha-flash { opacity: 0; animation: ha-flash 0.9s ease-out; }
+.ha-pulse .ha-spark { stroke-dasharray: 14 ${GAP_LEN + 40}; stroke-dashoffset: 14; opacity: 0; animation: ha-spark 0.7s ease-in-out; }
+@keyframes ha-flash { 0% { opacity: 0.55; } 100% { opacity: 0; } }
+@keyframes ha-spark { 0% { stroke-dashoffset: 14; opacity: 1; } 90% { opacity: 1; } 100% { stroke-dashoffset: ${-GAP_LEN}; opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .ha-pulse .ha-flash, .ha-pulse .ha-spark { animation: none; } }
+`;
+
 /**
  * PairDiagram draws the pair from live status: the upstream router, the
- * transit bus, the two nodes (a left, b right) with their term, health,
+ * transit bus, the two nodes (A left, B right) with their term, health,
  * replication positions and the service /32s on whichever node announces
- * them, and the pair link, management heartbeat and replication between them.
+ * them, the pair link, management heartbeat and replication between them,
+ * and the linked EasyIMS below. area is the transit's OSPF area ("" unknown).
  */
-export function PairDiagram({ status, now, identities, ims }: { status: HAStatusLike; now: number; identities?: DiagramIdentity[]; ims?: IMSModel | null }) {
+export function PairDiagram({ status, now, identities, ims, area }: { status: HAStatusLike; now: number; identities?: DiagramIdentity[]; ims?: IMSModel | null; area?: string }) {
   const m = pairDiagramModel(status, identities);
   const [a, b] = m.nodes;
   const rowsN = Math.max(rowsOf(a).length, rowsOf(b).length);
   const maxAddr = Math.min(4, Math.max(a.addresses.length, b.addresses.length, 1));
   const extra = Math.max(a.addresses.length, b.addresses.length) > 4 ? 18 : 0;
-  const CH = Math.max(58 + rowsN * 19 + 14 + 24 + maxAddr * 28 + extra + 10, 236 + 70);
+  const CH = Math.max(58 + rowsN * ROW + 14 + 24 + maxAddr * 28 + extra + 10, 236 + 70);
   const acx = AX + CW / 2;
   const bcx = BX + CW / 2;
   const gx0 = AX + CW;
@@ -265,45 +385,39 @@ export function PairDiagram({ status, now, identities, ims }: { status: HAStatus
   const imsH = imsBlockH(ims);
   const noteY = CY + CH + 12 + imsH;
   const H = noteY + m.notices.length * NOTE + 24 + 16;
-  const link = heartbeatTone(status.peer.seen_link, now);
-  const mgmt = heartbeatTone(status.peer.seen_mgmt, now);
-  const lineY = { link: CY + 78, mgmt: CY + 150, repl: CY + 236 };
+  const lineY = { link: CY + 70, mgmt: CY + 142, repl: CY + 220 };
   const rep = replicationView(status, now);
   const act = a.role === "active" ? a : b.role === "active" ? b : null;
+  const stby = act === a ? b : act === b ? a : null;
   const aFirst = act === a;
+  const repColor = rep.stale || !act ? tok.err.c : tok.ok.c;
   const holdsTone = tok[m.holderTone];
   const alertsN = status.alerts?.length ?? 0;
-  const label = `The pair: upstream router ${m.upstream}; node a ${roleView(a.role).word}, node b ${roleView(b.role).word}; ${m.holderWords}; pair link heard ${ageText(status.peer.seen_link, now)}, management heartbeat heard ${ageText(status.peer.seen_mgmt, now)}; replication: ${rep.lines.join(", ")}.${ims ? (ims.linked ? ` Linked EasyIMS ${ims.name}, last contact ${ims.contact.text}: ${ims.wires.map((w) => `node ${w.node} ${w.line1}`).join(", ")}.` : " No EasyIMS linked.") : ""}`;
+  const transit = area ? `L3 Transit - OSPF Area ${area}` : "L3 Transit - OSPF";
+  const label = `The pair: upstream router ${m.upstream}; ${nodeName(a.id)} ${roleView(a.role).word}, ${nodeName(b.id)} ${roleView(b.role).word}; service addresses: ${m.holderWords}; pair link heard ${ageText(status.peer.seen_link, now)}, management heartbeat heard ${ageText(status.peer.seen_mgmt, now)}; replication: ${rep.lines.join(", ")}.${ims ? (ims.linked ? ` Linked EasyIMS ${ims.name}: ${ims.wires.map((w) => `BGP to ${nodeName(w.node)} ${w.state}`).join(", ")}.` : " No EasyIMS linked.") : ""}`;
 
   return (
     <figure className="w-full">
       <div className="overflow-x-auto">
         <svg viewBox={`0 0 ${W} ${H}`} className="block h-auto w-full min-w-[680px]" role="img" aria-label={label}>
           <title>{label}</title>
+          <style>{PULSE_CSS}</style>
           {/* alerts, top right */}
           {alertsN > 0 && (
             <g>
-              <rect x={W - M - 150} y={22} width={150} height={24} rx={12} fill={tok.err.s} stroke={tok.err.c} />
-              <T x={W - M - 75} y={38} anchor="middle" fill={tok.err.c} size={12} weight={600}>
-                {alertsN} alert{alertsN > 1 ? "s" : ""} raised
+              <rect x={W - M - 120} y={22} width={120} height={24} rx={12} fill={tok.err.s} stroke={tok.err.c} />
+              <T x={W - M - 60} y={38} anchor="middle" fill={tok.err.c} size={12} weight={600}>
+                {`Alerts: ${alertsN}`}
               </T>
             </g>
           )}
           {/* upstream router */}
-          <rect x={W / 2 - 110} y={14} width={220} height={66} rx={5} fill={PG} stroke={LINE} />
-          <RouterIcon cx={W / 2 - 84} cy={38} />
-          <T x={W / 2 - 64} y={43} weight={700} size={14}>
-            Upstream router · OSPF
-          </T>
-          <T x={W / 2 - 96} y={64} size={12} mono>
-            {m.upstream}
-            {m.dr && m.dr !== m.upstream ? <tspan fill={tok.warn.c}>{`  DR ${m.dr}`}</tspan> : m.dr ? <tspan fill={MUTE}>{"  · is the DR"}</tspan> : null}
-          </T>
-          <line x1={W / 2} y1={80} x2={W / 2} y2={BUS} stroke={BLUE} strokeWidth={2.5} />
+          <RouterBox ip={m.upstream} dr={m.dr} cx={W / 2} />
+          <line x1={W / 2} y1={14 + RH} x2={W / 2} y2={BUS} stroke={BLUE} strokeWidth={2.5} />
           {/* transit bus */}
           <line x1={M} y1={BUS} x2={W - M} y2={BUS} stroke={BLUE} strokeWidth={5} strokeLinecap="round" />
           <T x={M} y={BUS - 12} weight={700} size={13}>
-            Transit<tspan dx={8} fill={MUTE} fontWeight={400} fontSize={12}>OSPF area 0 · the pair's service /32s ride on it</tspan>
+            {transit}
           </T>
           {[
             [acx, a],
@@ -319,48 +433,46 @@ export function PairDiagram({ status, now, identities, ims }: { status: HAStatus
           })}
           <NodeCard n={a} x={AX} h={CH} cx={acx} rowsN={rowsN} />
           <NodeCard n={b} x={BX} h={CH} cx={bcx} rowsN={rowsN} />
-          {/* pair link and management heartbeat */}
+          {/* pair link and management heartbeat: green good, amber late, red down; a pulse per new heartbeat */}
           {(
             [
-              ["Pair link · ha0 (WireGuard)", lineY.link, link, status.peer.seen_link],
-              ["Management heartbeat", lineY.mgmt, mgmt, status.peer.seen_mgmt],
+              ["Pair Link: ha0 (WireGuard)", lineY.link, heartbeatTone(status.peer.seen_link, now), status.peer.seen_link],
+              ["Management Heartbeat", lineY.mgmt, heartbeatTone(status.peer.seen_mgmt, now), status.peer.seen_mgmt],
             ] as const
           ).map(([name, y, tone, ts]) => (
             <g key={name}>
               <title>{`${name}: last valid heartbeat ${ageText(ts, now)}`}</title>
               <line x1={gx0} y1={y} x2={gx1} y2={y} stroke={tok[tone].c} strokeWidth={2} strokeDasharray={tone === "err" ? "6 4" : undefined} />
+              {tone !== "err" && ts && <Pulse key={ts} x0={gx0} x1={gx1} y={y} color={tok[tone].c} />}
               <circle cx={gx0} cy={y} r={4} fill={PANEL} stroke={tok[tone].c} strokeWidth={2} />
               <circle cx={gx1} cy={y} r={4} fill={PANEL} stroke={tok[tone].c} strokeWidth={2} />
-              <T x={gm} y={y - 18} anchor="middle" fill={tok[tone].c} size={12} weight={600}>
+              <T x={gm} y={y - 12} anchor="middle" fill={tok[tone].c} size={12} weight={700}>
                 {name}
-              </T>
-              <T x={gm} y={y + 20} anchor="middle" fill={MUTE} size={12}>
-                {`heard ${ageText(ts, now)} · ${word[tone]}`}
               </T>
             </g>
           ))}
-          {/* replication: active to standby */}
+          {/* replication: active to standby, green good, red unknown */}
           <g>
             <title>{`Replication (MariaDB, MongoDB): ${rep.lines.join(", ")}`}</title>
-            <line x1={aFirst || !act ? gx0 : gx1} y1={lineY.repl} x2={aFirst || !act ? gx1 : gx0} y2={lineY.repl} stroke={rep.stale ? tok.neutral.c : VIOLET} strokeWidth={2} strokeDasharray="6 4" />
+            <line x1={aFirst || !act ? gx0 : gx1} y1={lineY.repl} x2={aFirst || !act ? gx1 : gx0} y2={lineY.repl} stroke={repColor} strokeWidth={2} strokeDasharray={rep.stale || !act ? "6 4" : undefined} />
             {act && !rep.stale && (
               <polygon
                 points={aFirst ? `${gx1 - 2},${lineY.repl} ${gx1 - 12},${lineY.repl - 5} ${gx1 - 12},${lineY.repl + 5}` : `${gx0 + 2},${lineY.repl} ${gx0 + 12},${lineY.repl - 5} ${gx0 + 12},${lineY.repl + 5}`}
-                fill={VIOLET}
+                fill={repColor}
               />
             )}
-            <T x={gm} y={lineY.repl - 18} anchor="middle" fill={rep.stale ? tok.err.c : VIOLET} size={12} weight={600}>
-              {rep.stale ? "Replication · unknown" : act ? `Replication · ${act.id} to ${act === a ? b.id : a.id}` : "Replication · no active node"}
+            <T x={gm} y={lineY.repl - 12} anchor="middle" fill={repColor} size={12} weight={700}>
+              {rep.stale ? "Replication: Unknown" : act && stby ? `Replication: ${act.id.toUpperCase()} -> ${stby.id.toUpperCase()}` : "Replication: No Active Node"}
             </T>
             {rep.lines.map((t, i) => (
-                <T key={t} x={gm} y={lineY.repl + 20 + i * 15} anchor="middle" fill={MUTE} size={12}>
-                  {t}
-                </T>
-              ))}
+              <T key={t} x={gm} y={lineY.repl + 20 + i * 15} anchor="middle" fill={MUTE} size={12}>
+                {t}
+              </T>
+            ))}
           </g>
           {/* the linked EasyIMS and its BGP session to each node */}
           {ims && <ImsBox ims={ims} acx={acx} bcx={bcx} yb={CY + CH} />}
-          {/* who announces the service addresses */}
+          {/* conditions, then who announces the service addresses */}
           <g>
             {m.notices.map((nt, i) => (
               <g key={nt.text}>
@@ -372,18 +484,18 @@ export function PairDiagram({ status, now, identities, ims }: { status: HAStatus
             ))}
             <rect x={M} y={noteY + m.notices.length * NOTE} width={W - 2 * M} height={24} rx={12} fill={holdsTone.s} stroke={holdsTone.c} strokeDasharray={m.holderTone === "err" ? "4 3" : undefined} />
             <T x={W / 2} y={noteY + m.notices.length * NOTE + 16} anchor="middle" fill={holdsTone.c} size={12.5} weight={600}>
-              {`Service addresses: ${m.holderWords}`}
+              {`Service Addresses: ${m.holderWords}`}
             </T>
           </g>
         </svg>
       </div>
       <figcaption className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-[12px] text-fg-muted">
-        <LegendItem color={BLUE} text="OSPF transit, bold to the node that announces" />
-        <LegendItem color="var(--color-ok)" text="heartbeat healthy (3 s)" />
-        <LegendItem color="var(--color-warn)" text="late (over 3 s)" />
-        <LegendItem color="var(--color-err)" text="down or not attached (dashed)" dashed />
-        <LegendItem color={VIOLET} text="replication, active to standby (grey: unknown, peer silent)" dashed />
-        {ims?.linked && <LegendItem color="var(--color-ok)" text="BGP to EasyIMS established (red dashed: down)" />}
+        <LegendBox color="var(--color-ok)" text="Active Node" />
+        <LegendBox color={BLUE} text="Standby Node" />
+        <LegendItem color={BLUE} text="OSPF Transit (Bold: Announcing Node)" />
+        <LegendItem color="var(--color-ok)" text="Link Good (Heartbeats Pulse)" />
+        <LegendItem color="var(--color-warn)" text="Heartbeat Late (Over 3 s)" />
+        <LegendItem color="var(--color-err)" text="Link Bad or Not Attached" dashed />
       </figcaption>
     </figure>
   );
@@ -400,6 +512,16 @@ function LegendItem({ color, text, dashed }: { color: string; text: string; dash
   );
 }
 
+function LegendBox({ color, text }: { color: string; text: string }) {
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      <svg width="16" height="12" aria-hidden>
+        <rect x="1" y="1" width="14" height="10" rx="2" fill="none" stroke={color} strokeWidth="2" />
+      </svg>
+      {text}
+    </span>
+  );
+}
 
 /**
  * SingleNodeDiagram is the same picture for a node that is not (or no longer)
@@ -407,7 +529,9 @@ function LegendItem({ color, text, dashed }: { color: string; text: string; dash
  * slot where the standby would join.
  */
 export function SingleNodeDiagram({ node = "a", upstream }: { node?: string; upstream?: string }) {
-  const H = 250;
+  const top = BUS - 28;
+  const cardY = top + 44;
+  const H = cardY + 100 + 20;
   const cx = M + CW / 2;
   const ex = W - M - CW;
   return (
@@ -415,39 +539,35 @@ export function SingleNodeDiagram({ node = "a", upstream }: { node?: string; ups
       <div className="overflow-x-auto">
         <svg viewBox={`0 0 ${W} ${H}`} className="block h-auto w-full min-w-[680px]" role="img" aria-label="A single node, not paired: no standby, no failover.">
           <title>A single node, not paired: no standby, no failover.</title>
-          <rect x={W / 2 - 110} y={14} width={220} height={52} rx={5} fill={PG} stroke={LINE} />
-          <RouterIcon cx={W / 2 - 84} cy={40} />
-          <T x={W / 2 - 64} y={45} weight={700} size={14}>
-            {upstream ? "Upstream router · OSPF" : "Router"}
-          </T>
-          <line x1={W / 2} y1={66} x2={W / 2} y2={BUS - 40} stroke={BLUE} strokeWidth={2.5} />
-          <line x1={M} y1={BUS - 40} x2={W - M} y2={BUS - 40} stroke={BLUE} strokeWidth={5} strokeLinecap="round" />
-          <line x1={cx} y1={BUS - 40} x2={cx} y2={BUS + 4} stroke={BLUE} strokeWidth={3} />
-          <circle cx={cx} cy={BUS - 40} r={4.5} fill={PANEL} stroke={BLUE} strokeWidth={2} />
-          <rect x={AX} y={BUS + 4} width={CW} height={100} rx={4} fill={PG} stroke={BLUE} strokeWidth={2} />
-          <VmIcon x={AX + 12} y={BUS + 16} />
-          <T x={AX + 36} y={BUS + 26} weight={700} size={14}>
-            Node {node}
+          <RouterBox ip={upstream ?? ""} cx={W / 2} />
+          <line x1={W / 2} y1={14 + RH} x2={W / 2} y2={top} stroke={BLUE} strokeWidth={2.5} />
+          <line x1={M} y1={top} x2={W - M} y2={top} stroke={BLUE} strokeWidth={5} strokeLinecap="round" />
+          <line x1={cx} y1={top} x2={cx} y2={cardY} stroke={BLUE} strokeWidth={3} />
+          <circle cx={cx} cy={top} r={4.5} fill={PANEL} stroke={BLUE} strokeWidth={2} />
+          <rect x={AX} y={cardY} width={CW} height={100} rx={4} fill={PG} stroke="var(--color-ok)" strokeWidth={2} />
+          <ServerIcon x={AX + 12} y={cardY + 11} led="var(--color-ok)" />
+          <T x={AX + 40} y={cardY + 23} weight={700} size={14}>
+            {nodeName(node)}
             <tspan dx={8} fill={MUTE} fontWeight={400} fontSize={12}>
-              this node
+              This Node
             </tspan>
           </T>
-          <T x={AX + 14} y={BUS + 56} fill={MUTE} size={12}>
-            Serves the core on its own
+          <T x={AX + 14} y={cardY + 56} fill={MUTE} size={12}>
+            Serves the Core on Its Own
           </T>
-          <T x={AX + 14} y={BUS + 76} fill={MUTE} size={12}>
-            No failover: if it stops, the core stops
+          <T x={AX + 14} y={cardY + 76} fill={MUTE} size={12}>
+            No Failover: If It Stops, the Core Stops
           </T>
-          <rect x={ex} y={BUS + 4} width={CW} height={100} rx={4} fill="none" stroke={LINE} strokeDasharray="6 4" />
-          <T x={ex + CW / 2} y={BUS + 50} anchor="middle" fill={MUTE} size={13} weight={600}>
-            No standby
+          <rect x={ex} y={cardY} width={CW} height={100} rx={4} fill="none" stroke={LINE} strokeDasharray="6 4" />
+          <T x={ex + CW / 2} y={cardY + 46} anchor="middle" fill={MUTE} size={13} weight={600}>
+            No Standby
           </T>
-          <T x={ex + CW / 2} y={BUS + 70} anchor="middle" fill={MUTE} size={12}>
-            Pair or join to add one
+          <T x={ex + CW / 2} y={cardY + 66} anchor="middle" fill={MUTE} size={12}>
+            Pair or Join to Add One
           </T>
-          <line x1={AX + CW} y1={BUS + 54} x2={ex} y2={BUS + 54} stroke={LINE} strokeWidth={2} strokeDasharray="6 4" />
-          <T x={W / 2} y={BUS + 40} anchor="middle" fill={MUTE} size={12}>
-            no pair link
+          <line x1={AX + CW} y1={cardY + 50} x2={ex} y2={cardY + 50} stroke={LINE} strokeWidth={2} strokeDasharray="6 4" />
+          <T x={W / 2} y={cardY + 40} anchor="middle" fill={MUTE} size={12}>
+            No Pair Link
           </T>
         </svg>
       </div>

@@ -153,7 +153,8 @@ export function HAPage() {
   const tab: HATab = search.tab && tabs.includes(search.tab) ? search.tab : "overview";
   const [pairMode, setPairMode] = useState<"make" | "join" | undefined>();
   const setTab = (t: HATab) => void navigate({ to: "/ha", search: t === "overview" ? {} : { tab: t }, replace: true });
-  const status = useHAStatus(paired ? 2_000 : 30_000);
+  // Once a second on the Overview: the drawing pulses the heartbeat wires on each new heartbeat.
+  const status = useHAStatus(paired ? (tab === "overview" ? 1_000 : 2_000) : 30_000);
   const events = useHAEvents("action", 30);
   const reason = maintenanceReason(events.data?.events ?? []);
   const ims = useHAIMS(paired && tab === "overview");

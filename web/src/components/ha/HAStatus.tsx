@@ -1,6 +1,7 @@
 import { type CSSProperties, type ReactNode, useEffect, useState } from "react";
 import { Info } from "lucide-react";
-import type { Schemas } from "@/lib/api";
+import { useQuery } from "@tanstack/react-query";
+import { api, unwrap, type Schemas } from "@/lib/api";
 import { fmtTime } from "@/lib/utils";
 import { Badge, Callout, Card, CardHeader, Tip } from "@/components/ui";
 import { SystemTabStack } from "@/components/system/SystemTabStack";
@@ -22,7 +23,7 @@ import {
   type HAStatusLike,
   type Tone,
 } from "@/lib/ha";
-import { alertHelp, fieldHelp, imsModel, nodeRoles, takeoverView, type IMSBodyLike, type IMSModel } from "@/lib/hapage";
+import { alertHelp, fieldHelp, imsModel, nodeName, nodeRoles, takeoverView, transitArea, type IMSBodyLike, type IMSModel } from "@/lib/hapage";
 
 export type HAStatusBody = Schemas["HAStatusBody"];
 
@@ -120,7 +121,7 @@ export function ImsCard({ m }: { m: IMSModel }) {
             ...(m.bgp ? ([["EasyIMS BGP", mono(m.bgp), "ims.session"]] as Row[]) : []),
             ...m.wires.map(
               (w): Row => [
-                `Session to node ${w.node}`,
+                `Session to ${nodeName(w.node)}`,
                 <span key={w.node} className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
                   <Badge tone={w.tone}>{w.line1}</Badge>
                   <span className="text-fg-muted">{w.line2}</span>
@@ -147,6 +148,9 @@ export function HAStatusView({ body, maintenanceReason, ims }: { body: HAStatusB
   const settings = useHASettings();
   const idents = settings.data ? [settings.data.node.self, settings.data.node.peer] : undefined;
   const s = body.status as unknown as HAStatusLike;
+  // The transit's OSPF area for the drawing (needs network.read; unknown without it).
+  const routing = useQuery({ queryKey: ["ha-transit-routing"], queryFn: () => unwrap(api.GET("/network/routing/status")), refetchInterval: 60_000, retry: false });
+  const area = transitArea(routing.data, s.routing?.upstream ?? "");
   const peerName = s.peer.node || (s.node === "a" ? "b" : "a");
   const r = s.routing ?? { known: false, attached: false, upstream: "", exclusive: false, peer_routed: false, peer_holds: false };
   const take = takeoverView(s, now);
@@ -189,7 +193,7 @@ export function HAStatusView({ body, maintenanceReason, ims }: { body: HAStatusB
       <Card>
         <CardHeader title="The pair at a glance" description="The upstream router, the two nodes with their figures, the node that announces the service addresses, and the pair link, heartbeat and replication between them, as this node reads it." />
         <div className="p-4">
-          <PairDiagram status={s} now={now} identities={idents} ims={imsM} />
+          <PairDiagram status={s} now={now} identities={idents} ims={imsM} area={area} />
         </div>
       </Card>
       {imsM && <ImsCard m={imsM} />}
