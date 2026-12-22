@@ -38,11 +38,12 @@ import (
 const (
 	ControllerUnit = "easyopen5gs-ha.service"
 	APIUnit        = "easyopen5gs-api.service"
-	// RenderUnit renders a standby node's files from the replicated data
-	// (a oneshot; RenderTimer runs it every few minutes on a standby).
-	RenderUnit  = hanode.RenderUnit
 	RenderTimer = "easyopen5gs-ha-render.timer"
 )
+
+// RenderUnit renders a standby node's files from the replicated data (a
+// oneshot; RenderTimer runs it every few minutes on a standby).
+var RenderUnit = hanode.RenderUnit
 
 // DefaultWebPort is the web UI's port when the configuration names none:
 // both nodes of a pair serve their web UI on the same port.
