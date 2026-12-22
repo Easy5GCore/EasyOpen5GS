@@ -84,7 +84,7 @@ type StatusResult struct {
 type HeartbeatRequest struct {
 	IMSRevision int64          `json:"ims_revision" example:"17" doc:"The revision of EasyIMS's current IMS manifest"`
 	SentAt      time.Time      `json:"sent_at" doc:"EasyIMS's clock when it sent this (time.skew)"`
-	Status      map[string]any `json:"status" required:"false" doc:"EasyIMS's status: deployed, registered_ues, calls_active, rx, n5, bgp, dns_forward, checks[] (kept as sent and shown on the core's IMS card)"`
+	Status      map[string]any `json:"status" required:"false" doc:"EasyIMS's status: deployed, registered_ues, calls_active, rx, n5, bgp, dns_forward, checks[], version (EasyIMS's running version; the core keeps it as the link's peer version). Kept as sent and shown on the core's IMS card"`
 }
 
 // state computes the API link state.
@@ -153,6 +153,20 @@ func (s *Service) Status(ctx context.Context, l *Link) (*StatusResult, error) {
 	return out, nil
 }
 
+// maxPeerVersion caps the version a heartbeat can set.
+const maxPeerVersion = 64
+
+// peerVersion reads status["version"]: a string, trimmed and capped; anything
+// else (missing, empty, not a string) is "" and leaves the stored one.
+func peerVersion(status map[string]any) string {
+	v, _ := status["version"].(string)
+	v = strings.TrimSpace(v)
+	if r := []rune(v); len(r) > maxPeerVersion {
+		v = string(r[:maxPeerVersion])
+	}
+	return v
+}
+
 // Heartbeat records EasyIMS's report and answers with the core's status.
 func (s *Service) Heartbeat(ctx context.Context, l *Link, in HeartbeatRequest) (*StatusResult, error) {
 	s.mu.Lock()
@@ -161,6 +175,9 @@ func (s *Service) Heartbeat(ctx context.Context, l *Link, in HeartbeatRequest) (
 		now := s.now()
 		hb := Heartbeat(in)
 		cur.LastHeartbeat, cur.LastHeartbeatAt = &hb, &now
+		if v := peerVersion(in.Status); v != "" && v != cur.Peer.Version {
+			cur.Peer.Version = v
+		}
 		err = s.d.Store.SaveLink(ctx, cur)
 	}
 	s.mu.Unlock()

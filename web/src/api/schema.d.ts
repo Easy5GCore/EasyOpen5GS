@@ -9982,7 +9982,7 @@ export interface components {
              * @description EasyIMS's clock when it sent this (time.skew)
              */
             sent_at: string;
-            /** @description EasyIMS's status: deployed, registered_ues, calls_active, rx, n5, bgp, dns_forward, checks[] (kept as sent and shown on the core's IMS card) */
+            /** @description EasyIMS's status: deployed, registered_ues, calls_active, rx, n5, bgp, dns_forward, checks[], version (EasyIMS's running version; the core keeps it as the link's peer version). Kept as sent and shown on the core's IMS card */
             status?: {
                 [key: string]: unknown;
             };
