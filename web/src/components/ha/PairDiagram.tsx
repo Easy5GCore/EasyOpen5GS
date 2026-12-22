@@ -305,16 +305,11 @@ function NodeCard({ n, x, h, cx, rowsN, ifc }: { n: DiagramNode; x: number; h: n
   );
 }
 
-/**
- * Pulse flashes a wire and sends a spark along it (both ways, or one way
- * from x0 to x1); remounted (keyed) on every new heartbeat or replication step.
- */
-function Pulse({ x0, x1, y, color, oneWay }: { x0: number; x1: number; y: number; color: string; oneWay?: boolean }) {
+/** Pulse makes the whole wire glow once; remounted (keyed) on every new heartbeat or replication step. */
+function Pulse({ x0, x1, y, color }: { x0: number; x1: number; y: number; color: string }) {
   return (
     <g className="ha-pulse" aria-hidden>
-      <line className="ha-flash" x1={x0} y1={y} x2={x1} y2={y} stroke={color} strokeWidth={9} strokeLinecap="round" />
-      <line className="ha-spark" x1={x0} y1={y} x2={x1} y2={y} stroke={color} strokeWidth={4} strokeLinecap="round" />
-      {!oneWay && <line className="ha-spark" x1={x1} y1={y} x2={x0} y2={y} stroke={color} strokeWidth={4} strokeLinecap="round" />}
+      <line className="ha-glow" x1={x0} y1={y} x2={x1} y2={y} stroke={color} strokeLinecap="round" />
     </g>
   );
 }
@@ -393,13 +388,10 @@ function ImsBox({ ims, acx, bcx, yb }: { ims: IMSModel; acx: number; bcx: number
   );
 }
 
-const GAP_LEN = BX - (AX + CW);
 const PULSE_CSS = `
-.ha-pulse .ha-flash { opacity: 0; animation: ha-flash 0.9s ease-out; }
-.ha-pulse .ha-spark { stroke-dasharray: 14 ${GAP_LEN + 40}; stroke-dashoffset: 14; opacity: 0; animation: ha-spark 0.7s ease-in-out; }
-@keyframes ha-flash { 0% { opacity: 0.55; } 100% { opacity: 0; } }
-@keyframes ha-spark { 0% { stroke-dashoffset: 14; opacity: 1; } 90% { opacity: 1; } 100% { stroke-dashoffset: ${-GAP_LEN}; opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .ha-pulse .ha-flash, .ha-pulse .ha-spark { animation: none; } }
+.ha-pulse .ha-glow { opacity: 0; stroke-width: 2; animation: ha-glow 0.8s ease-out; }
+@keyframes ha-glow { 0% { opacity: 0; stroke-width: 2; } 25% { opacity: 0.7; stroke-width: 9; } 100% { opacity: 0; stroke-width: 2; } }
+@media (prefers-reduced-motion: reduce) { .ha-pulse .ha-glow { animation: none; } }
 `;
 
 /**
@@ -499,7 +491,7 @@ export function PairDiagram({ status, now, identities, ims, area }: { status: HA
           <g>
             <title>{`Replication (MariaDB, MongoDB): ${rep.lines.join(", ")}`}</title>
             <line x1={aFirst || !act ? gx0 : gx1} y1={lineY.repl} x2={aFirst || !act ? gx1 : gx0} y2={lineY.repl} stroke={repColor} strokeWidth={2} strokeDasharray={rep.stale || !act ? "6 4" : undefined} />
-            {act && !rep.stale && <Pulse key={repKey} x0={aFirst ? gx0 : gx1} x1={aFirst ? gx1 : gx0} y={lineY.repl} color={repColor} oneWay />}
+            {act && !rep.stale && <Pulse key={repKey} x0={gx0} x1={gx1} y={lineY.repl} color={repColor} />}
             {act && !rep.stale && (
               <polygon
                 points={aFirst ? `${gx1 - 2},${lineY.repl} ${gx1 - 12},${lineY.repl - 5} ${gx1 - 12},${lineY.repl + 5}` : `${gx0 + 2},${lineY.repl} ${gx0 + 12},${lineY.repl - 5} ${gx0 + 12},${lineY.repl + 5}`}
@@ -507,7 +499,7 @@ export function PairDiagram({ status, now, identities, ims, area }: { status: HA
               />
             )}
             <T x={gm} y={lineY.repl - 12} anchor="middle" fill={repColor} size={12} weight={700}>
-              {rep.stale ? "Replication: Unknown" : act && stby ? `Replication: ${act.id.toUpperCase()} -> ${stby.id.toUpperCase()}` : "Replication: No Active Node"}
+              {rep.stale ? "Replication: Unknown" : act && stby ? `Replication: ${a.id.toUpperCase()} ${aFirst ? "->" : "<-"} ${b.id.toUpperCase()}` : "Replication: No Active Node"}
             </T>
             {rep.lines.map((t, i) => (
               <T key={t} x={gm} y={lineY.repl + 20 + i * 15} anchor="middle" fill={MUTE} size={12}>
@@ -538,7 +530,7 @@ export function PairDiagram({ status, now, identities, ims, area }: { status: HA
         <LegendBox color="var(--color-ok)" text="Active Node" />
         <LegendBox color={BLUE} text="Standby Node" />
         <LegendItem color={BLUE} text="OSPF Transit (Bold: Advertising Node)" />
-        <LegendItem color="var(--color-ok)" text="Link Good (Pulses on Each Heartbeat or Replication Step)" />
+        <LegendItem color="var(--color-ok)" text="Link Good (Glows on Each Heartbeat or Replication Step)" />
         <LegendItem color="var(--color-warn)" text="Heartbeat Late (Over 3 s)" />
         <LegendItem color="var(--color-err)" text="Link Bad or Not Attached" dashed />
       </figcaption>
