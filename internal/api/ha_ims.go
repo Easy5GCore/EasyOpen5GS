@@ -12,12 +12,15 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/netip"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/Easy5GCore/EasyOpen5GS/internal/auth"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/core"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/haendpoint"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/link"
 )
@@ -162,6 +165,8 @@ type HAIMSLink struct {
 	LastContactNode string     `json:"last_contact_node,omitempty" required:"false" enum:",a,b" doc:"The core node that answered that call"`
 	BGPAddress      string     `json:"bgp_address,omitempty" required:"false" doc:"EasyIMS's BGP address (its loopback): the neighbor both nodes peer with"`
 	BGPAS           uint32     `json:"bgp_as,omitempty" required:"false"`
+	BGPSource       string     `json:"bgp_source,omitempty" required:"false" enum:",link,heartbeat,plan" doc:"Where bgp_address comes from: link (the IMS manifest the link carries), heartbeat (an address EasyIMS reported that matches a neighbor of the core plan) or plan (the only BGP neighbor of the core plan)"`
+	BGPCandidates   []string   `json:"bgp_candidates,omitempty" required:"false" doc:"When bgp_address is empty because several BGP neighbors of the core plan could be EasyIMS: their addresses"`
 }
 
 // HAIMSBody is GET /ha/ims.
@@ -205,17 +210,85 @@ func nodeView(node string, local bool, r *HAIMSReport, why error, address string
 	return v
 }
 
+// imsBGP is EasyIMS's BGP neighbor as the core knows it.
+type imsBGP struct {
+	Address    string
+	AS         uint32
+	Source     string
+	Candidates []string
+}
+
+// reportedAddrs collects the IP addresses EasyIMS put in its heartbeat's bgp status.
+func reportedAddrs(l *link.Link) []string {
+	if l.LastHeartbeat == nil {
+		return nil
+	}
+	var out []string
+	var walk func(v any)
+	walk = func(v any) {
+		switch x := v.(type) {
+		case string:
+			if a, err := netip.ParseAddr(x); err == nil {
+				out = append(out, a.String())
+			}
+		case []any:
+			for _, e := range x {
+				walk(e)
+			}
+		case map[string]any:
+			for _, e := range x {
+				walk(e)
+			}
+		}
+	}
+	walk(l.LastHeartbeat.Status["bgp"])
+	return out
+}
+
+// findIMSBGP finds the neighbor both nodes peer with: the link's IMS
+// manifest first; else, in the core plan's BGP neighbors, the one EasyIMS
+// reported an address for, else the only one. Several candidates and
+// nothing to tell them apart: no address, the candidates listed.
+func findIMSBGP(l *link.Link, site *core.Site) imsBGP {
+	if m := l.Applied; m != nil && m.BGP.Address != "" {
+		return imsBGP{Address: m.BGP.Address, AS: m.BGP.ASN, Source: "link"}
+	}
+	if m := l.Intent; m != nil && m.BGP.Address != "" {
+		return imsBGP{Address: m.BGP.Address, AS: m.BGP.ASN, Source: "link"}
+	}
+	if site == nil {
+		return imsBGP{}
+	}
+	s := site.Clone()
+	core.Normalize(&s)
+	b := core.EffectiveBGP(s)
+	if b == nil || len(b.Neighbors) == 0 {
+		return imsBGP{}
+	}
+	for _, r := range reportedAddrs(l) {
+		for _, n := range b.Neighbors {
+			if n.Address == r {
+				return imsBGP{Address: n.Address, AS: n.RemoteASN, Source: "heartbeat"}
+			}
+		}
+	}
+	if len(b.Neighbors) == 1 {
+		n := b.Neighbors[0]
+		return imsBGP{Address: n.Address, AS: n.RemoteASN, Source: "plan"}
+	}
+	out := imsBGP{}
+	for _, n := range b.Neighbors {
+		out.Candidates = append(out.Candidates, n.Address)
+	}
+	return out
+}
+
 // linkOf describes the paired EasyIMS.
-func linkOf(l *link.Link) *HAIMSLink {
+func linkOf(l *link.Link, site *core.Site) *HAIMSLink {
 	out := &HAIMSLink{ID: l.ID, Name: l.Peer.Name, Version: l.Peer.Version, UIURL: l.Peer.UIURL, PairedAt: l.CreatedAt,
 		LastContactAt: l.LastContactAt, LastContactNode: l.LastContactNode}
-	m := l.Applied
-	if m == nil {
-		m = l.Intent
-	}
-	if m != nil {
-		out.BGPAddress, out.BGPAS = m.BGP.Address, m.BGP.ASN
-	}
+	f := findIMSBGP(l, site)
+	out.BGPAddress, out.BGPAS, out.BGPSource, out.BGPCandidates = f.Address, f.AS, f.Source, f.Candidates
 	return out
 }
 
@@ -231,7 +304,13 @@ func (s *Server) imsBody(ctx context.Context) HAIMSBody {
 	if err != nil || l == nil {
 		return out
 	}
-	out.Linked, out.Link = true, linkOf(l)
+	var site *core.Site
+	if s.d.Core != nil {
+		if p, err := s.d.Core.Plans(ctx); err == nil && p != nil {
+			site = p.Applied
+		}
+	}
+	out.Linked, out.Link = true, linkOf(l, site)
 	if !out.Paired || s.d.Endpoints == nil {
 		return out
 	}
@@ -239,6 +318,10 @@ func (s *Server) imsBody(ctx context.Context) HAIMSBody {
 	peer, perr := s.d.Endpoints.PeerReport(ctx)
 	self := string(mode.Node.ID)
 	a := out.Link.BGPAddress
+	noAddr := ""
+	if a == "" && len(out.Link.BGPCandidates) > 1 {
+		noAddr = "several BGP neighbors in the core plan could be EasyIMS (" + strings.Join(out.Link.BGPCandidates, ", ") + "): none is picked"
+	}
 	views := []HAIMSNode{nodeView(self, true, &local, lerr, a), nodeView(string(mode.Node.Peer.ID), false, &peer, perr, a)}
 	if perr != nil {
 		views[1] = nodeView(string(mode.Node.Peer.ID), false, nil, perr, a)
@@ -252,6 +335,13 @@ func (s *Server) imsBody(ctx context.Context) HAIMSBody {
 		}
 		return 0
 	})
+	if noAddr != "" {
+		for i := range views {
+			if views[i].Reported && views[i].Session == nil {
+				views[i].Detail = noAddr
+			}
+		}
+	}
 	out.Nodes = views
 	return out
 }

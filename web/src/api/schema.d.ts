@@ -7744,6 +7744,13 @@ export interface components {
             bgp_address?: string;
             /** Format: int32 */
             bgp_as?: number;
+            /** @description When bgp_address is empty because several BGP neighbors of the core plan could be EasyIMS: their addresses */
+            bgp_candidates?: string[];
+            /**
+             * @description Where bgp_address comes from: link (the IMS manifest the link carries), heartbeat (an address EasyIMS reported that matches a neighbor of the core plan) or plan (the only BGP neighbor of the core plan)
+             * @enum {string}
+             */
+            bgp_source?: "" | "link" | "heartbeat" | "plan";
             id: string;
             /**
              * Format: date-time

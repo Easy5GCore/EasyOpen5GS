@@ -7807,6 +7807,23 @@
             "minimum": 0,
             "type": "integer"
           },
+          "bgp_candidates": {
+            "description": "When bgp_address is empty because several BGP neighbors of the core plan could be EasyIMS: their addresses",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "bgp_source": {
+            "description": "Where bgp_address comes from: link (the IMS manifest the link carries), heartbeat (an address EasyIMS reported that matches a neighbor of the core plan) or plan (the only BGP neighbor of the core plan)",
+            "enum": [
+              "",
+              "link",
+              "heartbeat",
+              "plan"
+            ],
+            "type": "string"
+          },
           "id": {
             "type": "string"
           },

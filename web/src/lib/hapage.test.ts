@@ -530,3 +530,13 @@ test("imsModel: not linked is the placeholder, no answer yet is null", () => {
 test("nodeRoles maps this node and its peer", () => {
   assert.deepEqual(nodeRoles(status({ node: "b", role: "standby" }, { node: "a", role: "active" })), { b: "standby", a: "active" });
 });
+
+test("imsModel: says where the BGP address came from, or that it is ambiguous", () => {
+  const nodes = [{ node: "a", reported: true, session: sess() }, { node: "b", reported: true, session: sess({ sent: 0 }) }];
+  const plan = imsBody(nodes);
+  plan.link.bgp_source = "plan";
+  assert.equal(imsModel(plan, ROLES, NOW)!.bgp, "AS 65010 · 203.0.113.5 (the core plan's only BGP neighbor)");
+  const amb = imsBody(nodes);
+  Object.assign(amb.link, { bgp_address: "", bgp_as: 0, bgp_candidates: ["203.0.113.5", "203.0.113.7"] });
+  assert.equal(imsModel(amb, ROLES, NOW)!.bgp, "not known: could be 203.0.113.5, 203.0.113.7");
+});

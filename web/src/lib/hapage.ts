@@ -812,6 +812,8 @@ export interface IMSLinkLike {
   last_contact_node?: string;
   bgp_address?: string;
   bgp_as?: number;
+  bgp_source?: string;
+  bgp_candidates?: string[] | null;
 }
 export interface IMSBodyLike {
   paired: boolean;
@@ -862,6 +864,8 @@ export interface IMSModel {
   /** Conditions worth a banner: the session to the active node down, EasyIMS silent. */
   warnings: { tone: Tone; text: string }[];
 }
+
+const IMS_BGP_SOURCE: Record<string, string> = { link: "from the link", heartbeat: "reported by EasyIMS", plan: "the core plan's only BGP neighbor" };
 
 /** imsWire words one node's session with EasyIMS. */
 export function imsWire(n: IMSNodeLike): IMSWire {
@@ -934,7 +938,11 @@ export function imsModel(b: IMSBodyLike | null | undefined, roles: Record<string
     name: l.name,
     linkId: l.id,
     paired: l.paired_at,
-    bgp: l.bgp_address ? `${l.bgp_as ? `AS ${l.bgp_as} · ` : ""}${l.bgp_address}` : "",
+    bgp: l.bgp_address
+      ? `${l.bgp_as ? `AS ${l.bgp_as} · ` : ""}${l.bgp_address}${IMS_BGP_SOURCE[l.bgp_source ?? ""] ? ` (${IMS_BGP_SOURCE[l.bgp_source ?? ""]})` : ""}`
+      : l.bgp_candidates && l.bgp_candidates.length > 1
+        ? `not known: could be ${l.bgp_candidates.join(", ")}`
+        : "",
     contact: { text: c.text, tone: c.tone },
     wires,
     warnings,
