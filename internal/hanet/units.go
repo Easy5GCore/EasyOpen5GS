@@ -10,7 +10,7 @@ import (
 )
 
 // TargetPath is the unit file of the active target.
-const TargetPath = "/etc/systemd/system/" + hanode.ActiveTarget
+var TargetPath = "/etc/systemd/system/" + hanode.ActiveTarget
 
 // DropInName is the file name of the HA drop-in every HA-managed unit gets.
 const DropInName = "20-easyopen5gs-ha.conf"

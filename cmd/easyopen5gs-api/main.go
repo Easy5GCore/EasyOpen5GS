@@ -11,6 +11,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	_ "github.com/Easy5GCore/EasyOpen5GS/internal/haprod" // the HA module's product names, before anything reads them
 	"log/slog"
 	"net"
 	"net/http"
