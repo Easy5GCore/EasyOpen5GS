@@ -3208,6 +3208,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/link/pair-state": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * EasyIMS's pair state, between heartbeats (every few seconds)
+         * @description Link token. The active EasyIMS node's HA pair as the heartbeat's status.pair carries it, posted every few seconds so the HA page draws the EasyIMS pair's links live. Kept in memory only (30 s), shown as GET /ha/ims link.pair when newer than the heartbeat's.
+         */
+        post: operations["postLinkPairState"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/link/pairing-codes": {
         parameters: {
             query?: never;
@@ -12786,6 +12806,18 @@ export interface components {
              */
             qci: number;
         };
+        PairInBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/PairInBody.json
+             */
+            readonly $schema?: string;
+            /** @description The EasyIMS pair, in the heartbeat's status.pair shape (node, nodes, health, service) */
+            pair: {
+                [key: string]: unknown;
+            };
+        };
         Passkey: {
             /**
              * Format: uri
@@ -21119,6 +21151,37 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["LinkPairResult"];
                 };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    postLinkPairState: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PairInBody"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Error */
             default: {

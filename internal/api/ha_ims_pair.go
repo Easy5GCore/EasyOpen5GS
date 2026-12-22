@@ -90,15 +90,30 @@ func pairID(v string) string {
 // nil when there is none or it does not hold two distinct nodes a and b.
 // Strings are capped and addresses must parse: the heartbeat is EasyIMS's
 // word, shown as is, never acted on.
+// The pair EasyIMS posted since (POST /link/pair-state, every few seconds) wins
+// over the heartbeat's when it is newer and fresh.
 func imsPairOf(l *link.Link) *HAIMSPair {
-	if l == nil || l.LastHeartbeat == nil {
+	if l == nil {
+		return nil
+	}
+	if p, at, ok := livePairs.get(l.ID); ok && (l.LastHeartbeatAt == nil || at.After(*l.LastHeartbeatAt)) {
+		if out := imsPairFrom(p, &at); out != nil {
+			return out
+		}
+	}
+	if l.LastHeartbeat == nil {
 		return nil
 	}
 	p, ok := l.LastHeartbeat.Status["pair"].(map[string]any)
 	if !ok {
 		return nil
 	}
-	out := &HAIMSPair{Node: pairID(pairText(p, "node")), At: l.LastHeartbeatAt, Nodes: []HAIMSPairNode{}}
+	return imsPairFrom(p, l.LastHeartbeatAt)
+}
+
+// imsPairFrom reads a status.pair object received at at.
+func imsPairFrom(p map[string]any, at *time.Time) *HAIMSPair {
+	out := &HAIMSPair{Node: pairID(pairText(p, "node")), At: at, Nodes: []HAIMSPairNode{}}
 	raw, _ := p["nodes"].([]any)
 	seen := map[string]bool{}
 	for _, e := range raw {

@@ -335,6 +335,7 @@ func (s *Server) handler() http.Handler {
 		s.registerHAEndpoint()
 		s.registerHAIMS()
 		s.registerLinkHA()
+		s.registerLinkPair()
 	})
 
 	// Grafana: the EasyOpen5GS session, no CSRF token (Grafana's frontend

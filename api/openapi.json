@@ -20627,6 +20627,29 @@
         ],
         "type": "object"
       },
+      "PairInBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/PairInBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "pair": {
+            "additionalProperties": {},
+            "description": "The EasyIMS pair, in the heartbeat's status.pair shape (node, nodes, health, service)",
+            "type": "object"
+          }
+        },
+        "required": [
+          "pair"
+        ],
+        "type": "object"
+      },
       "Passkey": {
         "additionalProperties": false,
         "properties": {
@@ -35198,6 +35221,42 @@
           "link"
         ],
         "x-public": true
+      }
+    },
+    "/link/pair-state": {
+      "post": {
+        "description": "Link token. The active EasyIMS node's HA pair as the heartbeat's status.pair carries it, posted every few seconds so the HA page draws the EasyIMS pair's links live. Kept in memory only (30 s), shown as GET /ha/ims link.pair when newer than the heartbeat's.",
+        "operationId": "postLinkPairState",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PairInBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "EasyIMS's pair state, between heartbeats (every few seconds)",
+        "tags": [
+          "link"
+        ],
+        "x-permission": "link.peer"
       }
     },
     "/link/pairing-codes": {

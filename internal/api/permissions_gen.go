@@ -222,6 +222,7 @@ var operationAuth = map[string]opAuth{
 	"lookupCoreUE":                 {Permissions: []string{"subscribers.read"}},
 	"passkeySignIn":                {Public: true},
 	"passkeySignInOptions":         {Public: true},
+	"postLinkPairState":            {Permissions: []string{"link.peer"}},
 	"previewCore":                  {Permissions: []string{"config.read"}},
 	"previewHistoryRollback":       {Conditional: []string{"config.write", "network.write", "system.write", "users.manage"}},
 	"previewLinkIMS":               {Permissions: []string{"link.peer"}},

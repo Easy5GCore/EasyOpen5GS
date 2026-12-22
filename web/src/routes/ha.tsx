@@ -157,7 +157,8 @@ export function HAPage() {
   const status = useHAStatus(paired ? (tab === "overview" ? 1_000 : 2_000) : 30_000);
   const events = useHAEvents("action", 30);
   const reason = maintenanceReason(events.data?.events ?? []);
-  const ims = useHAIMS(paired && tab === "overview");
+  // Every 3 s, like EasyIMS: the EasyIMS pair posts its state that often and its links glow on each post.
+  const ims = useHAIMS(paired && tab === "overview", 3_000);
   const s = status.data?.paired ? (status.data.status as unknown as HAStatusLike) : null;
   return (
     <Page wide>

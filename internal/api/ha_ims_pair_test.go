@@ -95,3 +95,28 @@ func TestPeerSessions(t *testing.T) {
 		t.Errorf("peers without a pair %+v", v.Peers)
 	}
 }
+
+func TestIMSPairOfLive(t *testing.T) {
+	l := linkWithStatus(t, `{"pair":{"node":"a","nodes":[{"id":"a","role":"active"},{"id":"b","role":"unknown"}]}}`)
+	l.ID = "lnk_live"
+	defer livePairs.set("", nil, time.Time{})
+	// A posted pair newer than the heartbeat wins.
+	livePairs.set("lnk_live", map[string]any{"node": "a", "nodes": []any{
+		map[string]any{"id": "a", "role": "active"}, map[string]any{"id": "b", "role": "standby"}}}, time.Now().UTC())
+	p := imsPairOf(l)
+	if p == nil || p.Nodes[1].Role != "standby" || p.At == nil || !p.At.After(*l.LastHeartbeatAt) {
+		t.Fatalf("live pair not used: %+v", p)
+	}
+	// Another link's post is not this link's.
+	l.ID = "lnk_other"
+	if p := imsPairOf(l); p == nil || p.Nodes[1].Role != "unknown" {
+		t.Fatalf("heartbeat pair expected: %+v", p)
+	}
+	// A stale post gives way to the heartbeat's copy.
+	l.ID = "lnk_live"
+	livePairs.set("lnk_live", map[string]any{"node": "a", "nodes": []any{
+		map[string]any{"id": "a", "role": "active"}, map[string]any{"id": "b", "role": "standby"}}}, time.Now().Add(-time.Hour))
+	if p := imsPairOf(l); p == nil || p.Nodes[1].Role != "unknown" {
+		t.Fatalf("stale live pair used: %+v", p)
+	}
+}
