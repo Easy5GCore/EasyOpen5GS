@@ -495,9 +495,7 @@ func ipInfoAssemble(in ipInfoInput) IPInfoBody {
 		}
 		out.Groups = append(out.Groups, g)
 	}
-	if g, ok := imsGroup(in); ok {
-		out.Groups = append(out.Groups, g)
-	}
+	out.Groups = append(out.Groups, imsGroups(in)...)
 	out.Links = ipInfoLinks(in, paired)
 	if paired {
 		if in.Peer != nil {
@@ -553,6 +551,58 @@ func singleHost(in ipInfoInput) IPInfoSection {
 		}
 	}
 	return sec
+}
+
+// imsGroups is the linked EasyIMS: one group, or one per EasyIMS node when
+// EasyIMS is itself a pair.
+func imsGroups(in ipInfoInput) []IPInfoGroup {
+	if in.IMS != nil && in.IMS.Link != nil && in.IMS.Link.Pair != nil {
+		return imsPairGroups(in.IMS.Link)
+	}
+	if g, ok := imsGroup(in); ok {
+		return []IPInfoGroup{g}
+	}
+	return nil
+}
+
+// imsRoleEnum maps an EasyIMS node's role onto the group's role words.
+func imsRoleEnum(r string) string {
+	if r == "active" || r == "standby" {
+		return r
+	}
+	return "unknown"
+}
+
+// imsPairGroups are the two EasyIMS nodes of a linked EasyIMS pair, as the
+// EasyIMS node calling the link reported them in its heartbeat.
+func imsPairGroups(l *HAIMSLink) []IPInfoGroup {
+	var out []IPInfoGroup
+	for _, n := range l.Pair.Nodes {
+		name := "EasyIMS " + strings.ToUpper(n.ID)
+		g := IPInfoGroup{Kind: "ims", Title: name, Hostname: n.Hostname, Role: imsRoleEnum(n.Role),
+			Note: "Reported by EasyIMS in its heartbeat: it holds no interface here, these are the other end of the core's sessions"}
+		sec := IPInfoSection{Title: name + " Addresses"}
+		if n.BGPAddress != "" {
+			p := name + "'s own BGP loopback"
+			if l.BGPAS != 0 {
+				p += fmt.Sprintf(" (AS %d)", l.BGPAS)
+			}
+			p += ": both core nodes peer with it, so it holds the UE pool routes whichever EasyIMS node is active"
+			sec.Rows = append(sec.Rows, IPInfoRow{Address: withPrefix(n.BGPAddress), Purpose: p, Source: srcLink})
+		}
+		if n.Management != "" {
+			p := name + "'s management address"
+			if l.Pair.Node == n.ID {
+				p += ": it calls the core's link API from here (heartbeats, manifest, subscribers)"
+			} else {
+				p += ": it calls the core's link API from here once it is the active EasyIMS node"
+			}
+			sec.Rows = append(sec.Rows, IPInfoRow{Address: n.Management, Purpose: p, Source: srcLink})
+		}
+		g.Sections = []IPInfoSection{sec}
+		out = append(out, g)
+	}
+	return out
 }
 
 // imsGroup is the linked EasyIMS: what the core knows of it.
@@ -738,8 +788,37 @@ func ipInfoLinks(in ipInfoInput, paired bool) []IPInfoLink {
 		poolText = "no UE pools"
 	}
 	imsAddr := ""
+	// imsNode names the EasyIMS node a BGP address belongs to, with its role, when EasyIMS is a pair.
+	imsNode := map[string]HAIMSPairNode{}
 	if in.IMS != nil && in.IMS.Link != nil {
 		imsAddr = in.IMS.Link.BGPAddress
+		if p := in.IMS.Link.Pair; p != nil {
+			for _, pn := range p.Nodes {
+				if pn.BGPAddress != "" {
+					imsNode[pn.BGPAddress] = pn
+				}
+			}
+		}
+	}
+	imsPurpose := func(coreRole string, pn *HAIMSPairNode) (to, purpose string) {
+		to = "EasyIMS"
+		who := "EasyIMS"
+		if pn != nil {
+			to = "EasyIMS " + strings.ToUpper(pn.ID)
+			who = to
+			if pn.Role == "active" || pn.Role == "standby" {
+				who += " (" + pn.Role + ")"
+			}
+		}
+		switch {
+		case coreRole == "standby":
+			purpose = "Standby: session kept up, advertising nothing until failover; then the UE pools (" + poolText + ")."
+		case pn != nil && pn.Role == "standby":
+			purpose = "Advertises the UE pools (" + poolText + ") to " + who + " so it already holds them when it takes over the IMS."
+		default:
+			purpose = "Advertises the UE pools (" + poolText + ") so " + who + " reaches the phones without NAT."
+		}
+		return to, purpose
 	}
 	peerAddrs := map[string]bool{}
 	for _, n := range nodes {
@@ -806,17 +885,17 @@ func ipInfoLinks(in ipInfoInput, paired bool) []IPInfoLink {
 		if n.Routing != nil && n.Routing.BGP != nil {
 			for _, b := range n.Routing.BGP.Neighbors {
 				to := orDefault(b.Description, "BGP Neighbor")
-				isIMS := (imsAddr != "" && b.Address == imsAddr) || strings.Contains(strings.ToLower(b.Description), "easyims")
+				pn, inPair := imsNode[b.Address]
+				isIMS := inPair || (imsAddr != "" && b.Address == imsAddr) || strings.Contains(strings.ToLower(b.Description), "easyims")
 				l := IPInfoLink{Kind: "bgp", Protocol: "BGP", FromHost: n.Name, FromAddress: bgpFrom, ToHost: to, ToAddress: withPrefix(b.Address),
 					State: b.State, Tone: bgpTone(b.State), Source: srcRouting,
 					Announces: pluralS(b.Sent, "prefix", "prefixes") + " sent, " + pluralS(b.Received, "prefix", "prefixes") + " received"}
 				if isIMS {
-					l.ToHost = "EasyIMS"
-					if n.Role == "standby" {
-						l.Purpose = "Standby: session kept up, advertising nothing until failover; then the UE pools (" + poolText + ")."
-					} else {
-						l.Purpose = "Advertises the UE pools (" + poolText + ") so EasyIMS reaches the phones without NAT."
+					var pp *HAIMSPairNode
+					if inPair {
+						pp = &pn
 					}
+					l.ToHost, l.Purpose = imsPurpose(n.Role, pp)
 				} else {
 					l.Purpose = "Configured BGP neighbor of this node's routing plan."
 				}
@@ -829,16 +908,32 @@ func ipInfoLinks(in ipInfoInput, paired bool) []IPInfoLink {
 			}
 		} else if !n.Live && in.IMS != nil {
 			for _, nv := range in.IMS.Nodes {
-				if nv.Node != n.ID || nv.Session == nil {
+				if nv.Node != n.ID {
 					continue
 				}
-				purpose := "Advertises the UE pools (" + poolText + ") so EasyIMS reaches the phones without NAT."
-				if n.Role == "standby" {
-					purpose = "Standby: session kept up, advertising nothing until failover; then the UE pools (" + poolText + ")."
+				type sess struct {
+					addr string
+					pn   *HAIMSPairNode
+					s    *HAIMSSession
 				}
-				out = append(out, IPInfoLink{Kind: "bgp", Protocol: "BGP", FromHost: n.Name, FromAddress: bgpFrom, ToHost: "EasyIMS", ToAddress: withPrefix(imsAddr),
-					Detail: "Not Reachable: reported through EasyIMS's heartbeat", State: nv.Session.State, Tone: bgpTone(nv.Session.State), Purpose: purpose,
-					Announces: pluralS(nv.Session.Sent, "prefix", "prefixes") + " sent", Source: srcHeartbeat})
+				var ss []sess
+				if len(nv.Peers) > 0 {
+					for _, p := range nv.Peers {
+						pn := imsNode[p.Address]
+						ss = append(ss, sess{p.Address, &pn, p.Session})
+					}
+				} else {
+					ss = append(ss, sess{imsAddr, nil, nv.Session})
+				}
+				for _, x := range ss {
+					if x.s == nil {
+						continue
+					}
+					to, purpose := imsPurpose(n.Role, x.pn)
+					out = append(out, IPInfoLink{Kind: "bgp", Protocol: "BGP", FromHost: n.Name, FromAddress: bgpFrom, ToHost: to, ToAddress: withPrefix(x.addr),
+						Detail: "Not Reachable: reported through the HA report", State: x.s.State, Tone: bgpTone(x.s.State), Purpose: purpose,
+						Announces: pluralS(x.s.Sent, "prefix", "prefixes") + " sent", Source: srcHeartbeat})
+				}
 			}
 		}
 	}

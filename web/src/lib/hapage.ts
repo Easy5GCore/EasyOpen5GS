@@ -537,6 +537,7 @@ export const HA_FIELD_HELP: Record<string, string> = {
   "ims.link": "The EasyIMS paired with this core through the link API: its name, the link's id and when it was paired.",
   "ims.contact": "When EasyIMS last called the link API (manifest, heartbeat, subscribers: about once a minute) and which node answered. Only the active node answers, so after a switchover the node changes. Silent for over three minutes raises a warning.",
   "ims.session": "One node's own BGP session with EasyIMS, as that node's FRR reports it: EasyIMS peers with both nodes. The standby's session stays up and announces nothing; only the active node announces the UE pools.",
+  "ims.pair": "EasyIMS is itself an active/standby pair: each EasyIMS node with its role, BGP loopback, management address and version, and the pair's own link and replication, as the EasyIMS node calling the link reports them in its heartbeat. Each core node peers with both EasyIMS nodes, so either can take over with the UE pools already learned.",
   "ims.announcing": "The UE pools the node announces to EasyIMS over BGP: all of them on the active node, none on the standby. Without them EasyIMS cannot route to the UEs.",
 };
 
@@ -880,6 +881,35 @@ export interface IMSNodeLike {
   reported: boolean;
   detail?: string;
   session?: IMSSessionLike | null;
+  /** When EasyIMS is a pair: this core node's session with each EasyIMS node. */
+  peers?: IMSPeerSessionLike[] | null;
+}
+export interface IMSPeerSessionLike {
+  ims: string;
+  address: string;
+  session?: IMSSessionLike | null;
+}
+export interface IMSPairNodeLike {
+  id: string;
+  hostname?: string;
+  role?: string;
+  management?: string;
+  bgp_address?: string;
+  version?: string;
+}
+export interface IMSPairHealthLike {
+  link_up?: boolean | null;
+  heartbeat_up?: boolean | null;
+  replication_ok?: boolean | null;
+  replication_lag_seconds?: number | null;
+  replication_from?: string;
+}
+/** IMSPairLike is EasyIMS's own pair, as its last heartbeat reported it. */
+export interface IMSPairLike {
+  node: string;
+  at?: string | null;
+  nodes: IMSPairNodeLike[];
+  health?: IMSPairHealthLike | null;
 }
 export interface IMSLinkLike {
   id: string;
@@ -894,6 +924,7 @@ export interface IMSLinkLike {
   bgp_as?: number;
   bgp_source?: string;
   bgp_candidates?: string[] | null;
+  pair?: IMSPairLike | null;
 }
 export interface IMSBodyLike {
   paired: boolean;
@@ -951,6 +982,8 @@ export interface IMSModel {
   /** Each node's interface names (a and b), with or without a linked EasyIMS. */
   ifaces: Record<string, NodeIfaces>;
   wires: IMSWire[];
+  /** EasyIMS as a pair: one card per EasyIMS node and one BGP wire per core node and EasyIMS node; null for a single EasyIMS. */
+  pair: IMSPairModel | null;
   /** Conditions worth a banner: the session to the active node down, EasyIMS silent. */
   warnings: { tone: Tone; text: string }[];
 }
@@ -960,6 +993,44 @@ export interface IMSCardModel {
   status: { word: string; tone: Tone };
   rows: { k: string; v: string; mono?: boolean; tone?: Tone }[];
 }
+
+/** IMSPairCard is one EasyIMS node's card in the drawing. */
+export interface IMSPairCard {
+  id: string;
+  /** "EasyIMS A" */
+  title: string;
+  hostname: string;
+  role: string;
+  /** The node calling the core's link API (the one that sent the last heartbeat). */
+  calling: boolean;
+  rows: { k: string; v: string; mono?: boolean; tone?: Tone }[];
+}
+
+/** IMSPairWire is one core node's BGP session with one EasyIMS node. */
+export interface IMSPairWire extends IMSWire {
+  ims: string;
+  /** "BGP: Node A To IMS B (UP)" */
+  title: string;
+}
+
+/** IMSPairLinkModel is the EasyIMS pair's own link and replication, as EasyIMS reports them. */
+export interface IMSPairLinkModel {
+  tone: Tone;
+  dashed: boolean;
+  /** "IMS Pair Link: Up" */
+  title: string;
+  /** "Replication: A -> B (In Step)" */
+  lines: string[];
+}
+
+export interface IMSPairModel {
+  cards: IMSPairCard[];
+  wires: IMSPairWire[];
+  link: IMSPairLinkModel | null;
+}
+
+/** imsName is an EasyIMS node's short name: "IMS A". */
+export const imsName = (id: string): string => `IMS ${(id || "?").toUpperCase()}`;
 
 /** hostOf is the host of a URL ("https://192.0.2.5:8443/" to "192.0.2.5"), "" when it is not one. */
 export function hostOf(u?: string): string {
@@ -1060,13 +1131,15 @@ export function imsModel(b: IMSBodyLike | null | undefined, roles: Record<string
   const ifaces: Record<string, NodeIfaces> = {};
   for (const n of b.nodes) if (n.interfaces) ifaces[n.node] = n.interfaces;
   if (!b.linked || !b.link)
-    return { linked: false, name: "", linkId: "", paired: "", bgp: "", contact: { text: "", tone: "neutral" }, card: { status: { word: "Not Linked", tone: "neutral" }, rows: [] }, ifaces, wires: [], warnings: [] };
+    return { linked: false, name: "", linkId: "", paired: "", bgp: "", contact: { text: "", tone: "neutral" }, card: { status: { word: "Not Linked", tone: "neutral" }, rows: [] }, ifaces, wires: [], pair: null, warnings: [] };
   const l = b.link;
   const c = imsContact(l, nowMs);
   const wires = b.nodes.map(imsWire);
   const warnings: { tone: Tone; text: string }[] = [];
   const active = Object.keys(roles).find((k) => roles[k] === "active");
-  for (const w of wires) {
+  const pair = imsPairModel(l, b.nodes, c, nowMs);
+  if (pair) warnings.push(...imsPairWarnings(pair, active));
+  for (const w of pair ? [] : wires) {
     if (w.node !== active) continue;
     if (!w.up && w.tone === "err") warnings.push({ tone: "err", text: `EasyIMS's BGP session to the active node ${w.node} is down: the UE pools are not announced to the IMS` });
     else if (w.tone === "neutral") warnings.push({ tone: "warn", text: `The active node ${w.node}'s session with EasyIMS cannot be read: ${w.line2}` });
@@ -1092,8 +1165,96 @@ export function imsModel(b: IMSBodyLike | null | undefined, roles: Record<string
     card: imsCard(l, c, wires, warnings, nowMs),
     ifaces,
     wires,
+    pair,
     warnings,
   };
+}
+
+/** pairWire words one core node's session with one EasyIMS node, for the drawing. */
+function pairWire(n: IMSNodeLike, ims: IMSPairNodeLike): IMSPairWire {
+  const ps = (n.peers ?? []).find((p) => p.ims === ims.id);
+  const noNeighbor = `${nodeName(n.node)} has no BGP neighbor for ${imsName(ims.id)}${ims.bgp_address ? ` (${ims.bgp_address})` : ""}`;
+  const w = imsWire({ node: n.node, reported: n.reported, detail: n.reported ? noNeighbor : n.detail, session: ps?.session ?? null });
+  const lines = w.state === "UP" ? w.lines.filter((x) => x.startsWith("Advertising")) : w.lines.slice(0, 2);
+  return { ...w, ims: ims.id, title: `BGP: ${nodeName(n.node)} To ${imsName(ims.id)} (${w.state})`, lines };
+}
+
+/**
+ * imsPairModel draws EasyIMS as the pair its last heartbeat reported: a card
+ * per EasyIMS node (role, BGP /32, management address, version, whether it is
+ * the node calling the link, the UE pools it learns) and a wire per core node
+ * and EasyIMS node. null for a single EasyIMS.
+ */
+export function imsPairModel(l: IMSLinkLike, nodes: IMSNodeLike[], c: { tone: Tone; seconds: number | null }, nowMs: number): IMSPairModel | null {
+  const p = l.pair;
+  if (!p || p.nodes.length < 2) return null;
+  const ims = [...p.nodes].sort((x, y) => x.id.localeCompare(y.id));
+  const wires: IMSPairWire[] = [];
+  for (const n of nodes) for (const i of ims) wires.push(pairWire(n, i));
+  const cards = ims.map((i): IMSPairCard => {
+    const calling = p.node === i.id;
+    const from = wires.filter((w) => w.ims === i.id && w.announcing);
+    const rows: IMSPairCard["rows"] = [
+      { k: "BGP /32", v: i.bgp_address || "—", mono: !!i.bgp_address },
+      { k: "MGMT", v: i.management || "—", mono: !!i.management },
+      { k: "Version", v: i.version || "—", mono: !!i.version },
+      calling
+        ? { k: "Core Link", v: c.seconds === null ? "Never Called" : `Calling: ${ageText(l.last_contact_at, nowMs).replace(/ ago$/, " Ago")}`, tone: c.tone }
+        : { k: "Core Link", v: "Not Calling", tone: i.role === "active" ? ("warn" as Tone) : undefined },
+      {
+        k: "UE Pools",
+        v: from.length === 0 ? "None Learned" : from.map((w) => `${w.sent} From ${nodeName(w.node)}`).join(", "),
+        tone: from.length === 1 ? undefined : from.length === 0 ? "warn" : "err",
+      },
+    ];
+    return { id: i.id, title: `EasyIMS ${i.id.toUpperCase()}`, hostname: i.hostname || "", role: i.role || "", calling, rows };
+  });
+  return { cards, wires, link: imsPairLink(p.health) };
+}
+
+/** imsPairLink words the EasyIMS pair's link and replication; null when EasyIMS sent nothing about them. */
+export function imsPairLink(h: IMSPairHealthLike | null | undefined): IMSPairLinkModel | null {
+  if (!h) return null;
+  const linkDown = h.link_up === false || h.heartbeat_up === false;
+  const linkKnown = h.link_up != null || h.heartbeat_up != null;
+  const lines: string[] = [];
+  if (h.replication_ok != null || h.replication_lag_seconds != null || h.replication_from) {
+    // Drawn A left, B right: the arrow points from the source to the copy.
+    const dir = h.replication_from === "a" ? "A -> B" : h.replication_from === "b" ? "A <- B" : "";
+    const lag = h.replication_lag_seconds;
+    const state = h.replication_ok === false ? (lag != null && lag > 0 ? `${durationText(lag)} Behind` : "Not Following") : lag != null && lag >= 1 ? `${durationText(lag)} Apart` : "In Step";
+    lines.push(`Replication: ${dir ? `${dir} ` : ""}(${state})`);
+  }
+  const tone: Tone = linkDown || h.replication_ok === false ? "err" : linkKnown || h.replication_ok ? "ok" : "neutral";
+  return { tone, dashed: linkDown, title: `IMS Pair Link: ${linkKnown ? (linkDown ? "Down" : "Up") : "Unknown"}`, lines };
+}
+
+/**
+ * imsPairWarnings: the active core node's session with the active EasyIMS
+ * node down (the IMS has no route to the UE pools); with the standby EasyIMS
+ * node down (it would have none after an IMS takeover); up but announcing
+ * nothing; and the EasyIMS pair's own link or replication broken.
+ */
+export function imsPairWarnings(m: IMSPairModel, activeCore: string | undefined): { tone: Tone; text: string }[] {
+  const out: { tone: Tone; text: string }[] = [];
+  for (const w of m.wires) {
+    if (w.node !== activeCore) continue;
+    const card = m.cards.find((c) => c.id === w.ims);
+    const imsRole = card?.role === "active" ? "active" : card?.role === "standby" ? "standby" : "";
+    const who = `${imsName(w.ims)}${imsRole ? ` (${imsRole})` : ""}`;
+    if (!w.up && w.tone === "err")
+      out.push({
+        tone: imsRole === "standby" ? "warn" : "err",
+        text:
+          imsRole === "standby"
+            ? `The BGP session from the active ${nodeName(w.node)} to ${who} is down: after an IMS takeover it would have no route to the UE pools`
+            : `The BGP session from the active ${nodeName(w.node)} to ${who} is down: the UE pools are not announced to it`,
+      });
+    else if (w.tone === "neutral") out.push({ tone: "warn", text: `The active ${nodeName(w.node)}'s session with ${who} cannot be read: ${w.line2}` });
+    else if (w.up && !w.announcing) out.push({ tone: "warn", text: `The active ${nodeName(w.node)}'s session with ${who} is up but it announces no UE pools` });
+  }
+  if (m.link && m.link.tone === "err") out.push({ tone: "err", text: `The EasyIMS pair reports a problem: ${[m.link.title, ...m.link.lines].join(", ")}` });
+  return out;
 }
 
 /** imsCard fills the EasyIMS card of the drawing: its addresses, version and contact. */

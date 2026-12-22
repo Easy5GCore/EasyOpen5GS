@@ -206,6 +206,9 @@ type HAIMSNode struct {
 	Session  *HAIMSSession `json:"session,omitempty" required:"false" doc:"Absent when the node has no BGP neighbor for EasyIMS (or did not report)"`
 	// Interfaces are the node's interface names, for the pair drawing.
 	Interfaces *HANodeInterfaces `json:"interfaces,omitempty" required:"false" doc:"The node's interface names by role, as it reported them"`
+	// Peers are the node's sessions with each EasyIMS node when EasyIMS is
+	// itself a pair.
+	Peers []HAIMSPeerSession `json:"peers,omitempty" required:"false" doc:"When EasyIMS is a pair: this node's session with each EasyIMS node, a first"`
 }
 
 // HAIMSLink is the paired EasyIMS.
@@ -222,6 +225,7 @@ type HAIMSLink struct {
 	BGPAS           uint32     `json:"bgp_as,omitempty" required:"false"`
 	BGPSource       string     `json:"bgp_source,omitempty" required:"false" enum:",link,heartbeat,plan" doc:"Where bgp_address comes from: link (the IMS manifest the link carries), heartbeat (an address EasyIMS reported that matches a neighbor of the core plan) or plan (the only BGP neighbor of the core plan)"`
 	BGPCandidates   []string   `json:"bgp_candidates,omitempty" required:"false" doc:"When bgp_address is empty because several BGP neighbors of the core plan could be EasyIMS: their addresses"`
+	Pair            *HAIMSPair `json:"pair,omitempty" required:"false" doc:"EasyIMS's own high-availability pair, as its last heartbeat reported it (absent for a single EasyIMS node)"`
 }
 
 // HAIMSBody is GET /ha/ims.
@@ -246,7 +250,7 @@ func sessionOf(r HAIMSReport, address string) *HAIMSSession {
 }
 
 // nodeView turns a report (or the reason there is none) into a node's view.
-func nodeView(node string, local bool, r *HAIMSReport, why error, address string) HAIMSNode {
+func nodeView(node string, local bool, r *HAIMSReport, why error, address string, pair *HAIMSPair) HAIMSNode {
 	v := HAIMSNode{Node: node, Local: local}
 	if r != nil && why == nil {
 		v.Interfaces = r.Interfaces
@@ -261,6 +265,9 @@ func nodeView(node string, local bool, r *HAIMSReport, why error, address string
 	default:
 		v.Reported, v.At = true, &r.At
 		v.Session = sessionOf(*r, address)
+		if pair != nil {
+			v.Peers = peerSessions(*r, pair)
+		}
 		if v.Session == nil {
 			v.Detail = "this node has no BGP neighbor for EasyIMS"
 		}
@@ -347,6 +354,7 @@ func linkOf(l *link.Link, site *core.Site) *HAIMSLink {
 		LastContactAt: l.LastContactAt, LastContactNode: l.LastContactNode, LastContactFrom: l.LastContactFrom}
 	f := findIMSBGP(l, site)
 	out.BGPAddress, out.BGPAS, out.BGPSource, out.BGPCandidates = f.Address, f.AS, f.Source, f.Candidates
+	out.Pair = imsPairOf(l)
 	return out
 }
 
@@ -375,8 +383,9 @@ func (s *Server) imsBody(ctx context.Context) HAIMSBody {
 	peer, perr := s.d.Endpoints.PeerReport(ctx)
 	self := string(mode.Node.ID)
 	a := ""
+	var pair *HAIMSPair
 	if out.Link != nil {
-		a = out.Link.BGPAddress
+		a, pair = out.Link.BGPAddress, out.Link.Pair
 	}
 	noAddr := ""
 	if !out.Linked {
@@ -384,9 +393,9 @@ func (s *Server) imsBody(ctx context.Context) HAIMSBody {
 	} else if a == "" && len(out.Link.BGPCandidates) > 1 {
 		noAddr = "several BGP neighbors in the core plan could be EasyIMS (" + strings.Join(out.Link.BGPCandidates, ", ") + "): none is picked"
 	}
-	views := []HAIMSNode{nodeView(self, true, &local, lerr, a), nodeView(string(mode.Node.Peer.ID), false, &peer, perr, a)}
+	views := []HAIMSNode{nodeView(self, true, &local, lerr, a, pair), nodeView(string(mode.Node.Peer.ID), false, &peer, perr, a, pair)}
 	if perr != nil {
-		views[1] = nodeView(string(mode.Node.Peer.ID), false, nil, perr, a)
+		views[1] = nodeView(string(mode.Node.Peer.ID), false, nil, perr, a, pair)
 	}
 	slices.SortFunc(views, func(x, y HAIMSNode) int {
 		switch {

@@ -7806,6 +7806,8 @@ export interface components {
             last_contact_node?: "" | "a" | "b";
             /** @description EasyIMS's name (its host name) */
             name: string;
+            /** @description EasyIMS's own high-availability pair, as its last heartbeat reported it (absent for a single EasyIMS node) */
+            pair?: components["schemas"]["HAIMSPair"];
             /** Format: date-time */
             paired_at: string;
             ui_url?: string;
@@ -7824,9 +7826,67 @@ export interface components {
             local: boolean;
             /** @enum {string} */
             node: "a" | "b";
+            /** @description When EasyIMS is a pair: this node's session with each EasyIMS node, a first */
+            peers?: components["schemas"]["HAIMSPeerSession"][];
             /** @description False when the node could not be asked or could not read FRR: session is then absent and detail says why */
             reported: boolean;
             /** @description Absent when the node has no BGP neighbor for EasyIMS (or did not report) */
+            session?: components["schemas"]["HAIMSSession"];
+        };
+        HAIMSPair: {
+            /**
+             * Format: date-time
+             * @description When that heartbeat arrived
+             */
+            at?: string;
+            health?: components["schemas"]["HAIMSPairHealth"];
+            /**
+             * @description The EasyIMS node that sent the last heartbeat (the one calling the link)
+             * @enum {string}
+             */
+            node: "a" | "b";
+            /** @description Both EasyIMS nodes, a first */
+            nodes: components["schemas"]["HAIMSPairNode"][];
+        };
+        HAIMSPairHealth: {
+            /** @description The EasyIMS nodes hear each other */
+            heartbeat_up?: boolean;
+            /** @description The EasyIMS pair link (WireGuard) is up */
+            link_up?: boolean;
+            /**
+             * @description The EasyIMS node the data is copied from
+             * @enum {string}
+             */
+            replication_from?: "" | "a" | "b";
+            /** Format: double */
+            replication_lag_seconds?: number;
+            /** @description The standby's databases follow the active's */
+            replication_ok?: boolean;
+        };
+        HAIMSPairNode: {
+            /** @description The node's own BGP loopback: the neighbor the core nodes peer with */
+            bgp_address?: string;
+            hostname?: string;
+            /**
+             * @description The EasyIMS node: a or b
+             * @enum {string}
+             */
+            id: "a" | "b";
+            /** @description The node's management address */
+            management?: string;
+            /** @description active, standby, fault or another role word EasyIMS uses; empty when unknown */
+            role?: string;
+            version?: string;
+        };
+        HAIMSPeerSession: {
+            /** @description That node's BGP loopback */
+            address: string;
+            /**
+             * @description The EasyIMS node
+             * @enum {string}
+             */
+            ims: "a" | "b";
+            /** @description Absent when this core node has no BGP neighbor for that address */
             session?: components["schemas"]["HAIMSSession"];
         };
         HAIMSReportSigned: {

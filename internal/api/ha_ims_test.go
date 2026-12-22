@@ -38,7 +38,7 @@ func TestLocalReportAndSession(t *testing.T) {
 	if err != nil || r.Error != "bgpd is not running" || len(r.Neighbors) != 0 {
 		t.Errorf("unreadable: %+v %v", r, err)
 	}
-	if v := nodeView("a", true, &r, nil, "203.0.113.5"); v.Reported || v.Session != nil || v.Detail == "" {
+	if v := nodeView("a", true, &r, nil, "203.0.113.5", nil); v.Reported || v.Session != nil || v.Detail == "" {
 		t.Errorf("view of an unreadable node %+v", v)
 	}
 	// A single node has no report.
@@ -97,7 +97,7 @@ func TestPeerReport(t *testing.T) {
 	if _, err := e.PeerReport(context.Background()); err == nil {
 		t.Error("unreachable peer: no error")
 	}
-	if v := nodeView("b", false, nil, errors.New("connection refused"), "203.0.113.5"); v.Reported || v.Detail == "" {
+	if v := nodeView("b", false, nil, errors.New("connection refused"), "203.0.113.5", nil); v.Reported || v.Detail == "" {
 		t.Errorf("view of an unreachable peer %+v", v)
 	}
 }
@@ -188,10 +188,10 @@ func TestNodeInterfaces(t *testing.T) {
 	}
 	// The view carries a report's interfaces, not a failed one's.
 	r := &HAIMSReport{Node: "a", Interfaces: &want}
-	if v := nodeView("a", true, r, nil, ""); v.Interfaces == nil || v.Interfaces.Link != "ha0" {
+	if v := nodeView("a", true, r, nil, "", nil); v.Interfaces == nil || v.Interfaces.Link != "ha0" {
 		t.Errorf("view interfaces: %+v", v.Interfaces)
 	}
-	if v := nodeView("b", false, r, errors.New("timeout"), ""); v.Interfaces != nil {
+	if v := nodeView("b", false, r, errors.New("timeout"), "", nil); v.Interfaces != nil {
 		t.Errorf("unreachable node kept interfaces: %+v", v.Interfaces)
 	}
 }

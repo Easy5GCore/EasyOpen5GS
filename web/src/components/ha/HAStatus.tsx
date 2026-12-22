@@ -23,7 +23,7 @@ import {
   type HAStatusLike,
   type Tone,
 } from "@/lib/ha";
-import { alertHelp, fieldHelp, imsModel, nodeName, nodeRoles, takeoverView, transitInfo, type IMSBodyLike, type IMSModel } from "@/lib/hapage";
+import { alertHelp, fieldHelp, imsModel, imsName, nodeName, nodeRoles, takeoverView, transitInfo, type IMSBodyLike, type IMSModel } from "@/lib/hapage";
 
 export type HAStatusBody = Schemas["HAStatusBody"];
 
@@ -118,8 +118,34 @@ export function ImsCard({ m }: { m: IMSModel }) {
             ["Link", mono(m.linkId), "ims.link"],
             ["Paired", fmtTime(m.paired), "ims.link"],
             ["Last contact", <Badge tone={m.contact.tone}>{m.contact.text}</Badge>, "ims.contact"],
-            ...(m.bgp ? ([["EasyIMS BGP", mono(m.bgp), "ims.session"]] as Row[]) : []),
-            ...m.wires.map(
+            ...(m.bgp && !m.pair ? ([["EasyIMS BGP", mono(m.bgp), "ims.session"]] as Row[]) : []),
+            ...(m.pair
+              ? m.pair.cards.map(
+                  (c): Row => [
+                    c.title,
+                    <span key={c.id} className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <Badge tone={roleView(c.role).tone}>{roleView(c.role).word}</Badge>
+                      {c.hostname && <span className="font-mono">{c.hostname}</span>}
+                      <span className="text-fg-muted">{c.rows.map((r) => `${r.k}: ${r.v}`).join(", ")}</span>
+                    </span>,
+                    "ims.pair",
+                  ],
+                )
+              : []),
+            ...(m.pair?.link ? ([["EasyIMS pair link", <Badge tone={m.pair.link.tone}>{[m.pair.link.title.replace(/^IMS Pair Link: /, ""), ...m.pair.link.lines].join(", ")}</Badge>, "ims.pair"]] as Row[]) : []),
+            ...(m.pair
+              ? m.pair.wires.map(
+                  (w): Row => [
+                    `${nodeName(w.node)} to ${imsName(w.ims)}`,
+                    <span key={`${w.node}${w.ims}`} className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <Badge tone={w.tone}>{w.line1}</Badge>
+                      <span className="text-fg-muted">{w.line2}</span>
+                    </span>,
+                    w.announcing ? "ims.announcing" : "ims.session",
+                  ],
+                )
+              : []),
+            ...(m.pair ? [] : m.wires).map(
               (w): Row => [
                 `Session to ${nodeName(w.node)}`,
                 <span key={w.node} className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">

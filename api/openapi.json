@@ -7849,6 +7849,10 @@
             "description": "EasyIMS's name (its host name)",
             "type": "string"
           },
+          "pair": {
+            "$ref": "#/components/schemas/HAIMSPair",
+            "description": "EasyIMS's own high-availability pair, as its last heartbeat reported it (absent for a single EasyIMS node)"
+          },
           "paired_at": {
             "format": "date-time",
             "type": "string"
@@ -7893,6 +7897,13 @@
             ],
             "type": "string"
           },
+          "peers": {
+            "description": "When EasyIMS is a pair: this node's session with each EasyIMS node, a first",
+            "items": {
+              "$ref": "#/components/schemas/HAIMSPeerSession"
+            },
+            "type": "array"
+          },
           "reported": {
             "description": "False when the node could not be asked or could not read FRR: session is then absent and detail says why",
             "type": "boolean"
@@ -7906,6 +7917,131 @@
           "node",
           "local",
           "reported"
+        ],
+        "type": "object"
+      },
+      "HAIMSPair": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "description": "When that heartbeat arrived",
+            "format": "date-time",
+            "type": "string"
+          },
+          "health": {
+            "$ref": "#/components/schemas/HAIMSPairHealth"
+          },
+          "node": {
+            "description": "The EasyIMS node that sent the last heartbeat (the one calling the link)",
+            "enum": [
+              "a",
+              "b"
+            ],
+            "type": "string"
+          },
+          "nodes": {
+            "description": "Both EasyIMS nodes, a first",
+            "items": {
+              "$ref": "#/components/schemas/HAIMSPairNode"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "node",
+          "nodes"
+        ],
+        "type": "object"
+      },
+      "HAIMSPairHealth": {
+        "additionalProperties": false,
+        "properties": {
+          "heartbeat_up": {
+            "description": "The EasyIMS nodes hear each other",
+            "type": "boolean"
+          },
+          "link_up": {
+            "description": "The EasyIMS pair link (WireGuard) is up",
+            "type": "boolean"
+          },
+          "replication_from": {
+            "description": "The EasyIMS node the data is copied from",
+            "enum": [
+              "",
+              "a",
+              "b"
+            ],
+            "type": "string"
+          },
+          "replication_lag_seconds": {
+            "format": "double",
+            "type": "number"
+          },
+          "replication_ok": {
+            "description": "The standby's databases follow the active's",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "HAIMSPairNode": {
+        "additionalProperties": false,
+        "properties": {
+          "bgp_address": {
+            "description": "The node's own BGP loopback: the neighbor the core nodes peer with",
+            "type": "string"
+          },
+          "hostname": {
+            "type": "string"
+          },
+          "id": {
+            "description": "The EasyIMS node: a or b",
+            "enum": [
+              "a",
+              "b"
+            ],
+            "type": "string"
+          },
+          "management": {
+            "description": "The node's management address",
+            "type": "string"
+          },
+          "role": {
+            "description": "active, standby, fault or another role word EasyIMS uses; empty when unknown",
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "HAIMSPeerSession": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "description": "That node's BGP loopback",
+            "type": "string"
+          },
+          "ims": {
+            "description": "The EasyIMS node",
+            "enum": [
+              "a",
+              "b"
+            ],
+            "type": "string"
+          },
+          "session": {
+            "$ref": "#/components/schemas/HAIMSSession",
+            "description": "Absent when this core node has no BGP neighbor for that address"
+          }
+        },
+        "required": [
+          "ims",
+          "address"
         ],
         "type": "object"
       },

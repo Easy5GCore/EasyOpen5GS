@@ -241,3 +241,56 @@ func TestIPInfoNoSeparatorDot(t *testing.T) {
 		t.Fatal("the owner bans the middle dot separator")
 	}
 }
+
+func TestIPInfoIMSPair(t *testing.T) {
+	in := ipInfoFixture(t)
+	in.IMS.Link.Pair = &HAIMSPair{Node: "a", Nodes: []HAIMSPairNode{
+		{ID: "a", Hostname: "ims-a", Role: "active", Management: "192.0.2.50", BGPAddress: "198.51.100.77"},
+		{ID: "b", Hostname: "ims-b", Role: "standby", Management: "192.0.2.51", BGPAddress: "198.51.100.78"}}}
+	// Both core nodes peer with both EasyIMS nodes.
+	in.Model.Routing.BGP.Neighbors = append(in.Model.Routing.BGP.Neighbors, network.Neighbor{Address: "198.51.100.78", RemoteASN: 65010, Multihop: 2})
+	in.Routing.BGP.Neighbors = append(in.Routing.BGP.Neighbors, network.BGPNeighbor{Address: "198.51.100.78", RemoteAS: 65010, State: "Established", Sent: 3})
+	in.Peer.Routing.BGP.Neighbors = append(in.Peer.Routing.BGP.Neighbors, network.BGPNeighbor{Address: "198.51.100.78", RemoteAS: 65010, State: "Active"})
+	b := ipInfoAssemble(in)
+
+	var ims []IPInfoGroup
+	for _, g := range b.Groups {
+		if g.Kind == "ims" {
+			ims = append(ims, g)
+		}
+	}
+	if len(ims) != 2 || ims[0].Title != "EasyIMS A" || ims[1].Title != "EasyIMS B" || ims[0].Role != "active" || ims[1].Role != "standby" || ims[1].Hostname != "ims-b" {
+		t.Fatalf("EasyIMS groups: %+v", ims)
+	}
+	if r := findRow(ims[1], "198.51.100.78/32"); r == nil || !strings.Contains(r.Purpose, "both core nodes peer with it") {
+		t.Fatalf("EasyIMS B loopback: %+v", r)
+	}
+	if r := findRow(ims[0], "192.0.2.50"); r == nil || !strings.Contains(r.Purpose, "it calls the core's link API from here (") {
+		t.Fatalf("EasyIMS A management: %+v", r)
+	}
+	if r := findRow(ims[1], "192.0.2.51"); r == nil || !strings.Contains(r.Purpose, "once it is the active EasyIMS node") {
+		t.Fatalf("EasyIMS B management: %+v", r)
+	}
+
+	var bgp []string
+	by := map[string]IPInfoLink{}
+	for _, l := range b.Links {
+		if l.Kind == "bgp" {
+			bgp = append(bgp, l.FromHost+"->"+l.ToHost+":"+l.State)
+			by[l.FromHost+l.ToHost] = l
+		}
+	}
+	want := "Node A->EasyIMS A:Established|Node A->EasyIMS B:Active|Node B->EasyIMS A:Established|Node B->EasyIMS B:Established"
+	if got := strings.Join(bgp, "|"); got != want {
+		t.Fatalf("bgp links:\n got %s\nwant %s", got, want)
+	}
+	if l := by["Node BEasyIMS B"]; l.Purpose != "Advertises the UE pools (10.45.0.0/24) to EasyIMS B (standby) so it already holds them when it takes over the IMS." {
+		t.Errorf("active to the standby EasyIMS: %q", l.Purpose)
+	}
+	if l := by["Node BEasyIMS A"]; l.Purpose != "Advertises the UE pools (10.45.0.0/24) so EasyIMS A (active) reaches the phones without NAT." {
+		t.Errorf("active to the active EasyIMS: %q", l.Purpose)
+	}
+	if l := by["Node AEasyIMS B"]; !strings.HasPrefix(l.Purpose, "Standby: session kept up") || l.Tone != "warn" {
+		t.Errorf("standby to EasyIMS B: %+v", l)
+	}
+}

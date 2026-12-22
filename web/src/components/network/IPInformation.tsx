@@ -102,7 +102,7 @@ export function IPInformation() {
 }
 
 function GroupCard({ g }: { g: IPGroup }) {
-  const role = g.kind === "host" ? roleBadge(g.role) : null;
+  const role = g.kind === "host" || (g.kind === "ims" && g.role) ? roleBadge(g.role) : null;
   return (
     <Card className="overflow-hidden">
       <CardHeader
