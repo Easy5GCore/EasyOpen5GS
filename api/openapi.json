@@ -34656,7 +34656,9 @@
         "summary": "The pair's HA diagram inputs, for EasyIMS's HA page",
         "tags": [
           "link"
-        ]
+        ],
+        "x-permission": "",
+        "x-permission-conditional": "ha.read link.peer"
       }
     },
     "/link/heartbeat": {

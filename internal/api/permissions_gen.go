@@ -123,6 +123,7 @@ var operationAuth = map[string]opAuth{
 	"getLastRestore":               {Permissions: []string{"backup.full"}},
 	"getLink":                      {Permissions: []string{"config.read"}},
 	"getLinkChange":                {Conditional: []string{"config.read", "link.peer"}},
+	"getLinkHA":                    {Conditional: []string{"ha.read", "link.peer"}},
 	"getLinkIMS":                   {Conditional: []string{"config.read", "link.peer"}},
 	"getLinkManifest":              {Conditional: []string{"config.read", "link.peer"}},
 	"getLinkStatus":                {Conditional: []string{"config.read", "link.peer"}},
