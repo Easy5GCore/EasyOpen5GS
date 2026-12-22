@@ -2040,6 +2040,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/ha/node-report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * This node's own live interfaces and routing, signed for its peer (public)
+         * @description Needs no sign-in; the standby serves it too. Every interface with its addresses and the OSPF, BGP and BFD state this node's FRR reports, with a MAC under a key both nodes derive from the pair key. The other node reads it for the Network page's IP Information tab. A single node answers 404 ha.not_paired.
+         */
+        get: operations["getHANodeReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/ha/operation": {
         parameters: {
             query?: never;
@@ -3511,7 +3531,7 @@ export interface paths {
         };
         /**
          * Every IP address in use in the cluster and every routing link between its hosts
-         * @description The IP Information tab: the addresses by host (management, transit, BGP loopback, pair link, NF metrics), the floating service addresses by function with the UE pools, and the linked EasyIMS, each with what it is for; then the OSPF adjacencies, BGP sessions, the pair link and the management heartbeat. The answering node's addresses are live; the other node's come from the pair's identity. Needs network.read.
+         * @description The IP Information tab: the addresses by host (management, transit, BGP loopback, pair link, NF metrics), the floating service addresses by function with the UE pools, and the linked EasyIMS, each with what it is for; then the OSPF adjacencies, BGP sessions, the pair link and the management heartbeat. Both nodes are read live (the other node through its signed node report); only when it cannot be reached are its addresses shown from the pair's identity. Needs network.read.
          */
         get: operations["getNetworkAddresses"];
         put?: never;
@@ -7914,6 +7934,18 @@ export interface components {
             /** @description The L3 transit interface to the upstream router (OSPF) */
             transit?: string;
         };
+        HANodeReportSigned: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/HANodeReportSigned.json
+             */
+            readonly $schema?: string;
+            /** @description HMAC-SHA256 over the report's bytes with a key derived from the pair key (hex) */
+            mac: string;
+            /** @description The node's report (JSON) */
+            report: unknown;
+        };
         HAOffer: {
             /**
              * Format: uri
@@ -8637,7 +8669,7 @@ export interface components {
             from_address: string;
             from_host: string;
             /** @enum {string} */
-            kind: "pair" | "heartbeat" | "ospf" | "bgp" | "bfd";
+            kind: "pair" | "heartbeat" | "ospf" | "bgp";
             /** @description OSPF, BGP, WireGuard, Heartbeat, BFD */
             protocol: string;
             purpose: string;
@@ -18771,6 +18803,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HAStatusBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getHANodeReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HANodeReportSigned"];
                 };
             };
             /** @description Error */

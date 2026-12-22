@@ -41,7 +41,14 @@ func ipInfoFixture(t *testing.T) ipInfoInput {
 		Peer: ha.PeerView{Node: "a", Role: "standby", Attached: true, Upstream: "203.0.113.1", SeenLink: now.Add(-time.Second), SeenMgmt: now.Add(-10 * time.Second)}}
 	st.Routing.Upstream = "203.0.113.1"
 	m := network.Model{Routing: &network.Routing{BGP: &network.BGP{ASN: 65030, Neighbors: []network.Neighbor{{Address: "198.51.100.77", RemoteASN: 65010, Multihop: 2, BFD: true}}}}}
-	return ipInfoInput{Now: now, Site: &site, Node: node, HA: st, Model: m,
+	peerRep := &HANodeReport{Node: "a", At: now, Host: &agentapi.HANode{TransitInterface: "ens19"},
+		Links: []agentapi.NetLink{nl("lo", "127.0.0.1/8"), nl("eth0", "192.0.2.21/24"), nl("ens19", "198.51.100.221/24"), nl("ha0", "198.51.100.241/32"), nl("dummy-bgp", "198.51.100.240/32")},
+		Routing: &network.RoutingStatus{
+			OSPF: &network.OSPFStatus{
+				Neighbors:  []network.OSPFNeighbor{{RouterID: "203.0.113.1", Interface: "ens19", Address: "198.51.100.1", State: "Full", Role: "DR"}, {RouterID: "198.51.100.222", Interface: "ens19", Address: "198.51.100.222", State: "2-Way", Role: "DROther"}},
+				Interfaces: []network.OSPFInterface{{Name: "ens19", Area: "0.0.0.0", State: "DROther"}}},
+			BGP: &network.BGPStatus{Neighbors: []network.BGPNeighbor{{Address: "198.51.100.77", RemoteAS: 65010, State: "Established", Sent: 0}}}}}
+	return ipInfoInput{Now: now, Site: &site, Node: node, HA: st, Model: m, Peer: peerRep,
 		Links: []agentapi.NetLink{nl("lo", "127.0.0.1/8"), nl("eth0", "192.0.2.22/24", "fe80::1/64"), nl("ens19", "198.51.100.222/24"), nl("ha0", "198.51.100.231/32"),
 			nl("dummy-bgp", "198.51.100.230/32"), nl("dummy-amf", "198.51.100.2/32"), nl("ogstun", "10.45.0.1/24")},
 		Pools: []network.CorePool{{DNN: "internet", Subnet: "10.45.0.0/24", Gateway: "10.45.0.1", Interface: "ogstun", NAT: true, Announced: true}},
@@ -90,9 +97,18 @@ func TestIPInfoPairGroups(t *testing.T) {
 	if r := findRow(bb, "192.0.2.22/24"); r == nil || r.Interface != "eth0" || r.Source != srcLive {
 		t.Fatalf("node b management: %+v", r)
 	}
-	// Node A comes from the identity.
-	if r := findRow(a, "192.0.2.21"); r == nil || r.Source != srcIdentity {
+	// Node A is read live from its own report: prefix and interface included.
+	if r := findRow(a, "192.0.2.21/24"); r == nil || r.Source != srcLive || r.Interface != "eth0" {
 		t.Fatalf("node a management: %+v", r)
+	}
+	for _, g := range b.Groups {
+		for _, sec := range g.Sections {
+			for _, r := range sec.Rows {
+				if r.Interface == "Not Reported" || r.Source == srcIdentity {
+					t.Fatalf("a reachable peer leaves no identity row: %+v", r)
+				}
+			}
+		}
 	}
 	if r := findRow(a, "198.51.100.241/32"); r == nil || r.Interface != "ha0" || !strings.Contains(r.Purpose, "Pair link") {
 		t.Fatalf("node a link: %+v", r)
@@ -132,47 +148,76 @@ func TestIPInfoPairGroups(t *testing.T) {
 
 func TestIPInfoLinks(t *testing.T) {
 	b := ipInfoAssemble(ipInfoFixture(t))
-	by := map[string][]IPInfoLink{}
+	var kinds []string
 	for _, l := range b.Links {
-		by[l.Kind] = append(by[l.Kind], l)
+		kinds = append(kinds, l.Kind+":"+l.FromHost+"->"+l.ToHost)
 	}
-	if p := by["pair"]; len(p) != 1 || p[0].FromHost != "Node A" || p[0].ToHost != "Node B" || p[0].State != "Up" || p[0].Tone != "ok" {
-		t.Fatalf("pair: %+v", p)
+	want := "pair:Node A->Node B|heartbeat:Node A->Node B|ospf:Node A->Upstream Router|ospf:Node B->Upstream Router|bgp:Node A->EasyIMS|bgp:Node B->EasyIMS"
+	if got := strings.Join(kinds, "|"); got != want {
+		t.Fatalf("links:\n got %s\nwant %s", got, want)
 	}
-	// The management path was last heard 10 s ago: silent.
-	if h := by["heartbeat"]; len(h) != 1 || h[0].State != "Silent" || h[0].Tone != "bad" {
-		t.Fatalf("heartbeat: %+v", h)
+	by := map[string]IPInfoLink{}
+	for _, l := range b.Links {
+		by[l.Kind+l.FromHost] = l
 	}
-	var upstream, peerAdj, peerUp int
-	for _, l := range by["ospf"] {
-		switch {
-		case l.ToHost == "Upstream Router" && l.FromHost == "Node B":
-			upstream++
-			if l.State != "Full" || !strings.Contains(l.Detail, "Neighbor Role: DR") || !strings.Contains(l.Detail, "Area: 0.0.0.0") {
-				t.Fatalf("upstream: %+v", l)
-			}
-		case l.ToHost == "Node A":
-			peerAdj++
-			if l.Tone != "ok" {
-				t.Fatalf("2-Way DROther must be ok: %+v", l)
-			}
-		case l.FromHost == "Node A" && l.ToHost == "Upstream Router":
-			peerUp++
-			if l.State != "Attached" || l.Source != srcHeartbeat {
-				t.Fatalf("peer upstream: %+v", l)
-			}
+	if l := by["pairNode A"]; l.State != "Up" || l.Tone != "ok" || !strings.Contains(l.Purpose, "MariaDB and MongoDB replication") {
+		t.Fatalf("pair: %+v", l)
+	}
+	// The management path was last heard 10 s ago.
+	if l := by["heartbeatNode A"]; l.State != "Silent" || l.Tone != "bad" || !strings.Contains(l.Detail, "eth0") {
+		t.Fatalf("heartbeat: %+v", l)
+	}
+	if l := by["ospfNode B"]; l.State != "Full" || l.ToAddress != "198.51.100.1" || !strings.Contains(l.Detail, "Area: 0.0.0.0") ||
+		!strings.HasPrefix(l.Purpose, "Active: advertises its 1 service /32, its node /32 and BGP loopback (198.51.100.230/32)") {
+		t.Fatalf("node b ospf: %+v", l)
+	}
+	if l := by["ospfNode A"]; l.Source != srcRouting || !strings.HasPrefix(l.Purpose, "Standby: advertises only its node /32") {
+		t.Fatalf("node a ospf (from its own report): %+v", l)
+	}
+	if l := by["bgpNode B"]; l.Detail != "AS: 65030 to 65010; Multihop: 2" || l.Announces != "3 prefixes sent, 0 prefixes received" ||
+		l.Purpose != "Advertises the UE pools (10.45.0.0/24) so EasyIMS reaches the phones without NAT." {
+		t.Fatalf("node b bgp: %+v", l)
+	}
+	if l := by["bgpNode A"]; !strings.HasPrefix(l.Purpose, "Standby: session kept up, advertising nothing until failover") {
+		t.Fatalf("node a bgp: %+v", l)
+	}
+}
+
+func TestIPInfoBystandersAreNotListed(t *testing.T) {
+	in := ipInfoFixture(t)
+	in.Routing.OSPF.Neighbors = append(in.Routing.OSPF.Neighbors,
+		network.OSPFNeighbor{RouterID: "192.0.2.77", Interface: "ens19", Address: "192.0.2.77", State: "2-Way", Role: "DROther"},
+		network.OSPFNeighbor{RouterID: "192.0.2.78", Interface: "ens19", Address: "192.0.2.78", State: "2-Way", Role: "DROther"})
+	b := ipInfoAssemble(in)
+	for _, l := range b.Links {
+		if strings.Contains(l.ToAddress, "192.0.2.7") || strings.Contains(l.ToHost, "Other") || strings.Contains(l.Purpose, "full adjacency") {
+			t.Fatalf("a LAN bystander is listed: %+v", l)
 		}
 	}
-	if upstream != 1 || peerAdj != 1 || peerUp != 1 {
-		t.Fatalf("ospf rows: %d %d %d in %+v", upstream, peerAdj, peerUp, by["ospf"])
+	if len(b.Links) != 6 {
+		t.Fatalf("a pair has exactly 6 links, got %d", len(b.Links))
 	}
-	bgp := by["bgp"]
-	if len(bgp) != 2 {
-		t.Fatalf("bgp: %+v", bgp)
+}
+
+func TestIPInfoPeerUnreachable(t *testing.T) {
+	in := ipInfoFixture(t)
+	in.Peer, in.PeerErr = nil, "connection refused"
+	b := ipInfoAssemble(in)
+	a := b.Groups[0]
+	if !strings.Contains(a.Note, "Node A Not Reachable: connection refused; Showing the Pair Identity") {
+		t.Fatalf("note: %q", a.Note)
 	}
-	if bgp[0].FromHost != "Node A" || bgp[1].FromHost != "Node B" || bgp[1].Announces != "Sent: 3; Received: 0" ||
-		bgp[1].Detail != "AS: 65030 to 65010; Multihop: 2; BFD: On" || bgp[1].Tone != "ok" {
-		t.Fatalf("bgp rows: %+v", bgp)
+	if r := findRow(a, "192.0.2.21"); r == nil || r.Source != srcIdentity || r.Interface != "Not Reported" {
+		t.Fatalf("identity fallback: %+v", r)
+	}
+	var ospfA *IPInfoLink
+	for i, l := range b.Links {
+		if l.Kind == "ospf" && l.FromHost == "Node A" {
+			ospfA = &b.Links[i]
+		}
+	}
+	if ospfA == nil || ospfA.Source != srcHeartbeat || ospfA.State != "Attached" {
+		t.Fatalf("peer ospf fallback: %+v", ospfA)
 	}
 }
 

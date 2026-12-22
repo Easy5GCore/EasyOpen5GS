@@ -40,11 +40,18 @@ type Endpoints struct {
 	Node func(ctx context.Context) (*agentapi.HANode, error)
 	// FetchReport reads the peer's signed IMS report (tests replace it).
 	FetchReport func(ctx context.Context, base string, key []byte, out any) error
+	// Live reads this node's interfaces and FRR through the agent alone.
+	Live func(ctx context.Context) ([]agentapi.NetLink, *network.RoutingStatus, error)
+	// FetchNodeReport reads the peer's signed node report (tests replace it).
+	FetchNodeReport func(ctx context.Context, base string, key []byte, out any) error
 
 	rmu     sync.Mutex
 	peerRep *HAIMSReport
 	peerErr error
 	peerAt  time.Time
+	nodeRep *HANodeReport
+	nodeErr error
+	nodeAt  time.Time
 
 	mu  sync.Mutex
 	key []byte
@@ -57,6 +64,14 @@ func NewEndpoints(listen string, tls *tlsutil.Store, ha hactl.Control, agent *ag
 		e.Key = agent.HAEndpointKey
 		e.BGP = func(ctx context.Context) ([]network.BGPNeighbor, error) { return network.BGPNeighborsNow(ctx, agent) }
 		e.Node = agent.HANode
+		e.Live = func(ctx context.Context) ([]agentapi.NetLink, *network.RoutingStatus, error) {
+			st, err := agent.NetState(ctx)
+			if err != nil {
+				return nil, nil, err
+			}
+			rs, rerr := network.RoutingNow(ctx, agent)
+			return st.Links, rs, rerr
+		}
 	}
 	e.Peer = &haendpoint.Tracker{Key: e.endpointKey, Peer: e.peerBase}
 	return e

@@ -58,8 +58,8 @@ export function IPInformation() {
             <span>Legend:</span>
             <Badge tone="ok">Active</Badge>
             <Badge tone="accent">Standby</Badge>
-            <Badge tone="neutral">Live: this node reads it</Badge>
-            <Badge tone="neutral">Pair Identity: from node.yaml</Badge>
+            <Badge tone="neutral">Live: Read From The Node</Badge>
+            <Badge tone="neutral">Pair Identity: Only If A Node Is Unreachable</Badge>
           </div>
         </div>
         {d.notes.length > 0 && (
@@ -85,7 +85,7 @@ export function IPInformation() {
         <Card>
           <CardHeader
             title="Routing Links Between Hosts"
-            description="Every OSPF adjacency, BGP session, BFD session and pair path, with its live state and what it is for."
+            description="The pair link, the management heartbeat, each node's OSPF adjacency to the upstream router and its BGP session to EasyIMS, with live state and what each is for."
             actions={
               <div className="flex items-center gap-1.5">
                 <Badge tone="ok">Good: {counts.ok}</Badge>

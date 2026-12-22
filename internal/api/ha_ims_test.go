@@ -195,3 +195,39 @@ func TestNodeInterfaces(t *testing.T) {
 		t.Errorf("unreachable node kept interfaces: %+v", v.Interfaces)
 	}
 }
+
+func TestPeerNodeReport(t *testing.T) {
+	e, key := endpointFixture(t, "0.0.0.0:8443", true)
+	calls := 0
+	rep := HANodeReport{Node: "b", At: time.Now(), Links: []agentapi.NetLink{{Name: "ha0"}}}
+	e.FetchNodeReport = func(_ context.Context, base string, _ []byte, out any) error {
+		calls++
+		*(out.(*HANodeReport)) = rep
+		return nil
+	}
+	if got, err := e.PeerNodeReport(context.Background()); err != nil || got.Node != "b" || len(got.Links) != 1 {
+		t.Fatalf("%+v %v", got, err)
+	}
+	if _, err := e.PeerNodeReport(context.Background()); err != nil || calls != 1 {
+		t.Errorf("the second read within 5 s asked again (%d calls) %v", calls, err)
+	}
+	e.nodeAt = time.Time{}
+	rep.Node = "a"
+	if _, err := e.PeerNodeReport(context.Background()); err == nil {
+		t.Error("the wrong node's report was taken")
+	}
+	// A node's own report is signed: a wrong key does not verify.
+	e.Live = func(context.Context) ([]agentapi.NetLink, *network.RoutingStatus, error) {
+		return []agentapi.NetLink{{Name: "ha0"}}, nil, nil
+	}
+	sr, err := e.SignedNodeReport(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := haendpoint.VerifyReport(key, sr); err != nil {
+		t.Fatal(err)
+	}
+	if err := haendpoint.VerifyReport([]byte("another key"), sr); err == nil {
+		t.Error("a report verified under the wrong key")
+	}
+}

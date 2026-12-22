@@ -76,7 +76,7 @@ type IPInfoGroup struct {
 
 // IPInfoLink is one routing link or session between two hosts.
 type IPInfoLink struct {
-	Kind        string `json:"kind" enum:"pair,heartbeat,ospf,bgp,bfd"`
+	Kind        string `json:"kind" enum:"pair,heartbeat,ospf,bgp"`
 	Protocol    string `json:"protocol" doc:"OSPF, BGP, WireGuard, Heartbeat, BFD"`
 	FromHost    string `json:"from_host"`
 	FromAddress string `json:"from_address"`
@@ -111,6 +111,10 @@ type ipInfoInput struct {
 	Node    *agentapi.HANode       // nil on a single node
 	HA      *ha.Status             // nil when no status is available
 	IMS     *HAIMSBody             // nil when not linked
+	// Peer is the other node's own live report; PeerErr says why there is
+	// none (the pair's identity is then all there is to show of it).
+	Peer    *HANodeReport
+	PeerErr string
 }
 
 // nfTitles and nfRoles describe the functions.
@@ -341,28 +345,23 @@ func metricsSection(in ipInfoInput) IPInfoSection {
 	return sec
 }
 
-// hostNetwork builds one node's own addresses.
-func hostNetwork(in ipInfoInput, id string, self bool) IPInfoSection {
-	n := in.Node
-	ident := n.Peer
-	if self {
-		ident = n.Self
-	}
-	sec := IPInfoSection{Title: "Host Addresses"}
-	if !self {
-		sec.Note = "Taken from the pair's identity: this node's interfaces cannot be read from here"
-	}
+// hostNetwork builds one node's own addresses: live from its interfaces when
+// links are known (this node's, or the peer's own report), else from the
+// pair's identity.
+func hostNetwork(in ipInfoInput, ident agentapi.HAIdentity, links []agentapi.NetLink, live bool, transit, note string) IPInfoSection {
+	sec := IPInfoSection{Title: "Host Addresses", Note: note}
 	src := srcIdentity
-	if self {
+	if live {
 		src = srcLive
 	}
 	add := func(addr, iface, purpose string) {
 		if addr == "" {
 			return
 		}
-		a, found := addr, ""
-		if self {
-			a, found = cidrOn(in.Links, addr)
+		a := addr
+		if live {
+			var found string
+			a, found = cidrOn(links, addr)
 			if iface == "" {
 				iface = found
 			}
@@ -370,20 +369,18 @@ func hostNetwork(in ipInfoInput, id string, self bool) IPInfoSection {
 		sec.Rows = append(sec.Rows, IPInfoRow{Address: a, Interface: iface, Purpose: purpose, Source: src})
 	}
 	mgmtIface := ""
-	if self {
-		_, mgmtIface = cidrOn(in.Links, ident.Management)
-	}
-	if !self {
+	if live {
+		_, mgmtIface = cidrOn(links, ident.Management)
+	} else {
 		mgmtIface = "Not Reported"
 	}
 	add(ident.Management, mgmtIface, "Management: this node's own web UI and API, and the second heartbeat path of the pair")
-	transit := n.TransitInterface
 	add(ident.Transit, transit, "L3 Transit: OSPF adjacency to the upstream router; also this node's OSPF router ID, and the path the pair link's WireGuard packets take")
 	add(withPrefix(ident.Loopback), "dummy-bgp", "BGP loopback (the node's /32): source of its eBGP session to EasyIMS; announced into OSPF")
 	add(withPrefix(ident.Link), "ha0", "Pair link (WireGuard ha0): heartbeats, database replication and file sync between the nodes; never announced")
-	if self {
+	if live {
 		covered := map[string]bool{"lo": true, "dummy-bgp": true, "ha0": true, mgmtIface: true, transit: true}
-		for _, l := range in.Links {
+		for _, l := range links {
 			if covered[l.Name] || core.IsCoreDummy(l.Name) || l.Name == core.TunInterface {
 				continue
 			}
@@ -394,7 +391,7 @@ func hostNetwork(in ipInfoInput, id string, self bool) IPInfoSection {
 				}
 			}
 		}
-		for _, l := range in.Links {
+		for _, l := range links {
 			if l.Name != core.TunInterface {
 				continue
 			}
@@ -451,7 +448,22 @@ func ipInfoAssemble(in ipInfoInput) IPInfoBody {
 			if g.Role == "active" {
 				holder = id
 			}
-			g.Sections = []IPInfoSection{hostNetwork(in, id, isSelf), metricsSection(in)}
+			links, live, transit, note := in.Links, true, in.Node.TransitInterface, ""
+			if !isSelf {
+				switch {
+				case in.Peer != nil:
+					links = in.Peer.Links
+					if in.Peer.Host != nil && in.Peer.Host.TransitInterface != "" {
+						transit = in.Peer.Host.TransitInterface
+					}
+					note = "Read live from " + nodeLetter(id) + "'s own report"
+				default:
+					links, live = nil, false
+					note = nodeLetter(id) + " Not Reachable: " + orDefault(in.PeerErr, "no answer") + "; Showing the Pair Identity"
+					g.Note = note
+				}
+			}
+			g.Sections = []IPInfoSection{hostNetwork(in, ident, links, live, transit, note), metricsSection(in)}
 			out.Groups = append(out.Groups, g)
 		}
 		slices.SortStableFunc(out.Groups, func(x, y IPInfoGroup) int { return strings.Compare(x.Node, y.Node) })
@@ -488,9 +500,12 @@ func ipInfoAssemble(in ipInfoInput) IPInfoBody {
 	}
 	out.Links = ipInfoLinks(in, paired)
 	if paired {
-		out.Notes = append(out.Notes,
-			fmt.Sprintf("Live View: %s's own interfaces are read from this node; the other node's addresses come from the pair's identity (node.yaml) and the shared core plan.", nodeLetter(in.Node.Self.ID)),
-			"Metrics endpoints are the same on both hosts: each node binds its own.")
+		if in.Peer != nil {
+			out.Notes = append(out.Notes, "Both nodes are read live: each node reports its own interfaces and routing.")
+		} else {
+			out.Notes = append(out.Notes, nodeLetter(in.Node.Peer.ID)+" Not Reachable: "+orDefault(in.PeerErr, "no answer")+"; Showing the Pair Identity for it.")
+		}
+		out.Notes = append(out.Notes, "Metrics endpoints are the same on both hosts: each node binds its own.")
 	}
 	return out
 }
@@ -608,216 +623,270 @@ func hbState(in ipInfoInput, seen time.Time) (string, string) {
 	return "Up", "ok"
 }
 
-// ipInfoLinks builds the routing links table.
+// ipNode is one node as the links table sees it.
+type ipNode struct {
+	ID      string
+	Name    string
+	Ident   agentapi.HAIdentity
+	Links   []agentapi.NetLink
+	Routing *network.RoutingStatus
+	Role    string
+	Live    bool
+	Transit string
+}
+
+func (n ipNode) iface(ip string) string {
+	if !n.Live {
+		return ""
+	}
+	_, i := cidrOn(n.Links, ip)
+	return i
+}
+
+func (n ipNode) addr(ip string) string {
+	if !n.Live {
+		return ip
+	}
+	c, _ := cidrOn(n.Links, ip)
+	return c
+}
+
+// announcedPools lists the UE pool prefixes announced over BGP.
+func announcedPools(in ipInfoInput) []string {
+	var out []string
+	for _, p := range in.Pools {
+		if p.Announced {
+			out = append(out, p.Subnet)
+		}
+	}
+	if len(out) == 0 && in.Site != nil {
+		out = core.AnnouncedPools(*in.Site)
+	}
+	return out
+}
+
+// floatingCount counts the service /32s that move with the active node.
+func floatingCount(in ipInfoInput) int {
+	if in.HA != nil && len(in.HA.Routing.Floating) > 0 {
+		return len(in.HA.Routing.Floating)
+	}
+	n := 0
+	for _, l := range in.Links {
+		if core.IsCoreDummy(l.Name) {
+			n++
+		}
+	}
+	return n
+}
+
+func pluralS(n int, one, many string) string {
+	if n == 1 {
+		return fmt.Sprintf("%d %s", n, one)
+	}
+	return fmt.Sprintf("%d %s", n, many)
+}
+
+// ipInfoLinks builds the links between the cluster's hosts: the pair link,
+// the management heartbeat, each node's OSPF adjacency to the upstream router
+// and its BGP session to EasyIMS. Other routers on the LAN are never listed.
 func ipInfoLinks(in ipInfoInput, paired bool) []IPInfoLink {
 	out := []IPInfoLink{}
-	self, peer := "", ""
-	var selfID, peerID string
-	var selfI, peerI agentapi.HAIdentity
-	if paired {
-		selfID, peerID = in.Node.Self.ID, in.Node.Peer.ID
-		selfI, peerI = in.Node.Self, in.Node.Peer
-		self, peer = nodeLetter(selfID), nodeLetter(peerID)
-	} else {
-		self = "This Node"
+	var nodes []ipNode
+	upstream := ""
+	if in.HA != nil {
+		upstream = in.HA.Routing.Upstream
+	}
+	if in.Node != nil && in.Node.UpstreamRID != "" {
+		upstream = in.Node.UpstreamRID
 	}
 	if paired {
-		a, b := selfI, peerI
-		an, bn := self, peer
-		if selfID != "a" {
-			a, b, an, bn = peerI, selfI, peer, self
+		self := in.Node.Self.ID
+		me := ipNode{ID: self, Name: nodeLetter(self), Ident: in.Node.Self, Links: in.Links, Routing: in.Routing, Role: roleOf(in.HA, self, self), Live: true, Transit: in.Node.TransitInterface}
+		pe := ipNode{ID: in.Node.Peer.ID, Name: nodeLetter(in.Node.Peer.ID), Ident: in.Node.Peer, Role: roleOf(in.HA, in.Node.Peer.ID, self), Transit: in.Node.TransitInterface}
+		if in.Peer != nil {
+			pe.Links, pe.Routing, pe.Live = in.Peer.Links, in.Peer.Routing, true
+			if in.Peer.Host != nil && in.Peer.Host.TransitInterface != "" {
+				pe.Transit = in.Peer.Host.TransitInterface
+			}
 		}
+		nodes = []ipNode{me, pe}
+		slices.SortStableFunc(nodes, func(x, y ipNode) int { return strings.Compare(x.ID, y.ID) })
+		a, b := nodes[0], nodes[1]
 		seenLink, seenMgmt := time.Time{}, time.Time{}
 		if in.HA != nil {
 			seenLink, seenMgmt = in.HA.Peer.SeenLink, in.HA.Peer.SeenMgmt
 		}
 		st, tone := hbState(in, seenLink)
-		out = append(out, IPInfoLink{Kind: "pair", Protocol: "WireGuard", FromHost: an, FromAddress: withPrefix(a.Link), ToHost: bn, ToAddress: withPrefix(b.Link),
-			Detail: "Interface: ha0; UDP 51844 over the transit network; heartbeats on UDP 7843 inside it", State: st, Tone: tone,
-			Purpose: "Pair link: the encrypted tunnel between the nodes. Carries heartbeats, MariaDB and MongoDB replication and the standby's file sync. Never announced.",
-			Source:  srcHeartbeat})
+		out = append(out, IPInfoLink{Kind: "pair", Protocol: "WireGuard", FromHost: a.Name, FromAddress: a.addr(withPrefix(a.Ident.Link)), ToHost: b.Name, ToAddress: b.addr(withPrefix(b.Ident.Link)),
+			Detail: "Pair Link on ha0 at both ends; WireGuard on UDP 51844 over the transit " + orDefault(a.Transit, "network") + "; heartbeats on UDP 7843 inside it", State: st, Tone: tone,
+			Purpose: "Heartbeat path 1, MariaDB and MongoDB replication, and file sync to the standby; encrypted over the transit.", Source: srcHeartbeat})
 		st, tone = hbState(in, seenMgmt)
-		out = append(out, IPInfoLink{Kind: "heartbeat", Protocol: "Heartbeat", FromHost: an, FromAddress: a.Management, ToHost: bn, ToAddress: b.Management,
-			Detail: "UDP 7843 between the management addresses", State: st, Tone: tone,
-			Purpose: "Management heartbeat: a second path that does not share the transit network, so a transit failure is told from a dead peer.",
-			Source:  srcHeartbeat})
-	}
-	// OSPF.
-	if in.Routing != nil && in.Routing.OSPF != nil {
-		area := map[string]network.OSPFInterface{}
-		for _, i := range in.Routing.OSPF.Interfaces {
-			if !i.Passive {
-				area[i.Name] = i
-			}
-		}
-		localTransit := ""
-		if paired {
-			localTransit = selfI.Transit
-		}
-		for _, n := range in.Routing.OSPF.Neighbors {
-			if n.IPv6 {
-				continue
-			}
-			li := area[n.Interface]
-			to, why := "Other Router", "Another router on the transit network: a full adjacency forms only with the DR and the BDR."
-			switch {
-			case paired && n.Address == peerI.Transit:
-				to = peer
-				why = "The other node of the pair on the transit network. Two nodes that are neither DR nor BDR stay 2-Way with each other: that is normal."
-			case in.HA != nil && n.RouterID == in.HA.Routing.Upstream, in.Node != nil && n.RouterID == in.Node.UpstreamRID:
-				to = "Upstream Router"
-				why = "The upstream router: learns the service /32s and the BGP loopback from this node, and gives it the routes to EasyIMS and the RAN."
-			}
-			addr := localTransit
-			if addr == "" {
-				addr, _ = routerAddr(in, n.Interface)
-			}
-			out = append(out, IPInfoLink{Kind: "ospf", Protocol: "OSPF", FromHost: self, FromAddress: addr, ToHost: to, ToAddress: n.Address,
-				Detail: fmt.Sprintf("Area: %s; Interface: %s; Neighbor Role: %s; This Node: %s; Router ID: %s", orDash(li.Area), n.Interface, orDash(n.Role), orDash(li.State), n.RouterID),
-				State:  n.State, Tone: ospfTone(n.State, n.Role), Purpose: why, Source: srcRouting})
+		out = append(out, IPInfoLink{Kind: "heartbeat", Protocol: "Heartbeat", FromHost: a.Name, FromAddress: a.addr(a.Ident.Management), ToHost: b.Name, ToAddress: b.addr(b.Ident.Management),
+			Detail: fmt.Sprintf("Management interfaces (%s and %s); UDP 7843", orDefault(a.iface(a.Ident.Management), "Management"), orDefault(b.iface(b.Ident.Management), "Management")), State: st, Tone: tone,
+			Purpose: "Heartbeat path 2: it does not share the transit, so a transit failure is told apart from a dead peer.", Source: srcHeartbeat})
+	} else {
+		name := "This Node"
+		nodes = []ipNode{{Name: name, Links: in.Links, Routing: in.Routing, Role: "single", Live: true}}
+		if in.Node != nil {
+			nodes[0].Transit = in.Node.TransitInterface
 		}
 	}
-	if paired && in.HA != nil {
-		// The peer's own adjacency to the upstream router, from its heartbeats.
-		up := in.HA.Peer.Upstream
-		if up == "" {
-			up = in.Node.UpstreamRID
-		}
-		st, tone := "Attached", "ok"
-		if !in.HA.Peer.Attached {
-			st, tone = "Not Attached", "bad"
-		}
-		if in.HA.Peer.Lost {
-			st, tone = "Peer Silent", "idle"
-		}
-		out = append(out, IPInfoLink{Kind: "ospf", Protocol: "OSPF", FromHost: peer, FromAddress: peerI.Transit, ToHost: "Upstream Router", ToAddress: "Router ID: " + orDash(up),
-			Detail: "Reported by the peer's heartbeats: attached means its OSPF database walk reaches the upstream router", State: st, Tone: tone,
-			Purpose: "The other node's adjacency to the upstream router, as the peer reports it. Its own neighbor list is read on that node.", Source: srcHeartbeat})
+	svc := floatingCount(in)
+	pools := announcedPools(in)
+	poolText := strings.Join(pools, ", ")
+	if poolText == "" {
+		poolText = "no UE pools"
 	}
-	// BGP.
 	imsAddr := ""
 	if in.IMS != nil && in.IMS.Link != nil {
 		imsAddr = in.IMS.Link.BGPAddress
 	}
-	asn := uint32(0)
-	if in.Routing != nil && in.Routing.BGP != nil {
-		asn = in.Routing.BGP.ASN
+	peerAddrs := map[string]bool{}
+	for _, n := range nodes {
+		peerAddrs[n.Ident.Transit] = true
 	}
-	announce := "UE pools only: tells EasyIMS where the phones' addresses are, so IMS reaches them without NAT. Only the active node announces them."
-	if paired && in.IMS != nil && in.IMS.Linked && imsAddr != "" {
-		for _, nv := range in.IMS.Nodes {
-			ident := selfI
-			name := self
-			if nv.Node != selfID {
-				ident, name = peerI, peer
-			}
-			l := IPInfoLink{Kind: "bgp", Protocol: "BGP", FromHost: name, FromAddress: withPrefix(ident.Loopback), ToHost: "EasyIMS", ToAddress: withPrefix(imsAddr),
-				Purpose: announce, Source: srcRouting}
-			bgpDetail(&l, in, asn, imsAddr)
-			if nv.Session != nil {
-				l.State, l.Tone = nv.Session.State, bgpTone(nv.Session.State)
-				l.Announces = fmt.Sprintf("Sent: %d; Received: %d", nv.Session.Sent, nv.Session.Received)
-			} else {
-				l.State, l.Tone = "No Session", "idle"
-				if nv.Detail != "" {
-					l.Detail += "; " + nv.Detail
+	for _, n := range nodes {
+		loop := n.Ident.Loopback
+		from := n.addr(n.Ident.Transit)
+		bgpFrom := n.addr(withPrefix(loop))
+		if !paired {
+			from, bgpFrom = "", ""
+		}
+		// OSPF to the upstream router.
+		var ups []network.OSPFNeighbor
+		var ifaces []network.OSPFInterface
+		if n.Routing != nil && n.Routing.OSPF != nil {
+			ifaces = n.Routing.OSPF.Interfaces
+			for _, o := range n.Routing.OSPF.Neighbors {
+				if o.IPv6 || peerAddrs[o.Address] && paired {
+					continue
+				}
+				if (upstream != "" && o.RouterID == upstream) || (upstream == "" && o.State == "Full") {
+					ups = append(ups, o)
 				}
 			}
-			if nv.Node != selfID {
-				l.Source = srcHeartbeat
+		}
+		purpose := ""
+		switch n.Role {
+		case "active":
+			purpose = fmt.Sprintf("Active: advertises its %s, its node /32 and BGP loopback (%s), and learns the routes to EasyIMS and the RAN.", pluralS(svc, "service /32", "service /32s"), withPrefix(loop))
+		case "standby":
+			purpose = fmt.Sprintf("Standby: advertises only its node /32 and BGP loopback (%s); takes over the %s on failover.", withPrefix(loop), pluralS(svc, "service /32", "service /32s"))
+		default:
+			purpose = "Advertises this host's service /32s and learns the routes to EasyIMS and the RAN."
+		}
+		area := func(iface string) string {
+			for _, i := range ifaces {
+				if i.Name == iface {
+					return i.Area
+				}
+			}
+			return ""
+		}
+		for _, o := range ups {
+			out = append(out, IPInfoLink{Kind: "ospf", Protocol: "OSPF", FromHost: n.Name, FromAddress: orDefault(from, n.addrOn(o.Interface)), ToHost: "Upstream Router", ToAddress: o.Address,
+				Detail: fmt.Sprintf("Interface: %s; Area: %s; Neighbor Role: %s", o.Interface, orDash(area(o.Interface)), orDash(o.Role)),
+				State:  o.State, Tone: ospfTone(o.State, o.Role), Purpose: purpose, Source: srcRouting})
+		}
+		if len(ups) == 0 {
+			l := IPInfoLink{Kind: "ospf", Protocol: "OSPF", FromHost: n.Name, FromAddress: from, ToHost: "Upstream Router", ToAddress: orDefault("Router ID: "+upstream, "Not Known"),
+				Detail: "Interface: " + orDash(n.Transit), State: "No Adjacency", Tone: "bad", Purpose: purpose, Source: srcRouting}
+			if !n.Live && in.HA != nil {
+				l.Source, l.Detail = srcHeartbeat, "Not Reachable: reported by its heartbeats only"
+				l.State, l.Tone = "Attached", "ok"
+				if !in.HA.Peer.Attached {
+					l.State, l.Tone = "Not Attached", "bad"
+				}
+			} else if n.Routing == nil || n.Routing.OSPF == nil {
+				l.State, l.Tone = "Not Running", "bad"
 			}
 			out = append(out, l)
 		}
-	}
-	if in.Routing != nil && in.Routing.BGP != nil {
-		for _, n := range in.Routing.BGP.Neighbors {
-			if paired && n.Address == imsAddr {
-				continue // already listed with both nodes
+		// BGP to EasyIMS and any other configured BGP peer.
+		if n.Routing != nil && n.Routing.BGP != nil {
+			for _, b := range n.Routing.BGP.Neighbors {
+				to := orDefault(b.Description, "BGP Neighbor")
+				isIMS := (imsAddr != "" && b.Address == imsAddr) || strings.Contains(strings.ToLower(b.Description), "easyims")
+				l := IPInfoLink{Kind: "bgp", Protocol: "BGP", FromHost: n.Name, FromAddress: bgpFrom, ToHost: to, ToAddress: withPrefix(b.Address),
+					State: b.State, Tone: bgpTone(b.State), Source: srcRouting,
+					Announces: pluralS(b.Sent, "prefix", "prefixes") + " sent, " + pluralS(b.Received, "prefix", "prefixes") + " received"}
+				if isIMS {
+					l.ToHost = "EasyIMS"
+					if n.Role == "standby" {
+						l.Purpose = "Standby: session kept up, advertising nothing until failover; then the UE pools (" + poolText + ")."
+					} else {
+						l.Purpose = "Advertises the UE pools (" + poolText + ") so EasyIMS reaches the phones without NAT."
+					}
+				} else {
+					l.Purpose = "Configured BGP neighbor of this node's routing plan."
+				}
+				asn := uint32(0)
+				if in.Routing != nil && in.Routing.BGP != nil {
+					asn = in.Routing.BGP.ASN
+				}
+				l.Detail = bgpDetail(in, asn, b, n.Routing.BFD)
+				out = append(out, l)
 			}
-			from := ""
-			if paired {
-				from = withPrefix(selfI.Loopback)
+		} else if !n.Live && in.IMS != nil {
+			for _, nv := range in.IMS.Nodes {
+				if nv.Node != n.ID || nv.Session == nil {
+					continue
+				}
+				purpose := "Advertises the UE pools (" + poolText + ") so EasyIMS reaches the phones without NAT."
+				if n.Role == "standby" {
+					purpose = "Standby: session kept up, advertising nothing until failover; then the UE pools (" + poolText + ")."
+				}
+				out = append(out, IPInfoLink{Kind: "bgp", Protocol: "BGP", FromHost: n.Name, FromAddress: bgpFrom, ToHost: "EasyIMS", ToAddress: withPrefix(imsAddr),
+					Detail: "Not Reachable: reported through EasyIMS's heartbeat", State: nv.Session.State, Tone: bgpTone(nv.Session.State), Purpose: purpose,
+					Announces: pluralS(nv.Session.Sent, "prefix", "prefixes") + " sent", Source: srcHeartbeat})
 			}
-			l := IPInfoLink{Kind: "bgp", Protocol: "BGP", FromHost: self, FromAddress: from, ToHost: orDefault(n.Description, "BGP Neighbor"), ToAddress: n.Address,
-				State: n.State, Tone: bgpTone(n.State), Announces: fmt.Sprintf("Sent: %d; Received: %d", n.Sent, n.Accepted), Source: srcRouting,
-				Purpose: "Another BGP neighbor of this node's routing plan."}
-			if n.Address == imsAddr && imsAddr != "" || strings.Contains(strings.ToLower(n.Description), "easyims") {
-				l.ToHost, l.Purpose = "EasyIMS", announce
-			}
-			bgpDetail(&l, in, in.Routing.BGP.ASN, n.Address)
-			l.Detail = strings.Replace(l.Detail, "AS: 0", fmt.Sprintf("AS: %d to %d", in.Routing.BGP.ASN, n.RemoteAS), 1)
-			out = append(out, l)
-		}
-	}
-	// BFD.
-	if in.Routing != nil {
-		for _, b := range in.Routing.BFD {
-			tone := "warn"
-			switch b.Status {
-			case "up":
-				tone = "ok"
-			case "down":
-				tone = "bad"
-			}
-			out = append(out, IPInfoLink{Kind: "bfd", Protocol: "BFD", FromHost: self, FromAddress: b.Local, ToHost: "BFD Peer", ToAddress: b.Peer,
-				Detail: fmt.Sprintf("%s; Timers: %d ms transmit, %d ms receive, multiplier %d", bfdScope(b), b.TxMs, b.RxMs, b.Multiplier),
-				State:  strings.ToUpper(b.Status[:min(1, len(b.Status))]) + b.Status[min(1, len(b.Status)):], Tone: tone,
-				Purpose: "Fast failure detection for a routing session: tears the session down within a fraction of a second when the path dies.", Source: srcRouting})
 		}
 	}
 	sort.SliceStable(out, func(i, j int) bool { return kindRank(out[i].Kind) < kindRank(out[j].Kind) })
 	return out
 }
 
-func bfdScope(b network.BFDPeer) string {
-	if b.Multihop {
-		return "Multihop"
-	}
-	return "Interface: " + orDash(b.Interface)
-}
-
-func kindRank(k string) int {
-	return map[string]int{"pair": 0, "heartbeat": 1, "ospf": 2, "bgp": 3, "bfd": 4}[k]
-}
-
-// bgpDetail fills a BGP row's detail from the model's neighbor.
-func bgpDetail(l *IPInfoLink, in ipInfoInput, asn uint32, addr string) {
-	remote := uint32(0)
-	extra := ""
-	if in.Model.Routing != nil && in.Model.Routing.BGP != nil {
-		if asn == 0 {
-			asn = in.Model.Routing.BGP.ASN
-		}
-		for _, n := range in.Model.Routing.BGP.Neighbors {
-			if n.Address == addr {
-				remote = n.RemoteASN
-				if n.Multihop > 0 {
-					extra += fmt.Sprintf("; Multihop: %d", n.Multihop)
-				}
-				if n.BFD {
-					extra += "; BFD: On"
-				}
-			}
-		}
-	}
-	if remote == 0 && in.IMS != nil && in.IMS.Link != nil {
-		remote = in.IMS.Link.BGPAS
-	}
-	l.Detail = fmt.Sprintf("AS: %d to %d%s", asn, remote, extra)
-}
-
-func routerAddr(in ipInfoInput, iface string) (string, bool) {
-	for _, l := range in.Links {
+// addrOn is the node's IPv4 address on an interface.
+func (n ipNode) addrOn(iface string) string {
+	for _, l := range n.Links {
 		if l.Name != iface {
 			continue
 		}
 		for _, a := range l.Addresses {
 			if p, err := netip.ParsePrefix(a.CIDR); err == nil && p.Addr().Is4() {
-				return p.Addr().String(), true
+				return a.CIDR
 			}
 		}
 	}
-	return "", false
+	return ""
+}
+
+func kindRank(k string) int {
+	return map[string]int{"pair": 0, "heartbeat": 1, "ospf": 2, "bgp": 3}[k]
+}
+
+// bgpDetail is a session's AS numbers, multihop, and its BFD state.
+func bgpDetail(in ipInfoInput, asn uint32, n network.BGPNeighbor, bfd []network.BFDPeer) string {
+	if asn == 0 && in.Model.Routing != nil && in.Model.Routing.BGP != nil {
+		asn = in.Model.Routing.BGP.ASN
+	}
+	extra := ""
+	if in.Model.Routing != nil && in.Model.Routing.BGP != nil {
+		for _, m := range in.Model.Routing.BGP.Neighbors {
+			if m.Address == n.Address && m.Multihop > 0 {
+				extra += fmt.Sprintf("; Multihop: %d", m.Multihop)
+			}
+		}
+	}
+	for _, b := range bfd {
+		if b.Peer == n.Address {
+			extra += "; BFD: " + strings.ToUpper(b.Status[:1]) + b.Status[1:]
+		}
+	}
+	if extra == "" && n.BFD != "" {
+		extra = "; BFD: " + n.BFD
+	}
+	return fmt.Sprintf("AS: %d to %d%s", asn, n.RemoteAS, extra)
 }
 
 func orDash(s string) string {
@@ -840,7 +909,7 @@ func (s *Server) registerIPInfo() {
 		Summary: "Every IP address in use in the cluster and every routing link between its hosts",
 		Description: "The IP Information tab: the addresses by host (management, transit, BGP loopback, pair link, NF metrics), the floating service addresses by function with the UE pools, " +
 			"and the linked EasyIMS, each with what it is for; then the OSPF adjacencies, BGP sessions, the pair link and the management heartbeat. " +
-			"The answering node's addresses are live; the other node's come from the pair's identity. Needs network.read."},
+			"Both nodes are read live (the other node through its signed node report); only when it cannot be reached are its addresses shown from the pair's identity. Needs network.read."},
 		func(ctx context.Context, _ *struct{}) (*struct{ Body IPInfoBody }, error) {
 			if _, err := require(ctx, auth.PermNetworkRead); err != nil {
 				return nil, err
@@ -869,6 +938,15 @@ func (s *Server) registerIPInfo() {
 			if s.d.HA.Paired() {
 				if st, _, err := s.d.HA.Status(ctx); err == nil {
 					in.HA = &st
+				}
+			}
+			if in.Node != nil && in.Node.Paired && s.d.Endpoints != nil {
+				if r, err := s.d.Endpoints.PeerNodeReport(ctx); err != nil {
+					in.PeerErr = err.Error()
+				} else if r.Error != "" && len(r.Links) == 0 {
+					in.PeerErr = r.Error
+				} else {
+					in.Peer = &r
 				}
 			}
 			if s.d.Link != nil {

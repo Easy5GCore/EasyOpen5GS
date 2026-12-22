@@ -8189,6 +8189,32 @@
         },
         "type": "object"
       },
+      "HANodeReportSigned": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/HANodeReportSigned.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "mac": {
+            "description": "HMAC-SHA256 over the report's bytes with a key derived from the pair key (hex)",
+            "type": "string"
+          },
+          "report": {
+            "description": "The node's report (JSON)"
+          }
+        },
+        "required": [
+          "report",
+          "mac"
+        ],
+        "type": "object"
+      },
       "HAOffer": {
         "additionalProperties": false,
         "properties": {
@@ -10173,8 +10199,7 @@
               "pair",
               "heartbeat",
               "ospf",
-              "bgp",
-              "bfd"
+              "bgp"
             ],
             "type": "string"
           },
@@ -31519,6 +31544,39 @@
         "x-permission": "ha.write"
       }
     },
+    "/ha/node-report": {
+      "get": {
+        "description": "Needs no sign-in; the standby serves it too. Every interface with its addresses and the OSPF, BGP and BFD state this node's FRR reports, with a MAC under a key both nodes derive from the pair key. The other node reads it for the Network page's IP Information tab. A single node answers 404 ha.not_paired.",
+        "operationId": "getHANodeReport",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HANodeReportSigned"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "This node's own live interfaces and routing, signed for its peer (public)",
+        "tags": [
+          "high-availability"
+        ],
+        "x-public": true
+      }
+    },
     "/ha/operation": {
       "get": {
         "description": "Steps, notes and the result of the last operation the agent ran for this page. Needs ha.read.",
@@ -36010,7 +36068,7 @@
     },
     "/network/addresses": {
       "get": {
-        "description": "The IP Information tab: the addresses by host (management, transit, BGP loopback, pair link, NF metrics), the floating service addresses by function with the UE pools, and the linked EasyIMS, each with what it is for; then the OSPF adjacencies, BGP sessions, the pair link and the management heartbeat. The answering node's addresses are live; the other node's come from the pair's identity. Needs network.read.",
+        "description": "The IP Information tab: the addresses by host (management, transit, BGP loopback, pair link, NF metrics), the floating service addresses by function with the UE pools, and the linked EasyIMS, each with what it is for; then the OSPF adjacencies, BGP sessions, the pair link and the management heartbeat. Both nodes are read live (the other node through its signed node report); only when it cannot be reached are its addresses shown from the pair's identity. Needs network.read.",
         "operationId": "getNetworkAddresses",
         "responses": {
           "200": {

@@ -1078,3 +1078,55 @@ func BGPNeighborsNow(ctx context.Context, q interface {
 	}
 	return n, nil
 }
+
+// RoutingNow reads this host's FRR through the agent alone (no database,
+// no model): OSPF neighbors and interfaces, BGP neighbors with their prefix
+// counts, BFD sessions. The standby node of a pair answers for itself this
+// way. The local AS and the shut-down reasons need the model and are absent.
+func RoutingNow(ctx context.Context, q interface {
+	RoutingQuery(ctx context.Context, req agentapi.RoutingQueryRequest) (*agentapi.RoutingQueryResponse, error)
+	NetState(ctx context.Context) (*agentapi.NetState, error)
+}) (*RoutingStatus, error) {
+	st, err := q.NetState(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := &RoutingStatus{Service: routingService(st.Routing), BFD: []BFDPeer{}, Errors: []string{}, Time: time.Now().UTC().Format(time.RFC3339)}
+	if !st.Routing.Active {
+		return out, nil
+	}
+	query := func(name string) json.RawMessage {
+		res, err := q.RoutingQuery(ctx, agentapi.RoutingQueryRequest{Query: name})
+		if err != nil {
+			out.Errors = append(out.Errors, name+": "+err.Error())
+			return nil
+		}
+		return res.JSON
+	}
+	running := func(d string) bool { return slices.Contains(st.Routing.Daemons, d) }
+	if running("ospfd") {
+		out.OSPF = &OSPFStatus{Neighbors: []OSPFNeighbor{}, Interfaces: []OSPFInterface{}}
+		if n, err := parseOSPFNeighbors(query("ospf_neighbors"), false); err == nil {
+			out.OSPF.Neighbors = n
+		}
+		if i, err := parseOSPFInterfaces(query("ospf_interfaces")); err == nil {
+			out.OSPF.Interfaces = i
+		}
+	}
+	if running("bgpd") {
+		n, err := BGPNeighborsNow(ctx, q)
+		if err != nil {
+			out.Errors = append(out.Errors, "bgp_neighbors: "+err.Error())
+		}
+		out.BGP = &BGPStatus{Neighbors: n}
+		if out.BGP.Neighbors == nil {
+			out.BGP.Neighbors = []BGPNeighbor{}
+		}
+	}
+	if running("bfdd") {
+		if p, err := parseBFDPeers(query("bfd_peers")); err == nil {
+			out.BFD = p
+		}
+	}
+	return out, nil
+}

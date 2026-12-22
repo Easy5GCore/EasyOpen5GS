@@ -99,6 +99,7 @@ var operationAuth = map[string]opAuth{
 	"getHAEndpoint":                {Public: true},
 	"getHAIMS":                     {Permissions: []string{"ha.read"}},
 	"getHAIMSReport":               {Public: true},
+	"getHANodeReport":              {Public: true},
 	"getHAOperation":               {Permissions: []string{"ha.read"}},
 	"getHAPairing":                 {Permissions: []string{"ha.read"}},
 	"getHAPeerCertificate":         {Permissions: []string{"ha.write"}},
