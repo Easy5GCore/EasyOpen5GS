@@ -2,6 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  snapshotNow,
   ageText,
   healthText,
   heartbeatTone,
@@ -149,4 +150,15 @@ test("the active node's link keeps the port", () => {
   assert.equal(standbyAddress("192.0.2.11", "443"), "https://192.0.2.11/");
   assert.equal(standbyAddress("192.0.2.11", "8443"), "https://192.0.2.11:8443/");
   assert.equal(standbyAddress("", "443"), "");
+});
+
+test("heartbeats are judged at a recent status's own time, a stale one at the viewer's", () => {
+  const t = Date.parse("2026-12-22T19:00:00Z");
+  assert.equal(snapshotNow("2026-12-22T19:00:00Z", t + 6_000), t);
+  assert.equal(snapshotNow("2026-12-22T19:00:00Z", t + 20_000), t + 20_000);
+  assert.equal(snapshotNow("0001-01-01T00:00:00Z", t), t);
+  assert.equal(snapshotNow(undefined, t), t);
+  assert.equal(snapshotNow("not a time", t), t);
+  // A status 6 s old (a cache and a poll) with a heartbeat 1 s before it is fine.
+  assert.equal(heartbeatTone("2026-12-22T18:59:59Z", snapshotNow("2026-12-22T19:00:00Z", t + 6_000)), "ok");
 });
