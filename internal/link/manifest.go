@@ -196,6 +196,8 @@ type CoreManifest struct {
 	Warnings    []ManifestNote `json:"warnings" doc:"Why something EasyIMS asked for is not offered (metrics in L2, ...)"`
 	// APINodes are the API endpoints of a high-availability pair's nodes.
 	APINodes []CoreAPINode `json:"api_nodes" doc:"A high-availability pair's nodes: where each node's API answers and the CA its certificate chains to, so the link can follow the active node (only the active one serves the link API; the standby answers 503 ha.standby). Empty on a single node, and the peer is listed once this node has read and verified its record."`
+	// Pair is the high-availability pair's state for EasyIMS's HA page.
+	Pair *PairReport `json:"pair,omitempty" required:"false" doc:"A high-availability pair: both nodes' roles, the pair's link, heartbeat and replication, and its service /32s with the node that announces them (status: not part of the content hash). Absent on a single node."`
 }
 
 // CoreAPINode is one node of a high-availability pair as the link client

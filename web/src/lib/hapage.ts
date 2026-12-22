@@ -896,6 +896,8 @@ export interface IMSPairNodeLike {
   management?: string;
   bgp_address?: string;
   version?: string;
+  /** The node announces the EasyIMS service /32s now; absent when EasyIMS cannot tell. */
+  holds?: boolean | null;
 }
 export interface IMSPairHealthLike {
   link_up?: boolean | null;
@@ -910,6 +912,8 @@ export interface IMSPairLike {
   at?: string | null;
   nodes: IMSPairNodeLike[];
   health?: IMSPairHealthLike | null;
+  /** The EasyIMS pair's service /32s (its floating addresses). */
+  service?: string[] | null;
 }
 export interface IMSLinkLike {
   id: string;
@@ -1004,6 +1008,11 @@ export interface IMSPairCard {
   /** The node calling the core's link API (the one that sent the last heartbeat). */
   calling: boolean;
   rows: { k: string; v: string; mono?: boolean; tone?: Tone }[];
+  /** The service /32s this node announces (empty when it announces none or it is not known). */
+  service: string[];
+  /** When it announces none: "None: Peer Advertises Them", "None Advertised", "Unknown" or "Not Reported". */
+  serviceNote: string;
+  serviceTone: Tone;
 }
 
 /** IMSPairWire is one core node's BGP session with one EasyIMS node. */
@@ -1013,20 +1022,25 @@ export interface IMSPairWire extends IMSWire {
   title: string;
 }
 
-/** IMSPairLinkModel is the EasyIMS pair's own link and replication, as EasyIMS reports them. */
-export interface IMSPairLinkModel {
-  tone: Tone;
-  dashed: boolean;
-  /** "IMS Pair Link: Up" */
+/** IMSPairLine is one of the three lines between the two EasyIMS nodes, as EasyIMS reports it. */
+export interface IMSPairLine {
+  key: "link" | "heartbeat" | "replication";
+  /** "Pair Link: WireGuard", "Management Heartbeat", "Replication: A -> B" */
   title: string;
-  /** "Replication: A -> B (In Step)" */
-  lines: string[];
+  tone: Tone;
+  /** Dashed: down or not reported. */
+  dashed: boolean;
+  /** "In Step", "3 s Apart", "Not Following", "Down", "Not Reported"; "" when up. */
+  detail: string;
+  /** Replication: the EasyIMS node the data is copied from ("" when unknown or another line). */
+  from: string;
 }
 
 export interface IMSPairModel {
   cards: IMSPairCard[];
   wires: IMSPairWire[];
-  link: IMSPairLinkModel | null;
+  /** The pair link, the management heartbeat and the replication, in that order. */
+  lines: IMSPairLine[];
 }
 
 /** imsName is an EasyIMS node's short name: "IMS A". */
@@ -1207,26 +1221,41 @@ export function imsPairModel(l: IMSLinkLike, nodes: IMSNodeLike[], c: { tone: To
         tone: from.length === 1 ? undefined : from.length === 0 ? "warn" : "err",
       },
     ];
-    return { id: i.id, title: `EasyIMS ${i.id.toUpperCase()}`, hostname: i.hostname || "", role: i.role || "", calling, rows };
+    const svc = p.service ?? [];
+    const peerHolds = ims.some((o) => o.id !== i.id && o.holds === true);
+    const service = i.holds === true ? svc : [];
+    const serviceNote = svc.length === 0 ? "Not Reported" : i.holds == null ? "Unknown" : peerHolds ? "None: Peer Advertises Them" : "None Advertised";
+    const serviceTone: Tone = i.holds === false && !peerHolds && i.role === "active" ? "warn" : "neutral";
+    return { id: i.id, title: `EasyIMS ${i.id.toUpperCase()}`, hostname: i.hostname || "", role: i.role || "", calling, rows, service, serviceNote, serviceTone };
   });
-  return { cards, wires, link: imsPairLink(p.health) };
+  return { cards, wires, lines: imsPairLines(p.health) };
 }
 
-/** imsPairLink words the EasyIMS pair's link and replication; null when EasyIMS sent nothing about them. */
-export function imsPairLink(h: IMSPairHealthLike | null | undefined): IMSPairLinkModel | null {
-  if (!h) return null;
-  const linkDown = h.link_up === false || h.heartbeat_up === false;
-  const linkKnown = h.link_up != null || h.heartbeat_up != null;
-  const lines: string[] = [];
-  if (h.replication_ok != null || h.replication_lag_seconds != null || h.replication_from) {
-    // Drawn A left, B right: the arrow points from the source to the copy.
-    const dir = h.replication_from === "a" ? "A -> B" : h.replication_from === "b" ? "A <- B" : "";
-    const lag = h.replication_lag_seconds;
-    const state = h.replication_ok === false ? (lag != null && lag > 0 ? `${durationText(lag)} Behind` : "Not Following") : lag != null && lag >= 1 ? `${durationText(lag)} Apart` : "In Step";
-    lines.push(`Replication: ${dir ? `${dir} ` : ""}(${state})`);
+/**
+ * imsPairLines words the EasyIMS pair's three lines as EasyIMS reports
+ * them: the pair link and the management heartbeat (up, down or not
+ * reported) and the replication with its direction. Drawn A above B, the
+ * arrow reads top to bottom: "A -> B" when A is the source.
+ */
+export function imsPairLines(h: IMSPairHealthLike | null | undefined): IMSPairLine[] {
+  const path = (key: "link" | "heartbeat", title: string, up: boolean | null | undefined): IMSPairLine =>
+    up == null ? { key, title, tone: "neutral", dashed: true, detail: "Not Reported", from: "" } : up ? { key, title, tone: "ok", dashed: false, detail: "", from: "" } : { key, title, tone: "err", dashed: true, detail: "Down", from: "" };
+  const from = h?.replication_from === "a" || h?.replication_from === "b" ? h.replication_from : "";
+  const lag = h?.replication_lag_seconds;
+  let repl: IMSPairLine;
+  if (!h || (h.replication_ok == null && lag == null && !from)) repl = { key: "replication", title: "Replication", tone: "neutral", dashed: true, detail: "Not Reported", from: "" };
+  else {
+    const title = from === "a" ? "Replication: A -> B" : from === "b" ? "Replication: A <- B" : "Replication: No Active Node";
+    const detail = h.replication_ok === false ? (lag != null && lag > 0 ? `${durationText(lag)} Behind` : "Not Following") : h.replication_ok == null ? "State Not Reported" : lag != null && lag >= 1 ? `${durationText(lag)} Apart` : "In Step";
+    const tone: Tone = h.replication_ok === false || !from ? "err" : h.replication_ok ? "ok" : "neutral";
+    repl = { key: "replication", title, tone, dashed: tone !== "ok", detail, from };
   }
-  const tone: Tone = linkDown || h.replication_ok === false ? "err" : linkKnown || h.replication_ok ? "ok" : "neutral";
-  return { tone, dashed: linkDown, title: `IMS Pair Link: ${linkKnown ? (linkDown ? "Down" : "Up") : "Unknown"}`, lines };
+  return [path("link", "Pair Link: WireGuard", h?.link_up), path("heartbeat", "Management Heartbeat", h?.heartbeat_up), repl];
+}
+
+/** imsPairLinesText is the three lines in one phrase: "Pair Link: WireGuard (Down), Replication: A -> B (In Step)". */
+export function imsPairLinesText(lines: IMSPairLine[]): string {
+  return lines.map((l) => (l.detail ? `${l.title} (${l.detail})` : l.title)).join(", ");
 }
 
 /**
@@ -1253,7 +1282,8 @@ export function imsPairWarnings(m: IMSPairModel, activeCore: string | undefined)
     else if (w.tone === "neutral") out.push({ tone: "warn", text: `The active ${nodeName(w.node)}'s session with ${who} cannot be read: ${w.line2}` });
     else if (w.up && !w.announcing) out.push({ tone: "warn", text: `The active ${nodeName(w.node)}'s session with ${who} is up but it announces no UE pools` });
   }
-  if (m.link && m.link.tone === "err") out.push({ tone: "err", text: `The EasyIMS pair reports a problem: ${[m.link.title, ...m.link.lines].join(", ")}` });
+  const bad = m.lines.filter((l) => l.tone === "err");
+  if (bad.length > 0) out.push({ tone: "err", text: `The EasyIMS pair reports a problem: ${imsPairLinesText(bad)}` });
   return out;
 }
 

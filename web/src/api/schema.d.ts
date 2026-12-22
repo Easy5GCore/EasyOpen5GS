@@ -7847,6 +7847,8 @@ export interface components {
             node: "a" | "b";
             /** @description Both EasyIMS nodes, a first */
             nodes: components["schemas"]["HAIMSPairNode"][];
+            /** @description The EasyIMS pair's service /32s: the floating addresses its active node announces */
+            service?: string[];
         };
         HAIMSPairHealth: {
             /** @description The EasyIMS nodes hear each other */
@@ -7866,6 +7868,8 @@ export interface components {
         HAIMSPairNode: {
             /** @description The node's own BGP loopback: the neighbor the core nodes peer with */
             bgp_address?: string;
+            /** @description The node announces the EasyIMS service /32s now; absent when EasyIMS cannot tell */
+            holds?: boolean;
             hostname?: string;
             /**
              * @description The EasyIMS node: a or b
@@ -9861,6 +9865,8 @@ export interface components {
             /** @enum {string} */
             mode: "l2" | "l3";
             n5: components["schemas"]["LinkCoreN5"];
+            /** @description A high-availability pair: both nodes' roles, the pair's link, heartbeat and replication, and its service /32s with the node that announces them (status: not part of the content hash). Absent on a single node. */
+            pair?: components["schemas"]["LinkPairReport"];
             pending: components["schemas"]["LinkPending"];
             plmn: components["schemas"]["LinkPLMN"];
             product: components["schemas"]["LinkCoreProduct"];
@@ -10667,6 +10673,49 @@ export interface components {
              * @example 01
              */
             mnc: string;
+        };
+        LinkPairReport: {
+            /** @description The pair's own links as the reporting node sees them */
+            health?: components["schemas"]["LinkPairReportHealth"];
+            /**
+             * @description The node that built this report
+             * @enum {string}
+             */
+            node: "a" | "b";
+            /** @description Both nodes, a first */
+            nodes: components["schemas"]["LinkPairReportNode"][];
+            /** @description The pair's service /32s: the floating addresses its active node announces */
+            service?: string[];
+        };
+        LinkPairReportHealth: {
+            /** @description The management heartbeat is heard */
+            heartbeat_up?: boolean;
+            /** @description The pair link (WireGuard) is up */
+            link_up?: boolean;
+            /**
+             * @description The node the data is copied from (the active one)
+             * @enum {string}
+             */
+            replication_from?: "" | "a" | "b";
+            /** Format: double */
+            replication_lag_seconds?: number;
+            /** @description The standby's databases follow the active's */
+            replication_ok?: boolean;
+        };
+        LinkPairReportNode: {
+            /** @description The node's BGP loopback: the address the linked product peers with */
+            bgp_address?: string;
+            /** @description The node announces the service /32s now; absent when the reporting node cannot tell */
+            holds?: boolean;
+            hostname?: string;
+            /** @enum {string} */
+            id: "a" | "b";
+            /** @description The node's management address */
+            management?: string;
+            /** @description The node's role (an HA role word), unknown when the reporting node cannot tell */
+            role: string;
+            /** @description The node's product version; empty when unknown */
+            version?: string;
         };
         LinkPairRequest: {
             /**

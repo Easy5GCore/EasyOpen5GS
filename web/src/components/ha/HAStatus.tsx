@@ -132,7 +132,10 @@ export function ImsCard({ m }: { m: IMSModel }) {
                   ],
                 )
               : []),
-            ...(m.pair?.link ? ([["EasyIMS pair link", <Badge tone={m.pair.link.tone}>{[m.pair.link.title.replace(/^IMS Pair Link: /, ""), ...m.pair.link.lines].join(", ")}</Badge>, "ims.pair"]] as Row[]) : []),
+            ...(m.pair
+              ? m.pair.lines.map((l): Row => [`EasyIMS ${l.title.replace(/:.*$/, "")}`, <Badge tone={l.tone}>{[l.title.includes(":") ? l.title.replace(/^[^:]*: /, "") : "", l.detail || (l.tone === "ok" ? "Up" : "")].filter(Boolean).join(", ")}</Badge>, "ims.pair"])
+              : []),
+            ...(m.pair ? ([["EasyIMS Service /32s", mono(m.pair.cards.flatMap((c) => c.service.map((a) => `${a} (${c.title})`)).join(", ") || m.pair.cards[0]?.serviceNote || "—"), "ims.pair"]] as Row[]) : []),
             ...(m.pair
               ? m.pair.wires.map(
                   (w): Row => [

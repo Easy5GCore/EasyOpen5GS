@@ -7945,6 +7945,13 @@
               "$ref": "#/components/schemas/HAIMSPairNode"
             },
             "type": "array"
+          },
+          "service": {
+            "description": "The EasyIMS pair's service /32s: the floating addresses its active node announces",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           }
         },
         "required": [
@@ -7990,6 +7997,10 @@
           "bgp_address": {
             "description": "The node's own BGP loopback: the neighbor the core nodes peer with",
             "type": "string"
+          },
+          "holds": {
+            "description": "The node announces the EasyIMS service /32s now; absent when EasyIMS cannot tell",
+            "type": "boolean"
           },
           "hostname": {
             "type": "string"
@@ -13148,6 +13159,10 @@
           "n5": {
             "$ref": "#/components/schemas/LinkCoreN5"
           },
+          "pair": {
+            "$ref": "#/components/schemas/LinkPairReport",
+            "description": "A high-availability pair: both nodes' roles, the pair's link, heartbeat and replication, and its service /32s with the node that announces them (status: not part of the content hash). Absent on a single node."
+          },
           "pending": {
             "$ref": "#/components/schemas/LinkPending"
           },
@@ -15089,6 +15104,113 @@
         "required": [
           "mcc",
           "mnc"
+        ],
+        "type": "object"
+      },
+      "LinkPairReport": {
+        "additionalProperties": false,
+        "properties": {
+          "health": {
+            "$ref": "#/components/schemas/LinkPairReportHealth",
+            "description": "The pair's own links as the reporting node sees them"
+          },
+          "node": {
+            "description": "The node that built this report",
+            "enum": [
+              "a",
+              "b"
+            ],
+            "type": "string"
+          },
+          "nodes": {
+            "description": "Both nodes, a first",
+            "items": {
+              "$ref": "#/components/schemas/LinkPairReportNode"
+            },
+            "type": "array"
+          },
+          "service": {
+            "description": "The pair's service /32s: the floating addresses its active node announces",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "node",
+          "nodes"
+        ],
+        "type": "object"
+      },
+      "LinkPairReportHealth": {
+        "additionalProperties": false,
+        "properties": {
+          "heartbeat_up": {
+            "description": "The management heartbeat is heard",
+            "type": "boolean"
+          },
+          "link_up": {
+            "description": "The pair link (WireGuard) is up",
+            "type": "boolean"
+          },
+          "replication_from": {
+            "description": "The node the data is copied from (the active one)",
+            "enum": [
+              "",
+              "a",
+              "b"
+            ],
+            "type": "string"
+          },
+          "replication_lag_seconds": {
+            "format": "double",
+            "type": "number"
+          },
+          "replication_ok": {
+            "description": "The standby's databases follow the active's",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "LinkPairReportNode": {
+        "additionalProperties": false,
+        "properties": {
+          "bgp_address": {
+            "description": "The node's BGP loopback: the address the linked product peers with",
+            "type": "string"
+          },
+          "holds": {
+            "description": "The node announces the service /32s now; absent when the reporting node cannot tell",
+            "type": "boolean"
+          },
+          "hostname": {
+            "type": "string"
+          },
+          "id": {
+            "enum": [
+              "a",
+              "b"
+            ],
+            "type": "string"
+          },
+          "management": {
+            "description": "The node's management address",
+            "type": "string"
+          },
+          "role": {
+            "description": "The node's role (an HA role word), unknown when the reporting node cannot tell",
+            "type": "string"
+          },
+          "version": {
+            "description": "The node's product version; empty when unknown",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "role"
         ],
         "type": "object"
       },

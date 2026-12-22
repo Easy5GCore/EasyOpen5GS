@@ -131,7 +131,9 @@ func pairView(c hactl.Control) *link.PairView {
 		return nil
 	}
 	v := &link.PairView{Node: mode.Node, Role: "unknown", PeerRole: "unknown"}
-	if st, fresh, err := c.ReadStatus(); err == nil && fresh {
+	st, fresh, err := c.ReadStatus()
+	fresh = fresh && err == nil
+	if fresh {
 		if st.Role != "" {
 			v.Role = string(st.Role)
 		}
@@ -139,5 +141,6 @@ func pairView(c hactl.Control) *link.PairView {
 			v.PeerRole = string(st.Peer.Role)
 		}
 	}
+	v.Report = pairReport(mode.Node, v.Role, v.PeerRole, st, fresh, time.Now())
 	return v
 }

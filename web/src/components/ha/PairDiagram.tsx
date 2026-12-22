@@ -1,6 +1,6 @@
 import { useId, type ReactNode } from "react";
 import { ageText, heartbeatTone, roleView, type HAStatusLike, type Tone } from "@/lib/ha";
-import { capFirst, imsName, nodeName, pairDiagramModel, replicationView, type DiagramIdentity, type DiagramNode, type IMSModel, type IMSPairCard, type IMSPairModel, type IMSPairWire, type IMSWire, type NodeIfaces } from "@/lib/hapage";
+import { capFirst, imsName, imsPairLinesText, nodeName, pairDiagramModel, replicationView, type DiagramIdentity, type DiagramNode, type IMSModel, type IMSPairCard, type IMSPairLine, type IMSPairModel, type IMSPairWire, type IMSWire, type NodeIfaces } from "@/lib/hapage";
 
 /*
  * The pair as a reference-architecture picture, in the visual language of the
@@ -347,19 +347,26 @@ const IMS_GAP = 118;
 /**
  * An EasyIMS pair, drawn without a single crossing: EasyIMS A centred under
  * the nodes, EasyIMS B under it, their pair link between them. Each core
- * node's BGP loopback drops one stub that splits in two: the inner branch
+ * node's two BGP sessions leave its card on their own: the inner wire
  * enters EasyIMS A from that node's side, the outer one runs outside it to
  * EasyIMS B.
  */
 const PAIR_ROWS = 5;
-const PAIR_H = 58 + PAIR_ROWS * ROW + 8;
-/** From the node cards' bottom to EasyIMS A's top: the stubs and the EasyIMS A labels. */
+/** Service /32s shown on an EasyIMS card: two per row, three rows. */
+const PAIR_SVC = 6;
+/** pairRows is how many rows of service pills the EasyIMS cards need (one for the note when a card shows none). */
+const pairRows = (p: IMSPairModel) => Math.max(1, ...p.cards.map((c) => Math.ceil(Math.min(c.service.length, PAIR_SVC) / 2)));
+/** pairH is the height of both EasyIMS cards: the rows, then the service /32s. */
+const pairH = (p: IMSPairModel) => 58 + PAIR_ROWS * ROW + 14 + 16 + pairRows(p) * 28 + (p.cards.some((c) => c.service.length > PAIR_SVC) ? 18 : 0) + 6;
+/** From the node cards' bottom to EasyIMS A's top: the interface chips and the EasyIMS A labels. */
 const PAIR_TOP = 124;
-/** Between EasyIMS A and EasyIMS B: their pair link. */
+/** Between EasyIMS A and EasyIMS B: the labels of their three lines. */
 const PAIR_LINK = 84;
 const PAIR_X = W / 2 - CW / 2;
+/** How far the pair link and heartbeat brackets stand off the EasyIMS cards' sides. */
+const PAIR_BRACKET = 22;
 /** Vertical room the EasyIMS block takes below the node cards. */
-const imsBlockH = (ims: IMSModel | null | undefined) => (!ims ? 0 : !ims.linked ? 34 + 64 + 14 : ims.pair ? PAIR_TOP + PAIR_H + PAIR_LINK + PAIR_H + 14 : IMS_GAP + IMS_H + 14);
+const imsBlockH = (ims: IMSModel | null | undefined) => (!ims ? 0 : !ims.linked ? 34 + 64 + 14 : ims.pair ? PAIR_TOP + 2 * pairH(ims.pair) + PAIR_LINK + 14 : IMS_GAP + IMS_H + 14);
 
 function ImsWire({ w, cx, side, yb, boxY, ifc, role }: { w: IMSWire; cx: number; side: "left" | "right"; yb: number; boxY: number; ifc?: NodeIfaces; role: string }) {
   const st = bgpStroke(w, role);
@@ -429,45 +436,48 @@ function ImsBox({ ims, acx, bcx, yb, roles }: { ims: IMSModel; acx: number; bcx:
   );
 }
 
-/** The x of a core node's stub, and of its inner (to EasyIMS A) and outer (to EasyIMS B) branches; B mirrors A. */
-function pairXs(node: string): { stub: number; inner: number; outer: number; dir: 1 | -1 } {
+/** The x where a core node's inner (to EasyIMS A) and outer (to EasyIMS B) wires leave its card, and their midpoint; B mirrors A. */
+function pairXs(node: string): { mid: number; inner: number; outer: number; dir: 1 | -1 } {
   const m = (x: number) => (node === "a" ? x : W - x);
-  return { stub: m(AX + 65), inner: m(AX + 100), outer: m(AX + 30), dir: node === "a" ? 1 : -1 };
+  return { mid: m(AX + 75), inner: m(AX + 120), outer: m(AX + 30), dir: node === "a" ? 1 : -1 };
 }
 
-/** PairWire is one core node's branch to one EasyIMS node, with its label card on the node's side. */
-function PairWire({ w, yb, role }: { w: IMSPairWire; yb: number; role: string }) {
+/** PairWire is one core node's BGP session to one EasyIMS node, straight from the node's card, with its label card on the node's side. */
+function PairWire({ w, yb, h, role }: { w: IMSPairWire; yb: number; h: number; role: string }) {
   const st = bgpStroke(w, role);
   const x = pairXs(w.node);
-  const yj = yb + 34;
   const upper = w.ims === "a";
-  const ty = yb + PAIR_TOP + (upper ? 0 : PAIR_H + PAIR_LINK);
-  const ym = ty + PAIR_H / 2;
+  const ty = yb + PAIR_TOP + (upper ? 0 : h + PAIR_LINK);
+  const ym = ty + h / 2;
   const bx = x.dir === 1 ? PAIR_X : PAIR_X + CW;
   const xv = upper ? x.inner : x.outer;
   const lines = w.lines.map((l) => clip(l, 36));
   const side = x.dir === 1 ? "left" : "right";
-  // EasyIMS A's labels sit under the split, B's beside the outer branch, level with EasyIMS A.
-  const ly = upper ? yj + 14 : ym - PAIR_H / 2 + 26;
+  // EasyIMS A's labels sit under the interface chip, B's beside the outer wire, just under EasyIMS B's top.
+  const ly = upper ? yb + 48 : ty + 30;
   const lx = xv + 10 * x.dir;
   return (
     <g>
       <title>{`${w.title}: ${w.line1}; ${w.line2}`}</title>
-      <BgpPath d={`M${x.stub} ${yj} H${xv} V${ym} H${bx}`} st={st} />
+      <BgpPath d={`M${xv} ${yb} V${ym} H${bx}`} st={st} />
+      <circle cx={xv} cy={yb} r={4} fill={PANEL} stroke={st.label} strokeWidth={2} />
       <circle cx={bx} cy={ym} r={4} fill={PANEL} stroke={st.label} strokeWidth={2} />
       <LabelCard x={lx} y={ly} side={side} color={st.label} title={w.title} lines={lines} />
     </g>
   );
 }
 
-function PairCard({ c, x, y }: { c: IMSPairCard; x: number; y: number }) {
+function PairCard({ c, x, y, h }: { c: IMSPairCard; x: number; y: number; h: number }) {
   const rv = roleView(c.role);
   const color = roleColor(c.role);
   const framed = c.role === "active" || c.role === "standby" || c.role === "fault";
+  const y0 = y + 58 + PAIR_ROWS * ROW + 14;
+  const shown = c.service.slice(0, PAIR_SVC);
+  const pw = (CW - 24 - 8) / 2;
   return (
-    <g role="group" aria-label={`${c.title}, ${rv.word}${c.calling ? ", calling the core link" : ""}`}>
+    <g role="group" aria-label={`${c.title}, ${rv.word}${c.calling ? ", calling the core link" : ""}${c.service.length ? `, announces ${c.service.join(", ")}` : ""}`}>
       <title>{`${c.title}${c.hostname ? ` (${c.hostname})` : ""}: ${rv.word}`}</title>
-      <rect x={x} y={y} width={CW} height={PAIR_H} rx={4} fill={PG} stroke={framed ? color.c : LINE} strokeWidth={framed ? 2 : 1} />
+      <rect x={x} y={y} width={CW} height={h} rx={4} fill={PG} stroke={framed ? color.c : LINE} strokeWidth={framed ? 2 : 1} />
       <ServerIcon x={x + 12} y={y + 11} led={color.c} />
       <T x={x + 40} y={y + 23} weight={700} size={14}>
         {c.title}
@@ -486,53 +496,101 @@ function PairCard({ c, x, y }: { c: IMSPairCard; x: number; y: number }) {
           </T>
         </g>
       ))}
+      <line x1={x + 12} y1={y0 - 8} x2={x + CW - 12} y2={y0 - 8} stroke={LINE} />
+      <T x={x + 14} y={y0 + 8} fill={MUTE} size={12} weight={600}>
+        Service /32s
+      </T>
+      {shown.length === 0 ? (
+        <Pill x={x + 12} y={y0 + 16} w={CW - 24} left={c.serviceNote} right="" tone={c.serviceTone} dashed />
+      ) : (
+        shown.map((a, i) => <Pill key={a} x={x + 12 + (i % 2) * (pw + 8)} y={y0 + 16 + Math.floor(i / 2) * 28} w={pw} left={a} right="" tone="ok" />)
+      )}
+      {c.service.length > shown.length && (
+        <T x={x + 14} y={y0 + 16 + Math.ceil(shown.length / 2) * 28 + 14} fill={MUTE} size={12}>
+          {`+${c.service.length - shown.length} More`}
+        </T>
+      )}
     </g>
   );
 }
 
-/** ImsPairBlock is a linked EasyIMS pair: EasyIMS A, EasyIMS B under it with their pair link between them, and the four BGP sessions, no wire crossing another. */
+/** PairLineLabel is one EasyIMS pair line's title and detail, beside its wire. */
+function PairLineLabel({ l, x, y, anchor }: { l: IMSPairLine; x: number; y: number; anchor: "start" | "end" }) {
+  const c = tok[l.tone].c;
+  return (
+    <g>
+      <T x={x} y={l.detail ? y - 4 : y + 4} anchor={anchor} fill={c} size={12} weight={700}>
+        {l.title}
+      </T>
+      {l.detail && (
+        <T x={x} y={y + 12} anchor={anchor} fill={MUTE} size={12}>
+          {l.detail}
+        </T>
+      )}
+    </g>
+  );
+}
+
+/**
+ * ImsPairBlock is a linked EasyIMS pair: EasyIMS A, EasyIMS B under it, the
+ * four BGP sessions, and the pair's three lines: the pair link as a bracket
+ * on the left, the management heartbeat as one on the right, the
+ * replication straight down the middle with its arrow. Nothing crosses.
+ */
 function ImsPairBlock({ p, yb, ifaces, roles }: { p: IMSPairModel; yb: number; ifaces: Record<string, NodeIfaces>; roles: Record<string, string> }) {
+  const h = pairH(p);
   const topA = yb + PAIR_TOP;
-  const topB = topA + PAIR_H + PAIR_LINK;
-  const lk = p.link;
-  const lt = tok[lk?.tone ?? "neutral"];
-  const y0 = topA + PAIR_H;
+  const topB = topA + h + PAIR_LINK;
+  const y0 = topA + h;
   const mid = y0 + PAIR_LINK / 2;
   const cards = Object.fromEntries(p.cards.map((c) => [c.id, c]));
+  const [link, beat, repl] = p.lines;
+  // The brackets leave EasyIMS A low on its side and enter EasyIMS B high on its side, clear of the BGP wires at mid-height.
+  const ya = y0 - 22;
+  const yB = topB + 16;
+  const bracket = (l: IMSPairLine, side: -1 | 1) => {
+    const ex = side === -1 ? PAIR_X : PAIR_X + CW;
+    const bx = ex + side * PAIR_BRACKET;
+    const c = tok[l.tone].c;
+    return (
+      <g key={l.key}>
+        <title>{l.detail ? `${l.title}: ${l.detail}` : l.title}</title>
+        <path d={`M${ex} ${ya} H${bx} V${yB} H${ex}`} fill="none" stroke={c} strokeWidth={2} strokeDasharray={l.dashed ? "6 4" : undefined} />
+        <circle cx={ex} cy={ya} r={4} fill={PANEL} stroke={c} strokeWidth={2} />
+        <circle cx={ex} cy={yB} r={4} fill={PANEL} stroke={c} strokeWidth={2} />
+        <PairLineLabel l={l} x={bx + side * 10} y={mid} anchor={side === -1 ? "end" : "start"} />
+      </g>
+    );
+  };
+  const rc = tok[repl.tone].c;
+  const down = repl.from === "a";
+  const tip = down ? topB - 2 : y0 + 2;
   return (
-    <g role="group" aria-label={`EasyIMS pair: ${p.cards.map((c) => `${c.title} ${roleView(c.role).word}`).join(", ")}`}>
-      {/* each node's BGP loopback: one stub, split toward both EasyIMS nodes */}
+    <g role="group" aria-label={`EasyIMS pair: ${p.cards.map((c) => `${c.title} ${roleView(c.role).word}`).join(", ")}; ${imsPairLinesText(p.lines)}`}>
+      {p.wires.map((w) => (
+        <PairWire key={`${w.node}${w.ims}`} w={w} yb={yb} h={h} role={roles[w.node] ?? ""} />
+      ))}
+      {/* both sessions leave from the node's BGP loopback: its name between the two wires, or inside the inner one when too long */}
       {["a", "b"].map((n) => {
         const x = pairXs(n);
-        const up = p.wires.find((w) => w.node === n && w.up);
-        const st = up ? bgpStroke(up, roles[n] ?? "") : { base: MUTE, label: MUTE };
-        return (
-          <g key={n}>
-            <BgpPath d={`M${x.stub} ${yb} V${yb + 34}`} st={st} />
-            <circle cx={x.stub} cy={yb} r={4} fill={PANEL} stroke={st.label} strokeWidth={2} />
-            <circle cx={x.stub} cy={yb + 34} r={3} fill={st.label} />
-            <IfaceChip x={x.stub + 8 * x.dir} y={yb + 17} name={ifaces[n]?.bgp} anchor={x.dir === 1 ? "start" : "end"} />
-          </g>
-        );
+        const name = ifaces[n]?.bgp;
+        const fits = !!name && textW(name, 10.5, true) + 14 <= Math.abs(x.inner - x.outer) - 12;
+        return fits ? <IfaceChip key={n} x={x.mid} y={yb + 17} name={name} /> : <IfaceChip key={n} x={x.inner + 8 * x.dir} y={yb + 17} name={name} anchor={x.dir === 1 ? "start" : "end"} />;
       })}
-      {p.wires.map((w) => (
-        <PairWire key={`${w.node}${w.ims}`} w={w} yb={yb} role={roles[w.node] ?? ""} />
-      ))}
-      {cards.a && <PairCard c={cards.a} x={PAIR_X} y={topA} />}
-      {cards.b && <PairCard c={cards.b} x={PAIR_X} y={topB} />}
+      {cards.a && <PairCard c={cards.a} x={PAIR_X} y={topA} h={h} />}
+      {cards.b && <PairCard c={cards.b} x={PAIR_X} y={topB} h={h} />}
+      {bracket(link, -1)}
+      {bracket(beat, 1)}
       <g>
-        <title>{lk ? [lk.title, ...lk.lines].join(", ") : "The EasyIMS pair link: EasyIMS does not report it"}</title>
-        <line x1={W / 2} y1={y0} x2={W / 2} y2={topB} stroke={lt.c} strokeWidth={2} strokeDasharray={!lk || lk.dashed ? "6 4" : undefined} />
-        <circle cx={W / 2} cy={y0} r={4} fill={PANEL} stroke={lt.c} strokeWidth={2} />
-        <circle cx={W / 2} cy={topB} r={4} fill={PANEL} stroke={lt.c} strokeWidth={2} />
-        <T x={W / 2 + 14} y={mid - (lk?.lines.length ? 4 : -4)} fill={lt.c} size={12} weight={700}>
-          {lk ? lk.title : "IMS Pair Link"}
-        </T>
-        {(lk?.lines ?? []).map((t, i) => (
-          <T key={t} x={W / 2 + 14} y={mid + 13 + i * 15} fill={MUTE} size={12}>
-            {t}
-          </T>
-        ))}
+        <title>{repl.detail ? `${repl.title}: ${repl.detail}` : repl.title}</title>
+        <line x1={W / 2} y1={y0} x2={W / 2} y2={topB} stroke={rc} strokeWidth={2} strokeDasharray={repl.dashed ? "6 4" : undefined} />
+        <circle cx={W / 2} cy={down || !repl.from ? y0 : topB} r={4} fill={PANEL} stroke={rc} strokeWidth={2} />
+        {repl.from && !repl.dashed ? (
+          <polygon points={down ? `${W / 2},${tip} ${W / 2 - 5},${tip - 10} ${W / 2 + 5},${tip - 10}` : `${W / 2},${tip} ${W / 2 - 5},${tip + 10} ${W / 2 + 5},${tip + 10}`} fill={rc} />
+        ) : (
+          <circle cx={W / 2} cy={down || !repl.from ? topB : y0} r={4} fill={PANEL} stroke={rc} strokeWidth={2} />
+        )}
+        <PairLineLabel l={repl} x={W / 2 + 12} y={mid} anchor="start" />
       </g>
     </g>
   );

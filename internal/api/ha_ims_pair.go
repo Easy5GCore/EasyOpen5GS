@@ -2,6 +2,7 @@ package api
 
 import (
 	"net/netip"
+	"slices"
 	"strings"
 	"time"
 
@@ -17,6 +18,7 @@ type HAIMSPairNode struct {
 	Management string `json:"management,omitempty" required:"false" doc:"The node's management address"`
 	BGPAddress string `json:"bgp_address,omitempty" required:"false" doc:"The node's own BGP loopback: the neighbor the core nodes peer with"`
 	Version    string `json:"version,omitempty" required:"false"`
+	Holds      *bool  `json:"holds,omitempty" required:"false" doc:"The node announces the EasyIMS service /32s now; absent when EasyIMS cannot tell"`
 }
 
 // HAIMSPairHealth is the EasyIMS pair's own view of its link and replication.
@@ -32,10 +34,11 @@ type HAIMSPairHealth struct {
 // HAIMSPair is the linked EasyIMS's high-availability pair: absent while
 // EasyIMS runs as one node (or is older and does not report it).
 type HAIMSPair struct {
-	Node   string           `json:"node" enum:"a,b" doc:"The EasyIMS node that sent the last heartbeat (the one calling the link)"`
-	At     *time.Time       `json:"at,omitempty" required:"false" doc:"When that heartbeat arrived"`
-	Nodes  []HAIMSPairNode  `json:"nodes" doc:"Both EasyIMS nodes, a first"`
-	Health *HAIMSPairHealth `json:"health,omitempty" required:"false"`
+	Node    string           `json:"node" enum:"a,b" doc:"The EasyIMS node that sent the last heartbeat (the one calling the link)"`
+	At      *time.Time       `json:"at,omitempty" required:"false" doc:"When that heartbeat arrived"`
+	Nodes   []HAIMSPairNode  `json:"nodes" doc:"Both EasyIMS nodes, a first"`
+	Health  *HAIMSPairHealth `json:"health,omitempty" required:"false"`
+	Service []string         `json:"service,omitempty" required:"false" doc:"The EasyIMS pair's service /32s: the floating addresses its active node announces"`
 }
 
 // HAIMSPeerSession is a core node's BGP session with one EasyIMS node.
@@ -46,6 +49,9 @@ type HAIMSPeerSession struct {
 }
 
 const maxPairText = 64
+
+// maxPairService caps the service addresses read from one report.
+const maxPairService = 64
 
 // pairText reads a short string field: trimmed, capped, "" when absent or not a string.
 func pairText(m map[string]any, k string) string {
@@ -106,7 +112,7 @@ func imsPairOf(l *link.Link) *HAIMSPair {
 		}
 		seen[id] = true
 		out.Nodes = append(out.Nodes, HAIMSPairNode{ID: id, Hostname: pairText(m, "hostname"), Role: strings.ToLower(pairText(m, "role")),
-			Management: pairAddr(m, "management"), BGPAddress: pairAddr(m, "bgp_address"), Version: pairText(m, "version")})
+			Management: pairAddr(m, "management"), BGPAddress: pairAddr(m, "bgp_address"), Version: pairText(m, "version"), Holds: pairBool(m, "holds")})
 	}
 	if !seen["a"] || !seen["b"] || out.Node == "" {
 		return nil
@@ -124,7 +130,37 @@ func imsPairOf(l *link.Link) *HAIMSPair {
 			out.Health = hv
 		}
 	}
+	out.Service = pairService(p["service"])
 	return out
+}
+
+// pairService reads the service addresses: each must parse, duplicates
+// dropped, sorted, at most maxPairService.
+func pairService(v any) []string {
+	raw, _ := v.([]any)
+	seen := map[netip.Addr]bool{}
+	var out []netip.Addr
+	for _, e := range raw {
+		s, _ := e.(string)
+		a, err := netip.ParseAddr(strings.TrimSpace(s))
+		if err != nil || seen[a.Unmap()] {
+			continue
+		}
+		seen[a.Unmap()] = true
+		out = append(out, a.Unmap())
+		if len(out) == maxPairService {
+			break
+		}
+	}
+	slices.SortFunc(out, func(x, y netip.Addr) int { return x.Compare(y) })
+	txt := make([]string, len(out))
+	for i, a := range out {
+		txt[i] = a.String()
+	}
+	if len(txt) == 0 {
+		return nil
+	}
+	return txt
 }
 
 // peerSessions are a core node's sessions with each EasyIMS node of the pair.

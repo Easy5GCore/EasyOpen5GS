@@ -171,3 +171,38 @@ func TestPeerOf(t *testing.T) {
 		t.Errorf("Own %s, peerOf %s", own, peerOf(n, own))
 	}
 }
+
+// The pair report rides in the manifest with each node's BGP address from
+// its speaker; it is status: a change of it leaves the content hash alone.
+func TestCoreManifestPairReport(t *testing.T) {
+	s := TargetSite(testSite(), testManifest(t), DefaultPolicy)
+	up, down := true, false
+	rep := &PairReport{Node: "a", Nodes: []PairReportNode{{ID: "a", Role: "active", Holds: &up}, {ID: "b", Role: "standby", Holds: &down}},
+		Health: &PairReportHealth{LinkUp: &up, ReplicationFrom: "a"}, Service: []string{"203.0.113.30"}}
+	m := pairManifest(t, s, &PairView{Node: pairNode(hanode.A), Role: "active", PeerRole: "standby", Report: rep})
+	if m.Pair == nil || m.Pair.Nodes[0].BGPAddress != "192.0.2.20" || m.Pair.Nodes[1].BGPAddress != "192.0.2.21" || m.Pair.Service[0] != "203.0.113.30" {
+		t.Fatalf("pair %+v", m.Pair)
+	}
+	if rep.Nodes[0].BGPAddress != "" {
+		t.Error("the manifest wrote into its input's report")
+	}
+	other := &PairReport{Node: "a", Nodes: []PairReportNode{{ID: "a", Role: "standby"}, {ID: "b", Role: "active"}}, Health: &PairReportHealth{LinkUp: &down}}
+	m2 := pairManifest(t, s, &PairView{Node: pairNode(hanode.A), Role: "active", PeerRole: "standby", Report: other})
+	if ContentHash(m) != ContentHash(m2) {
+		t.Error("a change of the pair report changed the content hash")
+	}
+	if m := pairManifest(t, s, &PairView{Node: pairNode(hanode.A), Role: "active", PeerRole: "standby"}); m.Pair != nil {
+		t.Errorf("no report, pair %+v", m.Pair)
+	}
+	b, _ := json.Marshal(pairManifest(t, s, nil))
+	if containsKey(b, "pair") {
+		t.Error("a single node's manifest carries a pair")
+	}
+}
+
+func containsKey(b []byte, k string) bool {
+	var m map[string]json.RawMessage
+	_ = json.Unmarshal(b, &m)
+	_, ok := m[k]
+	return ok
+}

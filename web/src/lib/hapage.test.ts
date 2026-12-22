@@ -16,7 +16,7 @@ import {
   durationText,
   imsContact,
   imsModel,
-  imsPairLink,
+  imsPairLines,
   imsWire,
   nodeRoles,
   LEAVE_PHRASE,
@@ -630,10 +630,11 @@ const PAIR = {
   node: "a",
   at: iso(20),
   nodes: [
-    { id: "a", hostname: "ims-a", role: "active", management: "192.0.2.20", bgp_address: "198.51.100.36", version: "v1" },
-    { id: "b", hostname: "ims-b", role: "standby", management: "192.0.2.21", bgp_address: "198.51.100.30", version: "v1" },
+    { id: "a", hostname: "ims-a", role: "active", management: "192.0.2.20", bgp_address: "198.51.100.36", version: "v1", holds: true },
+    { id: "b", hostname: "ims-b", role: "standby", management: "192.0.2.21", bgp_address: "198.51.100.30", version: "v1", holds: false },
   ],
   health: { link_up: true, heartbeat_up: true, replication_ok: true, replication_lag_seconds: 0, replication_from: "a" },
+  service: ["203.0.113.30", "203.0.113.31"],
 };
 const peers = (toA = {}, toB = {}) => [
   { ims: "a", address: "198.51.100.36", session: sess(toA) },
@@ -671,8 +672,21 @@ test("an EasyIMS pair: a card per EasyIMS node and a wire per core node and Easy
   );
   assert.deepEqual(m.pair.wires[0].lines, ["Advertising: 3 UE Pools"]);
   assert.deepEqual(m.pair.wires[3].lines, ["Advertising: Nothing"]);
-  assert.equal(m.pair.link?.title, "IMS Pair Link: Up");
-  assert.deepEqual(m.pair.link?.lines, ["Replication: A -> B (In Step)"]);
+  assert.deepEqual(
+    m.pair.lines.map((l) => [l.title, l.tone, l.detail]),
+    [
+      ["Pair Link: WireGuard", "ok", ""],
+      ["Management Heartbeat", "ok", ""],
+      ["Replication: A -> B", "ok", "In Step"],
+    ],
+  );
+  // The service /32s on the node that announces them, the note on the other.
+  assert.deepEqual(m.pair.cards[0].service, ["203.0.113.30", "203.0.113.31"]);
+  assert.deepEqual([m.pair.cards[1].service, m.pair.cards[1].serviceNote], [[], "None: Peer Advertises Them"]);
+  const older = imsModel(pairBody(peers(), peers({ sent: 0 }, { sent: 0 }), { ...PAIR, service: undefined, nodes: PAIR.nodes.map(({ holds: _h, ...n }) => n) }), ROLES, NOW)!;
+  assert.deepEqual(older.pair!.cards.map((c) => [c.service.length, c.serviceNote]), [[0, "Not Reported"], [0, "Not Reported"]]);
+  const nobody = imsModel(pairBody(peers(), peers({ sent: 0 }, { sent: 0 }), { ...PAIR, nodes: PAIR.nodes.map((n) => ({ ...n, holds: false })) }), ROLES, NOW)!;
+  assert.deepEqual(nobody.pair!.cards.map((c) => [c.serviceNote, c.serviceTone]), [["None Advertised", "warn"], ["None Advertised", "neutral"]]);
   assert.deepEqual(m.warnings, []);
   // A single EasyIMS keeps the single card.
   assert.equal(imsModel(imsBody([{ node: "a", reported: true, session: sess() }]), ROLES, NOW)!.pair, null);
@@ -701,20 +715,25 @@ test("an EasyIMS pair's warnings follow the active core node and the EasyIMS rol
   assert.equal(swapped.pair!.cards[0].rows.find((r) => r.k === "Core Link")!.tone, "warn");
   // A broken EasyIMS pair link is an error.
   const broken = imsModel(pairBody(peers(), peers({ sent: 0 }, { sent: 0 }), { ...PAIR, health: { link_up: false } }), ROLES, NOW)!;
-  assert.equal(broken.pair!.link?.tone, "err");
-  assert.ok(broken.warnings.some((x) => x.tone === "err" && x.text.includes("IMS Pair Link: Down")));
+  assert.equal(broken.pair!.lines[0].tone, "err");
+  assert.ok(broken.warnings.some((x) => x.tone === "err" && x.text.includes("Pair Link: WireGuard (Down)")));
 });
 
-test("imsPairLink words the EasyIMS pair's link and replication, the arrow by position", () => {
-  assert.equal(imsPairLink(null), null);
-  assert.deepEqual(imsPairLink({ link_up: true, replication_ok: true, replication_from: "b", replication_lag_seconds: 3 }), {
-    tone: "ok",
-    dashed: false,
-    title: "IMS Pair Link: Up",
-    lines: ["Replication: A <- B (3 s Apart)"],
-  });
-  assert.deepEqual(imsPairLink({ replication_ok: false, replication_lag_seconds: 90 })?.lines, ["Replication: (1 min Behind)"]);
-  assert.equal(imsPairLink({ replication_ok: false })?.lines[0], "Replication: (Not Following)");
-  assert.equal(imsPairLink({ heartbeat_up: false })?.dashed, true);
-  assert.equal(imsPairLink({ replication_from: "a" })?.title, "IMS Pair Link: Unknown");
+test("imsPairLines words the EasyIMS pair's three lines, the arrow top to bottom", () => {
+  const none = imsPairLines(null);
+  assert.deepEqual(none.map((l) => [l.key, l.tone, l.dashed, l.detail]), [
+    ["link", "neutral", true, "Not Reported"],
+    ["heartbeat", "neutral", true, "Not Reported"],
+    ["replication", "neutral", true, "Not Reported"],
+  ]);
+  const up = imsPairLines({ link_up: true, heartbeat_up: false, replication_ok: true, replication_from: "b", replication_lag_seconds: 3 });
+  assert.deepEqual(up.map((l) => [l.title, l.tone, l.detail]), [
+    ["Pair Link: WireGuard", "ok", ""],
+    ["Management Heartbeat", "err", "Down"],
+    ["Replication: A <- B", "ok", "3 s Apart"],
+  ]);
+  assert.equal(up[2].from, "b");
+  assert.deepEqual([imsPairLines({ replication_ok: false, replication_lag_seconds: 90, replication_from: "a" })[2].detail], ["1 min Behind"]);
+  const lost = imsPairLines({ replication_ok: false })[2];
+  assert.deepEqual([lost.title, lost.detail, lost.tone, lost.dashed], ["Replication: No Active Node", "Not Following", "err", true]);
 });

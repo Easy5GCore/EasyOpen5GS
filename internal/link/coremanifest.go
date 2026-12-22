@@ -46,6 +46,8 @@ type PairView struct {
 	// "unknown" when the controller's status is stale or the peer is not
 	// heard.
 	Role, PeerRole string
+	// Report is the pair as the manifest reports it to EasyIMS (pair).
+	Report *PairReport
 }
 
 // BuildCoreManifest describes the core to EasyIMS. It is pure: the same
@@ -279,7 +281,29 @@ func BuildCoreManifest(in ManifestInput) CoreManifest {
 		m.Warnings = append(m.Warnings, ManifestNote{Code: "link.ims_facing_missing",
 			Message: "L2 mode without an IMS-facing address: EasyIMS can't reach the PCRF, SCP or DNS"})
 	}
+	if in.Pair != nil {
+		m.Pair = pairReportOf(in.Pair.Report, m.BGP.Nodes)
+	}
 	return m
+}
+
+// pairReportOf is the manifest's copy of the pair report, each node's BGP
+// address the one its BGP speaker uses (bgp.nodes): nil without a report.
+func pairReportOf(r *PairReport, speakers []CoreBGPNode) *PairReport {
+	if r == nil {
+		return nil
+	}
+	out := *r
+	out.Nodes = slices.Clone(r.Nodes)
+	out.Service = slices.Clone(r.Service)
+	for i, n := range out.Nodes {
+		for _, sp := range speakers {
+			if sp.Node == n.ID {
+				out.Nodes[i].BGPAddress = sp.Address
+			}
+		}
+	}
+	return &out
 }
 
 // bgpNodes are the core's BGP speakers toward EasyIMS: the single node, or
@@ -371,6 +395,7 @@ func ContentHash(m CoreManifest) string {
 		api[i] = n
 	}
 	m.APINodes = api
+	m.Pair = nil
 	b, _ := json.Marshal(m)
 	h := sha256.Sum256(b)
 	return hex.EncodeToString(h[:])
