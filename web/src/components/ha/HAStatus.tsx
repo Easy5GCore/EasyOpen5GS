@@ -79,10 +79,10 @@ const mono = (v: ReactNode) => <span className="mono text-[12px]">{v}</span>;
 function NodePanel({ title, role, rows, self }: { title: string; role: string; rows: Row[]; self?: boolean }) {
   const v = roleView(role);
   return (
-    <div className="min-w-0 rounded-lg border border-line">
+    <div className="h-full min-w-0 rounded-lg border border-line">
       <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-2">
         <div className="text-[13px] font-semibold">
-          {title} <span className="font-normal text-fg-muted">{self ? "· this node" : "· the peer, as last heard"}</span>
+          {title} <span className="ml-1 font-normal text-fg-muted">{self ? "This Node" : "Peer, as Last Heard"}</span>
         </div>
         <Badge tone={v.tone}>{v.word}</Badge>
       </div>
@@ -96,9 +96,9 @@ export function ImsCard({ m }: { m: IMSModel }) {
   return (
     <Card>
       <CardHeader
-        title="IMS link"
+        title="EasyIMS Link"
         description="The EasyIMS linked to this core: when it last called the link API, which node answered, and its BGP session to each node (EasyIMS peers with both; only the active node announces the UE pools)."
-        actions={<Badge tone={!m.linked ? "neutral" : m.warnings.some((w) => w.tone === "err") ? "err" : m.warnings.length ? "warn" : "ok"}>{!m.linked ? "Not linked" : m.warnings.length ? "Attention" : "Healthy"}</Badge>}
+        actions={<Badge tone={!m.linked ? "neutral" : m.warnings.some((w) => w.tone === "err") ? "err" : m.warnings.length ? "warn" : "ok"}>{!m.linked ? "Not Linked" : m.warnings.length ? "Attention" : "Healthy"}</Badge>}
       />
       {m.warnings.length > 0 && (
         <div className="space-y-2 px-4 py-3">
@@ -186,24 +186,24 @@ export function HAStatusView({ body, maintenanceReason, ims }: { body: HAStatusB
   const imsM = imsModel(ims, nodeRoles(s), now);
   const selfRows: Row[] = [
     ["Term", termText(s.term, s.cost), "status.term"],
-    ["Data term", s.data_term === s.term || s.role !== "active" ? s.data_term : <Badge tone="warn">{s.data_term} (behind its term)</Badge>, "status.data_term"],
+    ["Data Term", s.data_term === s.term || s.role !== "active" ? s.data_term : <Badge tone="warn">{s.data_term} (behind its term)</Badge>, "status.data_term"],
     ["Health", <span className={s.health.ok ? "" : "text-err"}>{healthText(s.health)}</span>, "status.health"],
     ["Watchdog", s.watchdog ? toned(watchdogText(s.watchdog)) : "—", "status.watchdog"],
     ["Maintenance", s.maintenance ? <Badge tone="warn">{maintenanceReason ? `On: ${maintenanceReason}` : "On"}</Badge> : "Off", "status.maintenance"],
     ["Doing", s.action ? `${s.action.kind}: ${s.action.reason} (deadline ${fmtTime(s.action.deadline)})` : s.detail || "nothing in progress", "status.action"],
   ];
   if (s.isolated) selfRows.push(["Isolated", <Badge tone="err">Not attached: this node's API refuses writes</Badge>]);
-  if (s.max_stall_s !== undefined) selfRows.push(["Longest stall", `${s.max_stall_s.toFixed(2)} s since the controller started`]);
+  if (s.max_stall_s !== undefined) selfRows.push(["Longest Stall", `${s.max_stall_s.toFixed(2)} s since the controller started`]);
   const peerRows: Row[] = [
     ["Term", s.peer.term, "status.term"],
-    ["Data term", s.peer.data_term, "status.data_term"],
+    ["Data Term", s.peer.data_term, "status.data_term"],
     ["Health", <span className={s.peer.health.ok ? "" : "text-err"}>{healthText(s.peer.health)}</span>, "status.health"],
-    ["Attached (its view)", yesNo(s.peer.attached, "Attached", "Not attached"), "status.routing.attached"],
-    ["Same pair settings", yesNo(s.peer.identity_ok, "Yes", "No: the identities differ"), "identity.id"],
+    ["Attached (Its View)", yesNo(s.peer.attached, "Attached", "Not attached"), "status.routing.attached"],
+    ["Same Pair Settings", yesNo(s.peer.identity_ok, "Yes", "No: the identities differ"), "identity.id"],
     ["Management", mono(s.peer.management || "—"), "identity.management"],
   ];
-  const self = <NodePanel key="self" title={`Node ${s.node || "?"}`} role={s.role} rows={selfRows} self />;
-  const peer = <NodePanel key="peer" title={`Node ${peerName}`} role={s.peer.role} rows={peerRows} />;
+  const self = <NodePanel key="self" title={nodeName(s.node || "?")} role={s.role} rows={selfRows} self />;
+  const peer = <NodePanel key="peer" title={nodeName(peerName)} role={s.peer.role} rows={peerRows} />;
   return (
     <SystemTabStack>
       {body.stale && (
@@ -228,7 +228,7 @@ export function HAStatusView({ body, maintenanceReason, ims }: { body: HAStatusB
       {imsM && <ImsCard m={imsM} />}
       <Card>
         <CardHeader title="Nodes" description="Both nodes side by side: this node's own figures, the peer's from its last heartbeat." />
-        <div className="grid items-start gap-4 p-4 lg:grid-cols-2">{s.node === "b" ? [peer, self] : [self, peer]}</div>
+        <div className="grid items-stretch gap-4 p-4 lg:grid-cols-2">{s.node === "b" ? [peer, self] : [self, peer]}</div>
       </Card>
       <Card>
         <CardHeader

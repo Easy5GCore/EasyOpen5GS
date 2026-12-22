@@ -104,6 +104,31 @@ function StatePill({ x, y, word, color }: { x: number; y: number; word: string; 
   );
 }
 
+/** Here is the host this page is served from: a core node or an EasyIMS node. */
+export interface Here {
+  product: "core" | "ims";
+  node: string;
+}
+
+const VIOLET = { c: "var(--color-violet)", s: "var(--color-violet-soft)" };
+
+/** HostPill marks the card of the host this page is served from, left of the role pill (right is the role pill's left edge). */
+function HostPill({ right, y }: { right: number; y: number }) {
+  const w = textW("This Host", 10.5, false, true) + 16;
+  return (
+    <g>
+      <title>The host this page is served from</title>
+      <rect x={right - 8 - w} y={y} width={w} height={18} rx={9} fill={VIOLET.s} stroke={VIOLET.c} />
+      <T x={right - 8 - w / 2} y={y + 12.5} anchor="middle" fill={VIOLET.c} size={10.5} weight={700}>
+        This Host
+      </T>
+    </g>
+  );
+}
+
+/** pillLeft is the x of a StatePill's left edge, for the pill right-aligned at x. */
+const pillLeft = (x: number, word: string) => x - (word.length * 8 + 22);
+
 function Pill({ x, y, w, left, right, tone, dashed }: { x: number; y: number; w: number; left: string; right: string; tone: Tone; dashed?: boolean }) {
   const t = tone === "ok" ? { c: BLUE, s: BFILL } : tok[tone];
   return (
@@ -274,7 +299,7 @@ function LabelCard({ x, y, side, title, color, lines }: { x: number; y: number; 
   );
 }
 
-function NodeCard({ n, x, h, cx, rowsN, ifc }: { n: DiagramNode; x: number; h: number; cx: number; rowsN: number; ifc?: NodeIfaces }) {
+function NodeCard({ n, x, h, cx, rowsN, ifc, here }: { n: DiagramNode; x: number; h: number; cx: number; rowsN: number; ifc?: NodeIfaces; here: boolean }) {
   const rows = rowsOf(n);
   const shown = n.addresses.slice(0, 4);
   const y0 = CY + 58 + rowsN * ROW + 14;
@@ -289,14 +314,18 @@ function NodeCard({ n, x, h, cx, rowsN, ifc }: { n: DiagramNode; x: number; h: n
       <ServerIcon x={x + 12} y={CY + 11} led={frame.c} />
       <T x={x + 40} y={CY + 23} weight={700} size={14}>
         {nodeName(n.id)}
-        <tspan dx={8} fill={MUTE} fontWeight={400} fontSize={12}>
-          {n.self ? "This Node" : "Peer"}
-        </tspan>
       </T>
-      <T x={x + 40} y={CY + 41} fill={n.attached ? MUTE : tok.err.c} size={12}>
-        {n.attached ? "Attached to Upstream Router" : "Not Attached to Upstream Router"}
-      </T>
+      {n.hostname ? (
+        <T x={x + 40} y={CY + 41} fill={MUTE} size={12} mono>
+          {clip(n.hostname, 26)}
+        </T>
+      ) : (
+        <T x={x + 40} y={CY + 41} fill={n.attached ? MUTE : tok.err.c} size={12}>
+          {n.attached ? "Attached to Upstream Router" : "Not Attached to Upstream Router"}
+        </T>
+      )}
       <StatePill x={x + CW - 12} y={CY + 10} word={roleView(n.role).word} color={roleColor(n.role)} />
+      {here && <HostPill right={pillLeft(x + CW - 12, roleView(n.role).word)} y={CY + 12} />}
       {rows.map(([k, v], i) => (
         <g key={k}>
           <T x={x + 14} y={CY + 68 + i * ROW} fill={MUTE} size={12}>
@@ -389,7 +418,7 @@ function ImsWire({ w, cx, side, yb, boxY, ifc, role }: { w: IMSWire; cx: number;
 }
 
 /** ImsBox is the linked EasyIMS, drawn as a card of the same build as the nodes, or the empty placeholder. */
-function ImsBox({ ims, acx, bcx, yb, roles }: { ims: IMSModel; acx: number; bcx: number; yb: number; roles: Record<string, string> }) {
+function ImsBox({ ims, acx, bcx, yb, roles, here }: { ims: IMSModel; acx: number; bcx: number; yb: number; roles: Record<string, string>; here: boolean }) {
   const x = W / 2 - CW / 2;
   if (!ims.linked) {
     const y = yb + 34;
@@ -426,6 +455,7 @@ function ImsBox({ ims, acx, bcx, yb, roles }: { ims: IMSModel; acx: number; bcx:
         BGP Peer of Both Nodes
       </T>
       <StatePill x={x + CW - 12} y={y + 10} word={st.word} color={color} />
+      {here && <HostPill right={pillLeft(x + CW - 12, st.word)} y={y + 12} />}
       {ims.card.rows.slice(0, IMS_ROWS).map((r, i) => (
         <g key={r.k}>
           <T x={x + 14} y={y + 68 + i * ROW} fill={MUTE} size={12}>
@@ -471,7 +501,7 @@ function PairWire({ w, yb, h, role }: { w: IMSPairWire; yb: number; h: number; r
   );
 }
 
-function PairCard({ c, x, y, h }: { c: IMSPairCard; x: number; y: number; h: number }) {
+function PairCard({ c, x, y, h, here }: { c: IMSPairCard; x: number; y: number; h: number; here: boolean }) {
   const rv = roleView(c.role);
   const color = roleColor(c.role);
   const framed = c.role === "active" || c.role === "standby" || c.role === "fault";
@@ -490,6 +520,7 @@ function PairCard({ c, x, y, h }: { c: IMSPairCard; x: number; y: number; h: num
         {c.hostname ? clip(c.hostname, 26) : "BGP Peer of Both Nodes"}
       </T>
       <StatePill x={x + CW - 12} y={y + 10} word={rv.word} color={color} />
+      {here && <HostPill right={pillLeft(x + CW - 12, rv.word)} y={y + 12} />}
       {c.rows.slice(0, PAIR_ROWS).map((r, i) => (
         <g key={r.k}>
           <T x={x + 14} y={y + 68 + i * ROW} fill={MUTE} size={12}>
@@ -555,7 +586,7 @@ function pairLabelSize(lines: IMSPairLine[]): number {
  * two cards: the pair link, the management heartbeat and the replication
  * with its arrow, each labelled on its right. Nothing crosses.
  */
-function ImsPairBlock({ p, yb, ifaces, roles }: { p: IMSPairModel; yb: number; ifaces: Record<string, NodeIfaces>; roles: Record<string, string> }) {
+function ImsPairBlock({ p, yb, ifaces, roles, hereIMS }: { p: IMSPairModel; yb: number; ifaces: Record<string, NodeIfaces>; roles: Record<string, string>; hereIMS: string }) {
   const h = pairH(p);
   const topA = yb + PAIR_TOP;
   const topB = topA + h + PAIR_LINK;
@@ -593,8 +624,8 @@ function ImsPairBlock({ p, yb, ifaces, roles }: { p: IMSPairModel; yb: number; i
         const fits = !!name && textW(name, 10.5, true) + 14 <= Math.abs(x.inner - x.outer) - 12;
         return fits ? <IfaceChip key={n} x={x.mid} y={yb + 17} name={name} /> : <IfaceChip key={n} x={x.inner + 8 * x.dir} y={yb + 17} name={name} anchor={x.dir === 1 ? "start" : "end"} />;
       })}
-      {cards.a && <PairCard c={cards.a} x={PAIR_X} y={topA} h={h} />}
-      {cards.b && <PairCard c={cards.b} x={PAIR_X} y={topB} h={h} />}
+      {cards.a && <PairCard c={cards.a} x={PAIR_X} y={topA} h={h} here={hereIMS === "a"} />}
+      {cards.b && <PairCard c={cards.b} x={PAIR_X} y={topB} h={h} here={hereIMS === "b"} />}
       {p.lines.map((l, i) => pairLine(l, PAIR_LINE_X[i]))}
     </g>
   );
@@ -614,7 +645,7 @@ const PULSE_CSS = `
  * and the linked EasyIMS below. area and subnet are the transit's OSPF area
  * and its subnet, as this node's OSPF sees them ("" unknown).
  */
-export function PairDiagram({ status, now, identities, ims, area, subnet }: { status: HAStatusLike; now: number; identities?: DiagramIdentity[]; ims?: IMSModel | null; area?: string; subnet?: string }) {
+export function PairDiagram({ status, now, identities, ims, area, subnet, here }: { status: HAStatusLike; now: number; identities?: DiagramIdentity[]; ims?: IMSModel | null; area?: string; subnet?: string; here?: Here }) {
   const m = pairDiagramModel(status, identities);
   const [a, b] = m.nodes;
   const rowsN = Math.max(rowsOf(a).length, rowsOf(b).length);
@@ -640,6 +671,9 @@ export function PairDiagram({ status, now, identities, ims, area, subnet }: { st
   const alertsN = status.alerts?.length ?? 0;
   const ifaces = ims?.ifaces ?? {};
   const coreRoles: Record<string, string> = { [a.id]: a.role, [b.id]: b.role };
+  // The host this page is served from: by default this core node (the status is its own).
+  const hereCore = !here ? (a.self ? a.id : b.self ? b.id : "") : here.product === "core" ? here.node : "";
+  const hereIMS = here?.product === "ims" ? here.node || "a" : "";
   const repKey = `${status.position.mariadb}|${status.position.mongo}|${status.peer.position.mariadb}|${status.peer.position.mongo}`;
   const transit = area ? `L3 Transit - OSPF Area ${area}` : "L3 Transit - OSPF";
   const label = `The pair: upstream router ${m.upstream}; ${nodeName(a.id)} ${roleView(a.role).word}, ${nodeName(b.id)} ${roleView(b.role).word}; service addresses: ${m.holderWords}; pair link heard ${ageText(status.peer.seen_link, now)}, management heartbeat heard ${ageText(status.peer.seen_mgmt, now)}; replication: ${rep.lines.join(", ")}.${ims ? (ims.linked ? (ims.pair ? ` Linked EasyIMS pair: ${ims.pair.cards.map((c) => `${c.title} ${roleView(c.role).word}`).join(", ")}; ${ims.pair.wires.map((w) => `BGP ${nodeName(w.node)} to ${imsName(w.ims)} ${w.state}`).join(", ")}.` : ` Linked EasyIMS ${ims.name}: ${ims.wires.map((w) => `BGP to ${nodeName(w.node)} ${w.state}`).join(", ")}.`) : " No EasyIMS linked.") : ""}`;
@@ -680,8 +714,8 @@ export function PairDiagram({ status, now, identities, ims, area, subnet }: { st
               </g>
             );
           })}
-          <NodeCard n={a} x={AX} h={CH} cx={acx} rowsN={rowsN} ifc={ifaces[a.id]} />
-          <NodeCard n={b} x={BX} h={CH} cx={bcx} rowsN={rowsN} ifc={ifaces[b.id]} />
+          <NodeCard n={a} x={AX} h={CH} cx={acx} rowsN={rowsN} ifc={ifaces[a.id]} here={hereCore === a.id} />
+          <NodeCard n={b} x={BX} h={CH} cx={bcx} rowsN={rowsN} ifc={ifaces[b.id]} here={hereCore === b.id} />
           {/* pair link and management heartbeat: green good, amber late, red down; a pulse per new heartbeat */}
           {(
             [
@@ -723,7 +757,7 @@ export function PairDiagram({ status, now, identities, ims, area, subnet }: { st
             ))}
           </g>
           {/* the linked EasyIMS and its BGP session to each node */}
-          {ims && (ims.linked && ims.pair ? <ImsPairBlock p={ims.pair} yb={CY + CH} ifaces={ifaces} roles={coreRoles} /> : <ImsBox ims={ims} acx={acx} bcx={bcx} yb={CY + CH} roles={coreRoles} />)}
+          {ims && (ims.linked && ims.pair ? <ImsPairBlock p={ims.pair} yb={CY + CH} ifaces={ifaces} roles={coreRoles} hereIMS={hereIMS} /> : <ImsBox ims={ims} acx={acx} bcx={bcx} yb={CY + CH} roles={coreRoles} here={hereIMS !== ""} />)}
           {/* conditions, then who announces the service addresses */}
           <g>
             {m.notices.map((nt, i) => (

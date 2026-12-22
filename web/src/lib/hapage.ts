@@ -622,6 +622,8 @@ type HAPositionLike = HAStatusLike["position"];
 
 export interface DiagramNode {
   id: string;
+  /** The node's host name (from the node identity); "" when unknown. */
+  hostname: string;
   self: boolean;
   role: string;
   attached: boolean;
@@ -650,6 +652,7 @@ export interface DiagramNode {
 /** The addresses of one node (node.yaml): its /32, the ha0 pair-link address and management. */
 export interface DiagramIdentity {
   id: string;
+  hostname?: string;
   loopback?: string;
   link?: string;
   management?: string;
@@ -704,6 +707,7 @@ export function pairDiagramModel(s: HAStatusLike, ids: DiagramIdentity[] = []): 
   const single = p.holder === "self" || p.holder === "peer";
   const self: DiagramNode = {
     id: p.self.id,
+    hostname: idOf(p.self.id)?.hostname ?? "",
     self: true,
     role: s.role,
     attached: p.self.attached,
@@ -725,6 +729,7 @@ export function pairDiagramModel(s: HAStatusLike, ids: DiagramIdentity[] = []): 
   if (!self.management) self.management = idOf(p.self.id)?.management || undefined;
   const peer: DiagramNode = {
     id: p.peer.id,
+    hostname: idOf(p.peer.id)?.hostname ?? "",
     self: false,
     role: s.peer.role,
     attached: p.peer.attached,

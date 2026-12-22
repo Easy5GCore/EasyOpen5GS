@@ -3004,6 +3004,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/link/ha": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The pair's HA diagram inputs, for EasyIMS's HA page
+         * @description The link token or a session with ha.read. This node's HA status, both nodes' identities, the EasyIMS view (GET /ha/ims) and the routing status: what this core's HA page draws its diagram from, so EasyIMS draws the same one. Read live; only the active node answers the link.
+         */
+        get: operations["getLinkHA"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/link/heartbeat": {
         parameters: {
             query?: never;
@@ -10162,6 +10182,22 @@ export interface components {
              *     ]
              */
             paths: string[];
+        };
+        LinkHABody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/LinkHABody.json
+             */
+            readonly $schema?: string;
+            /** @description As GET /ha/ims: each node's BGP sessions with EasyIMS and the EasyIMS pair as last reported */
+            ims: components["schemas"]["HAIMSBody"];
+            /** @description As GET /ha/settings node: both nodes' identities; absent when the agent cannot be read */
+            node?: components["schemas"]["HANode"];
+            /** @description As GET /network/routing/status; absent when it cannot be read */
+            routing?: components["schemas"]["NetworkRoutingStatus"];
+            /** @description As GET /ha/status: this node's HA status with its view of the peer */
+            status: components["schemas"]["HAStatusBody"];
         };
         LinkHeartbeat: {
             /**
@@ -20664,6 +20700,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LinkDevicesResult"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getLinkHA: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkHABody"];
                 };
             };
             /** @description Error */

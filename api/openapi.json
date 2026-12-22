@@ -13905,6 +13905,41 @@
         ],
         "type": "object"
       },
+      "LinkHABody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/LinkHABody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "ims": {
+            "$ref": "#/components/schemas/HAIMSBody",
+            "description": "As GET /ha/ims: each node's BGP sessions with EasyIMS and the EasyIMS pair as last reported"
+          },
+          "node": {
+            "$ref": "#/components/schemas/HANode",
+            "description": "As GET /ha/settings node: both nodes' identities; absent when the agent cannot be read"
+          },
+          "routing": {
+            "$ref": "#/components/schemas/NetworkRoutingStatus",
+            "description": "As GET /network/routing/status; absent when it cannot be read"
+          },
+          "status": {
+            "$ref": "#/components/schemas/HAStatusBody",
+            "description": "As GET /ha/status: this node's HA status with its view of the peer"
+          }
+        },
+        "required": [
+          "status",
+          "ims"
+        ],
+        "type": "object"
+      },
       "LinkHeartbeat": {
         "additionalProperties": false,
         "properties": {
@@ -34590,6 +34625,38 @@
           "link"
         ],
         "x-permission": "link.peer"
+      }
+    },
+    "/link/ha": {
+      "get": {
+        "description": "The link token or a session with ha.read. This node's HA status, both nodes' identities, the EasyIMS view (GET /ha/ims) and the routing status: what this core's HA page draws its diagram from, so EasyIMS draws the same one. Read live; only the active node answers the link.",
+        "operationId": "getLinkHA",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkHABody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The pair's HA diagram inputs, for EasyIMS's HA page",
+        "tags": [
+          "link"
+        ]
       }
     },
     "/link/heartbeat": {
