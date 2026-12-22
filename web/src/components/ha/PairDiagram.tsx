@@ -44,6 +44,30 @@ const PG = "var(--color-surface-2)";
 const BLUE = "var(--color-accent)";
 const BFILL = "var(--color-accent-soft)";
 
+/** BGP sessions: an orange wire striped in the role colour of the core node they come from. */
+const ORANGE = "var(--color-orange)";
+
+/**
+ * bgpStroke is how a BGP session's wire is drawn: up, orange with a stripe
+ * in its core node's role colour (green from the active node, blue from the
+ * standby); down, red dashed; unknown or no neighbor, grey dashed.
+ */
+function bgpStroke(w: IMSWire, coreRole: string): { base: string; stripe?: string; dash?: string; label: string } {
+  if (w.up) return { base: ORANGE, stripe: roleColor(coreRole).c, label: ORANGE };
+  const c = tok[w.tone].c;
+  return { base: c, dash: "6 4", label: c };
+}
+
+/** BgpPath draws a BGP wire: the orange base, then the role-colour stripe over it in dashes. */
+function BgpPath({ d, st }: { d: string; st: ReturnType<typeof bgpStroke> }) {
+  return (
+    <g>
+      <path d={d} fill="none" stroke={st.base} strokeWidth={2.5} strokeDasharray={st.dash} />
+      {st.stripe && <path d={d} fill="none" stroke={st.stripe} strokeWidth={2.5} strokeDasharray="9 9" />}
+    </g>
+  );
+}
+
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
 /** roleColor: active green, standby blue, moving amber, fault red. */
@@ -337,24 +361,24 @@ const PAIR_X = W / 2 - CW / 2;
 /** Vertical room the EasyIMS block takes below the node cards. */
 const imsBlockH = (ims: IMSModel | null | undefined) => (!ims ? 0 : !ims.linked ? 34 + 64 + 14 : ims.pair ? PAIR_TOP + PAIR_H + PAIR_LINK + PAIR_H + 14 : IMS_GAP + IMS_H + 14);
 
-function ImsWire({ w, cx, side, yb, boxY, ifc }: { w: IMSWire; cx: number; side: "left" | "right"; yb: number; boxY: number; ifc?: NodeIfaces }) {
-  const t = tok[w.tone];
+function ImsWire({ w, cx, side, yb, boxY, ifc, role }: { w: IMSWire; cx: number; side: "left" | "right"; yb: number; boxY: number; ifc?: NodeIfaces; role: string }) {
+  const st = bgpStroke(w, role);
   const ym = boxY + IMS_H / 2;
   const bx = side === "left" ? W / 2 - CW / 2 : W / 2 + CW / 2;
   return (
     <g>
       <title>{`EasyIMS to ${nodeName(w.node)}: ${w.state}; ${w.lines.join("; ")}`}</title>
-      <path d={`M${cx} ${yb} V${ym} H${bx}`} fill="none" stroke={t.c} strokeWidth={2} strokeDasharray={w.dashed ? "6 4" : undefined} />
-      <circle cx={cx} cy={yb} r={4} fill={PANEL} stroke={t.c} strokeWidth={2} />
-      <circle cx={bx} cy={ym} r={4} fill={PANEL} stroke={t.c} strokeWidth={2} />
+      <BgpPath d={`M${cx} ${yb} V${ym} H${bx}`} st={st} />
+      <circle cx={cx} cy={yb} r={4} fill={PANEL} stroke={st.label} strokeWidth={2} />
+      <circle cx={bx} cy={ym} r={4} fill={PANEL} stroke={st.label} strokeWidth={2} />
       <IfaceChip x={cx} y={yb + 18} name={ifc?.bgp} />
-      <LabelCard x={side === "left" ? cx + 10 : cx - 10} y={yb + 32} side={side} color={t.c} title={`BGP: To ${nodeName(w.node)} (${w.state})`} lines={w.lines.map((l) => clip(l, 40))} />
+      <LabelCard x={side === "left" ? cx + 10 : cx - 10} y={yb + 32} side={side} color={st.label} title={`BGP: To ${nodeName(w.node)} (${w.state})`} lines={w.lines.map((l) => clip(l, 40))} />
     </g>
   );
 }
 
 /** ImsBox is the linked EasyIMS, drawn as a card of the same build as the nodes, or the empty placeholder. */
-function ImsBox({ ims, acx, bcx, yb }: { ims: IMSModel; acx: number; bcx: number; yb: number }) {
+function ImsBox({ ims, acx, bcx, yb, roles }: { ims: IMSModel; acx: number; bcx: number; yb: number; roles: Record<string, string> }) {
   const x = W / 2 - CW / 2;
   if (!ims.linked) {
     const y = yb + 34;
@@ -377,7 +401,7 @@ function ImsBox({ ims, acx, bcx, yb }: { ims: IMSModel; acx: number; bcx: number
   return (
     <g role="group" aria-label={`EasyIMS ${ims.name}: ${st.word}`}>
       {ims.wires.map((w) => (
-        <ImsWire key={w.node} w={w} cx={w.node === "a" ? acx : bcx} side={w.node === "a" ? "left" : "right"} yb={yb} boxY={y} ifc={ims.ifaces[w.node]} />
+        <ImsWire key={w.node} w={w} cx={w.node === "a" ? acx : bcx} side={w.node === "a" ? "left" : "right"} yb={yb} boxY={y} ifc={ims.ifaces[w.node]} role={roles[w.node] ?? ""} />
       ))}
       <rect x={x} y={y} width={CW} height={IMS_H} rx={4} fill={PG} stroke={bad ? color.c : LINE} strokeWidth={bad ? 2 : 1} />
       <ServerIcon x={x + 12} y={y + 11} led={color.c} />
@@ -412,8 +436,8 @@ function pairXs(node: string): { stub: number; inner: number; outer: number; dir
 }
 
 /** PairWire is one core node's branch to one EasyIMS node, with its label card on the node's side. */
-function PairWire({ w, yb }: { w: IMSPairWire; yb: number }) {
-  const t = tok[w.tone];
+function PairWire({ w, yb, role }: { w: IMSPairWire; yb: number; role: string }) {
+  const st = bgpStroke(w, role);
   const x = pairXs(w.node);
   const yj = yb + 34;
   const upper = w.ims === "a";
@@ -429,9 +453,9 @@ function PairWire({ w, yb }: { w: IMSPairWire; yb: number }) {
   return (
     <g>
       <title>{`${w.title}: ${w.line1}; ${w.line2}`}</title>
-      <path d={`M${x.stub} ${yj} H${xv} V${ym} H${bx}`} fill="none" stroke={t.c} strokeWidth={2} strokeDasharray={w.dashed ? "6 4" : undefined} />
-      <circle cx={bx} cy={ym} r={4} fill={PANEL} stroke={t.c} strokeWidth={2} />
-      <LabelCard x={lx} y={ly} side={side} color={t.c} title={w.title} lines={lines} />
+      <BgpPath d={`M${x.stub} ${yj} H${xv} V${ym} H${bx}`} st={st} />
+      <circle cx={bx} cy={ym} r={4} fill={PANEL} stroke={st.label} strokeWidth={2} />
+      <LabelCard x={lx} y={ly} side={side} color={st.label} title={w.title} lines={lines} />
     </g>
   );
 }
@@ -467,7 +491,7 @@ function PairCard({ c, x, y }: { c: IMSPairCard; x: number; y: number }) {
 }
 
 /** ImsPairBlock is a linked EasyIMS pair: EasyIMS A, EasyIMS B under it with their pair link between them, and the four BGP sessions, no wire crossing another. */
-function ImsPairBlock({ p, yb, ifaces }: { p: IMSPairModel; yb: number; ifaces: Record<string, NodeIfaces> }) {
+function ImsPairBlock({ p, yb, ifaces, roles }: { p: IMSPairModel; yb: number; ifaces: Record<string, NodeIfaces>; roles: Record<string, string> }) {
   const topA = yb + PAIR_TOP;
   const topB = topA + PAIR_H + PAIR_LINK;
   const lk = p.link;
@@ -480,17 +504,19 @@ function ImsPairBlock({ p, yb, ifaces }: { p: IMSPairModel; yb: number; ifaces: 
       {/* each node's BGP loopback: one stub, split toward both EasyIMS nodes */}
       {["a", "b"].map((n) => {
         const x = pairXs(n);
+        const up = p.wires.find((w) => w.node === n && w.up);
+        const st = up ? bgpStroke(up, roles[n] ?? "") : { base: MUTE, label: MUTE };
         return (
           <g key={n}>
-            <line x1={x.stub} y1={yb} x2={x.stub} y2={yb + 34} stroke={MUTE} strokeWidth={2} />
-            <circle cx={x.stub} cy={yb} r={4} fill={PANEL} stroke={MUTE} strokeWidth={2} />
-            <circle cx={x.stub} cy={yb + 34} r={3} fill={MUTE} />
+            <BgpPath d={`M${x.stub} ${yb} V${yb + 34}`} st={st} />
+            <circle cx={x.stub} cy={yb} r={4} fill={PANEL} stroke={st.label} strokeWidth={2} />
+            <circle cx={x.stub} cy={yb + 34} r={3} fill={st.label} />
             <IfaceChip x={x.stub + 8 * x.dir} y={yb + 17} name={ifaces[n]?.bgp} anchor={x.dir === 1 ? "start" : "end"} />
           </g>
         );
       })}
       {p.wires.map((w) => (
-        <PairWire key={`${w.node}${w.ims}`} w={w} yb={yb} />
+        <PairWire key={`${w.node}${w.ims}`} w={w} yb={yb} role={roles[w.node] ?? ""} />
       ))}
       {cards.a && <PairCard c={cards.a} x={PAIR_X} y={topA} />}
       {cards.b && <PairCard c={cards.b} x={PAIR_X} y={topB} />}
@@ -551,6 +577,7 @@ export function PairDiagram({ status, now, identities, ims, area, subnet }: { st
   const holdsTone = tok[m.holderTone];
   const alertsN = status.alerts?.length ?? 0;
   const ifaces = ims?.ifaces ?? {};
+  const coreRoles: Record<string, string> = { [a.id]: a.role, [b.id]: b.role };
   const repKey = `${status.position.mariadb}|${status.position.mongo}|${status.peer.position.mariadb}|${status.peer.position.mongo}`;
   const transit = area ? `L3 Transit - OSPF Area ${area}` : "L3 Transit - OSPF";
   const label = `The pair: upstream router ${m.upstream}; ${nodeName(a.id)} ${roleView(a.role).word}, ${nodeName(b.id)} ${roleView(b.role).word}; service addresses: ${m.holderWords}; pair link heard ${ageText(status.peer.seen_link, now)}, management heartbeat heard ${ageText(status.peer.seen_mgmt, now)}; replication: ${rep.lines.join(", ")}.${ims ? (ims.linked ? (ims.pair ? ` Linked EasyIMS pair: ${ims.pair.cards.map((c) => `${c.title} ${roleView(c.role).word}`).join(", ")}; ${ims.pair.wires.map((w) => `BGP ${nodeName(w.node)} to ${imsName(w.ims)} ${w.state}`).join(", ")}.` : ` Linked EasyIMS ${ims.name}: ${ims.wires.map((w) => `BGP to ${nodeName(w.node)} ${w.state}`).join(", ")}.`) : " No EasyIMS linked.") : ""}`;
@@ -634,7 +661,7 @@ export function PairDiagram({ status, now, identities, ims, area, subnet }: { st
             ))}
           </g>
           {/* the linked EasyIMS and its BGP session to each node */}
-          {ims && (ims.linked && ims.pair ? <ImsPairBlock p={ims.pair} yb={CY + CH} ifaces={ifaces} /> : <ImsBox ims={ims} acx={acx} bcx={bcx} yb={CY + CH} />)}
+          {ims && (ims.linked && ims.pair ? <ImsPairBlock p={ims.pair} yb={CY + CH} ifaces={ifaces} roles={coreRoles} /> : <ImsBox ims={ims} acx={acx} bcx={bcx} yb={CY + CH} roles={coreRoles} />)}
           {/* conditions, then who announces the service addresses */}
           <g>
             {m.notices.map((nt, i) => (
@@ -658,9 +685,28 @@ export function PairDiagram({ status, now, identities, ims, area, subnet }: { st
         <LegendItem color={BLUE} text="OSPF Transit (Bold: Advertising Node)" />
         <LegendItem color="var(--color-ok)" text="Link Good (Glows on Each Heartbeat or Replication Step)" />
         <LegendItem color="var(--color-warn)" text="Heartbeat Late (Over 3 s)" />
+        {ims?.linked && <LegendBgp />}
         <LegendItem color="var(--color-err)" text="Link Bad or Not Attached" dashed />
       </figcaption>
     </figure>
+  );
+}
+
+/** LegendBgp shows the BGP wire: orange striped green from the active node, blue from the standby. */
+function LegendBgp() {
+  const stripe = (c: string) => (
+    <svg width="26" height="6" aria-hidden>
+      <line x1="0" y1="3" x2="26" y2="3" stroke={ORANGE} strokeWidth="3" />
+      <line x1="0" y1="3" x2="26" y2="3" stroke={c} strokeWidth="3" strokeDasharray="5 5" />
+    </svg>
+  );
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      {stripe("var(--color-ok)")}
+      <span>BGP Up From the Active Node</span>
+      {stripe(BLUE)}
+      <span>From the Standby Node</span>
+    </span>
   );
 }
 
