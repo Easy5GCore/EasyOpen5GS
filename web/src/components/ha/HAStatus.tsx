@@ -9,7 +9,9 @@ import { useHASettings } from "@/components/ha/shared";
 import { PairDiagram } from "@/components/ha/PairDiagram";
 import {
   ageText,
+  ageTitle,
   alertTone,
+  floatingCostText,
   healthText,
   heartbeatTone,
   holdersText,
@@ -17,13 +19,12 @@ import {
   replicationText,
   roleView,
   routingText,
-  termText,
   transitionText,
   watchdogText,
   type HAStatusLike,
   type Tone,
 } from "@/lib/ha";
-import { alignRows, alertHelp, fieldHelp, imsModel, imsName, nodeName, nodeRoles, takeoverView, transitInfo, type IMSBodyLike, type IMSModel, type DiagramIdentity, type RoutingStatusLike } from "@/lib/hapage";
+import { alignRows, alertHelp, capFirst, fieldHelp, imsModel, imsName, nodeName, nodeRoles, takeoverView, transitInfo, type IMSBodyLike, type IMSModel, type DiagramIdentity, type RoutingStatusLike } from "@/lib/hapage";
 
 export type HAStatusBody = Schemas["HAStatusBody"];
 
@@ -117,7 +118,7 @@ export function ImsCard({ m }: { m: IMSModel }) {
             ["EasyIMS", mono(m.name), "ims.link"],
             ["Link", mono(m.linkId), "ims.link"],
             ["Paired", fmtTime(m.paired), "ims.link"],
-            ["Last contact", <Badge tone={m.contact.tone}>{m.contact.text}</Badge>, "ims.contact"],
+            ["Last Contact", <Badge tone={m.contact.tone}>{m.contact.text}</Badge>, "ims.contact"],
             ...(m.bgp && !m.pair ? ([["EasyIMS BGP", mono(m.bgp), "ims.session"]] as Row[]) : []),
             ...(m.pair
               ? m.pair.cards.map(
@@ -185,25 +186,41 @@ export function HAStatusView({ body, maintenanceReason, ims, identities, routing
   const r = s.routing ?? { known: false, attached: false, upstream: "", exclusive: false, peer_routed: false, peer_holds: false };
   const take = takeoverView(s, now);
   const imsM = imsModel(ims, nodeRoles(s), now);
+  const doingText = (a: HAStatusLike["action"], detail: string | undefined) =>
+    a ? `${capFirst(a.kind)}: ${capFirst(a.reason)} (Deadline ${fmtTime(a.deadline)})` : detail ? capFirst(detail) : "Nothing in Progress";
+  const maintText = (on: boolean, reason?: string) => (on ? <Badge tone="warn">{reason ? `On: ${reason}` : "On"}</Badge> : "Off");
+  const stallText = (sec: number) => `${sec.toFixed(2)} s`;
   const selfRows: Row[] = [
-    ["Term", termText(s.term, s.cost), "status.term"],
-    ["Data Term", s.data_term === s.term || s.role !== "active" ? s.data_term : <Badge tone="warn">{s.data_term} (behind its term)</Badge>, "status.data_term"],
+    ["Term", s.term, "status.term"],
+    ["Floating Cost", mono(floatingCostText(s.cost)), "status.cost"],
+    ["Data Term", s.data_term === s.term || s.role !== "active" ? s.data_term : <Badge tone="warn">{s.data_term} (Behind Its Term)</Badge>, "status.data_term"],
     ["Health", <span className={s.health.ok ? "" : "text-err"}>{healthText(s.health)}</span>, "status.health"],
-    ["Attached (Its View)", s.isolated ? <Badge tone="err">Not attached: this node's API refuses writes</Badge> : yesNo(r.attached, "Attached", "Not attached"), "status.routing.attached"],
-    ["Same Pair Settings", yesNo(s.peer.identity_ok, "Yes", "No: the identities differ"), "identity.id"],
+    ["Attached (Its View)", s.isolated ? <Badge tone="err">Not Attached: This Node's API Refuses Writes</Badge> : yesNo(r.attached, "Attached", "Not Attached"), "status.routing.attached"],
+    ["Same Pair Settings", yesNo(s.peer.identity_ok, "Yes", "No: The Identities Differ"), "identity.id"],
     ["Management", mono(idents?.find((i) => i.id === s.node)?.management || "—"), "identity.management"],
     ["Watchdog", s.watchdog ? toned(watchdogText(s.watchdog)) : "—", "status.watchdog"],
-    ["Maintenance", s.maintenance ? <Badge tone="warn">{maintenanceReason ? `On: ${maintenanceReason}` : "On"}</Badge> : "Off", "status.maintenance"],
-    ["Doing", s.action ? `${s.action.kind}: ${s.action.reason} (deadline ${fmtTime(s.action.deadline)})` : s.detail || "nothing in progress", "status.action"],
+    ["Maintenance", maintText(s.maintenance, maintenanceReason), "status.maintenance"],
+    ["Doing", doingText(s.action, s.detail), "status.action"],
   ];
-  if (s.max_stall_s !== undefined) selfRows.push(["Longest Stall", `${s.max_stall_s.toFixed(2)} s since the controller started`]);
+  if (s.max_stall_s !== undefined) selfRows.push(["Longest Stall", stallText(s.max_stall_s), "status.max_stall"]);
+  const pw = s.peer.watchdog;
   const peerRows: Row[] = [
     ["Term", s.peer.term, "status.term"],
+    ["Floating Cost", mono(r.known ? floatingCostText(r.peer_holds ? r.peer_cost : 0) : "Unknown"), "status.cost"],
     ["Data Term", s.peer.data_term, "status.data_term"],
     ["Health", <span className={s.peer.health.ok ? "" : "text-err"}>{healthText(s.peer.health)}</span>, "status.health"],
-    ["Attached (Its View)", yesNo(s.peer.attached, "Attached", "Not attached"), "status.routing.attached"],
-    ["Same Pair Settings", yesNo(s.peer.identity_ok, "Yes", "No: the identities differ"), "identity.id"],
+    ["Attached (Its View)", yesNo(s.peer.attached, "Attached", "Not Attached"), "status.routing.attached"],
+    ["Same Pair Settings", yesNo(s.peer.identity_ok, "Yes", "No: The Identities Differ"), "identity.id"],
     ["Management", mono(s.peer.management || "—"), "identity.management"],
+    // An older peer's heartbeat carries no watchdog, action or stall: those rows read Not Reported.
+    ...(pw ? ([["Watchdog", toned(watchdogText(pw)), "status.watchdog"]] as Row[]) : []),
+    ["Maintenance", maintText(!!s.peer.maintenance), "status.maintenance"],
+    ...(pw
+      ? ([
+          ["Doing", s.peer.doing ? capFirst(s.peer.doing) : "Nothing in Progress", "status.action"],
+          ["Longest Stall", stallText(s.peer.max_stall_s ?? 0), "status.max_stall"],
+        ] as Row[])
+      : []),
   ];
   const [selfAligned, peerAligned] = alignRows(selfRows, peerRows, <span className="text-fg-muted">Not Reported</span>);
   const self = <NodePanel key="self" title={nodeName(s.node || "?")} role={s.role} rows={selfAligned} self />;
@@ -224,7 +241,7 @@ export function HAStatusView({ body, maintenanceReason, ims, identities, routing
         </Callout>
       ))}
       <Card>
-        <CardHeader title="The pair at a glance" description="The upstream router, the two nodes with their figures, the node that announces the service addresses, and the pair link, heartbeat and replication between them, as this node reads it." />
+        <CardHeader title="The Pair at a Glance" description="The upstream router, the two nodes with their figures, the node that announces the service addresses, and the pair link, heartbeat and replication between them, as this node reads it." />
         <div className="p-4">
           <PairDiagram status={s} now={now} identities={idents} ims={imsM} area={transit.area} subnet={transit.subnet} />
         </div>
@@ -236,7 +253,7 @@ export function HAStatusView({ body, maintenanceReason, ims, identities, routing
       </Card>
       <Card>
         <CardHeader
-          title="Can the standby take over?"
+          title="Can the Standby Take Over?"
           description="All of it must hold for a failover or a switchover; the controller checks again before it acts."
           actions={<Badge tone={take.ok ? "ok" : s.maintenance ? "warn" : "err"}>{take.ok ? "Yes" : "No"}</Badge>}
         />
@@ -256,13 +273,13 @@ export function HAStatusView({ body, maintenanceReason, ims, identities, routing
         <Rows
           rows={[
             ["Attached", toned(routingText(r)), "status.routing.attached"],
-            ["Upstream router", mono(r.upstream || "—"), "upstream_rid"],
-            ["Designated router", r.dr ? mono(r.dr) : "—", "status.routing.dr"],
-            ["Service addresses", toned(holdersText(s)), "status.routing.holders"],
-            ["This node's cost", r.own_cost ? mono(r.own_cost) : "not announcing", "status.term"],
-            ["Peer's cost", r.peer_holds ? mono(r.peer_cost ?? "?") : r.known ? (r.peer_routed ? "routed, not announcing" : "not routed") : "unknown", "status.term"],
-            ["Exclusive", r.exclusive ? "yes: no other holder" : "no", "status.routing.exclusive"],
-            ...(r.foreign && r.foreign.length > 0 ? ([["Outside the pair", <Badge tone="err">{r.foreign.join(", ")}</Badge>]] as Row[]) : []),
+            ["Upstream Router", mono(r.upstream || "—"), "upstream_rid"],
+            ["Designated Router", r.dr ? mono(r.dr) : "—", "status.routing.dr"],
+            ["Service Addresses", toned(holdersText(s)), "status.routing.holders"],
+            ["This Node's Cost", r.own_cost ? mono(r.own_cost) : "Not Announcing", "status.cost"],
+            ["Peer's Cost", r.peer_holds ? mono(r.peer_cost ?? "?") : r.known ? (r.peer_routed ? "Routed, Not Announcing" : "Not Routed") : "Unknown", "status.cost"],
+            ["Exclusive", r.exclusive ? "Yes: No Other Holder" : "No", "status.routing.exclusive"],
+            ...(r.foreign && r.foreign.length > 0 ? ([["Outside the Pair", <Badge tone="err">{r.foreign.join(", ")}</Badge>]] as Row[]) : []),
           ]}
         />
       </Card>
@@ -270,9 +287,9 @@ export function HAStatusView({ body, maintenanceReason, ims, identities, routing
         <CardHeader title="Heartbeats" description="The last valid heartbeat from the peer on each path." />
         <Rows
           rows={[
-            ["Pair link (ha0)", <Badge tone={heartbeatTone(s.peer.seen_link, now)}>{ageText(s.peer.seen_link, now)}</Badge>, "heartbeat.link"],
-            ["Management", <Badge tone={heartbeatTone(s.peer.seen_mgmt, now)}>{ageText(s.peer.seen_mgmt, now)}</Badge>, "heartbeat.management"],
-            ["Authentication", s.peer.bad_mac ? <Badge tone="err">Heartbeats arrive but fail authentication</Badge> : "accepted", "heartbeat.port"],
+            ["Pair Link (ha0)", <Badge tone={heartbeatTone(s.peer.seen_link, now)}>{ageTitle(s.peer.seen_link, now)}</Badge>, "heartbeat.link"],
+            ["Management", <Badge tone={heartbeatTone(s.peer.seen_mgmt, now)}>{ageTitle(s.peer.seen_mgmt, now)}</Badge>, "heartbeat.management"],
+            ["Authentication", s.peer.bad_mac ? <Badge tone="err">Heartbeats Arrive but Fail Authentication</Badge> : "Accepted", "heartbeat.port"],
           ]}
         />
       </Card>
@@ -280,20 +297,20 @@ export function HAStatusView({ body, maintenanceReason, ims, identities, routing
         <CardHeader title="Replication" description="Where each node's databases are; the standby follows the active node." />
         <Rows
           rows={[
-            [`Node ${s.node || "?"} (this node)`, mono(positionText(s.position, now)), "status.replication"],
-            [`Node ${peerName}`, mono(positionText(s.peer.position, now)), "status.replication"],
+            [`${nodeName(s.node || "?")} (This Node)`, mono(positionText(s.position, now)), "status.replication"],
+            [nodeName(peerName), mono(positionText(s.peer.position, now)), "status.replication"],
             ["Lag", replicationText(s.position, s.peer.position), "status.replication"],
-            ["Caught up", s.peer.role === "active" ? "—" : yesNo(s.peer.caught_up, "The standby is caught up", "The standby is behind")],
-            ["Newest served term", s.served_term, "status.term"],
+            ["Caught Up", s.peer.role === "active" ? "—" : yesNo(s.peer.caught_up, "The Standby Is Caught Up", "The Standby Is Behind")],
+            ["Newest Served Term", s.served_term, "status.term"],
           ]}
         />
       </Card>
       <Card>
-        <CardHeader title="Last role change" />
+        <CardHeader title="Last Role Change" />
         <Rows
           rows={[
             ["Change", transitionText(s.last_transition, now), "status.role"],
-            ["Status updated", s.updated ? `${fmtTime(s.updated)} (${ageText(s.updated, now)})` : "—"],
+            ["Status Updated", s.updated ? `${fmtTime(s.updated)} (${ageTitle(s.updated, now)})` : "—"],
           ]}
         />
       </Card>

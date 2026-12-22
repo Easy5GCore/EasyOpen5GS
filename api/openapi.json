@@ -8746,6 +8746,9 @@
             "minimum": 0,
             "type": "integer"
           },
+          "doing": {
+            "type": "string"
+          },
           "eligible": {
             "type": "boolean"
           },
@@ -8763,6 +8766,10 @@
           },
           "management": {
             "type": "string"
+          },
+          "max_stall_s": {
+            "format": "double",
+            "type": "number"
           },
           "need_reseed": {
             "format": "int64",
@@ -8802,6 +8809,9 @@
           },
           "upstream": {
             "type": "string"
+          },
+          "watchdog": {
+            "$ref": "#/components/schemas/HAWatchdogStatus"
           }
         },
         "required": [

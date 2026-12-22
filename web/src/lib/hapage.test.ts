@@ -463,22 +463,22 @@ test("durationText", () => {
 test("imsWire: established announcing, established standby, down, unknown", () => {
   const up = imsWire({ node: "a", reported: true, session: sess() });
   assert.deepEqual([up.tone, up.dashed, up.up, up.announcing], ["ok", false, true, true]);
-  assert.equal(up.line1, "BGP up 2 h 4 min");
-  assert.equal(up.line2, "announcing 3 pools · learning 1 prefix");
+  assert.equal(up.line1, "BGP Up: 2 h 4 min");
+  assert.equal(up.line2, "Announcing: 3 Pools, Learning: 1 Prefix");
   const one = imsWire({ node: "a", reported: true, session: sess({ sent: 1, received: 0 }) });
-  assert.equal(one.line2, "announcing 1 pool");
+  assert.equal(one.line2, "Announcing: 1 Pool");
   // The standby's session is healthy with nothing announced.
   const sb = imsWire({ node: "b", reported: true, session: sess({ sent: 0, received: 0 }) });
   assert.deepEqual([sb.tone, sb.dashed, sb.announcing], ["ok", false, false]);
-  assert.equal(sb.line2, "announcing nothing");
+  assert.equal(sb.line2, "Announcing: Nothing");
   const down = imsWire({ node: "b", reported: true, session: sess({ state: "Active", up_seconds: 0, sent: 0, received: 0 }) });
   assert.deepEqual([down.tone, down.dashed, down.up], ["err", true, false]);
-  assert.equal(down.line1, "BGP down (Active)");
+  assert.equal(down.line1, "BGP Down (Active)");
   const unk = imsWire({ node: "b", reported: false, detail: "the node could not be asked: timeout" });
   assert.deepEqual([unk.tone, unk.dashed], ["neutral", true]);
   assert.match(unk.line2, /timeout/);
   const none = imsWire({ node: "b", reported: true, detail: "this node has no BGP neighbor for EasyIMS" });
-  assert.equal(none.line1, "no BGP neighbor");
+  assert.equal(none.line1, "No BGP Neighbor");
   // The drawing's words: state in capitals, "Label: Value" lines.
   assert.equal(up.state, "UP");
   assert.deepEqual(up.lines, ["Uptime: 2 h 4 min", "Advertising: 3 UE Pools", "Learning: 1 Prefix"]);
@@ -494,7 +494,7 @@ test("imsWire: established announcing, established standby, down, unknown", () =
 test("imsContact: fresh, silent past three minutes, never", () => {
   const l = { id: "x", name: "n", paired_at: iso(9999) };
   const fresh = imsContact({ ...l, last_contact_at: iso(12), last_contact_node: "b" }, NOW);
-  assert.deepEqual([fresh.text, fresh.tone, fresh.silent], ["12 s ago at node b", "ok", false]);
+  assert.deepEqual([fresh.text, fresh.tone, fresh.silent], ["12 s Ago at Node B", "ok", false]);
   assert.equal(imsContact({ ...l, last_contact_at: iso(IMS_SILENT_S) }, NOW).silent, false);
   const old = imsContact({ ...l, last_contact_at: iso(IMS_SILENT_S + 1), last_contact_node: "a" }, NOW);
   assert.deepEqual([old.silent, old.tone], [true, "err"]);
@@ -506,7 +506,7 @@ test("imsModel: healthy pair has no warnings", () => {
   assert.equal(m.linked, true);
   assert.equal(m.warnings.length, 0);
   assert.equal(m.bgp, "AS 65010 · 203.0.113.5");
-  assert.equal(m.contact.text, "20 s ago at node a");
+  assert.equal(m.contact.text, "20 s Ago at Node A");
   assert.deepEqual(m.wires.map((w) => w.node), ["a", "b"]);
 });
 
