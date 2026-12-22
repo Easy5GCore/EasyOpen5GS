@@ -56,6 +56,34 @@ func TestLinkContactRecordsNode(t *testing.T) {
 	if got := r.link(t); got.LastContactNode != "b" || !got.LastContactAt.Equal(r.now) {
 		t.Errorf("after the switchover: %q %v", got.LastContactNode, got.LastContactAt)
 	}
+	// The calling address is recorded, and a new one at once.
+	from := "192.0.2.30"
+	r.svc.d.ClientIP = func(context.Context) string { return from }
+	r.now = r.now.Add(time.Second)
+	if _, err := r.svc.LinkFor(ctx, l.PrincipalID); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.link(t); got.LastContactFrom != "192.0.2.30" || !got.LastContactAt.Equal(r.now) {
+		t.Errorf("calling address: %q %v", got.LastContactFrom, got.LastContactAt)
+	}
+	from = "192.0.2.31"
+	r.now = r.now.Add(time.Second)
+	if _, err := r.svc.LinkFor(ctx, l.PrincipalID); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.link(t); got.LastContactFrom != "192.0.2.31" {
+		t.Errorf("a new calling address was not recorded at once: %q", got.LastContactFrom)
+	}
+	// An unknown address keeps the last one.
+	from = ""
+	r.now = r.now.Add(touchEvery)
+	if _, err := r.svc.LinkFor(ctx, l.PrincipalID); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.link(t); got.LastContactFrom != "192.0.2.31" {
+		t.Errorf("an unknown address cleared the last one: %q", got.LastContactFrom)
+	}
+	r.svc.d.ClientIP = nil
 	// A single node records the time with no node.
 	r.svc.d.Pair = nil
 	r.now = r.now.Add(time.Minute)

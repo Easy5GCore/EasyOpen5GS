@@ -77,6 +77,8 @@ type Link struct {
 	// database, so a node that becomes active knows who EasyIMS last spoke to.
 	LastContactAt   *time.Time `json:"last_contact_at,omitempty"`
 	LastContactNode string     `json:"last_contact_node,omitempty"`
+	// LastContactFrom is the address EasyIMS last called from.
+	LastContactFrom string `json:"last_contact_from,omitempty"`
 
 	LastHeartbeatAt *time.Time `json:"last_heartbeat_at,omitempty"`
 	LastHeartbeat   *Heartbeat `json:"last_heartbeat,omitempty"`

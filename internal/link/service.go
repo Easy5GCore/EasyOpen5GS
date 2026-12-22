@@ -105,6 +105,9 @@ type Deps struct {
 	// Pair reports this node's high-availability pair (optional; nil
 	// result: a single node).
 	Pair func(ctx context.Context) *PairView
+	// ClientIP reports the caller's address of the request in ctx
+	// (optional): recorded as the address EasyIMS last called from.
+	ClientIP func(ctx context.Context) string
 	// APINodes are the pair's API endpoints for the manifest (nil: none).
 	APINodes func(ctx context.Context) []CoreAPINode
 	// Time reports the host clock (optional).
@@ -131,6 +134,7 @@ type Service struct {
 	tmu       sync.Mutex // guards the last contact write below
 	touchLink string
 	touchNode string
+	touchFrom string
 	touchAt   time.Time
 }
 
@@ -719,9 +723,10 @@ func (s *Service) LinkFor(ctx context.Context, principalID uint64) (*Link, error
 // touchEvery bounds how often EasyIMS's contact is written to the database.
 const touchEvery = 30 * time.Second
 
-// touch records that EasyIMS called a link endpoint just now, and which
-// core node answered (a pair; empty on a single node). It writes at most
-// every touchEvery, and at once when the answering node changed. A failed
+// touch records that EasyIMS called a link endpoint just now, which core
+// node answered (a pair; empty on a single node) and the address it called
+// from. It writes at most every touchEvery, and at once when the answering
+// node or the calling address changed. A failed
 // write (a read-only database mid-switchover) is ignored: the contact is
 // information, never a reason to refuse the call.
 func (s *Service) touch(ctx context.Context, l *Link) {
@@ -731,9 +736,13 @@ func (s *Service) touch(ctx context.Context, l *Link) {
 			node = string(pv.Node.ID)
 		}
 	}
+	from := ""
+	if s.d.ClientIP != nil {
+		from = s.d.ClientIP(ctx)
+	}
 	now := s.now()
 	s.tmu.Lock()
-	if s.touchLink == l.ID && s.touchNode == node && now.Sub(s.touchAt) < touchEvery {
+	if s.touchLink == l.ID && s.touchNode == node && s.touchFrom == from && now.Sub(s.touchAt) < touchEvery {
 		s.tmu.Unlock()
 		return
 	}
@@ -742,6 +751,9 @@ func (s *Service) touch(ctx context.Context, l *Link) {
 	cur, err := s.d.Store.GetLink(ctx, l.ID)
 	if err == nil {
 		cur.LastContactAt, cur.LastContactNode = &now, node
+		if from != "" {
+			cur.LastContactFrom = from
+		}
 		err = s.d.Store.SaveLink(ctx, cur)
 	}
 	s.mu.Unlock()
@@ -749,8 +761,11 @@ func (s *Service) touch(ctx context.Context, l *Link) {
 		return
 	}
 	l.LastContactAt, l.LastContactNode = &now, node
+	if from != "" {
+		l.LastContactFrom = from
+	}
 	s.tmu.Lock()
-	s.touchLink, s.touchNode, s.touchAt = l.ID, node, now
+	s.touchLink, s.touchNode, s.touchFrom, s.touchAt = l.ID, node, from, now
 	s.tmu.Unlock()
 }
 

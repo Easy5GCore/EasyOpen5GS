@@ -7832,6 +7832,10 @@
             "format": "date-time",
             "type": "string"
           },
+          "last_contact_from": {
+            "description": "The address EasyIMS made that call from",
+            "type": "string"
+          },
           "last_contact_node": {
             "description": "The core node that answered that call",
             "enum": [

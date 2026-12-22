@@ -163,6 +163,7 @@ type HAIMSLink struct {
 	PairedAt        time.Time  `json:"paired_at"`
 	LastContactAt   *time.Time `json:"last_contact_at,omitempty" required:"false" doc:"When EasyIMS last called a link endpoint (manifest, heartbeat, subscribers...)"`
 	LastContactNode string     `json:"last_contact_node,omitempty" required:"false" enum:",a,b" doc:"The core node that answered that call"`
+	LastContactFrom string     `json:"last_contact_from,omitempty" required:"false" doc:"The address EasyIMS made that call from"`
 	BGPAddress      string     `json:"bgp_address,omitempty" required:"false" doc:"EasyIMS's BGP address (its loopback): the neighbor both nodes peer with"`
 	BGPAS           uint32     `json:"bgp_as,omitempty" required:"false"`
 	BGPSource       string     `json:"bgp_source,omitempty" required:"false" enum:",link,heartbeat,plan" doc:"Where bgp_address comes from: link (the IMS manifest the link carries), heartbeat (an address EasyIMS reported that matches a neighbor of the core plan) or plan (the only BGP neighbor of the core plan)"`
@@ -286,7 +287,7 @@ func findIMSBGP(l *link.Link, site *core.Site) imsBGP {
 // linkOf describes the paired EasyIMS.
 func linkOf(l *link.Link, site *core.Site) *HAIMSLink {
 	out := &HAIMSLink{ID: l.ID, Name: l.Peer.Name, Version: l.Peer.Version, UIURL: l.Peer.UIURL, PairedAt: l.CreatedAt,
-		LastContactAt: l.LastContactAt, LastContactNode: l.LastContactNode}
+		LastContactAt: l.LastContactAt, LastContactNode: l.LastContactNode, LastContactFrom: l.LastContactFrom}
 	f := findIMSBGP(l, site)
 	out.BGPAddress, out.BGPAS, out.BGPSource, out.BGPCandidates = f.Address, f.AS, f.Source, f.Candidates
 	return out

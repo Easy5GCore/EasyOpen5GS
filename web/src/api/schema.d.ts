@@ -7757,6 +7757,8 @@ export interface components {
              * @description When EasyIMS last called a link endpoint (manifest, heartbeat, subscribers...)
              */
             last_contact_at?: string;
+            /** @description The address EasyIMS made that call from */
+            last_contact_from?: string;
             /**
              * @description The core node that answered that call
              * @enum {string}
