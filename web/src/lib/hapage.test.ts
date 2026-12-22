@@ -10,7 +10,8 @@ import {
   areaText,
   capFirst,
   nodeName,
-  transitArea,
+  subnetOf,
+  transitInfo,
   wrapWords,
   durationText,
   imsContact,
@@ -555,7 +556,7 @@ test("drawing words: node names, terms, OSPF areas, word wrap", () => {
   assert.deepEqual(wrapWords("the node could not be asked: timeout", 20), ["the node could not", "be asked: timeout"]);
 });
 
-test("transitArea: the upstream router's interface, else the only one with neighbors", () => {
+test("transitInfo: the upstream router's interface, else the only one with neighbors", () => {
   const r = {
     ospf: {
       neighbors: [
@@ -564,17 +565,27 @@ test("transitArea: the upstream router's interface, else the only one with neigh
       ],
       interfaces: [
         { name: "dummy-amf", area: "0.0.0.0", passive: true, neighbors: 0 },
-        { name: "ens19", area: "0.0.0.0", passive: false, neighbors: 3 },
-        { name: "ens20", area: "0.0.0.51", passive: false, neighbors: 1 },
+        { name: "ens19", area: "0.0.0.0", address: "192.0.2.22/24", passive: false, neighbors: 3 },
+        { name: "ens20", area: "0.0.0.51", address: "198.51.100.9/28", passive: false, neighbors: 1 },
       ],
     },
   };
-  assert.equal(transitArea(r, "192.0.2.1"), "0");
-  assert.equal(transitArea(r, "198.51.100.7"), "51");
-  // Upstream not a neighbor: two live areas, not known.
-  assert.equal(transitArea(r, "203.0.113.9"), "");
-  assert.equal(transitArea({ ospf: { neighbors: [], interfaces: [{ name: "ens19", area: "0.0.0.0", neighbors: 2 }] } }, "203.0.113.9"), "0");
-  assert.equal(transitArea(undefined, "192.0.2.1"), "");
+  assert.deepEqual(transitInfo(r, "192.0.2.1"), { area: "0", subnet: "192.0.2.0/24" });
+  assert.deepEqual(transitInfo(r, "198.51.100.7"), { area: "51", subnet: "198.51.100.0/28" });
+  // Upstream not a neighbor and two live interfaces: not known.
+  assert.deepEqual(transitInfo(r, "203.0.113.9"), { area: "", subnet: "" });
+  assert.deepEqual(transitInfo({ ospf: { neighbors: [], interfaces: [{ name: "ens19", area: "0.0.0.0", neighbors: 2 }] } }, "203.0.113.9"), { area: "0", subnet: "" });
+  assert.deepEqual(transitInfo(undefined, "192.0.2.1"), { area: "", subnet: "" });
+});
+
+test("subnetOf: the network of an IPv4 interface address", () => {
+  assert.equal(subnetOf("192.0.2.22/24"), "192.0.2.0/24");
+  assert.equal(subnetOf("198.51.100.77/26"), "198.51.100.64/26");
+  assert.equal(subnetOf("203.0.113.5/32"), "203.0.113.5/32");
+  assert.equal(subnetOf("10.1.2.3/0"), "0.0.0.0/0");
+  assert.equal(subnetOf("192.0.2.22"), "");
+  assert.equal(subnetOf("2001:db8::1/64"), "");
+  assert.equal(subnetOf(undefined), "");
 });
 
 test("imsModel: the drawing's EasyIMS card", () => {

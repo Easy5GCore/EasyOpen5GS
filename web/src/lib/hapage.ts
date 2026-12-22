@@ -821,23 +821,37 @@ export function areaText(area: string): string {
 export interface RoutingStatusLike {
   ospf?: {
     neighbors?: { router_id: string; interface: string }[] | null;
-    interfaces?: { name: string; area: string; passive?: boolean; neighbors?: number }[] | null;
+    interfaces?: { name: string; area: string; address?: string; passive?: boolean; neighbors?: number }[] | null;
   } | null;
 }
 
+/** subnetOf is the network of an IPv4 interface address: "192.0.2.22/24" to "192.0.2.0/24"; "" when it is not one. */
+export function subnetOf(cidr?: string): string {
+  const m = /^(\d+)\.(\d+)\.(\d+)\.(\d+)\/(\d+)$/.exec((cidr ?? "").trim());
+  if (!m) return "";
+  const len = Number(m[5]);
+  const oct = m.slice(1, 5).map(Number);
+  if (len > 32 || oct.some((o) => o > 255)) return "";
+  const ip = ((oct[0] << 24) | (oct[1] << 16) | (oct[2] << 8) | oct[3]) >>> 0;
+  const mask = len === 0 ? 0 : (0xffffffff << (32 - len)) >>> 0;
+  const n = (ip & mask) >>> 0;
+  return `${n >>> 24}.${(n >>> 16) & 255}.${(n >>> 8) & 255}.${n & 255}/${len}`;
+}
+
 /**
- * transitArea is the OSPF area of the transit network: the area of the
- * interface the upstream router is a neighbor on, else of the only
- * interface with neighbors. "" when not known.
+ * transitInfo is the transit network as this node's OSPF sees it: the area
+ * and subnet of the interface the upstream router is a neighbor on, else of
+ * the only interface with neighbors. Empty strings when not known.
  */
-export function transitArea(r: RoutingStatusLike | null | undefined, upstream: string): string {
+export function transitInfo(r: RoutingStatusLike | null | undefined, upstream: string): { area: string; subnet: string } {
   const ifs = r?.ospf?.interfaces ?? [];
   const n = (r?.ospf?.neighbors ?? []).find((x) => x.router_id === upstream);
-  const own = n ? ifs.find((i) => i.name === n.interface) : undefined;
-  if (own?.area) return areaText(own.area);
-  const live = ifs.filter((i) => !i.passive && (i.neighbors ?? 0) > 0);
-  const areas = [...new Set(live.map((i) => i.area))];
-  return areas.length === 1 ? areaText(areas[0]) : "";
+  let own = n ? ifs.find((i) => i.name === n.interface) : undefined;
+  if (!own) {
+    const live = ifs.filter((i) => !i.passive && (i.neighbors ?? 0) > 0);
+    if (live.length === 1) own = live[0];
+  }
+  return own ? { area: own.area ? areaText(own.area) : "", subnet: subnetOf(own.address) } : { area: "", subnet: "" };
 }
 
 /* ------------------------------------------------------------ linked EasyIMS */

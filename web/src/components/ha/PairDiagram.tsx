@@ -262,7 +262,7 @@ function NodeCard({ n, x, h, cx, rowsN, ifc }: { n: DiagramNode; x: number; h: n
       <T x={x + 40} y={CY + 23} weight={700} size={14}>
         {nodeName(n.id)}
         <tspan dx={8} fill={MUTE} fontWeight={400} fontSize={12}>
-          {n.self ? "This Node" : "Peer (Last Heard)"}
+          {n.self ? "This Node" : "Peer"}
         </tspan>
       </T>
       <T x={x + 40} y={CY + 41} fill={n.attached ? MUTE : tok.err.c} size={12}>
@@ -399,9 +399,10 @@ const PULSE_CSS = `
  * transit bus, the two nodes (A left, B right) with their term, health,
  * replication positions and the service /32s on whichever node announces
  * them, the pair link, management heartbeat and replication between them,
- * and the linked EasyIMS below. area is the transit's OSPF area ("" unknown).
+ * and the linked EasyIMS below. area and subnet are the transit's OSPF area
+ * and its subnet, as this node's OSPF sees them ("" unknown).
  */
-export function PairDiagram({ status, now, identities, ims, area }: { status: HAStatusLike; now: number; identities?: DiagramIdentity[]; ims?: IMSModel | null; area?: string }) {
+export function PairDiagram({ status, now, identities, ims, area, subnet }: { status: HAStatusLike; now: number; identities?: DiagramIdentity[]; ims?: IMSModel | null; area?: string; subnet?: string }) {
   const m = pairDiagramModel(status, identities);
   const [a, b] = m.nodes;
   const rowsN = Math.max(rowsOf(a).length, rowsOf(b).length);
@@ -453,6 +454,7 @@ export function PairDiagram({ status, now, identities, ims, area }: { status: HA
           <T x={M} y={BUS - 12} weight={700} size={13}>
             {transit}
           </T>
+          {subnet && <IfaceChip x={W / 2} y={BUS + 17} name={subnet} />}
           {[
             [acx, a],
             [bcx, b],

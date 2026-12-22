@@ -23,7 +23,7 @@ import {
   type HAStatusLike,
   type Tone,
 } from "@/lib/ha";
-import { alertHelp, fieldHelp, imsModel, nodeName, nodeRoles, takeoverView, transitArea, type IMSBodyLike, type IMSModel } from "@/lib/hapage";
+import { alertHelp, fieldHelp, imsModel, nodeName, nodeRoles, takeoverView, transitInfo, type IMSBodyLike, type IMSModel } from "@/lib/hapage";
 
 export type HAStatusBody = Schemas["HAStatusBody"];
 
@@ -148,9 +148,9 @@ export function HAStatusView({ body, maintenanceReason, ims }: { body: HAStatusB
   const settings = useHASettings();
   const idents = settings.data ? [settings.data.node.self, settings.data.node.peer] : undefined;
   const s = body.status as unknown as HAStatusLike;
-  // The transit's OSPF area for the drawing (needs network.read; unknown without it).
+  // The transit's OSPF area and subnet for the drawing (needs network.read; unknown without it).
   const routing = useQuery({ queryKey: ["ha-transit-routing"], queryFn: () => unwrap(api.GET("/network/routing/status")), refetchInterval: 60_000, retry: false });
-  const area = transitArea(routing.data, s.routing?.upstream ?? "");
+  const transit = transitInfo(routing.data, s.routing?.upstream ?? "");
   const peerName = s.peer.node || (s.node === "a" ? "b" : "a");
   const r = s.routing ?? { known: false, attached: false, upstream: "", exclusive: false, peer_routed: false, peer_holds: false };
   const take = takeoverView(s, now);
@@ -193,7 +193,7 @@ export function HAStatusView({ body, maintenanceReason, ims }: { body: HAStatusB
       <Card>
         <CardHeader title="The pair at a glance" description="The upstream router, the two nodes with their figures, the node that announces the service addresses, and the pair link, heartbeat and replication between them, as this node reads it." />
         <div className="p-4">
-          <PairDiagram status={s} now={now} identities={idents} ims={imsM} area={area} />
+          <PairDiagram status={s} now={now} identities={idents} ims={imsM} area={transit.area} subnet={transit.subnet} />
         </div>
       </Card>
       {imsM && <ImsCard m={imsM} />}
