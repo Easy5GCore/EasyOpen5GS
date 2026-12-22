@@ -38,7 +38,7 @@ your own admin password and keep your own keys: this guide never contains either
 |---|---|---|---|---|
 | 124 | EasyOpen5GS: the 4G and 5G core (native UPF) | 172.16.0.229 | 192.168.253.229 | 10.0.51.30 to .47 |
 | 125 | EasyIMS: P-, I- and S-CSCF, HSS, SMSC, MMTel, PSTN gateway | 172.16.0.220 | 192.168.253.220 | 10.0.50.30 to .36 |
-| 126 | ePDG for Wi-Fi calling (required): VectorCore ePDG and AAA, osmo-epdg switchable | 172.16.0.223 | 192.168.253.223 | 10.0.52.30 to .32 |
+| 126 | ePDG for Wi-Fi calling (required): EasyCore-ePDG and VectorCore's AAA, osmo-epdg switchable | 172.16.0.223 | 192.168.253.223 | 10.0.52.30 to .32 |
 
 ![The routed lab: who routes what](../images/architecture-logical.png)
 
@@ -388,7 +388,7 @@ exactly that.
 ## 9. The ePDG VM
 
 The ePDG is a required part of the stack: Wi-Fi calling (VoWiFi) needs it, and it is deployed with the
-core and EasyIMS every time. VM 126 runs VectorCore's ePDG and AAA (osmo-epdg can replace them) and is
+core and EasyIMS every time. VM 126 runs EasyCore-ePDG and VectorCore's AAA (osmo-epdg can replace them) and is
 built by hand. Its host
 network is the one part of the lab with no GUI. Apply the following on VM 126.
 
@@ -547,13 +547,13 @@ it instead. After network changes, compare `vtysh -c 'show ip route ospf'` with
 The `set src 10.0.52.30` line makes every OSPF-learned route carry the ePDG's /32 as source, which the
 same SA problem needs. The `mtu-ignore` is for the 3000 versus 9000 MTU mismatch with the router.
 
-**4. The ePDG and AAA** (containers from VectorCore, or osmo-epdg): their own guides cover the
-install. The addresses to give them:
+**4. The ePDG and AAA** ([EasyCore-ePDG](https://github.com/Easy5GCore/EasyCore-ePDG) and VectorCore's AAA in containers, or osmo-epdg): their own
+guides cover the build and install. The addresses to give them:
 
 | Service | Address | Ports |
 |---|---|---|
-| VectorCore ePDG | 10.0.52.30 | UDP 500 and 4500 (SWu), UDP 2123 and 2152 (S2b), TCP 8080 (API) |
-| VectorCore AAA | 10.0.52.31 | TCP 3868 (SWm, SWx, S6b), identity `aaa.epc.mnc001.mcc001.3gppnetwork.org` |
+| EasyCore-ePDG | 10.0.52.30 | UDP 500 and 4500 (SWu), UDP 2123 and 2152 (S2b), TCP 8080 (API) |
+| VectorCore's AAA | 10.0.52.31 | TCP 3868 (SWm, SWx, S6b), identity `aaa.epc.mnc001.mcc001.3gppnetwork.org` |
 | osmo-epdg and its AAA | 10.0.52.32 | identity `aaa-osmo.epc.mnc001.mcc001.3gppnetwork.org` |
 
 The ePDG's S2b peer is the core's SMF at `10.0.51.37` and its user plane the UPF at `10.0.51.33`; the

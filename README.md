@@ -48,7 +48,7 @@ EasyOpen5GS is the packet-core sister of [EasyIMS](https://github.com/Easy5GCore
 appliance. They look and work alike, and they can be linked so that voice (VoLTE, VoNR and Wi-Fi
 calling) is set up on both sides from one place. The full stack is three hosts that are deployed
 together: **EasyOpen5GS** (the core), **EasyIMS** (voice and messaging) and an **ePDG with its AAA**
-(VectorCore, for Wi-Fi calling). The [reference lab guide](docs/guides/reference-lab.md) builds all three.
+([EasyCore-ePDG](https://github.com/Easy5GCore/EasyCore-ePDG), EasyCore's fork of VectorCore's ePDG, for Wi-Fi calling). The [reference lab guide](docs/guides/reference-lab.md) builds all three.
 
 > **Status (December 2026):** under active development and not yet released. The reference lab
 > ([guide](docs/guides/reference-lab.md)) runs it as the live 4G and 5G core for real radios and
