@@ -3502,6 +3502,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/network/addresses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every IP address in use in the cluster and every routing link between its hosts
+         * @description The IP Information tab: the addresses by host (management, transit, BGP loopback, pair link, NF metrics), the floating service addresses by function with the UE pools, and the linked EasyIMS, each with what it is for; then the OSPF adjacencies, BGP sessions, the pair link and the management heartbeat. The answering node's addresses are live; the other node's come from the pair's identity. Needs network.read.
+         */
+        get: operations["getNetworkAddresses"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/network/apply": {
         parameters: {
             query?: never;
@@ -8570,6 +8590,86 @@ export interface components {
             ipv6?: string[];
         } & {
             [key: string]: unknown;
+        };
+        IPInfoBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/IPInfoBody.json
+             */
+            readonly $schema?: string;
+            /** Format: date-time */
+            at: string;
+            groups: components["schemas"]["IPInfoGroup"][];
+            links: components["schemas"]["IPInfoLink"][];
+            /** @enum {string} */
+            local_node?: "" | "a" | "b";
+            /** @description What is this node's live view and what comes from the pair's identity */
+            notes: string[];
+            paired: boolean;
+        };
+        IPInfoGroup: {
+            hostname?: string;
+            /** @enum {string} */
+            kind: "host" | "floating" | "ims";
+            /** @description The node that answered this request */
+            local?: boolean;
+            /**
+             * @description Host groups of a pair: which node
+             * @enum {string}
+             */
+            node?: "" | "a" | "b";
+            note?: string;
+            /**
+             * @description Host groups: the node's role
+             * @enum {string}
+             */
+            role?: "" | "active" | "standby" | "single" | "unknown";
+            sections: components["schemas"]["IPInfoSection"][];
+            /** @description Node A, Node B, This Node, Service Addresses (Floating), Linked EasyIMS */
+            title: string;
+        };
+        IPInfoLink: {
+            /** @description What crosses the link (prefixes) */
+            announces?: string;
+            /** @description Area, role, AS numbers, ports */
+            detail: string;
+            from_address: string;
+            from_host: string;
+            /** @enum {string} */
+            kind: "pair" | "heartbeat" | "ospf" | "bgp" | "bfd";
+            /** @description OSPF, BGP, WireGuard, Heartbeat, BFD */
+            protocol: string;
+            purpose: string;
+            /** @enum {string} */
+            source: "Live" | "Pair Identity" | "Core Plan" | "Routing" | "Heartbeat" | "EasyIMS Link";
+            state: string;
+            to_address: string;
+            to_host: string;
+            /** @enum {string} */
+            tone: "ok" | "warn" | "bad" | "idle";
+        };
+        IPInfoRow: {
+            /** @description The address, with its prefix when known (a service /32), or with its port for a metrics endpoint */
+            address: string;
+            /** @description The interface that carries it; empty when it is not known (the peer's management interface) */
+            interface?: string;
+            /** @description The network function it belongs to (AMF, UPF...), when it belongs to one */
+            nf?: string;
+            /** @description What the address is for, in plain words */
+            purpose: string;
+            /**
+             * @description Where this node got the row
+             * @enum {string}
+             */
+            source: "Live" | "Pair Identity" | "Core Plan" | "Routing" | "Heartbeat" | "EasyIMS Link";
+            /** @description A short state chip: Held Now, Not Held, Announced... */
+            state?: string;
+        };
+        IPInfoSection: {
+            note?: string;
+            rows: components["schemas"]["IPInfoRow"][];
+            title: string;
         };
         IPerfCell: {
             /** @enum {string} */
@@ -21471,6 +21571,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NetworkState"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getNetworkAddresses: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IPInfoBody"];
                 };
             };
             /** @description Error */

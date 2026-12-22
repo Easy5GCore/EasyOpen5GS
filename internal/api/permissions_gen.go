@@ -128,6 +128,7 @@ var operationAuth = map[string]opAuth{
 	"getLogDestination":            {Permissions: []string{"logs.read"}},
 	"getMe":                        {},
 	"getNetwork":                   {Permissions: []string{"network.read"}},
+	"getNetworkAddresses":          {Permissions: []string{"network.read"}},
 	"getOSPFRoutes":                {Permissions: []string{"network.read"}},
 	"getOSUpdates":                 {Permissions: []string{"system.read"}},
 	"getObservability":             {Permissions: []string{"services.read"}},

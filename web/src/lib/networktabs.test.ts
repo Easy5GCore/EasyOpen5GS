@@ -7,7 +7,7 @@ import { networkSearch, networkTab, networkTabs, validateNetworkSearch } from ".
 test("tab order", () => {
   assert.deepEqual(
     networkTabs.map((t) => t.label),
-    ["Interfaces", "Routes", "Dynamic routing", "DNS", "Firewall"],
+    ["Interfaces", "Routes", "Dynamic routing", "DNS", "Firewall", "IP Information"],
   );
   // History is the title row's button; an old ?tab=history link opens Interfaces.
   assert.equal(networkTab("history"), "interfaces");
@@ -25,6 +25,8 @@ test("?tab= opens a known tab and falls back to Interfaces", () => {
   assert.deepEqual(validateNetworkSearch({}), {});
   assert.deepEqual(networkSearch("interfaces"), {});
   assert.deepEqual(networkSearch("firewall"), { tab: "firewall" });
+  assert.equal(networkTab("ip"), "ip");
+  assert.deepEqual(validateNetworkSearch({ tab: "ip" }), { tab: "ip" });
 });
 
 test("?tab=routing&rotate= keeps only a routing secret's name", () => {
