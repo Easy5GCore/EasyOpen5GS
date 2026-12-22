@@ -9975,6 +9975,8 @@ export interface components {
             /** @enum {string} */
             mode: "l2" | "l3";
             n5: components["schemas"]["LinkCoreN5"];
+            /** @description The core's NTP service: EasyIMS's hosts take their time from it */
+            ntp: components["schemas"]["LinkCoreNTP"];
             /** @description A high-availability pair: both nodes' roles, the pair's link, heartbeat and replication, and its service /32s with the node that announces them (status: not part of the content hash). Absent on a single node. */
             pair?: components["schemas"]["LinkPairReport"];
             pending: components["schemas"]["LinkPending"];
@@ -10013,6 +10015,10 @@ export interface components {
              */
             qos_references: string[];
             scp: components["schemas"]["LinkSBIPeer"];
+        };
+        LinkCoreNTP: {
+            /** @description The NTP service addresses; empty when the plan has none */
+            servers: string[];
         };
         LinkCoreProduct: {
             core_build: components["schemas"]["CoreBuildInfo"];

@@ -77,6 +77,10 @@ func BuildCoreManifest(in ManifestInput) CoreManifest {
 		Warnings:   []ManifestNote{},
 		APINodes:   apiNodes(in.APINodes),
 	}
+	m.NTP.Servers = []string{}
+	if a := core.NTPServiceAddress(s); a != "" {
+		m.NTP.Servers = append(m.NTP.Servers, a)
+	}
 	if m.Time.Sources == nil {
 		m.Time.Sources = []string{}
 	}

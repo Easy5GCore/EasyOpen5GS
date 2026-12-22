@@ -13223,6 +13223,10 @@
           "n5": {
             "$ref": "#/components/schemas/LinkCoreN5"
           },
+          "ntp": {
+            "$ref": "#/components/schemas/LinkCoreNTP",
+            "description": "The core's NTP service: EasyIMS's hosts take their time from it"
+          },
           "pair": {
             "$ref": "#/components/schemas/LinkPairReport",
             "description": "A high-availability pair: both nodes' roles, the pair's link, heartbeat and replication, and its service /32s with the node that announces them (status: not part of the content hash). Absent on a single node."
@@ -13303,6 +13307,7 @@
           "metrics",
           "pending",
           "time",
+          "ntp",
           "dashboards",
           "warnings",
           "api_nodes"
@@ -13344,6 +13349,22 @@
           "pcf",
           "nrf",
           "qos_references"
+        ],
+        "type": "object"
+      },
+      "LinkCoreNTP": {
+        "additionalProperties": false,
+        "properties": {
+          "servers": {
+            "description": "The NTP service addresses; empty when the plan has none",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "servers"
         ],
         "type": "object"
       },

@@ -206,3 +206,22 @@ func containsKey(b []byte, k string) bool {
 	_, ok := m[k]
 	return ok
 }
+
+// The NTP service address goes to EasyIMS (its hosts take their time from
+// it); without one the list is empty, never null.
+func TestCoreManifestNTP(t *testing.T) {
+	s := TargetSite(testSite(), testManifest(t), DefaultPolicy)
+	s.Network.L3.NTPAddress = ""
+	m := pairManifest(t, s, nil)
+	if m.NTP.Servers == nil || len(m.NTP.Servers) != 0 {
+		t.Fatalf("no NTP address: %#v", m.NTP)
+	}
+	s.Network.L3.NTPAddress = "203.0.113.20"
+	m2 := pairManifest(t, s, nil)
+	if a := core.NTPServiceAddress(s); a == "" || !slices.Equal(m2.NTP.Servers, []string{a}) {
+		t.Fatalf("NTP %#v, want [%s]", m2.NTP, a)
+	}
+	if ContentHash(m) == ContentHash(m2) {
+		t.Error("the NTP address is not part of the content hash")
+	}
+}

@@ -254,6 +254,9 @@
     "offset_ms": 0,
     "sources": []
   },
+  "ntp": {
+    "servers": []
+  },
   "dashboards": [
     {
       "title": "Monitoring (Grafana)",

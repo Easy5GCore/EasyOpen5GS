@@ -192,6 +192,7 @@ type CoreManifest struct {
 	Metrics     []MetricsURL   `json:"metrics" doc:"Prometheus endpoints EasyIMS may scrape (open to EasyIMS's sources only); empty when not shared"`
 	Pending     Pending        `json:"pending"`
 	Time        TimeStatus     `json:"time"`
+	NTP         CoreNTP        `json:"ntp" doc:"The core's NTP service: EasyIMS's hosts take their time from it"`
 	Dashboards  []Dashboard    `json:"dashboards"`
 	Warnings    []ManifestNote `json:"warnings" doc:"Why something EasyIMS asked for is not offered (metrics in L2, ...)"`
 	// APINodes are the API endpoints of a high-availability pair's nodes.
@@ -374,6 +375,13 @@ type Pending struct {
 }
 
 // TimeStatus is the core's clock.
+// CoreNTP is where the core serves NTP (chrony on its NTP service
+// address): EasyIMS's hosts take their time from it, so the core and the
+// IMS stamp calls, charging records and traces from one clock.
+type CoreNTP struct {
+	Servers []string `json:"servers" doc:"The NTP service addresses; empty when the plan has none"`
+}
+
 type TimeStatus struct {
 	Synchronised bool     `json:"synchronised"`
 	OffsetMs     float64  `json:"offset_ms"`
