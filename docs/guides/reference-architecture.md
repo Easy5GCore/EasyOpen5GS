@@ -57,7 +57,7 @@ loopbacks.
 |---|---|---|---|
 | 125 | EasyIMS (`10.0.50.0/24`) | P-, I- and S-CSCF, HSS, rtpengine media, IMS DNS, SMSC, MMTel/Ut, PSTN gateway | `.30` P-CSCF, `.31` media, `.32` IMS DNS, `.33` XCAP, `.34` Rx and N5, `.35` PSTN media, `.36` BGP loopback |
 | 124 | EasyOpen5GS (`10.0.51.0/24`) | MME, SGW-C/U, SMF/PGW-C, native UPF, AMF, PCRF/PCF, HSS, NRF, SCP, AUSF, UDM, UDR, NSSF, BSF, MongoDB, DNS for phones | `.30` MME, `.31` SGW-U, `.32` AMF, `.33` UPF, `.34` PCRF, `.35` SCP, `.36` HSS, `.37` SMF, `.38` SGW-C, `.39` DNS, `.40` to `.46` NRF, AUSF, UDM, UDR, PCF, NSSF, BSF, `.47` BGP loopback |
-| 126 | ePDG and AAA (`10.0.52.0/24`) | VectorCore ePDG and 3GPP AAA in containers (osmo-epdg switchable); transit MTU 3000 | `.30` ePDG, `.31` AAA, `.32` osmo-epdg |
+| 126 | ePDG and AAA (`10.0.52.0/24`) | EasyCore-ePDG and VectorCore's 3GPP AAA in containers (osmo-epdg switchable); transit MTU 3000 | `.30` ePDG, `.31` AAA, `.32` osmo-epdg |
 
 The core's plan can also carry an optional NTP /32 (`dummy-ntp`) for the base stations, advertised like the other service /32s and floating with the active node on a pair.
 

@@ -59,7 +59,7 @@ EasyOpen5GS is deployed together with two other hosts, every time:
 |---|---|---|
 | Core | **EasyOpen5GS** (this guide) | 4G and 5G core, subscribers, routing, DNS |
 | IMS | [EasyIMS](https://github.com/Easy5GCore/EasyIMS) | Voice and messaging: VoLTE, VoNR, SMS |
-| ePDG | VectorCore ePDG and AAA | Wi-Fi calling (VoWiFi): the phones' IPsec tunnels end here, and the AAA authenticates them against the core's HSS |
+| ePDG | [EasyCore-ePDG](https://github.com/Easy5GCore/EasyCore-ePDG) (EasyCore's fork of VectorCore's ePDG) and VectorCore's AAA | Wi-Fi calling (VoWiFi): the phones' IPsec tunnels end here, and the AAA authenticates them against the core's HSS |
 
 Install EasyOpen5GS first (this guide), then EasyIMS and the ePDG. The [reference lab
 guide](reference-lab.md) builds all three on a routed network, including the ePDG's host setup and
