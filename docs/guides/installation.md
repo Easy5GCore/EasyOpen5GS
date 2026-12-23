@@ -104,8 +104,8 @@ hypervisor; EasyOpen5GS reads only its own `/sys` and `/proc` and never calls th
 The deployed design is **routed (L3)**: a site only adds the stack as an OSPF neighbour. The router
 (or router pair) must:
 
-- have an interface on one **transit VLAN** shared with the stack's hosts (the lab: VLAN 253,
-  192.168.253.0/24, router address 192.168.253.1);
+- have an interface on one **transit VLAN** shared with the stack's hosts (the examples:
+  192.0.2.0/24, router address 192.0.2.1);
 - run **OSPF area 0** on it as a **broadcast** network, hello 10, dead 40, no authentication, and
   hold the DR and BDR roles (the stack's hosts run priority 0 and never become DR);
 - use the same **MTU** on the VLAN as the hosts' transit NICs (the lab: 9000);
@@ -124,13 +124,13 @@ that the [reference lab guide](reference-lab.md) uses.
 | Input | Where you enter it | Reference lab |
 |---|---|---|
 | PLMN (MCC, MNC), TAC, slices | Core setup, step 1 | 001 / 01, TAC 1, SST 1 SD 19cde1 and SST 1 |
-| Transit interface, address, area | Core setup, step 2 | `ens19`, 192.168.253.229/24, area 0.0.0.0 |
+| Transit interface, address, area | Core setup, step 2 | `ens19`, 192.0.2.11/24, area 0.0.0.0 |
 | Service block and per-function /32s | Core setup, step 2 | 10.0.51.0/26, from 10.0.51.30 |
 | UE pools and gateways | Core setup, step 3 | 10.45.0.0/24, 10.46.0.0/24, 10.47.0.0/24 |
-| EasyIMS addresses and the ePDG | Core setup, step 4 | 10.0.50.30 to .36, 10.0.52.30 to .32 |
+| EasyIMS addresses and the ePDG | Core setup, step 4 | 10.0.50.30 to .36, 10.0.52.30 and .31 |
 | BGP AS numbers and loopbacks | Core setup step 4, Network | 65030 / 65010, 10.0.51.47 / 10.0.50.36 |
-| Radio addresses | The radios | eNodeB 10.0.2.47, gNodeB 10.0.2.48 |
-| Wi-Fi phone subnet and its DNS | The Wi-Fi network's DHCP, Core DNS | 172.16.4.0/24, DNS 10.0.51.39 |
+| Radio addresses | The radios | eNodeB to the MME 10.0.51.30, gNodeB to the AMF 10.0.51.32 |
+| Wi-Fi phone subnet and its DNS | The Wi-Fi network's DHCP, Core DNS | 203.0.113.0/24, DNS 10.0.51.39 |
 | Passwords, subscriber keys, SUCI keys | Sign-in, Subscribers, SUCI keys | yours; never reuse an example |
 
 ## Get the release tarball

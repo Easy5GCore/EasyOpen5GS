@@ -50,8 +50,8 @@ The sessions are multihop 2, and each side's loopback is its update source.
 
 All four pairs use the same HA controller (EasyCore-HA):
 
-- **ha0** is a WireGuard link between the two transit addresses on UDP 51844. It carries the
-  heartbeat, the replication and the file sync.
+- **ha0** is a WireGuard link between the two transit addresses, on UDP 51844 (the ePDG pair uses
+  UDP 51852). It carries the heartbeat, the replication and the file sync.
 - **The heartbeat** runs on UDP 7843 over two paths: inside ha0, and between the management
   addresses.
 - **Replication** depends on the product. The core uses MariaDB (GTID) and MongoDB (`rs0`). EasyIMS

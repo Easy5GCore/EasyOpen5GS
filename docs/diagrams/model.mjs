@@ -42,6 +42,7 @@ export const PRODUCTS = {
     b: { transit: '192.0.2.32', mgmt: '198.51.100.32', loop: ['Node Loopback', '10.0.55.31', 'loop'], ha0: '10.0.55.30' },
     floats: [['10.0.52.30', 'ePDG'], ['10.0.52.31', 'AAA']],
     repl: ['File Sync', 'TCP 7845'],
+    ha0Port: 'UDP 51852',            // the ePDG pair's WireGuard port; the other pairs use NET.ha0Port
   },
   dns: {
     name: 'EasyDNS', what: 'BIND 9, ns1 and ns2', short: 'DNS', host: 'EASYDNS-00101',

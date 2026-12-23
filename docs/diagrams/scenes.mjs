@@ -153,7 +153,7 @@ export function haLogical() {
           title: nodeTitle(k, ab), badge: ab === 'a' ? ACTIVE : STANDBY, rows: hostRows(k, ab) });
       }
       // the pair's own links: ha0, heartbeat, replication
-      const L = [['ha0', ['ha0 WireGuard', NET.ha0Port], 76], ['hb', ['Heartbeat: UDP 7843', 'ha0 and MGMT'], 128], ['repl', [p.repl[0], p.repl[1]], 180]];
+      const L = [['ha0', ['ha0 WireGuard', p.ha0Port || NET.ha0Port], 76], ['hb', [`Heartbeat: ${NET.hbPort}`, 'ha0 and MGMT'], 128], ['repl', [p.repl[0], p.repl[1]], 180]];
       for (const [kind, lines, dy] of L) d.edge({ id: `${k}-${kind}`, kind, from: { box: `${k}-a`, side: 'right', dy }, to: { box: `${k}-b`, side: 'left', dy }, labels: [{ lines, side: 'above', gap: 5 }] });
       frameAt[k] = d.get(`${k}-pair`);
     }
@@ -283,7 +283,7 @@ export function haPhysical() {
   }
   trimBars(d, lastY, lastY);
   d.box({ id: 'notes', kind: 'note', x: PX, y: 660, w: X1 - PX, title: 'Inside Each Pair',
-    rows: [{ t: 'text', v: 'ha0 WireGuard (UDP 51844) and Replication: Transit NIC' }, { t: 'text', v: 'Heartbeat UDP 7843: over ha0 and the Management NIC' },
+    rows: [{ t: 'text', v: `ha0 WireGuard (${NET.ha0Port}, ePDG ${PRODUCTS.epdg.ha0Port.replace('UDP ', '')}) and Replication: Transit NIC` }, { t: 'text', v: 'Heartbeat UDP 7843: over ha0 and the Management NIC' },
       { t: 'text', v: 'Floating /32s: Dummy Interfaces, Active Node Only' }, { t: 'text', v: 'No Hypervisor Fencing: the Router Is the Referee' }] });
   d.H = legend(d, y + 8, [{ tone: 'ok', t: 'Active', name: 'Holds the Floats' }, { tone: 'blue', t: 'Standby', name: 'Takes Over on Failover' }]) + 24;
   return d;

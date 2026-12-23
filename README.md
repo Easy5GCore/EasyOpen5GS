@@ -69,18 +69,19 @@ L3 needs very little from your network. The router (or router pair) must:
   (learned over OSPF) on to them.
 
 Nothing else: the UE pools are never routed by your routers, because the core announces them to
-EasyIMS over BGP. The values you fill in are your own; the reference lab's are the example:
+EasyIMS over BGP. The values you fill in are your own; the reference lab's are the example (its
+management, transit and Wi-Fi networks shown as documentation ranges):
 
 | Input | Reference lab |
 |---|---|
 | PLMN (MCC / MNC), TAC, slices | 001 / 01, TAC 1, SST 1 SD 19cde1 and SST 1 |
-| Transit VLAN and router address | VLAN 253, 192.168.253.0/24, router 192.168.253.1 |
-| Management network | 172.16.0.0/24 |
+| Transit VLAN and router address | a tagged VLAN, 192.0.2.0/24, router 192.0.2.1 |
+| Management network | 198.51.100.0/24 |
 | Service /32 blocks (one /24 per product, from .30) | core 10.0.51.0/24, EasyIMS 10.0.50.0/24, ePDG 10.0.52.0/24 |
 | UE pools | 10.45.0.0/24 internet, 10.46.0.0/24 ims, 10.47.0.0/24 xcap |
 | BGP AS numbers and loopbacks | core 65030 (10.0.51.47), EasyIMS 65010 (10.0.50.36) |
-| Radios | eNodeB 10.0.2.47, gNodeB 10.0.2.48 |
-| Wi-Fi phone subnet | 172.16.4.0/24 |
+| Radios | eNodeB and gNodeB on their own subnet, routed to the core's /32s |
+| Wi-Fi phone subnet | 203.0.113.0/24 |
 | Admin passwords, subscriber keys, SUCI keys | yours: never reuse an example |
 
 ## Highlights
