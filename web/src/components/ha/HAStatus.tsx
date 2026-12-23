@@ -6,7 +6,8 @@ import { fmtTime } from "@/lib/utils";
 import { Badge, Callout, Card, CardHeader, Tip } from "@/components/ui";
 import { SystemTabStack } from "@/components/system/SystemTabStack";
 import { useHASettings } from "@/components/ha/shared";
-import { PairDiagram } from "@/components/ha/PairDiagram";
+import { ClusterDiagram } from "@/components/ha/ClusterDiagram";
+import type { ClusterHere, ClusterModel } from "@/lib/cluster";
 import {
   ageText,
   ageTitle,
@@ -24,7 +25,7 @@ import {
   type HAStatusLike,
   type Tone,
 } from "@/lib/ha";
-import { alignRows, alertHelp, capFirst, fieldHelp, imsModel, imsName, nodeName, nodeRoles, takeoverView, transitInfo, type IMSBodyLike, type IMSModel, type DiagramIdentity, type RoutingStatusLike } from "@/lib/hapage";
+import { alignRows, alertHelp, capFirst, fieldHelp, imsModel, imsName, nodeName, nodeRoles, takeoverView, type IMSBodyLike, type IMSModel, type DiagramIdentity, type RoutingStatusLike } from "@/lib/hapage";
 
 export type HAStatusBody = Schemas["HAStatusBody"];
 
@@ -173,15 +174,42 @@ export function ImsCard({ m }: { m: IMSModel }) {
  * alerts with what they mean. Read-only: the High availability page's
  * Overview and the standby page both use it. Its cards stack in one column.
  */
-export function HAStatusView({ body, maintenanceReason, ims, identities, routingView }: { body: HAStatusBody; maintenanceReason?: string; ims?: IMSBodyLike | null; identities?: DiagramIdentity[]; routingView?: RoutingStatusLike | null }) {
+/**
+ * useCluster polls the whole cluster (GET /ha/cluster, every 3 s): every
+ * pair of the stack, the same model every product's HA page draws.
+ */
+export function useCluster() {
+  return useQuery({ queryKey: ["ha-cluster"], queryFn: () => unwrap(api.GET("/ha/cluster")), refetchInterval: 3_000, retry: false });
+}
+
+/**
+ * ClusterCard is the EasyCore cluster at a glance: the same diagram on the
+ * HA page of every product (the core, EasyIMS, EasyDNS), drawn live for the
+ * node this page is served from (here gets the This Host pill).
+ */
+export function ClusterCard({ here }: { here: ClusterHere }) {
+  const cluster = useCluster();
+  const now = useNow();
+  return (
+    <Card>
+      <CardHeader
+        title="The Cluster at a Glance"
+        description="Every pair of the stack: the packet core, EasyIMS, the ePDG and EasyDNS. Each node with its role and addresses, the floating addresses on the node that holds them, each pair's link, heartbeat and replication, and the pairs' links to the core, as the core reads them; this node is marked This Host."
+      />
+      <div className="p-4">
+        <ClusterDiagram model={cluster.data as ClusterModel | undefined} now={now} here={here} />
+        {cluster.error && <p className="mt-2 text-[12px] text-fg-muted">The cluster view could not be read: {String((cluster.error as Error).message ?? cluster.error)}</p>}
+      </div>
+    </Card>
+  );
+}
+
+export function HAStatusView({ body, maintenanceReason, ims, identities }: { body: HAStatusBody; maintenanceReason?: string; ims?: IMSBodyLike | null; identities?: DiagramIdentity[]; routingView?: RoutingStatusLike | null }) {
   const now = useNow();
   const settings = useHASettings();
   // The standby page passes the identities and routing (it has no sign-in for /ha/settings or the routing status).
   const idents = identities ?? (settings.data ? [settings.data.node.self, settings.data.node.peer] : undefined);
   const s = body.status as unknown as HAStatusLike;
-  // The transit's OSPF area and subnet for the drawing (needs network.read; unknown without it).
-  const routing = useQuery({ queryKey: ["ha-transit-routing"], queryFn: () => unwrap(api.GET("/network/routing/status")), refetchInterval: 60_000, retry: false });
-  const transit = transitInfo(routingView ?? routing.data, s.routing?.upstream ?? "");
   const peerName = s.peer.node || (s.node === "a" ? "b" : "a");
   const r = s.routing ?? { known: false, attached: false, upstream: "", exclusive: false, peer_routed: false, peer_holds: false };
   const take = takeoverView(s, now);
@@ -242,12 +270,7 @@ export function HAStatusView({ body, maintenanceReason, ims, identities, routing
           {alertHelp(a.key) && <div className="mt-1 text-[12px] text-fg-muted">{alertHelp(a.key)}</div>}
         </Callout>
       ))}
-      <Card>
-        <CardHeader title="The Pair at a Glance" description="The upstream router, the two nodes with their figures, the node that announces the service addresses, and the pair link, heartbeat and replication between them, as this node reads it." />
-        <div className="p-4">
-          <PairDiagram status={s} now={now} identities={idents} ims={imsM} area={transit.area} subnet={transit.subnet} />
-        </div>
-      </Card>
+      <ClusterCard here={{ kind: "core", node: s.node || "a" }} />
       {imsM && <ImsCard m={imsM} />}
       <Card>
         <CardHeader title="Nodes" description="Both nodes side by side: this node's own figures, the peer's from its last heartbeat." />

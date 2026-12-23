@@ -1164,9 +1164,9 @@ export function imsModel(b: IMSBodyLike | null | undefined, roles: Record<string
   if (pair) warnings.push(...imsPairWarnings(pair, active));
   for (const w of pair ? [] : wires) {
     if (w.node !== active) continue;
-    if (!w.up && w.tone === "err") warnings.push({ tone: "err", text: `EasyIMS's BGP session to the active node ${w.node} is down: the UE pools are not announced to the IMS` });
-    else if (w.tone === "neutral") warnings.push({ tone: "warn", text: `The active node ${w.node}'s session with EasyIMS cannot be read: ${w.line2}` });
-    else if (w.up && !w.announcing) warnings.push({ tone: "warn", text: `The active node ${w.node}'s session with EasyIMS is up but it announces no UE pools` });
+    if (!w.up && w.tone === "err") warnings.push({ tone: "err", text: `EasyIMS's BGP session to the active ${nodeName(w.node)} is down: the UE pools are not announced to the IMS` });
+    else if (w.tone === "neutral") warnings.push({ tone: "warn", text: `The active ${nodeName(w.node)}'s session with EasyIMS cannot be read: ${w.line2}` });
+    else if (w.up && !w.announcing) warnings.push({ tone: "warn", text: `The active ${nodeName(w.node)}'s session with EasyIMS is up but it announces no UE pools` });
   }
   if (c.silent) {
     warnings.push({

@@ -74,6 +74,21 @@ func (s *Server) appliedSite(ctx context.Context) *core.Site {
 	return p.Applied
 }
 
+// peerVersion is the other core node's version from its signed node report
+// (cached a few seconds; "" when it cannot be read or the peer is older).
+func (s *Server) peerVersion(ctx context.Context) string {
+	if s.d.Endpoints == nil {
+		return ""
+	}
+	cctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	r, err := s.d.Endpoints.PeerNodeReport(cctx)
+	if err != nil {
+		return ""
+	}
+	return r.Version
+}
+
 // clusterCore is the core pair, from this node's HA controller.
 func (s *Server) clusterCore(ctx context.Context) cluster.Pair {
 	now := time.Now().UTC()
@@ -122,12 +137,15 @@ func (s *Server) clusterCore(ctx context.Context) cluster.Pair {
 		}
 		if x.ID == self.ID {
 			cn.Answering, cn.Version = cluster.Bool(true), version.Version
-		} else if fresh {
-			cn.Answering = cluster.Bool(!st.Peer.Lost)
-			if seen := latestOf(st.Peer.SeenLink, st.Peer.SeenMgmt); !seen.IsZero() {
-				seen = seen.UTC()
-				cn.LastHeard = &seen
+		} else {
+			if fresh {
+				cn.Answering = cluster.Bool(!st.Peer.Lost)
+				if seen := latestOf(st.Peer.SeenLink, st.Peer.SeenMgmt); !seen.IsZero() {
+					seen = seen.UTC()
+					cn.LastHeard = &seen
+				}
 			}
+			cn.Version = s.peerVersion(ctx)
 		}
 		if cn.Role == "active" {
 			p.Active = cn.ID
@@ -199,7 +217,7 @@ func (s *Server) clusterIMS(ctx context.Context) cluster.Pair {
 	}
 	holder := ""
 	for _, n := range pr.Nodes {
-		cn := cluster.Node{ID: n.ID, Hostname: n.Hostname, Management: n.Management, Loopback: n.BGPAddress, Role: n.Role, Version: n.Version}
+		cn := cluster.Node{ID: n.ID, Hostname: n.Hostname, Management: n.Management, Transit: n.Transit, Loopback: n.BGPAddress, Link: n.Link, Role: n.Role, Version: n.Version}
 		if cn.Role == "" {
 			cn.Role = "unknown"
 		}
@@ -267,6 +285,13 @@ type epdgRole struct {
 		Lost          bool    `json:"lost"`
 		SilentSeconds float64 `json:"silent_seconds"`
 	} `json:"peer"`
+	// Health is the pair's own links as the answering node hears its peer
+	// (nil: an older controller that does not report it).
+	Health *struct {
+		LinkUp      bool       `json:"link_up"`
+		HeartbeatUp bool       `json:"heartbeat_up"`
+		LastPulse   *time.Time `json:"last_pulse"`
+	} `json:"health"`
 }
 
 type epdgRoleNode struct {
@@ -514,6 +539,25 @@ func (s *Server) clusterEPDGFrom(ctx context.Context, cfg ClusterEPDGSettings) c
 	}
 	if p.Paired {
 		p.Health = &cluster.Health{HeartbeatUp: cluster.Bool(!lost), LastPulse: pulse}
+		// The ha0 link and the heartbeat as the controllers report them: the
+		// active node's word first, down when any answering node hears it down.
+		slices.SortStableFunc(roles, func(x, y *epdgRole) int { return boolRank(x.Role != "active") - boolRank(y.Role != "active") })
+		for _, r := range roles {
+			h := r.Health
+			if h == nil {
+				continue
+			}
+			if p.Health.LinkUp == nil || !h.LinkUp {
+				p.Health.LinkUp = cluster.Bool(h.LinkUp)
+			}
+			if !h.HeartbeatUp {
+				p.Health.HeartbeatUp = cluster.Bool(false)
+			}
+			if p.Health.LastPulse == nil && h.LastPulse != nil && !h.LastPulse.IsZero() {
+				t := h.LastPulse.UTC()
+				p.Health.LastPulse = &t
+			}
+		}
 	} else if len(p.Nodes) == 1 {
 		p.Nodes[0].Role = "single"
 		p.Active = p.Nodes[0].ID
@@ -535,6 +579,13 @@ func (s *Server) clusterEPDGFrom(ctx context.Context, cfg ClusterEPDGSettings) c
 	}
 	p.Normalize()
 	return p
+}
+
+func boolRank(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
 }
 
 func orUnknown(r string) string {
@@ -572,6 +623,7 @@ func (s *Server) clusterModel(ctx context.Context) *cluster.Model {
 		m.Reporter = string(mode.Node.ID)
 	}
 	m.Pairs = []cluster.Pair{s.clusterCore(ctx), s.clusterIMS(ctx), s.clusterEPDG(ctx), s.clusterDNS(ctx)}
+	m.BGP = clusterSessions(s.bgpReadings(ctx), m.Pairs)
 	return m
 }
 
@@ -584,13 +636,15 @@ func (s *Server) registerCluster() {
 	if s.d.Link != nil {
 		s.d.Link.SetCluster(s.clusterModel)
 	}
+	s.registerClusterReport()
 	huma.Register(s.api, huma.Operation{OperationID: "getHACluster", Method: http.MethodGet, Path: "/ha/cluster", Tags: []string{"high-availability"},
 		Summary: "The whole EasyCore cluster: the core, EasyIMS, ePDG and EasyDNS pairs",
 		Description: "Every pair of the stack in one shape (schema easycore.cluster/v1), always in the order core, ims, epdg, dns: per node its " +
 			"addresses (management, transit, loopback, pair link), role and whether it answers; per pair the active node, the floating addresses, " +
 			"health and state (ok, degraded, down, unknown, absent). The core reads itself from its HA controller, EasyIMS from its link, EasyDNS " +
 			"from the EasyDNS API and the ePDG from its nodes' public role (PUT /ha/cluster/epdg). EasyIMS and EasyDNS get the same model in their " +
-			"link manifests. Needs ha.read."},
+			"link manifests. Needs ha.read. The standby serves it without a sign-in (like its /ha/status): the active node's model from its signed " +
+			"GET /ha/cluster-report, or, when that cannot be read, the core pair from its own HA controller and every other pair unknown."},
 		func(ctx context.Context, _ *struct{}) (*struct{ Body cluster.Model }, error) {
 			if _, err := require(ctx, auth.PermHARead); err != nil {
 				return nil, err

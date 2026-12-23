@@ -20,7 +20,8 @@ import (
 // this node is not active), /healthz, GET /api/v1/ha/role and the read-only
 // GET /api/v1/ha/status and GET /api/v1/ha/endpoint (this node's API
 // endpoint record) and GET /api/v1/ha/ims-report (its own BGP sessions, signed
-// for its peer), all without a sign-in (none holds a secret),
+// for its peer) and GET /api/v1/ha/cluster (the active node's cluster view, see
+// ha_cluster_report.go), all without a sign-in (none holds a secret),
 // the end of a pairing from the web UI: the join's progress and node a's
 // retry of a failed join (see standbyPairing), and Leave the pair (see
 // standbyLeave).
@@ -47,6 +48,7 @@ func (s *Server) StandbyHandler() http.Handler {
 	r.Get("/api/v1/ha/node-report", func(w http.ResponseWriter, req *http.Request) { s.standbyNodeReport(w, req, writeJSON) })
 	r.Post(DNSCheckPath, func(w http.ResponseWriter, req *http.Request) { s.standbyDNSCheck(w, req, writeJSON) })
 	r.Get("/api/v1/ha/diagram", func(w http.ResponseWriter, req *http.Request) { s.standbyDiagram(w, req, writeJSON) })
+	r.Get("/api/v1/ha/cluster", func(w http.ResponseWriter, req *http.Request) { s.standbyCluster(w, req, writeJSON) })
 	s.standbyPairing(r, writeJSON)
 	s.standbyLeave(r, writeJSON)
 	static := s.staticHandler()

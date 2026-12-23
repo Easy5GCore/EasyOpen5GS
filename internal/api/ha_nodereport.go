@@ -17,6 +17,7 @@ import (
 	"github.com/Easy5GCore/EasyOpen5GS/internal/agentapi"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/haendpoint"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/network"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/version"
 )
 
 // HANodeReport is what one node sees of itself.
@@ -27,6 +28,7 @@ type HANodeReport struct {
 	Links   []agentapi.NetLink     `json:"links" doc:"Every host interface with its addresses, live"`
 	Routing *network.RoutingStatus `json:"routing,omitempty" required:"false" doc:"The node's OSPF, BGP and BFD state from FRR"`
 	Error   string                 `json:"error,omitempty" required:"false" doc:"Why part of the report is missing"`
+	Version string                 `json:"version,omitempty" required:"false" doc:"The node's EasyOpen5GS version (empty from an older node)"`
 }
 
 // HANodeReportSigned is the report with its MAC.
@@ -38,7 +40,7 @@ func (e *Endpoints) LocalNodeReport(ctx context.Context) (HANodeReport, error) {
 	if err != nil || !mode.Paired {
 		return HANodeReport{}, errEndpointNotPaired
 	}
-	r := HANodeReport{Node: string(mode.Node.ID), At: time.Now().UTC(), Links: []agentapi.NetLink{}}
+	r := HANodeReport{Node: string(mode.Node.ID), At: time.Now().UTC(), Links: []agentapi.NetLink{}, Version: version.Version}
 	if e.Live == nil {
 		r.Error = "this node cannot read its interfaces"
 		return r, nil

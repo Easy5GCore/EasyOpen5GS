@@ -277,6 +277,9 @@ func TestPairAdoption(t *testing.T) {
 	if cp.Nodes[1].Link != "192.0.2.131" || cp.Nodes[1].Management != "127.0.0.1" || cp.Health == nil || cp.Health.LastPulse == nil || cp.Nodes[1].LastHeard == nil {
 		t.Fatalf("cluster node b / health: %+v %+v", cp.Nodes[1], cp.Health)
 	}
+	if cp.Health.LinkUp == nil || !*cp.Health.LinkUp || cp.Health.HeartbeatUp == nil || !*cp.Health.HeartbeatUp {
+		t.Fatalf("the ha0 link and heartbeat from the active node's status: %+v", cp.Health)
+	}
 
 	// Switchover: node b is active, the pair answers there; a rerun (as
 	// after a core failover) changes nothing and claims nothing.

@@ -112,6 +112,8 @@ type Server struct {
 	leaveTokens standbyTokens
 	// leaveRuns counts the Leave the pair runs in flight (WaitLeaves).
 	leaveRuns sync.WaitGroup
+	// clusterBGP keeps this node's BGP neighbors a few seconds for the cluster view.
+	clusterBGP localBGP
 }
 
 func init() {

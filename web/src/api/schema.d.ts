@@ -2169,9 +2169,29 @@ export interface paths {
         };
         /**
          * The whole EasyCore cluster: the core, EasyIMS, ePDG and EasyDNS pairs
-         * @description Every pair of the stack in one shape (schema easycore.cluster/v1), always in the order core, ims, epdg, dns: per node its addresses (management, transit, loopback, pair link), role and whether it answers; per pair the active node, the floating addresses, health and state (ok, degraded, down, unknown, absent). The core reads itself from its HA controller, EasyIMS from its link, EasyDNS from the EasyDNS API and the ePDG from its nodes' public role (PUT /ha/cluster/epdg). EasyIMS and EasyDNS get the same model in their link manifests. Needs ha.read.
+         * @description Every pair of the stack in one shape (schema easycore.cluster/v1), always in the order core, ims, epdg, dns: per node its addresses (management, transit, loopback, pair link), role and whether it answers; per pair the active node, the floating addresses, health and state (ok, degraded, down, unknown, absent). The core reads itself from its HA controller, EasyIMS from its link, EasyDNS from the EasyDNS API and the ePDG from its nodes' public role (PUT /ha/cluster/epdg). EasyIMS and EasyDNS get the same model in their link manifests. Needs ha.read. The standby serves it without a sign-in (like its /ha/status): the active node's model from its signed GET /ha/cluster-report, or, when that cannot be read, the core pair from its own HA controller and every other pair unknown.
          */
         get: operations["getHACluster"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ha/cluster-report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The active node's cluster view, signed for its standby (public)
+         * @description Needs no sign-in; only the active node serves it (the standby's link and poll loops do not run). GET /ha/cluster's answer with a MAC under a key both nodes derive from the pair key: the standby serves it at its own GET /ha/cluster (without a sign-in, like its /ha/status) so its HA page draws the same diagram. Kept 3 s. A single node answers 404 ha.not_paired.
+         */
+        get: operations["getHAClusterReport"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6271,6 +6291,43 @@ export interface components {
              */
             purpose: string;
         };
+        ClusterBGPEnd: {
+            /**
+             * @description The pair's node
+             * @enum {string}
+             */
+            node: "a" | "b";
+            /**
+             * @description The pair's kind
+             * @enum {string}
+             */
+            pair: "core" | "ims" | "epdg" | "dns";
+        };
+        ClusterBGPSession: {
+            /** @description The neighbor address the core node peers with (the other node's loopback) */
+            address?: string;
+            /** @description The core node */
+            from: components["schemas"]["ClusterBGPEnd"];
+            /**
+             * Format: int64
+             * @description Prefixes the other node announces to the core node
+             */
+            prefixes_received?: number;
+            /**
+             * Format: int64
+             * @description Prefixes the core node announces (the UE pools on the active core node)
+             */
+            prefixes_sent?: number;
+            /** @description FRR's state: Established, Active, Connect, OpenSent, OpenConfirm or Idle */
+            state: string;
+            /** @description The other pair's node */
+            to: components["schemas"]["ClusterBGPEnd"];
+            /**
+             * Format: date-time
+             * @description When the session came up; absent when it is not Established
+             */
+            up_since?: string;
+        };
         ClusterEPDGSettings: {
             /**
              * Format: uri
@@ -6314,6 +6371,8 @@ export interface components {
              * @description When the reporting core node built the model
              */
             at: string;
+            /** @description Every BGP session of the core nodes with the other pairs' nodes (each core node with each node of a pair that takes the UE pools, loopback to loopback), as each core node's FRR reads it; empty when there are none (an older core leaves it out) */
+            bgp?: components["schemas"]["ClusterBGPSession"][];
             /** @description Every pair of the stack, always in this order: core, ims, epdg, dns (one entry per kind, also when it is not set up) */
             pairs: components["schemas"]["ClusterPair"][];
             /**
@@ -9212,6 +9271,18 @@ export interface components {
             ok: boolean;
             warning?: boolean;
         };
+        HAClusterReportSigned: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/HAClusterReportSigned.json
+             */
+            readonly $schema?: string;
+            /** @description HMAC-SHA256 over the report's bytes with a key derived from the pair key (hex) */
+            mac: string;
+            /** @description The node's report (JSON) */
+            report: unknown;
+        };
         HADiagramBody: {
             /**
              * Format: uri
@@ -9452,10 +9523,14 @@ export interface components {
              * @enum {string}
              */
             id: "a" | "b";
+            /** @description The node's address on the EasyIMS pair link (ha0); empty when EasyIMS does not report it */
+            link?: string;
             /** @description The node's management address */
             management?: string;
             /** @description active, standby, fault or another role word EasyIMS uses; empty when unknown */
             role?: string;
+            /** @description The node's own address on the L3 transit (its OSPF interface); empty when EasyIMS does not report it */
+            transit?: string;
             version?: string;
         };
         HAIMSPeerSession: {
@@ -21227,6 +21302,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ClusterModel"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getHAClusterReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HAClusterReportSigned"];
                 };
             };
             /** @description Error */

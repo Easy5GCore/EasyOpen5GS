@@ -105,6 +105,7 @@ var operationAuth = map[string]opAuth{
 	"getEasyDNSNetwork":            {Permissions: []string{"easydns.read"}},
 	"getHACluster":                 {Permissions: []string{"ha.read"}},
 	"getHAClusterEPDG":             {Permissions: []string{"ha.read"}},
+	"getHAClusterReport":           {Public: true},
 	"getHADiagram":                 {Permissions: []string{"ha.read"}},
 	"getHAEndpoint":                {Public: true},
 	"getHAIMS":                     {Permissions: []string{"ha.read"}},

@@ -114,7 +114,8 @@ func TestHAClusterEPDGPoll(t *testing.T) {
 			"floating": []string{"192.0.2.50/32", "192.0.2.80/32"}, "updated": time.Now().UTC(),
 			"node": "a", "hostname": "epdg-a", "role": "active", "management": "127.0.0.1", "transit": "198.51.100.60", "loopback": "192.0.2.60", "link": "192.0.2.160",
 			"peer": map[string]any{"node": "b", "hostname": "epdg-b", "role": "standby", "management": "192.0.2.255", "transit": "198.51.100.61",
-				"loopback": "192.0.2.61", "link": "192.0.2.161", "lost": false, "silent_seconds": 0.4}})
+				"loopback": "192.0.2.61", "link": "192.0.2.161", "lost": false, "silent_seconds": 0.4},
+			"health": map[string]any{"link_up": true, "heartbeat_up": true, "last_pulse": time.Now().UTC()}})
 	}))
 	defer srv.Close()
 	ap := netip.MustParseAddrPort(strings.TrimPrefix(srv.URL, "http://"))
@@ -129,6 +130,9 @@ func TestHAClusterEPDGPoll(t *testing.T) {
 	}
 	if len(p.Floating) != 2 || p.Floating[0].Holder != "a" || p.Health == nil || p.Health.LastPulse == nil {
 		t.Errorf("floating %+v health %+v", p.Floating, p.Health)
+	}
+	if p.Health == nil || p.Health.LinkUp == nil || !*p.Health.LinkUp || p.Health.HeartbeatUp == nil || !*p.Health.HeartbeatUp {
+		t.Errorf("the ha0 link and heartbeat from the role's health: %+v", p.Health)
 	}
 	// None answers.
 	srv.Close()
