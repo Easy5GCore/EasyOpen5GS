@@ -517,7 +517,7 @@ test("imsModel: a down standby session is red on the wire but not a warning; the
   assert.equal(standbyDown.warnings.length, 0);
   const activeDown = imsModel(imsBody([{ node: "a", reported: true, session: sess(down) }, { node: "b", reported: true, session: sess({ sent: 0 }) }]), ROLES, NOW)!;
   assert.equal(activeDown.warnings.length, 1);
-  assert.match(activeDown.warnings[0].text, /active node a is down/);
+  assert.match(activeDown.warnings[0].text, /active Node A is down/);
   // After a switchover the warning follows the active node.
   const flipped = imsModel(imsBody([{ node: "a", reported: true, session: sess(down) }, { node: "b", reported: true, session: sess() }]), { a: "standby", b: "active" }, NOW)!;
   assert.equal(flipped.warnings.length, 0);
