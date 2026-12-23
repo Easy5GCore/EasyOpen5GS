@@ -264,6 +264,7 @@ export function CoreSetupPage() {
           error={deploy.error}
           goStep={go}
           deployed={deployed}
+          site={stepProps.site}
         />
       )}
       {step === "deploy" && (
