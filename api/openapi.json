@@ -4056,6 +4056,67 @@
         ],
         "type": "object"
       },
+      "CoreExtraPLMN": {
+        "additionalProperties": false,
+        "properties": {
+          "dnns": {
+            "description": "The data networks (APNs) of this PLMN, by name: each one of the site's DNNs, not the IMS or XCAP one. The subscriber's own profile still decides which of them a SIM may use",
+            "examples": [
+              [
+                "internet"
+              ]
+            ],
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "ims": {
+            "description": "IMS (VoLTE, VoNR, VoWiFi, SMS over IMS) on this PLMN. Must be false: only the primary PLMN carries IMS",
+            "type": "boolean"
+          },
+          "mcc": {
+            "description": "Mobile Country Code, 3 digits",
+            "examples": [
+              "315"
+            ],
+            "type": "string"
+          },
+          "mnc": {
+            "description": "Mobile Network Code, 2 or 3 digits (leading zeros count: 01 and 001 differ)",
+            "examples": [
+              "010"
+            ],
+            "type": "string"
+          },
+          "tacs": {
+            "description": "Tracking area codes the base stations broadcast for this PLMN. Empty: the primary PLMN's",
+            "examples": [
+              [
+                1
+              ]
+            ],
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "maxItems": 16,
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "mcc",
+          "mnc",
+          "dnns"
+        ],
+        "type": "object"
+      },
       "CoreFnCPUs": {
         "additionalProperties": false,
         "properties": {
@@ -4601,6 +4662,17 @@
           "amf_set": {
             "format": "int64",
             "type": "integer"
+          },
+          "extra_plmns": {
+            "description": "Additional PLMNs served next to the primary one (mcc/mnc), on the same network functions, user plane, UE pools and slices: the MME and AMF announce them to the base stations and accept their SIMs. Only the primary PLMN carries IMS. At most 7 with the 4G core (the MME's 8 GUMMEIs), 11 for 5G only (the AMF's and NRF's 12 PLMNs). Empty: the primary PLMN only",
+            "items": {
+              "$ref": "#/components/schemas/CoreExtraPLMN"
+            },
+            "maxItems": 11,
+            "type": [
+              "array",
+              "null"
+            ]
           },
           "mcc": {
             "type": "string"

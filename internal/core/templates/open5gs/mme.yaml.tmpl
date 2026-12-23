@@ -16,12 +16,16 @@ mme:
         - address: [[ name "smf" "gtpc" ]]
 [[- template "metrics" "mme" ]]
   gummei:
+[[- range .PLMNs ]]
     - plmn_id:[[ template "plmn" . ]]
-      mme_gid: [[ .Site.Identity.MMEGID ]]
-      mme_code: [[ .Site.Identity.MMECode ]]
+      mme_gid: [[ $.Site.Identity.MMEGID ]]
+      mme_code: [[ $.Site.Identity.MMECode ]]
+[[- end ]]
   tai:
+[[- range .PLMNs ]]
     - plmn_id:[[ template "plmn" . ]]
       tac: [[ tacs .TACs ]]
+[[- end ]]
   security:
     integrity_order : [ EIA2, EIA1, EIA0 ]
     ciphering_order : [ EEA0, EEA1, EEA2 ]

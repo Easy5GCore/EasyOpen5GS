@@ -140,6 +140,7 @@ func Normalize(s *Site) {
 		sd := strings.ToLower(strings.TrimSpace(id.Slices[i].SD))
 		id.Slices[i].SD = strings.TrimPrefix(sd, "0x")
 	}
+	normalizeExtraPLMNs(id)
 
 	u := &s.UPF
 	u.Backend = strings.ToLower(strings.TrimSpace(u.Backend))

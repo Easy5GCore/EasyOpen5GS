@@ -1,0 +1,67 @@
+# Managed by EasyOpen5GS: rendered from the core plan. Your edits are kept:
+# the next core deployment merges them into its new rendering. Peers and
+# listeners are named in the core's 3GPP zones (TS 23.003), served by the
+# local BIND.
+logger:
+  file:
+    path: /var/log/open5gs/mme.log
+#  level: info   # fatal|error|warn|info(default)|debug|trace
+
+global:
+  max:
+    ue: 1024  # The number of UE can be increased depending on memory size.
+#    peer: 64
+
+mme:
+  freeDiameter: /etc/freeDiameter/mme.conf
+  s1ap:
+    server:
+      - address: s1mme.mme.epc.mnc001.mcc001.3gppnetwork.org
+  gtpc:
+    server:
+      - address: mme.epc.mnc001.mcc001.3gppnetwork.org
+    client:
+      sgwc:
+        - address: sgwc.epc.mnc001.mcc001.3gppnetwork.org
+      smf:
+        - address: smf.5gc.mnc001.mcc001.3gppnetwork.org
+  metrics:
+    server:
+      - address: metrics.mme.epc.mnc001.mcc001.3gppnetwork.org
+        port: 9090
+  gummei:
+    - plmn_id:
+        mcc: 001
+        mnc: 01
+      mme_gid: 2
+      mme_code: 1
+    - plmn_id:
+        mcc: 315
+        mnc: 010
+      mme_gid: 2
+      mme_code: 1
+  tai:
+    - plmn_id:
+        mcc: 001
+        mnc: 01
+      tac: 1
+    - plmn_id:
+        mcc: 315
+        mnc: 010
+      tac: 1
+  security:
+    integrity_order : [ EIA2, EIA1, EIA0 ]
+    ciphering_order : [ EEA0, EEA1, EEA2 ]
+  network_name:
+    full: Open5GS
+    short: Next
+  mme_name: open5gs-mme0
+  time:
+#    t3402:
+#      value: 720   # 12 minutes * 60 = 720 seconds
+#    t3396:
+#      value: 720   # 12 minutes * 60 = 720 seconds
+#    t3412:
+#      value: 3240  # 54 minutes * 60 = 3240 seconds
+#    t3423:
+#      value: 720   # 12 minutes * 60 = 720 seconds

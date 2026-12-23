@@ -6719,6 +6719,34 @@ export interface components {
             /** @description The address is reachable from another host */
             reachable: boolean;
         };
+        CoreExtraPLMN: {
+            /**
+             * @description The data networks (APNs) of this PLMN, by name: each one of the site's DNNs, not the IMS or XCAP one. The subscriber's own profile still decides which of them a SIM may use
+             * @example [
+             *       "internet"
+             *     ]
+             */
+            dnns: string[] | null;
+            /** @description IMS (VoLTE, VoNR, VoWiFi, SMS over IMS) on this PLMN. Must be false: only the primary PLMN carries IMS */
+            ims?: boolean;
+            /**
+             * @description Mobile Country Code, 3 digits
+             * @example 315
+             */
+            mcc: string;
+            /**
+             * @description Mobile Network Code, 2 or 3 digits (leading zeros count: 01 and 001 differ)
+             * @example 010
+             */
+            mnc: string;
+            /**
+             * @description Tracking area codes the base stations broadcast for this PLMN. Empty: the primary PLMN's
+             * @example [
+             *       1
+             *     ]
+             */
+            tacs?: number[] | null;
+        };
         CoreFnCPUs: {
             cpu_affinity: number[];
             /**
@@ -6916,6 +6944,8 @@ export interface components {
             amf_region: number;
             /** Format: int64 */
             amf_set: number;
+            /** @description Additional PLMNs served next to the primary one (mcc/mnc), on the same network functions, user plane, UE pools and slices: the MME and AMF announce them to the base stations and accept their SIMs. Only the primary PLMN carries IMS. At most 7 with the 4G core (the MME's 8 GUMMEIs), 11 for 5G only (the AMF's and NRF's 12 PLMNs). Empty: the primary PLMN only */
+            extra_plmns?: components["schemas"]["CoreExtraPLMN"][] | null;
             mcc: string;
             /** Format: int64 */
             mme_code: number;

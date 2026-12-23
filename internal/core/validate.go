@@ -327,6 +327,7 @@ func validateIdentity(p *problems, s Site) {
 		}
 		seen[sl] = true
 	}
+	validateExtraPLMNs(p, s, maxTAC)
 }
 
 func validateDNNs(p *problems, s Site, h HostFacts) {
