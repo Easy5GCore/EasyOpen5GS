@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Easy5GCore/EasyCore-HA/hanode"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/cluster"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/core"
 )
 
@@ -36,7 +38,11 @@ type DNSManifest struct {
 	DNS             DNSService  `json:"dns"`
 	Zones           []DNSZone   `json:"zones" doc:"Exactly the zones BIND serves, in the order named.conf.local lists them"`
 	Facts           DNSFacts    `json:"facts"`
-	ClientAddresses []string    `json:"client_addresses" example:"[\"198.51.100.20\",\"192.0.2.20\",\"203.0.113.1\"]" doc:"Every address this core may send DNS queries from (management, transit, the NF and DNS /32s, BGP peering, L2 bindings, the host's interfaces): a central server answers host-local records only to these"`
+	ClientAddresses []string    `json:"client_addresses" example:"[\"198.51.100.20\",\"192.0.2.20\",\"203.0.113.1\"]" doc:"Every address this core may send DNS queries from (management, transit, the NF and DNS /32s, BGP peering, L2 bindings, the host's interfaces): a central server answers host-local records only to these. On a high-availability pair: both nodes' management, transit, loopback and pair-link addresses (node a first), then the pair's service /32s, BGP update sources and L2 bindings, the same list in the same order on both nodes"`
+	// APINodes are a pair's API endpoints (as in the core manifest).
+	APINodes []CoreAPINode `json:"api_nodes" doc:"A high-availability pair's nodes: where each node's API answers and the CA it chains to, so EasyDNS can follow the active node (as in GET /link/manifest; not part of the content hash). Empty on a single node"`
+	// Cluster is the whole stack's pairs for every product's HA page.
+	Cluster *cluster.Model `json:"cluster,omitempty" required:"false" doc:"The EasyCore cluster as this core sees it (core, EasyIMS, ePDG and EasyDNS pairs), for every product's HA page (status: not part of the content hash or the ETag)"`
 }
 
 // DNSProduct names this appliance and the core it runs.
@@ -151,6 +157,11 @@ type DNSManifestInput struct {
 	Build      core.BuildInfo
 	Revision   int64
 	Now        time.Time
+	// Pair is this node's high-availability identity (nil on a single
+	// node): the client addresses are then both nodes'.
+	Pair *hanode.Node
+	// APINodes are the pair's API endpoints (nil on a single node).
+	APINodes []CoreAPINode
 }
 
 // BuildDNSManifest describes the core's DNS. It is pure: the same input
@@ -167,6 +178,7 @@ func BuildDNSManifest(in DNSManifestInput) DNSManifest {
 		Zones:           []DNSZone{},
 		Facts:           DNSFacts{NFs: []DNSNF{}, RANBindings: []DNSRANBinding{}, DNNs: []DNSDNN{}, LocalRecords: []core.DNSRecord{}},
 		ClientAddresses: []string{},
+		APINodes:        apiNodes(in.APINodes),
 	}
 	if !in.Deployed {
 		return m
@@ -211,7 +223,7 @@ func BuildDNSManifest(in DNSManifestInput) DNSManifest {
 		m.Facts.IMS = DNSIMS{Enabled: true, DNS: s.IMS.DNS, EPDG: s.IMS.EPDG}
 	}
 	m.Facts.LocalRecords = append(m.Facts.LocalRecords, s.DNS.Records...)
-	m.ClientAddresses = clientAddresses(s, in.Host)
+	m.ClientAddresses = clientAddresses(s, in.Host, in.Pair)
 	return m
 }
 
@@ -226,7 +238,16 @@ func orEmpty(l []string) []string {
 // the management address, the transit address, every service /32 (L3),
 // the BGP peering addresses, the L2 bindings, then the host's interfaces.
 // No loopback or link-local address; each once.
-func clientAddresses(s core.Site, h core.HostFacts) []string {
+//
+// On a high-availability pair the list is the pair's, identical on both
+// nodes (so the content hash and the revision survive a failover, and
+// EasyDNS's per-core view matches either node at once): both nodes'
+// management, transit, loopback and pair-link addresses, node a first,
+// then what the replicated site gives (service /32s, BGP update sources,
+// L2 bindings). This node's own host facts (its interfaces, the BGP
+// peering address derived from them) are left out: the identities cover
+// them.
+func clientAddresses(s core.Site, h core.HostFacts, pair *hanode.Node) []string {
 	out := []string{}
 	add := func(a string) {
 		if p, err := netip.ParsePrefix(a); err == nil {
@@ -240,10 +261,21 @@ func clientAddresses(s core.Site, h core.HostFacts) []string {
 			out = append(out, a)
 		}
 	}
-	add(h.MgmtAddress)
 	n := core.Network(s)
-	if n.Transit != nil {
-		add(n.Transit.Address)
+	if pair != nil {
+		a, b := pairIdentities(*pair)
+		for _, id := range []hanode.Node{a, b} {
+			for _, x := range []netip.Addr{id.Management, id.Transit, id.Loopback, id.Link} {
+				if x.IsValid() {
+					add(x.String())
+				}
+			}
+		}
+	} else {
+		add(h.MgmtAddress)
+		if n.Transit != nil {
+			add(n.Transit.Address)
+		}
 	}
 	for _, p := range n.Prefixes() {
 		add(p)
@@ -251,11 +283,16 @@ func clientAddresses(s core.Site, h core.HostFacts) []string {
 	if b := core.EffectiveBGP(s); b != nil {
 		for _, nb := range b.Neighbors {
 			add(nb.UpdateSource)
-			add(PeerAddress(s, h, nb))
+			if pair == nil {
+				add(PeerAddress(s, h, nb))
+			}
 		}
 	}
 	for _, b := range n.ExtraAddresses {
 		add(b.Address)
+	}
+	if pair != nil {
+		return out
 	}
 	for _, hi := range h.Interfaces {
 		for _, a := range hi.Addresses {
@@ -265,10 +302,23 @@ func clientAddresses(s core.Site, h core.HostFacts) []string {
 	return out
 }
 
+// pairIdentities are a pair's two nodes as this node's identity gives
+// them, node a first.
+func pairIdentities(n hanode.Node) (a, b hanode.Node) {
+	peer := hanode.Node{ID: n.Peer.ID, Hostname: n.Peer.Hostname, Management: n.Peer.Management, Transit: n.Peer.Transit,
+		Loopback: n.Peer.Loopback, Link: n.Peer.Link}
+	if n.ID == "b" {
+		return peer, n
+	}
+	return n, peer
+}
+
 // DNSContentHash hashes a DNS manifest's content: generated_at, the
-// revision and the SOA serials (the revision) are not content.
+// revision and the SOA serials (the revision), the API nodes (their roles
+// are status, and the peer is listed only once its record is verified) and
+// the cluster are not content.
 func DNSContentHash(m DNSManifest) string {
-	m.GeneratedAt, m.Revision = "", 0
+	m.GeneratedAt, m.Revision, m.APINodes, m.Cluster = "", 0, nil, nil
 	zs := make([]DNSZone, len(m.Zones))
 	for i, z := range m.Zones {
 		z.SOA.Serial = 0
@@ -297,6 +347,14 @@ func (s *Service) DNSManifest(ctx context.Context) (*DNSManifest, string, error)
 	if in.Host, err = s.d.Core.HostFacts(ctx); err != nil {
 		return nil, "", err
 	}
+	if s.d.Pair != nil {
+		if pv := s.d.Pair(ctx); pv != nil {
+			in.Pair = &pv.Node
+		}
+	}
+	if s.d.APINodes != nil {
+		in.APINodes = s.d.APINodes(ctx)
+	}
 	m := BuildDNSManifest(in)
 	hash := DNSContentHash(m)
 	rev, err := s.d.Store.BumpDNSManifest(ctx, hash)
@@ -306,6 +364,9 @@ func (s *Service) DNSManifest(ctx context.Context) (*DNSManifest, string, error)
 	m.Revision = rev
 	for i := range m.Zones {
 		m.Zones[i].SOA.Serial = rev
+	}
+	if s.d.Cluster != nil {
+		m.Cluster = s.d.Cluster(ctx)
 	}
 	return &m, fmt.Sprintf("\"d%d-%s\"", rev, hash[:8]), nil
 }

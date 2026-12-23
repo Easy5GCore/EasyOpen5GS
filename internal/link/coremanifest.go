@@ -385,8 +385,8 @@ func PeerAddress(s core.Site, h core.HostFacts, n core.BGPNeighbor) string {
 }
 
 // ContentHash hashes a manifest's content: generated_at, revision,
-// pending, time, BGP session states and the pair nodes' roles (BGP and API
-// nodes) are not content.
+// pending, time, BGP session states, the pair nodes' roles (BGP and API
+// nodes), the pair report and the cluster are not content.
 func ContentHash(m CoreManifest) string {
 	m.GeneratedAt, m.Revision, m.Pending, m.Time = "", 0, Pending{}, TimeStatus{}
 	nb := make([]CoreBGPPeer, len(m.BGP.Neighbors))
@@ -407,7 +407,7 @@ func ContentHash(m CoreManifest) string {
 		api[i] = n
 	}
 	m.APINodes = api
-	m.Pair = nil
+	m.Pair, m.Cluster = nil, nil
 	b, _ := json.Marshal(m)
 	h := sha256.Sum256(b)
 	return hex.EncodeToString(h[:])

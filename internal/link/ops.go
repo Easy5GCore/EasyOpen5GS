@@ -109,6 +109,9 @@ func (s *Service) Manifest(ctx context.Context) (*CoreManifest, string, error) {
 		return nil, "", err
 	}
 	m.Revision = rev
+	if s.d.Cluster != nil {
+		m.Cluster = s.d.Cluster(ctx)
+	}
 	return &m, fmt.Sprintf("\"m%d-%s\"", m.Revision, hash[:8]), nil
 }
 

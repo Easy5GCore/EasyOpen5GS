@@ -23,6 +23,7 @@ import (
 	"golang.org/x/time/rate"
 
 	"github.com/Easy5GCore/EasyOpen5GS/internal/auth"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/cluster"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/core"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/jobs"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/network"
@@ -110,6 +111,9 @@ type Deps struct {
 	ClientIP func(ctx context.Context) string
 	// APINodes are the pair's API endpoints for the manifest (nil: none).
 	APINodes func(ctx context.Context) []CoreAPINode
+	// Cluster is the EasyCore cluster model for the manifests' cluster
+	// field (optional; status, never content).
+	Cluster func(ctx context.Context) *cluster.Model
 	// Time reports the host clock (optional).
 	Time func(ctx context.Context) TimeStatus
 	// CoreStatus summarises the core for the heartbeat (optional).
@@ -134,13 +138,17 @@ type Service struct {
 	wmu      sync.Mutex
 	watching map[string]bool
 
-	tmu       sync.Mutex // guards the last contact write below
-	touchLink string
-	touchNode string
-	touchFrom string
-	touchAt   time.Time
+	tmu     sync.Mutex // guards the last contact writes below
+	touched map[string]touchMark
 	cmu     sync.Mutex
 	changed chan struct{} // closed by CoreChanged
+}
+
+// touchMark is a link's last contact written to the database: EasyIMS and
+// EasyDNS each have their own, so one's calls never hide the other's.
+type touchMark struct {
+	node, from string
+	at         time.Time
 }
 
 // New returns the link service.
@@ -157,7 +165,7 @@ func New(d Deps) *Service {
 	if d.DNSPoll == 0 {
 		d.DNSPoll = 5 * time.Second
 	}
-	return &Service{d: d, limiters: map[string]*rate.Limiter{}, watching: map[string]bool{}}
+	return &Service{d: d, limiters: map[string]*rate.Limiter{}, watching: map[string]bool{}, touched: map[string]touchMark{}}
 }
 
 func (s *Service) now() time.Time { return s.d.Now().UTC() }
@@ -804,14 +812,14 @@ func (s *Service) LinkFor(ctx context.Context, principalID uint64) (*Link, error
 	return l, nil
 }
 
-// touchEvery bounds how often EasyIMS's contact is written to the database.
+// touchEvery bounds how often a peer's contact is written to the database.
 const touchEvery = 30 * time.Second
 
-// touch records that EasyIMS called a link endpoint just now, which core
-// node answered (a pair; empty on a single node) and the address it called
-// from. It writes at most every touchEvery, and at once when the answering
-// node or the calling address changed. A failed
-// write (a read-only database mid-switchover) is ignored: the contact is
+// touch records that a peer (EasyIMS or EasyDNS) called a link endpoint
+// just now, which core node answered (a pair; empty on a single node) and
+// the address it called from. It writes at most every touchEvery per link,
+// and at once when the answering node or the calling address changed. A
+// failed write (a read-only database mid-switchover) is ignored: the contact is
 // information, never a reason to refuse the call.
 func (s *Service) touch(ctx context.Context, l *Link) {
 	node := ""
@@ -826,7 +834,7 @@ func (s *Service) touch(ctx context.Context, l *Link) {
 	}
 	now := s.now()
 	s.tmu.Lock()
-	if s.touchLink == l.ID && s.touchNode == node && s.touchFrom == from && now.Sub(s.touchAt) < touchEvery {
+	if m, ok := s.touched[l.ID]; ok && m.node == node && m.from == from && now.Sub(m.at) < touchEvery {
 		s.tmu.Unlock()
 		return
 	}
@@ -849,7 +857,7 @@ func (s *Service) touch(ctx context.Context, l *Link) {
 		l.LastContactFrom = from
 	}
 	s.tmu.Lock()
-	s.touchLink, s.touchNode, s.touchFrom, s.touchAt = l.ID, node, from, now
+	s.touched[l.ID] = touchMark{node: node, from: from, at: now}
 	s.tmu.Unlock()
 }
 

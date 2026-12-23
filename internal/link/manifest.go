@@ -10,7 +10,10 @@
 // except by rebasing its ims part after a link deployment.
 package link
 
-import "github.com/Easy5GCore/EasyOpen5GS/internal/core"
+import (
+	"github.com/Easy5GCore/EasyOpen5GS/internal/cluster"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/core"
+)
 
 // SchemaVersion is the manifest schema this core speaks; APIVersions the
 // link API versions.
@@ -199,6 +202,8 @@ type CoreManifest struct {
 	APINodes []CoreAPINode `json:"api_nodes" doc:"A high-availability pair's nodes: where each node's API answers and the CA its certificate chains to, so the link can follow the active node (only the active one serves the link API; the standby answers 503 ha.standby). Empty on a single node, and the peer is listed once this node has read and verified its record."`
 	// Pair is the high-availability pair's state for EasyIMS's HA page.
 	Pair *PairReport `json:"pair,omitempty" required:"false" doc:"A high-availability pair: both nodes' roles, the pair's link, heartbeat and replication, and its service /32s with the node that announces them (status: not part of the content hash). Absent on a single node."`
+	// Cluster is the whole stack's pairs for every product's HA page.
+	Cluster *cluster.Model `json:"cluster,omitempty" required:"false" doc:"The EasyCore cluster as this core sees it: the core, EasyIMS, ePDG and EasyDNS pairs with their nodes, roles and floating addresses, for every product's HA page (status: not part of the content hash or the ETag)"`
 }
 
 // CoreAPINode is one node of a high-availability pair as the link client
