@@ -44,7 +44,8 @@ func NewEasyDNS(d Deps) *easydns.Service {
 		return nil
 	}
 	ed := easydns.Deps{Store: easydns.SQLStore{DB: d.DB}, Secrets: d.Secrets, Core: &easydnsCore{d: d}, Link: easydnsLink{l: d.Link}, Jobs: d.Jobs, Log: d.Log}
-	ed.Plan = easydnsPlan{core: d.Core, jobs: d.Jobs, names: easydnsLink{l: d.Link}.Names}
+	ed.Plan = easydnsPlan{core: d.Core, jobs: d.Jobs, names: easydnsLink{l: d.Link}.Names, ha: d.HA.Mode}
+	ed.ResolveFrom = resolveFrom
 	if d.Endpoints != nil {
 		ed.PeerResolve = d.Endpoints.peerResolve
 	}

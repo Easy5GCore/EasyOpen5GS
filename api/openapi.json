@@ -3694,6 +3694,16 @@
       "CoreDNS": {
         "additionalProperties": false,
         "properties": {
+          "bgp": {
+            "description": "The EasyDNS nodes as BGP neighbors (their loopbacks, set by the EasyDNS adoption): the core announces them the UE pools (the announced ones and every pool whose phones get the core's or EasyDNS's DNS) and accepts nothing from them",
+            "items": {
+              "$ref": "#/components/schemas/CoreBGPNeighbor"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "clients": {
             "description": "IPv4 networks (CIDR) or addresses that may ask BIND and have it resolve any name (Wi-Fi networks that hand out only the core's DNS, a management network). The UE pools of the DNNs that hand out the core's DNS address are added automatically",
             "items": {
@@ -3705,7 +3715,7 @@
             ]
           },
           "mode": {
-            "description": "Who answers the core's names: local (this core's BIND; also when empty) or easydns (the EasyDNS servers this core owns, after the DNS page's handover: BIND is stopped and kept installed, the core's resolver and its UEs ask the servers below)",
+            "description": "Who answers the core's names: local (this core's BIND; also when empty) or easydns (the EasyDNS servers this core owns, after the DNS page's handover: they alone are authoritative, the UEs ask the servers below, and BIND is a forward-only cache of them for this host)",
             "enum": [
               "local",
               "easydns"
@@ -3723,7 +3733,7 @@
             ]
           },
           "servers": {
-            "description": "In easydns mode, the EasyDNS name servers, ns1 then ns2 (their node loopbacks): the core's resolver asks them, and they take the place of the core's DNS address in every data network's DNS servers",
+            "description": "In easydns mode, the EasyDNS name servers, ns1 then ns2 (their node loopbacks): BIND forwards to them, and they take the place of the core's DNS address in every data network's DNS servers",
             "items": {
               "type": "string"
             },
@@ -6955,6 +6965,252 @@
         ],
         "type": "object"
       },
+      "EasyDNSBGPBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/EasyDNSBGPBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "easydns": {
+            "$ref": "#/components/schemas/EasyDNSBGPView",
+            "description": "EasyDNS's active node: its sessions with the core and its routes back to the UE pools"
+          },
+          "sessions": {
+            "description": "Every core node's session with every EasyDNS node, from the core nodes' own FRR",
+            "items": {
+              "$ref": "#/components/schemas/EasyDNSBGPSession"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "sessions",
+          "easydns"
+        ],
+        "type": "object"
+      },
+      "EasyDNSBGPNeighbor": {
+        "additionalProperties": false,
+        "properties": {
+          "accepted": {
+            "description": "Routes accepted",
+            "format": "int64",
+            "type": "integer"
+          },
+          "address": {
+            "type": "string"
+          },
+          "bfd": {
+            "description": "The BFD session's state; empty when BFD is off",
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "received": {
+            "description": "Routes received, before the import policy",
+            "format": "int64",
+            "type": "integer"
+          },
+          "remote_as": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "sent": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "state": {
+            "description": "Established, Active, Connect, OpenSent, OpenConfirm or Idle",
+            "type": "string"
+          },
+          "up_ms": {
+            "description": "How long the session has been up (ms)",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "address",
+          "description",
+          "remote_as",
+          "state",
+          "up_ms",
+          "received",
+          "accepted",
+          "sent"
+        ],
+        "type": "object"
+      },
+      "EasyDNSBGPPeer": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "description": "The EasyDNS node's loopback (its name server address)",
+            "type": "string"
+          },
+          "asn": {
+            "description": "EasyDNS's AS",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "bfd": {
+            "type": "boolean"
+          },
+          "multihop": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "node": {
+            "enum": [
+              "a",
+              "b"
+            ],
+            "type": "string"
+          },
+          "update_source": {
+            "description": "The core's BGP loopback (each core node uses its own)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "node",
+          "address",
+          "asn",
+          "update_source",
+          "bfd",
+          "multihop"
+        ],
+        "type": "object"
+      },
+      "EasyDNSBGPSession": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "description": "The EasyDNS node's loopback (the neighbor)",
+            "type": "string"
+          },
+          "bfd": {
+            "description": "The BFD session's state",
+            "type": "string"
+          },
+          "core": {
+            "description": "The core node: a or b (empty on a single core)",
+            "type": "string"
+          },
+          "easydns": {
+            "description": "The EasyDNS node",
+            "enum": [
+              "a",
+              "b"
+            ],
+            "type": "string"
+          },
+          "error": {
+            "description": "Why the core node could not be read",
+            "type": "string"
+          },
+          "received": {
+            "description": "Prefixes it receives (none: EasyDNS announces nothing over BGP)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "sent": {
+            "description": "Prefixes the core node announces on it (the UE pools)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "state": {
+            "description": "Established, Active, Connect, OpenSent, OpenConfirm, Idle; Unknown when the core node could not be read",
+            "type": "string"
+          },
+          "up_ms": {
+            "description": "How long the session has been up (ms)",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "core",
+          "easydns",
+          "address",
+          "state",
+          "up_ms",
+          "sent",
+          "received"
+        ],
+        "type": "object"
+      },
+      "EasyDNSBGPSpeaker": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "description": "Its BGP loopback",
+            "type": "string"
+          },
+          "node": {
+            "description": "The core node: a or b (empty on a single core)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "node",
+          "address"
+        ],
+        "type": "object"
+      },
+      "EasyDNSBGPView": {
+        "additionalProperties": false,
+        "properties": {
+          "asn": {
+            "description": "EasyDNS's AS (0: it runs no BGP)",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "core": {
+            "$ref": "#/components/schemas/EasyDNSCoreBGP"
+          },
+          "error": {
+            "description": "Why EasyDNS could not be read",
+            "type": "string"
+          },
+          "node": {
+            "description": "The EasyDNS node read (the active one)",
+            "type": "string"
+          },
+          "routes": {
+            "description": "Its routes to the UE pools the core announces",
+            "items": {
+              "$ref": "#/components/schemas/EasyDNSPoolRoute"
+            },
+            "type": "array"
+          },
+          "sessions": {
+            "description": "Its sessions with the core nodes",
+            "items": {
+              "$ref": "#/components/schemas/EasyDNSBGPNeighbor"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "core",
+          "asn",
+          "node",
+          "sessions",
+          "routes"
+        ],
+        "type": "object"
+      },
       "EasyDNSChange": {
         "additionalProperties": false,
         "properties": {
@@ -7051,6 +7307,49 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "EasyDNSCoreBGP": {
+        "additionalProperties": false,
+        "properties": {
+          "asn": {
+            "description": "The core's local AS",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "peers": {
+            "description": "The EasyDNS nodes in the core plan in force (dns.bgp)",
+            "items": {
+              "$ref": "#/components/schemas/EasyDNSBGPPeer"
+            },
+            "type": "array"
+          },
+          "pools": {
+            "description": "The UE pools announced to EasyDNS: the announced ones and every pool whose phones get the core's DNS or EasyDNS's",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "speakers": {
+            "description": "The core nodes' BGP loopbacks: each peers with every EasyDNS node from it",
+            "items": {
+              "$ref": "#/components/schemas/EasyDNSBGPSpeaker"
+            },
+            "type": "array"
+          },
+          "why": {
+            "description": "Why the core cannot peer (no BGP loopback)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "asn",
+          "speakers",
+          "pools",
+          "peers"
+        ],
         "type": "object"
       },
       "EasyDNSDNSRec": {
@@ -8470,6 +8769,13 @@
             },
             "type": "array"
           },
+          "ue_sources": {
+            "description": "The UE pools whose phones will ask ns1 and ns2, each with its gateway address (the UE-source check sends from it)",
+            "items": {
+              "$ref": "#/components/schemas/EasyDNSUESource"
+            },
+            "type": "array"
+          },
           "version": {
             "description": "The core plan version in force",
             "format": "int64",
@@ -8485,7 +8791,33 @@
           "bind",
           "resolver",
           "ue",
-          "smf"
+          "smf",
+          "ue_sources"
+        ],
+        "type": "object"
+      },
+      "EasyDNSPoolRoute": {
+        "additionalProperties": false,
+        "properties": {
+          "next_hops": {
+            "description": "Where the route goes (the core nodes' loopbacks, through the router)",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "ok": {
+            "description": "A BGP route to the pool is installed on EasyDNS's active node",
+            "type": "boolean"
+          },
+          "pool": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "pool",
+          "ok",
+          "next_hops"
         ],
         "type": "object"
       },
@@ -9022,6 +9354,27 @@
           "dnn",
           "now",
           "after"
+        ],
+        "type": "object"
+      },
+      "EasyDNSUESource": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "description": "The pool's gateway (on the UPF's TUN)",
+            "type": "string"
+          },
+          "dnn": {
+            "type": "string"
+          },
+          "pool": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "dnn",
+          "pool",
+          "address"
         ],
         "type": "object"
       },
@@ -34797,6 +35150,39 @@
           "easydns"
         ],
         "x-permission": "easydns.manage"
+      }
+    },
+    "/easydns/bgp": {
+      "get": {
+        "description": "Every core node's session with every EasyDNS node, loopback to loopback (state, uptime, prefixes sent and received, BFD), read from each core node's own FRR (the other core node's through its signed node report); and EasyDNS's active node: its sessions with the core and whether it routes every UE pool the core announces back to the core. The adoption's bgp step (re-run it from the EasyDNS Servers tab) sets the peering up. 404 easydns.not_adopted. Needs easydns.read.",
+        "operationId": "getEasyDNSBGP",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EasyDNSBGPBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The BGP peering between the core and the EasyDNS servers it owns",
+        "tags": [
+          "easydns"
+        ],
+        "x-permission": "easydns.read"
       }
     },
     "/easydns/codes/inspect": {

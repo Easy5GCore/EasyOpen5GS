@@ -110,6 +110,11 @@ export const steps: Record<string, { title: string; explain: string }> = {
     explain:
       "Sets EasyDNS's DNS plan: the authoritative and recursive servers on the floating addresses, the name servers and this core's zones (POST /dns/plan/preview, then /dns/plan/deploy), and waits for the deploy job.",
   },
+  bgp: {
+    title: "BGP",
+    explain:
+      "Peers every core node with every EasyDNS node over BGP, loopback to loopback (multihop 2, BFD): the core announces the UE pools whose phones ask the core's DNS and accepts nothing; EasyDNS accepts those pools alone and announces nothing. Then waits until EasyDNS has the sessions up and a route back to every pool. Skipped when the core has no BGP loopback or no such pool.",
+  },
   verify: {
     title: "Verify",
     explain:
@@ -131,6 +136,7 @@ export const stepOrder = [
   "token",
   "source",
   "dns",
+  "bgp",
   "verify",
   "release",
 ];
@@ -163,6 +169,10 @@ export const codes: Record<string, string> = {
   "easydns.already_owned":
     "The EasyDNS node is already owned (or the code was used). Make a new owner code on the node; a node owned by another core must be released there first.",
   "easydns.busy": "Another setup step runs now. Wait for it to finish.",
+  "easydns.bgp":
+    "The BGP peering with EasyDNS could not be set: EasyDNS refused its network change, or the core plan with the EasyDNS neighbors failed. Its detail says which; fix it and re-run.",
+  "easydns.bgp_down":
+    "The BGP sessions with EasyDNS did not come up, or EasyDNS has no route back to a UE pool. Check the router passes TCP 179 and BFD between the loopbacks, then re-run.",
   "easydns.caller_addresses":
     "This core has more addresses than EasyDNS accepts for its owner (16). Remove unused host addresses.",
   "easydns.claim_refused":

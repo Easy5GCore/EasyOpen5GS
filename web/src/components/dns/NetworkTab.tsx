@@ -6,6 +6,7 @@
 // preview, then apply and confirm on the active node with the owner token,
 // then brings the standby up to date. Node B's network is never pushed: a
 // pair keeps one model.
+import { BGPCard } from "@/components/dns/BGPCard";
 import { lazy, Suspense, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -458,6 +459,7 @@ export function NetworkTab() {
   return (
     <div className="space-y-4">
       <NodesCard v={v} />
+      <BGPCard />
       {v.error && <ErrorBox error={v.error} />}
       <LastChange v={v} />
       {v.pending && (

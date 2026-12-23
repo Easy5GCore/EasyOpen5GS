@@ -157,3 +157,38 @@ func validateDNSMode(p *problems, s Site) {
 			SMFDNSSlots, strings.Join(SMFDNS(s), ", "), strings.Join(d, ", "), map[bool]string{true: "is", false: "are"}[len(d) == 1])
 	}
 }
+
+// EasyDNSPools are the UE pools (masked IPv4 CIDRs) of the data networks
+// whose phones get the core's DNS address, or the EasyDNS servers in its
+// place: after the handover they ask EasyDNS, which must route its answers
+// back to them (the core announces them over BGP to the EasyDNS nodes).
+func EasyDNSPools(s Site) []string {
+	core := coreDNSAddresses(s)
+	ed := EasyDNSServers(s)
+	var out []string
+	for _, d := range s.DNNs {
+		p, ok := parseV4Prefix(d.Subnet)
+		if !ok {
+			continue
+		}
+		asks := false
+		for _, a := range d.DNS {
+			if slices.Contains(core, a) || slices.Contains(ed, a) {
+				asks = true
+			}
+		}
+		if pfx := p.Masked().String(); asks && !slices.Contains(out, pfx) {
+			out = append(out, pfx)
+		}
+	}
+	return out
+}
+
+// DNSPeers are the EasyDNS nodes as the plan's BGP neighbors (addresses).
+func DNSPeers(s Site) []string {
+	var out []string
+	for _, n := range s.DNS.BGP {
+		out = append(out, n.Address)
+	}
+	return out
+}

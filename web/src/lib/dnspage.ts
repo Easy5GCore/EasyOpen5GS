@@ -452,3 +452,17 @@ export const dnsModes: Record<string, Info> = {
 export function dnsMode(m?: string): Info {
   return dnsModes[m || "local"] ?? { title: m ?? "", explain: "" };
 }
+
+// ------------------------------------------------------------- BGP with the core
+
+/** A node id as a label: "a" → "Node A"; empty → the fallback (a single node). */
+export function nodeLabel(id: string | undefined, single: string): string {
+  return id ? `Node ${id.toUpperCase()}` : single;
+}
+
+/** Whether EasyDNS routes a UE pool back to the core, in words. */
+export function bgpRouteText(r: { ok: boolean; next_hops?: string[] | null }): string {
+  if (!r.ok) return "No Route: the phones' DNS answers would be lost";
+  const via = (r.next_hops ?? []).join(", ");
+  return via ? `Via BGP: ${via}` : "Via BGP";
+}

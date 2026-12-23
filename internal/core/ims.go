@@ -124,6 +124,14 @@ func bgpPeers(s Site) []bgpPeer {
 			out = append(out, bgpPeer{field: "bgp.neighbors[" + strconv.Itoa(i) + "]", n: n})
 		}
 	}
+	for i, n := range s.DNS.BGP {
+		if !slices.ContainsFunc(out, func(p bgpPeer) bool { return p.n.Address == n.Address }) {
+			if n.Description == "" {
+				n.Description = "EasyDNS"
+			}
+			out = append(out, bgpPeer{field: "dns.bgp[" + strconv.Itoa(i) + "]", n: n})
+		}
+	}
 	if imsOn(s) && s.IMS.BGP != nil {
 		n := *s.IMS.BGP
 		if !slices.ContainsFunc(out, func(p bgpPeer) bool { return p.n.Address == n.Address }) {

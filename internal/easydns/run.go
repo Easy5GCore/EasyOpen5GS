@@ -30,7 +30,7 @@ func planSteps(rec *Record) []StepRec {
 	if rec.Mode == "pair" {
 		names = append(names, StepPair, StepToken)
 	}
-	names = append(names, StepSource, StepDNS, StepVerify)
+	names = append(names, StepSource, StepDNS, StepBGP, StepVerify)
 	out := make([]StepRec, 0, len(names))
 	for _, n := range names {
 		st := StepRec{Name: n, State: SPending}
@@ -270,7 +270,7 @@ func (r *run) pair() (*Pair, error) {
 func (r *run) drive() error {
 	r.rec.Steps = planSteps(r.rec)
 	fns := map[string]func() error{StepClaim: r.claim, StepInputs: r.inputs, StepNetwork: r.network, StepPair: r.pairUp,
-		StepToken: r.switchToken, StepSource: r.source, StepDNS: r.dns, StepVerify: r.verify}
+		StepToken: r.switchToken, StepSource: r.source, StepDNS: r.dns, StepBGP: r.bgp, StepVerify: r.verify}
 	r.rec.State = StateRunning
 	for i := range r.rec.Steps {
 		st := &r.rec.Steps[i]

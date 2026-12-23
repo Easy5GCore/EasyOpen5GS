@@ -243,6 +243,9 @@ func bgpNeighbors(s *core.Site) []*core.BGPNeighbor {
 	if s.IMS.BGP != nil {
 		out = append(out, s.IMS.BGP)
 	}
+	for i := range s.DNS.BGP {
+		out = append(out, &s.DNS.BGP[i])
+	}
 	return out
 }
 

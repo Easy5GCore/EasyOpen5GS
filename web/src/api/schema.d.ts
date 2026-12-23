@@ -1900,6 +1900,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/easydns/bgp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The BGP peering between the core and the EasyDNS servers it owns
+         * @description Every core node's session with every EasyDNS node, loopback to loopback (state, uptime, prefixes sent and received, BFD), read from each core node's own FRR (the other core node's through its signed node report); and EasyDNS's active node: its sessions with the core and whether it routes every UE pool the core announces back to the core. The adoption's bgp step (re-run it from the EasyDNS Servers tab) sets the peering up. 404 easydns.not_adopted. Needs easydns.read.
+         */
+        get: operations["getEasyDNSBGP"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/easydns/codes/inspect": {
         parameters: {
             query?: never;
@@ -6653,16 +6673,18 @@ export interface components {
             subnet: string;
         };
         CoreDNS: {
+            /** @description The EasyDNS nodes as BGP neighbors (their loopbacks, set by the EasyDNS adoption): the core announces them the UE pools (the announced ones and every pool whose phones get the core's or EasyDNS's DNS) and accepts nothing from them */
+            bgp?: components["schemas"]["CoreBGPNeighbor"][] | null;
             /** @description IPv4 networks (CIDR) or addresses that may ask BIND and have it resolve any name (Wi-Fi networks that hand out only the core's DNS, a management network). The UE pools of the DNNs that hand out the core's DNS address are added automatically */
             clients?: string[] | null;
             /**
-             * @description Who answers the core's names: local (this core's BIND; also when empty) or easydns (the EasyDNS servers this core owns, after the DNS page's handover: BIND is stopped and kept installed, the core's resolver and its UEs ask the servers below)
+             * @description Who answers the core's names: local (this core's BIND; also when empty) or easydns (the EasyDNS servers this core owns, after the DNS page's handover: they alone are authoritative, the UEs ask the servers below, and BIND is a forward-only cache of them for this host)
              * @enum {string}
              */
             mode?: "local" | "easydns";
             /** @description Local DNS records: names BIND answers itself, outside or inside the core's zones (a carrier's Wi-Fi calling name, for example) */
             records?: components["schemas"]["CoreDNSRecord"][] | null;
-            /** @description In easydns mode, the EasyDNS name servers, ns1 then ns2 (their node loopbacks): the core's resolver asks them, and they take the place of the core's DNS address in every data network's DNS servers */
+            /** @description In easydns mode, the EasyDNS name servers, ns1 then ns2 (their node loopbacks): BIND forwards to them, and they take the place of the core's DNS address in every data network's DNS servers */
             servers?: string[] | null;
         };
         CoreDNSRecord: {
@@ -7933,6 +7955,115 @@ export interface components {
             upstream_rid: string;
             zone: string;
         };
+        EasyDNSBGPBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/EasyDNSBGPBody.json
+             */
+            readonly $schema?: string;
+            /** @description EasyDNS's active node: its sessions with the core and its routes back to the UE pools */
+            easydns: components["schemas"]["EasyDNSBGPView"];
+            /** @description Every core node's session with every EasyDNS node, from the core nodes' own FRR */
+            sessions: components["schemas"]["EasyDNSBGPSession"][];
+        };
+        EasyDNSBGPNeighbor: {
+            /**
+             * Format: int64
+             * @description Routes accepted
+             */
+            accepted: number;
+            address: string;
+            /** @description The BFD session's state; empty when BFD is off */
+            bfd?: string;
+            description: string;
+            /**
+             * Format: int64
+             * @description Routes received, before the import policy
+             */
+            received: number;
+            /** Format: int32 */
+            remote_as: number;
+            /** Format: int64 */
+            sent: number;
+            /** @description Established, Active, Connect, OpenSent, OpenConfirm or Idle */
+            state: string;
+            /**
+             * Format: int64
+             * @description How long the session has been up (ms)
+             */
+            up_ms: number;
+        };
+        EasyDNSBGPPeer: {
+            /** @description The EasyDNS node's loopback (its name server address) */
+            address: string;
+            /**
+             * Format: int32
+             * @description EasyDNS's AS
+             */
+            asn: number;
+            bfd: boolean;
+            /** Format: int64 */
+            multihop: number;
+            /** @enum {string} */
+            node: "a" | "b";
+            /** @description The core's BGP loopback (each core node uses its own) */
+            update_source: string;
+        };
+        EasyDNSBGPSession: {
+            /** @description The EasyDNS node's loopback (the neighbor) */
+            address: string;
+            /** @description The BFD session's state */
+            bfd?: string;
+            /** @description The core node: a or b (empty on a single core) */
+            core: string;
+            /**
+             * @description The EasyDNS node
+             * @enum {string}
+             */
+            easydns: "a" | "b";
+            /** @description Why the core node could not be read */
+            error?: string;
+            /**
+             * Format: int64
+             * @description Prefixes it receives (none: EasyDNS announces nothing over BGP)
+             */
+            received: number;
+            /**
+             * Format: int64
+             * @description Prefixes the core node announces on it (the UE pools)
+             */
+            sent: number;
+            /** @description Established, Active, Connect, OpenSent, OpenConfirm, Idle; Unknown when the core node could not be read */
+            state: string;
+            /**
+             * Format: int64
+             * @description How long the session has been up (ms)
+             */
+            up_ms: number;
+        };
+        EasyDNSBGPSpeaker: {
+            /** @description Its BGP loopback */
+            address: string;
+            /** @description The core node: a or b (empty on a single core) */
+            node: string;
+        };
+        EasyDNSBGPView: {
+            /**
+             * Format: int32
+             * @description EasyDNS's AS (0: it runs no BGP)
+             */
+            asn: number;
+            core: components["schemas"]["EasyDNSCoreBGP"];
+            /** @description Why EasyDNS could not be read */
+            error?: string;
+            /** @description The EasyDNS node read (the active one) */
+            node: string;
+            /** @description Its routes to the UE pools the core announces */
+            routes: components["schemas"]["EasyDNSPoolRoute"][];
+            /** @description Its sessions with the core nodes */
+            sessions: components["schemas"]["EasyDNSBGPNeighbor"][];
+        };
         EasyDNSChange: {
             after: string[];
             now: string[];
@@ -7966,6 +8097,21 @@ export interface components {
             a?: string;
             /** @description EasyDNS B's owner code: on a core pair only */
             b?: string;
+        };
+        EasyDNSCoreBGP: {
+            /**
+             * Format: int32
+             * @description The core's local AS
+             */
+            asn: number;
+            /** @description The EasyDNS nodes in the core plan in force (dns.bgp) */
+            peers: components["schemas"]["EasyDNSBGPPeer"][];
+            /** @description The UE pools announced to EasyDNS: the announced ones and every pool whose phones get the core's DNS or EasyDNS's */
+            pools: string[];
+            /** @description The core nodes' BGP loopbacks: each peers with every EasyDNS node from it */
+            speakers: components["schemas"]["EasyDNSBGPSpeaker"][];
+            /** @description Why the core cannot peer (no BGP loopback) */
+            why?: string;
         };
         EasyDNSDNSRec: {
             changed?: boolean;
@@ -8496,11 +8642,20 @@ export interface components {
             smf: components["schemas"]["EasyDNSSMFChange"];
             /** @description Each data network's DNS servers, now and after */
             ue: components["schemas"]["EasyDNSUEDNS"][];
+            /** @description The UE pools whose phones will ask ns1 and ns2, each with its gateway address (the UE-source check sends from it) */
+            ue_sources: components["schemas"]["EasyDNSUESource"][];
             /**
              * Format: int64
              * @description The core plan version in force
              */
             version?: number;
+        };
+        EasyDNSPoolRoute: {
+            /** @description Where the route goes (the core nodes' loopbacks, through the router) */
+            next_hops: string[];
+            /** @description A BGP route to the pool is installed on EasyDNS's active node */
+            ok: boolean;
+            pool: string;
         };
         EasyDNSPrefill: {
             /** @description This core is an HA pair: paste codes for EasyDNS A and B (the core forms the EasyDNS pair) */
@@ -8695,6 +8850,12 @@ export interface components {
             after: string[];
             dnn: string;
             now: string[];
+        };
+        EasyDNSUESource: {
+            /** @description The pool's gateway (on the UPF's TUN) */
+            address: string;
+            dnn: string;
+            pool: string;
         };
         EasyDNSVerifyRec: {
             /** Format: date-time */
@@ -20399,6 +20560,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EasyDNSStartResult"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getEasyDNSBGP: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EasyDNSBGPBody"];
                 };
             };
             /** @description Error */

@@ -100,6 +100,7 @@ var operationAuth = map[string]opAuth{
 	"getCoreStatus":                {Permissions: []string{"config.read"}},
 	"getDraft":                     {Permissions: []string{"config.read"}},
 	"getEasyDNS":                   {Permissions: []string{"easydns.read"}},
+	"getEasyDNSBGP":                {Permissions: []string{"easydns.read"}},
 	"getEasyDNSHandover":           {Permissions: []string{"easydns.read"}},
 	"getEasyDNSNetwork":            {Permissions: []string{"easydns.read"}},
 	"getHACluster":                 {Permissions: []string{"ha.read"}},

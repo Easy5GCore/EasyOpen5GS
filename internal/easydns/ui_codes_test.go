@@ -48,7 +48,7 @@ func TestUIExplainsEveryCode(t *testing.T) {
 			t.Errorf("web/src/lib/easydns.ts does not explain %s", c)
 		}
 	}
-	for _, s := range []string{StepClaim, StepInputs, StepNetwork, StepPair, StepToken, StepSource, StepDNS, StepVerify, StepRelease,
+	for _, s := range []string{StepClaim, StepInputs, StepNetwork, StepPair, StepToken, StepSource, StepDNS, StepBGP, StepVerify, StepRelease,
 		SPending, SRunning, SDone, SFailed, SSkipped, SWaiting,
 		StateRunning, StateNeedsInput, StateFailed, StateDone, StateReleasing, StateReleased} {
 		if !regexp.MustCompile(`(?m)^\s+` + s + `: \{`).MatchString(ui) {

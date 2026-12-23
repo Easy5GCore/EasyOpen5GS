@@ -2,6 +2,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  bgpRouteText,
+  nodeLabel,
   bindBanner,
   changeText,
   dnsMode,
@@ -142,4 +144,11 @@ test("UE DNS reads per data network", async () => {
   const { ueDNSText } = await import("./dnspage.ts");
   assert.equal(ueDNSText([{ dnn: "internet", servers: ["192.0.2.53", "192.0.2.54"] }, { dnn: "ims", servers: [] }]), "internet: 192.0.2.53, 192.0.2.54; ims: None");
   assert.equal(ueDNSText(undefined), "None");
+});
+
+test("BGP words", () => {
+  assert.equal(nodeLabel("a", "x"), "Node A");
+  assert.equal(nodeLabel("", "This Core"), "This Core");
+  assert.match(bgpRouteText({ ok: false }), /^No Route/);
+  assert.equal(bgpRouteText({ ok: true, next_hops: ["198.51.100.1"] }), "Via BGP: 198.51.100.1");
 });

@@ -284,6 +284,15 @@ func Normalize(s *Site) {
 		s.DNS.Mode = ""
 	}
 	s.DNS.Servers = trimAll(s.DNS.Servers)
+	for i := range s.DNS.BGP {
+		nb := &s.DNS.BGP[i]
+		nb.Address = strings.TrimSpace(nb.Address)
+		nb.UpdateSource = strings.TrimSpace(nb.UpdateSource)
+		nb.Description = strings.TrimSpace(nb.Description)
+	}
+	if len(s.DNS.BGP) == 0 {
+		s.DNS.BGP = nil
+	}
 	ims.Sources = trimAll(ims.Sources)
 	if ims.Sources == nil {
 		ims.Sources = []string{}

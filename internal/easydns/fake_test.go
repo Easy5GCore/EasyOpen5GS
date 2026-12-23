@@ -83,6 +83,8 @@ type fakeWorld struct {
 	// more reads still list them (-1: always).
 	routes     []string
 	routeHolds int
+	// bgpDown keeps the BGP sessions Active; noPoolRoutes leaves the RIB empty.
+	bgpDown, noPoolRoutes bool
 }
 
 func selfSigned(t *testing.T, ip string) (tls.Certificate, string) {
@@ -349,6 +351,35 @@ func (n *fakeNode) serve(w http.ResponseWriter, r *http.Request) {
 		zones := []HAZoneSerial{{Zone: "5gc.example", Serial: n.db.version}}
 		writeJSON(w, 200, HAStatusBody{Paired: n.w.paired, Status: HAStatus{Node: n.id, Role: "active", Peer: HAPeerView{Node: peer, Role: "standby", CaughtUp: true, IdentityOK: true, SeenLink: now}},
 			Pair: &HAPairState{Version: n.db.version, Zones: zones, Standby: &HARenderStatus{State: "done", Version: n.db.version, Zones: zones}}})
+	case key == "GET /network/routing/status":
+		m, _ := decode(n.db.model)
+		b := child(child(m, "routing"), "bgp")
+		st := map[string]any{"bfd": []any{}}
+		if b != nil {
+			nbs := []map[string]any{}
+			for _, e := range list(b, "neighbors") {
+				x := e.(obj)
+				state := "Established"
+				if n.w.bgpDown {
+					state = "Active"
+				}
+				nbs = append(nbs, map[string]any{"address": x["address"], "description": x["description"], "remote_as": x["remote_asn"], "state": state, "up_ms": 60000, "received": 2, "accepted": 2, "sent": 0, "bfd": "up"})
+			}
+			st["bgp"] = map[string]any{"asn": b["asn"], "neighbors": nbs}
+		}
+		writeJSON(w, 200, st)
+	case key == "GET /network/routing/rib":
+		out := []map[string]any{}
+		m, _ := decode(n.db.model)
+		if b := child(child(m, "routing"), "bgp"); b != nil && !n.w.bgpDown && !n.w.noPoolRoutes {
+			for _, e := range list(b, "neighbors") {
+				x := e.(obj)
+				for _, a := range strs(child(x, "import")["accept"]) {
+					out = append(out, map[string]any{"prefix": strings.Fields(a)[0], "protocol": "bgp", "selected": true, "installed": true, "next_hops": []string{fmt.Sprint(x["address"])}})
+				}
+			}
+		}
+		writeJSON(w, 200, out)
 	case key == "GET /network/routing/ospf/routes":
 		out := []map[string]any{}
 		if n.w.routeHolds != 0 {

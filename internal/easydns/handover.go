@@ -81,6 +81,11 @@ type CorePlan interface {
 	SetDNS(ctx context.Context, servers []string, actor string) (uint64, error)
 	// Wait waits for a deployment job and returns its error.
 	Wait(ctx context.Context, job uint64) error
+	// BGP reads the core's side of the BGP peering with EasyDNS.
+	BGP(ctx context.Context) (CoreBGP, error)
+	// SetBGP deploys the plan in force with the EasyDNS nodes as its BGP
+	// neighbors (dns.bgp) and returns the job.
+	SetBGP(ctx context.Context, peers []BGPPeer, actor string) (uint64, error)
 }
 
 // PlanDNS is the core plan's DNS, now and with the EasyDNS servers.
@@ -97,6 +102,9 @@ type PlanDNS struct {
 	SMF      SMFChange `json:"smf" doc:"The SMF's one DNS list (all data networks combined): it hands UEs the first two IPv4 servers"`
 	// Busy says why the core cannot deploy now ("" when it can).
 	Busy string `json:"busy,omitempty" required:"false" doc:"Why the core cannot deploy now: a deployment runs, or a network change waits"`
+	// UESources are the pools whose phones will ask ns1 and ns2, with the
+	// gateway addresses the UE-source check sends from.
+	UESources []UESource `json:"ue_sources" doc:"The UE pools whose phones will ask ns1 and ns2, each with its gateway address (the UE-source check sends from it)"`
 	// Names are the core's names to resolve at ns1 and ns2.
 	Names   []LookupName `json:"-"`
 	Version uint64       `json:"version,omitempty" required:"false" doc:"The core plan version in force"`
@@ -351,7 +359,9 @@ func (s *Service) HandoverPreview(ctx context.Context) (*HandoverPreview, error)
 	if pd.Mode != "easydns" && rec.State == StateDone && !running && len(servers) > 0 && len(pd.Names) > 0 {
 		r := &run{s: s, rec: rec, actor: "", sc: nil}
 		pv.Checks = append(pv.Checks, r.checksCtx(ctx)...)
+		pv.Checks = append(pv.Checks, s.bgpChecksNow(ctx, rec)...)
 		pv.Checks = append(pv.Checks, resolveChecks("this core node at", servers, ResolveAll(ctx, s.resolver(), serverAddrs(servers), pd.Names))...)
+		pv.Checks = append(pv.Checks, s.ueSourceChecks(ctx, servers, pd.Names, pd.UESources)...)
 		if self.Paired {
 			pv.Checks = append(pv.Checks, s.peerChecks(ctx, servers, pd.Names)...)
 		}
@@ -477,11 +487,12 @@ func (s *Service) startHandover(ctx context.Context, actor string, back bool, pv
 
 // handover is one handover (or take back) job.
 type handover struct {
-	s     *Service
-	sc    *jobs.StepContext
-	actor string
-	rec   *Record
-	names []LookupName
+	s       *Service
+	sc      *jobs.StepContext
+	actor   string
+	rec     *Record
+	names   []LookupName
+	sources []UESource
 	// What the run changed (the rollback undoes it).
 	coreStarted, coreDone, adoptStarted bool
 	inRollback                          bool
@@ -566,7 +577,7 @@ func (h *handover) load() error {
 	if err != nil {
 		return err
 	}
-	h.names = pd.Names
+	h.names, h.sources = pd.Names, pd.UESources
 	return nil
 }
 
@@ -670,6 +681,7 @@ func (h *handover) rollbackSteps() bool {
 func (h *handover) checks() error {
 	r := &run{s: h.s, rec: h.rec, sc: h.sc, actor: h.actor}
 	cs := r.checksCtx(h.ctx())
+	cs = append(cs, h.s.bgpChecksNow(h.ctx(), h.rec)...)
 	h.rec.Handover.Checks = cs
 	var bad []string
 	for _, c := range cs {
@@ -689,6 +701,7 @@ func (h *handover) servers() []NameServer { return nameServers(h.rec) }
 func (h *handover) resolveHere() error {
 	res := ResolveAll(h.ctx(), h.s.resolver(), serverAddrs(h.servers()), h.names)
 	cs := resolveChecks("this core node at", h.servers(), res)
+	cs = append(cs, h.s.ueSourceChecks(h.ctx(), h.servers(), h.names, h.sources)...)
 	h.rec.Handover.Checks = append(h.rec.Handover.Checks, cs...)
 	if bad := failed(cs); bad != "" {
 		return hErr("easydns.handover_resolve", "this core node does not get the core's names from EasyDNS: %s", bad)
@@ -772,16 +785,7 @@ func (h *handover) withdrawn() error {
 	}
 }
 
-func (h *handover) sleep(d time.Duration) error {
-	t := time.NewTimer(d)
-	defer t.Stop()
-	select {
-	case <-h.ctx().Done():
-		return h.ctx().Err()
-	case <-t.C:
-		return nil
-	}
-}
+func (h *handover) sleep(d time.Duration) error { return sleepCtx(h.ctx(), d) }
 
 func (h *handover) adopt() error {
 	h.adoptStarted = true
@@ -909,25 +913,34 @@ func (h *handover) bindAnswers() error {
 
 // ------------------------------------------------------------- EasyDNS changes
 
-// network changes EasyDNS's network model on the active node (preview,
-// apply, confirm, and on a pair the standby brought up to date).
-func (h *handover) network(change func(json.RawMessage) (json.RawMessage, string, error)) (string, error) {
+// network changes EasyDNS's network model on the active node.
+func (h *handover) network(change modelChange) (string, error) {
 	p, err := h.pair()
 	if err != nil {
 		return "", err
 	}
+	return h.s.pushModel(h.ctx(), h.rec, p, change)
+}
+
+// modelChange edits a network model; it returns the edited model and a
+// name for what it made (an interface).
+type modelChange func(json.RawMessage) (json.RawMessage, string, error)
+
+// pushModel changes EasyDNS's network model on the active node (preview,
+// apply, confirm, and on a pair the standby brought up to date).
+func (s *Service) pushModel(ctx context.Context, rec *Record, p *Pair, change modelChange) (string, error) {
 	var st NetworkState
-	if err := p.Do(h.ctx(), Call{Method: http.MethodGet, Path: "/network", Out: &st}); err != nil {
+	if err := p.Do(ctx, Call{Method: http.MethodGet, Path: "/network", Out: &st}); err != nil {
 		return "", err
 	}
 	if st.Pending != nil && st.Pending.ID != "" {
 		return "", fmt.Errorf("a network change (%s) waits for confirmation on EasyDNS", st.Pending.ID)
 	}
-	model, iface, err := change(st.Model)
+	model, name, err := change(st.Model)
 	if err != nil {
 		return "", err
 	}
-	pv, err := h.s.previewOn(h.ctx(), h.rec, p, model)
+	pv, err := s.previewOn(ctx, rec, p, model)
 	if err != nil {
 		return "", err
 	}
@@ -935,45 +948,56 @@ func (h *handover) network(change func(json.RawMessage) (json.RawMessage, string
 		return "", fmt.Errorf("EasyDNS refuses the model: %s", strings.Join(pv.Problems, "; "))
 	}
 	if !pv.Changed {
-		return iface, nil
+		return name, nil
 	}
-	pair := h.rec.Mode == "pair"
+	pair := rec.Mode == "pair"
 	var tx NetworkTx
-	if err := p.Do(h.ctx(), Call{Method: http.MethodPost, Path: "/network/apply", In: map[string]any{"model": model, "acknowledge": true, "timeout_sec": 180, "for_pair": pair}, Out: &tx}); err != nil {
+	if err := p.Do(ctx, Call{Method: http.MethodPost, Path: "/network/apply", In: map[string]any{"model": model, "acknowledge": true, "timeout_sec": 180, "for_pair": pair}, Out: &tx}); err != nil {
 		return "", err
 	}
-	if err := h.s.confirmTx(h.ctx(), p.Node(p.Current()), tx.ID, tx.Deadline, p.Current()); err != nil {
+	if err := s.confirmTx(ctx, p.Node(p.Current()), tx.ID, tx.Deadline, p.Current()); err != nil {
 		return "", err
 	}
-	if pair && h.rec.Pairing.Formed {
-		if err := h.standbySync(p); err != nil {
+	if pair && rec.Pairing.Formed {
+		if err := s.syncStandby(ctx, p); err != nil {
 			return "", err
 		}
 	}
-	return iface, nil
+	return name, nil
 }
 
-// standbySync brings the standby up to date and waits until its identity
+// syncStandby brings the standby up to date and waits until its identity
 // matches (the floating set is part of it: until the standby renders it,
 // neither node takes over).
-func (h *handover) standbySync(p *Pair) error {
+func (s *Service) syncStandby(ctx context.Context, p *Pair) error {
 	var ps HAPairState
-	if err := p.Do(h.ctx(), Call{Method: http.MethodPost, Path: "/ha/standby/sync", Out: &ps}); err != nil {
+	if err := p.Do(ctx, Call{Method: http.MethodPost, Path: "/ha/standby/sync", Out: &ps}); err != nil {
 		return fmt.Errorf("bring the standby up to date: %w", err)
 	}
-	end := h.s.now().Add(h.s.d.PairWait)
+	end := s.now().Add(s.d.PairWait)
 	for {
 		var hs HAStatusBody
-		err := p.Do(h.ctx(), Call{Method: http.MethodGet, Path: "/ha/status", Out: &hs})
+		err := p.Do(ctx, Call{Method: http.MethodGet, Path: "/ha/status", Out: &hs})
 		if err == nil && hs.Status.Peer.IdentityOK && hs.Status.Peer.CaughtUp {
 			return nil
 		}
-		if h.s.now().After(end) {
-			return fmt.Errorf("the standby's identity does not match after %s", h.s.d.PairWait)
+		if s.now().After(end) {
+			return fmt.Errorf("the standby's identity does not match after %s", s.d.PairWait)
 		}
-		if err := h.sleep(h.s.d.Poll); err != nil {
+		if err := sleepCtx(ctx, s.d.Poll); err != nil {
 			return err
 		}
+	}
+}
+
+func sleepCtx(ctx context.Context, d time.Duration) error {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-t.C:
+		return nil
 	}
 }
 

@@ -149,3 +149,52 @@ func TestDNSModeValidation(t *testing.T) {
 		t.Fatal("WithEasyDNS(nil) is not local")
 	}
 }
+
+// The EasyDNS nodes as BGP neighbors: they join the speaker and learn the
+// pools whose phones ask the core's DNS, besides the announced ones.
+func TestDNSPeers(t *testing.T) {
+	s, h := siteL3DNSClients()
+	internet := s.DNNs[0]
+	pool := strings.TrimSpace(internet.Subnet)
+	if got := EasyDNSPools(s); !slices.Contains(got, pool) {
+		t.Fatalf("pools %v, want %s", got, pool)
+	}
+	before := AnnouncedPools(s)
+	if slices.Contains(before, pool) && !internet.Announce {
+		t.Fatal("the internet pool is announced before EasyDNS is a neighbor")
+	}
+	lo := strings.TrimSuffix(Network(s).Advertise[0], "/32") // one of the core's own /32s
+	s.DNS.BGP = []BGPNeighbor{
+		{Address: "192.0.2.30", RemoteASN: 65020, BFD: true, Multihop: 2, UpdateSource: lo},
+		{Address: "192.0.2.31", RemoteASN: 65020, BFD: true, Multihop: 2, UpdateSource: lo},
+	}
+	n := Network(s)
+	if n.BGP == nil || !slices.Contains(n.BGP.Announce, pool) {
+		t.Fatalf("announce %+v", n.BGP)
+	}
+	for _, p := range before {
+		if !slices.Contains(n.BGP.Announce, p) {
+			t.Errorf("%s is no longer announced", p)
+		}
+	}
+	var addrs []string
+	for _, nb := range n.BGP.Neighbors {
+		addrs = append(addrs, nb.Address+"/"+nb.Description)
+	}
+	if !slices.Contains(addrs, "192.0.2.30/EasyDNS") || !slices.Contains(addrs, "192.0.2.31/EasyDNS") {
+		t.Fatalf("neighbors %v", addrs)
+	}
+	if !slices.Equal(DNSPeers(s), []string{"192.0.2.30", "192.0.2.31"}) {
+		t.Fatal("DNSPeers")
+	}
+	for _, p := range Validate(s, h) {
+		if p.Severity == "error" && strings.HasPrefix(p.Field, "dns.bgp") {
+			t.Errorf("%s: %s", p.Field, p.Message)
+		}
+	}
+	c := s.Clone()
+	c.DNS.BGP[0].Address = "192.0.2.99"
+	if s.DNS.BGP[0].Address != "192.0.2.30" {
+		t.Fatal("Clone shares dns.bgp")
+	}
+}

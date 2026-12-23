@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Easy5GCore/EasyOpen5GS/internal/core"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/easydns"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/haendpoint"
 )
@@ -45,5 +46,18 @@ func TestDNSCheckRequest(t *testing.T) {
 		if _, err := checkDNSRequest(key, sign(c.r, c.k), now); err == nil {
 			t.Errorf("%s: accepted", name)
 		}
+	}
+}
+
+// The UE-source check sends from the gateway of every pool whose phones
+// ask the core's DNS.
+func TestUESources(t *testing.T) {
+	s := core.Site{DNS: core.CoreDNS{Mode: "easydns", Servers: []string{"192.0.2.30", "192.0.2.31"}}, DNNs: []core.DNN{
+		{Name: "internet", Subnet: "10.45.0.0/16", Gateway: "10.45.0.1", DNS: []string{"192.0.2.30", "9.9.9.9"}},
+		{Name: "ims", Subnet: "10.46.0.0/16", Gateway: "10.46.0.1", DNS: []string{"198.51.100.53"}},
+	}}
+	got := ueSources(s)
+	if len(got) != 1 || got[0] != (easydns.UESource{DNN: "internet", Pool: "10.45.0.0/16", Address: "10.45.0.1"}) {
+		t.Fatalf("sources %+v", got)
 	}
 }

@@ -19,6 +19,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Easy5GCore/EasyCore-HA/hactl"
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/Easy5GCore/EasyOpen5GS/internal/auth"
@@ -42,6 +43,8 @@ type easydnsPlan struct {
 	core  *provision.Provisioner
 	jobs  *jobs.Runner
 	names func(context.Context) ([]easydns.LookupName, error)
+	// ha is this node's HA mode (nil: a single core).
+	ha func() (hactl.Mode, error)
 }
 
 func (p easydnsPlan) DNS(ctx context.Context, servers []string) (easydns.PlanDNS, error) {
@@ -72,6 +75,7 @@ func (p easydnsPlan) DNS(ctx context.Context, servers []string) (easydns.PlanDNS
 		u := easydns.UEDNS{DNN: d.Name, Now: strsOrEmpty(core.DNNDNS(a, d)), After: strsOrEmpty(core.DNNDNS(target, target.DNNs[i]))}
 		out.UE = append(out.UE, u)
 	}
+	out.UESources = ueSources(a)
 	out.SMF.Now, out.SMF.After, out.SMF.Dropped = strsOrEmpty(core.SMFDNS(a)), strsOrEmpty(core.SMFDNS(target)), strsOrEmpty(core.SMFDNSDropped(target))
 	if id := p.core.Running(); id != 0 {
 		out.Busy = fmt.Sprintf("A core deployment runs (job %d)", id)

@@ -22,6 +22,11 @@ type fakePlan struct {
 	calls    [][]string
 	failNext error
 	version  uint64
+	// BGP: the core's speakers, the EasyDNS peers deployed.
+	speakers   []BGPSpeaker
+	peers      []BGPPeer
+	bgpDeploys int
+	sources    []UESource
 }
 
 func (p *fakePlan) DNS(_ context.Context, servers []string) (PlanDNS, error) {
@@ -56,6 +61,21 @@ func (p *fakePlan) SetDNS(_ context.Context, servers []string, _ string) (uint64
 
 func (p *fakePlan) Wait(context.Context, uint64) error { return nil }
 
+func (p *fakePlan) BGP(context.Context) (CoreBGP, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return CoreBGP{ASN: 65030, Speakers: slices.Clone(p.speakers), Pools: []string{"10.45.0.0/16"}, Peers: slices.Clone(p.peers)}, nil
+}
+
+func (p *fakePlan) SetBGP(_ context.Context, peers []BGPPeer, _ string) (uint64, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.peers = slices.Clone(peers)
+	p.version++
+	p.bgpDeploys++
+	return 200 + p.version, nil
+}
+
 func (p *fakePlan) local() bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -86,15 +106,32 @@ func (r *fakeResolver) resolve(_ context.Context, server, name string) ([]string
 }
 
 func withHandover(h *harness, corePaired bool) (*fakePlan, *fakeResolver) {
-	p := &fakePlan{address: "192.0.2.39", deployed: true, version: 7}
+	p := &fakePlan{address: "192.0.2.39", deployed: true, version: 7, speakers: []BGPSpeaker{{Address: "198.51.100.71"}}}
+	if corePaired {
+		p.speakers = []BGPSpeaker{{Node: "a", Address: "198.51.100.71"}, {Node: "b", Address: "198.51.100.72"}}
+	}
 	r := &fakeResolver{plan: p, wrong: map[string]bool{}}
-	h.s.d.Plan, h.s.d.Resolve, h.s.d.RouteWait = p, r.resolve, 300*time.Millisecond
+	h.s.d.Plan, h.s.d.Resolve, h.s.d.RouteWait, h.s.d.BGPWait = p, r.resolve, 300*time.Millisecond, 300*time.Millisecond
 	if corePaired {
 		h.s.d.PeerResolve = func(ctx context.Context, req ResolveRequest) (*ResolveReport, error) {
 			return &ResolveReport{Node: "b", At: time.Now(), Results: ResolveAll(ctx, r.resolve, req.Servers, req.Names)}, nil
 		}
 	}
 	return p, r
+}
+
+// peered re-runs the adoption so its bgp step peers the core with EasyDNS.
+func peered(t *testing.T, h *harness) {
+	t.Helper()
+	if _, err := h.s.Retry(context.Background(), RetryRequest{}, "admin"); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.jobs.wait(t); err != nil {
+		t.Fatalf("re-run: %v", err)
+	}
+	if st := h.rec(t).State; st != StateDone {
+		t.Fatalf("re-run: %s %+v", st, h.rec(t).LastError)
+	}
 }
 
 func listeners(t *testing.T, plan json.RawMessage) []string {
@@ -115,6 +152,7 @@ func listeners(t *testing.T, plan json.RawMessage) []string {
 func TestHandoverAndBack(t *testing.T) {
 	h := adoptStandalone(t)
 	plan, _ := withHandover(h, false)
+	peered(t, h)
 	ctx := context.Background()
 	h.w.routes, h.w.routeHolds = []string{"192.0.2.39/32"}, 2 // withdrawn after two reads
 	pv, err := h.s.HandoverPreview(ctx)
@@ -137,7 +175,7 @@ func TestHandoverAndBack(t *testing.T) {
 		t.Fatalf("%v (%+v)", err, h.rec(t).Handover)
 	}
 	ho := h.rec(t).Handover
-	if ho.State != HStateDone || ho.Adopted != "192.0.2.39" || ho.AdoptInterface != AdoptInterface || ho.DeployJob == 0 || ho.PlanBefore != 7 {
+	if ho.State != HStateDone || ho.Adopted != "192.0.2.39" || ho.AdoptInterface != AdoptInterface || ho.DeployJob == 0 || ho.PlanBefore != 8 {
 		t.Fatalf("handover: %+v", ho)
 	}
 	for _, st := range ho.Steps {
@@ -194,6 +232,7 @@ func TestHandoverAndBack(t *testing.T) {
 func TestHandoverRollsBack(t *testing.T) {
 	h := adoptStandalone(t)
 	plan, _ := withHandover(h, false)
+	peered(t, h)
 	ctx := context.Background()
 	h.w.routes, h.w.routeHolds = []string{"192.0.2.39/32"}, -1 // another router keeps announcing it
 	if _, err := h.s.Handover(ctx, "admin"); err != nil {
@@ -279,6 +318,7 @@ func TestHandoverPairChecksPeer(t *testing.T) {
 		t.Fatal(err)
 	}
 	plan, res := withHandover(h, true)
+	peered(t, h)
 	pv, err := h.s.HandoverPreview(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -292,7 +332,7 @@ func TestHandoverPairChecksPeer(t *testing.T) {
 	if err := h.jobs.wait(t); err != nil {
 		t.Fatalf("%v (%+v)", err, h.rec(t).Handover)
 	}
-	if ho := h.rec(t).Handover; ho.State != HStateDone || strings.Join(plan.servers, ",") != "192.0.2.30,192.0.2.31" {
+	if ho := h.rec(t).Handover; ho.State != HStateDone || strings.Join(plan.servers, ",") != "192.0.2.30,192.0.2.31" || plan.bgpDeploys != 1 {
 		t.Fatalf("pair handover: %+v %v", ho, plan.servers)
 	}
 	// The peer answering wrong blocks the next one.
@@ -343,4 +383,91 @@ func TestAdoptAndDropAddress(t *testing.T) {
 	if !changed || slices.Contains(listeners(t, q), "192.0.2.39") || !slices.Contains(listeners(t, q), "192.0.2.53") {
 		t.Fatalf("removed: %s", q)
 	}
+}
+
+func TestBGPStep(t *testing.T) {
+	h := adoptStandalone(t)
+	plan, _ := withHandover(h, false)
+	ctx := context.Background()
+	// Without the peering the handover is blocked: no route back.
+	if pv, _ := h.s.HandoverPreview(ctx); pv.Ready || !slices.ContainsFunc(pv.Checks, func(c Check) bool { return c.Name == "routes to the UE pools" && !c.OK }) {
+		t.Fatalf("ready without BGP: %+v", pv.Checks)
+	}
+	peered(t, h)
+	m, _ := decode(h.w.nodes["a"].db.model)
+	b := child(child(m, "routing"), "bgp")
+	if b == nil || num(b, "asn") != DefaultEasyDNSASN {
+		t.Fatalf("EasyDNS BGP: %v", b)
+	}
+	nbs := list(b, "neighbors")
+	if len(nbs) != 1 {
+		t.Fatalf("neighbors %v", nbs)
+	}
+	n := nbs[0].(obj)
+	imp := child(n, "import")
+	if str(n, "address") != "198.51.100.71" || num(n, "remote_asn") != 65030 || num(n, "multihop") != 2 || str(n, "update_source") != "192.0.2.30" ||
+		!flag(n, "bfd") || str(imp, "preset") != "custom" || strings.Join(strs(imp["accept"]), ",") != "10.45.0.0/16 le 32" {
+		t.Fatalf("neighbor %v", n)
+	}
+	if len(plan.peers) != 1 || plan.peers[0] != (BGPPeer{Node: "a", Address: "192.0.2.30", ASN: DefaultEasyDNSASN, UpdateSource: "198.51.100.71", BFD: true, Multihop: 2}) || plan.bgpDeploys != 1 {
+		t.Fatalf("core peers %+v (%d deploys)", plan.peers, plan.bgpDeploys)
+	}
+	v, err := h.s.BGP(ctx)
+	if err != nil || len(v.Sessions) != 1 || v.Sessions[0].State != "Established" || len(v.Routes) != 1 || !v.Routes[0].OK {
+		t.Fatalf("view %+v %v", v, err)
+	}
+	// A re-run changes nothing.
+	peered(t, h)
+	if plan.bgpDeploys != 1 || len(list(child(child(mustDecode(t, h.w.nodes["a"].db.model), "routing"), "bgp"), "neighbors")) != 1 {
+		t.Fatal("the re-run deployed again")
+	}
+	// Sessions that never come up fail the step.
+	h.w.bgpDown = true
+	if _, err := h.s.Retry(ctx, RetryRequest{}, "admin"); err != nil {
+		t.Fatal(err)
+	}
+	_ = h.jobs.wait(t)
+	r := h.rec(t)
+	if r.State != StateFailed || r.LastError == nil || r.LastError.Code != "easydns.bgp_down" || r.LastError.Step != StepBGP {
+		t.Fatalf("bgp down: %s %+v", r.State, r.LastError)
+	}
+	// The same core AS on EasyDNS is refused.
+	if _, _, err := PeerCore(json.RawMessage(`{"routing":{"bgp":{"asn":65030,"neighbors":[]}}}`), CoreBGP{ASN: 65030}, "192.0.2.30", DefaultEasyDNSASN); err == nil {
+		t.Fatal("iBGP accepted")
+	}
+	out, err := UnpeerCore(h.w.nodes["a"].db.model)
+	if err != nil || strings.Contains(string(out), "198.51.100.71") {
+		t.Fatalf("unpeer: %s %v", out, err)
+	}
+}
+
+func TestUESourceCheck(t *testing.T) {
+	h := adoptStandalone(t)
+	_, res := withHandover(h, false)
+	peered(t, h)
+	src := []UESource{{DNN: "internet", Pool: "10.45.0.0/16", Address: "10.45.0.1"}}
+	var asked []string
+	h.s.d.ResolveFrom = func(ctx context.Context, server, name, from string) ([]string, error) {
+		asked = append(asked, server+"<"+from)
+		return res.resolve(ctx, server, name)
+	}
+	servers := nameServers(h.rec(t))
+	names := []LookupName{{Name: "amf.5gc.mnc001.mcc001.3gppnetwork.org.", Type: "A", Data: "203.0.113.8"}}
+	cs := h.s.ueSourceChecks(context.Background(), servers, names, src)
+	if len(cs) != 1 || !cs[0].OK || strings.Join(asked, ",") != "192.0.2.30<10.45.0.1" {
+		t.Fatalf("checks %+v asked %v", cs, asked)
+	}
+	res.wrong["192.0.2.30"] = true
+	if cs := h.s.ueSourceChecks(context.Background(), servers, names, src); cs[0].OK {
+		t.Fatal("a wrong answer passed")
+	}
+}
+
+func mustDecode(t *testing.T, raw json.RawMessage) obj {
+	t.Helper()
+	m, err := decode(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return m
 }

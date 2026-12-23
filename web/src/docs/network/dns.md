@@ -3,7 +3,7 @@ title: DNS
 summary: The DNS page: the EasyDNS servers this core owns and their link, every record the core publishes to them and why, their network (OSPF, announced addresses) changed from the core, lookups at ns1, ns2 and the floating addresses, the handover that makes EasyDNS the only authoritative DNS, and this core's own BIND (a forward-only cache after the handover).
 order: 7
 routes: [/dns]
-tags: [DNS, EasyDNS, BIND, named, forward-only cache, dns.mode, Take DNS Back, ns1, ns2, records, zones, DNS manifest, dns-link, owner code, lookup, dig, OSPF, transit, floating address, handover, resolver, UE DNS]
+tags: [DNS, EasyDNS, BGP, eBGP, UE pools, multihop, BFD, dns.bgp, BIND, named, forward-only cache, dns.mode, Take DNS Back, ns1, ns2, records, zones, DNS manifest, dns-link, owner code, lookup, dig, OSPF, transit, floating address, handover, resolver, UE DNS]
 ---
 
 The **DNS** page holds everything about this core's DNS. Once the core owns EasyDNS servers, EasyDNS's own UI leaves their network and records to this page: EasyDNS shows "Managed by EasyOpen5GS" and points here.
@@ -14,6 +14,7 @@ The **DNS** page holds everything about this core's DNS. Once the core owns Easy
 - **The DNS manifest.** Every zone and record this core's plan makes (`GET /link/dns`), with the rule that made each record and the plan field behind it. EasyDNS follows it and serves the records; nothing in it is secret.
 - **One network model.** A pair keeps one network model on its active node, and each node renders it with its own transit address, router ID and loopback. The core changes the model on the active node only, then brings the standby up to date; it never pushes Node B's network on its own.
 - **Core BIND (Local).** Until the handover, this core's own BIND (named) holds the core's zones and answers the core's network functions and UEs on the core's DNS address. After it, BIND holds no zone: it is a forward-only cache of ns1 and ns2 for its own host (127.0.0.1), and EasyDNS is the only authoritative server.
+- **BGP with the core.** Phones ask ns1 and ns2 by their own addresses (the UE pools are not NATed toward EasyDNS), so EasyDNS must route its answers back to them. The adoption's **BGP** step peers every core node with every EasyDNS node, loopback to loopback (multihop 2, BFD): the core announces the UE pools whose phones ask the core's DNS (and the announced ones) and accepts nothing; EasyDNS accepts those pools alone (a custom import policy behind its guard) and announces nothing over BGP, its addresses stay in OSPF. EasyDNS runs AS 65020 unless its network already has BGP. The EasyDNS neighbors are in the core plan (`dns.bgp`) and show on the Network page's routing views as "EasyDNS Node A" and "EasyDNS Node B", next to EasyIMS.
 - **DNS mode.** `dns.mode` in the core plan: `local` (BIND authoritative) or `easydns` (after the handover, with `dns.servers` the EasyDNS name servers).
 
 ## Tabs
@@ -39,6 +40,8 @@ The **Source Link** card shows EasyDNS's own view of this core: its state, the r
 
 Each node's identity (role, management, transit, name server, pair link), then the shared model: interfaces with what the active node runs live, OSPF on each transit, the announced prefixes, BGP neighbors and static routes. Cost, priority, hello, dead and BFD are edited in place on each transit; **Advanced: Whole Model** opens the whole model as JSON for every other field.
 
+**BGP With The Core** lists every core node's session with every EasyDNS node (state, how long it has been up, prefixes sent and received, BFD), read from each core node's own FRR, then **Routes Back To The Phones**: whether EasyDNS's active node has a BGP route to each UE pool. Re-run the adoption on the EasyDNS Servers tab to set the peering up again.
+
 **Review & Apply** in the bottom bar runs EasyDNS's own preview on the active node: whether anything changes, its problems and warnings, and the files it rewrites, as diffs. The core adds a problem when the model drops the management address it reaches the node at. **Apply** starts a job: the active node applies the change, the core confirms it before EasyDNS's deadline (unconfirmed, EasyDNS reverts it by itself), then the standby is brought up to date. **Last Change** shows the outcome:
 
 | Outcome | Meaning |
@@ -58,8 +61,8 @@ Makes EasyDNS the only authoritative DNS of the core's names. The tab shows what
 
 | Step | What it does |
 | --- | --- |
-| EasyDNS Checks | EasyDNS is verified: this core is its source with every record accepted, its DNS is deployed, the pair is in step, its lookups answer. |
-| Lookups From This Core Node | This core node gets the core's names right from ns1 and ns2. |
+| EasyDNS Checks | EasyDNS is verified: this core is its source with every record accepted, its DNS is deployed, the pair is in step, its lookups answer; the BGP sessions with the core are up and EasyDNS routes every UE pool back to the core. |
+| Lookups From This Core Node | This core node gets the core's names right from ns1 and ns2, and so does a query sent from each UE pool's gateway address (it proves the answer finds its way back to the phones). |
 | Lookups From The Other Core Node | So does the other core node (a request signed with the pair key, answered signed; a single core skips it). |
 | Core Deployment | The core plan in force is deployed in DNS mode easydns: the UEs get ns1 and ns2, BIND becomes a forward-only cache of them (127.0.0.1, no zones), the names must resolve through it, and the core's DNS /32 leaves the host. |
 | Route Withdrawn | No router announces the core's DNS /32 into OSPF any more (L3 only). |
@@ -82,6 +85,7 @@ This core's own BIND: the state of `named.service`, the addresses it listens on,
 | `POST /easydns/network/preview` | easydns.manage |
 | `POST /easydns/network/apply` (a job) | easydns.manage |
 | `POST /easydns/lookup` | easydns.read |
+| `GET /easydns/bgp` (the sessions and the routes back) | easydns.read |
 | `GET /easydns/handover` (preview and checks) | easydns.read |
 | `POST /easydns/handover/apply` (a job, `confirm: true`) | easydns.manage |
 | `POST /easydns/handover/rollback` (a job) | easydns.manage |
@@ -96,5 +100,7 @@ This core's own BIND: the state of `named.service`, the addresses it listens on,
 | Review shows "drops the management address" | The model no longer has the address the core reaches the node at | Keep that address, or change it on EasyDNS's console |
 | Last Change: Failed, reverted | The change cut the core off from EasyDNS before it confirmed | EasyDNS rolled it back by itself; fix the model and apply again |
 | Hand Over stays disabled | A blocker or a failed check (listed above the changes) | Fix what it names, then **Run Checks Again** |
+| Check "routes to the UE pools" failed | EasyDNS has no BGP route back to a pool | Check the sessions on the Network tab (TCP 179 and BFD through the router), re-run the adoption |
+| Check "phones on <DNN>" failed | A query from the pool's gateway gets no answer | The same: EasyDNS cannot route the answer back |
 | Rolled Back at Route Withdrawn | Another router still announces the core's DNS /32 | Remove it there and hand over again |
 | Lookup: REFUSED | The name is outside EasyDNS's zones and recursion is not allowed for that server | Ask the recursive floating address, or check the zone on Records |

@@ -146,6 +146,12 @@ type Deps struct {
 	// core, or none can be asked).
 	Resolve     Resolver
 	PeerResolve func(ctx context.Context, req ResolveRequest) (*ResolveReport, error)
+	// ResolveFrom resolves a name at a name server from a local address (a
+	// UE pool's gateway; nil: no UE-source check).
+	ResolveFrom SourceResolver
+	// BGPWait is how long the adoption's bgp step waits for the sessions
+	// and the routes (default 3 min).
+	BGPWait time.Duration
 	// RouteWait is how long the handover waits for OSPF to withdraw the
 	// core's DNS /32 (default 2 min).
 	RouteWait time.Duration
@@ -184,6 +190,9 @@ func New(d Deps) *Service {
 	}
 	if d.VerifyWait == 0 {
 		d.VerifyWait = 4 * time.Minute
+	}
+	if d.BGPWait == 0 {
+		d.BGPWait = 3 * time.Minute
 	}
 	if d.RouteWait == 0 {
 		d.RouteWait = 2 * time.Minute

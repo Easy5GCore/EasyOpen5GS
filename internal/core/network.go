@@ -288,6 +288,16 @@ func bgpIntent(s Site) *BGPIntent {
 			}
 		}
 	}
+	// With EasyDNS as a neighbor, the pools whose phones ask the core's
+	// DNS (EasyDNS after the handover) are announced too: EasyDNS answers
+	// them by their own addresses.
+	if len(s.DNS.BGP) > 0 {
+		for _, pfx := range EasyDNSPools(s) {
+			if !slices.Contains(b.Announce, pfx) {
+				b.Announce = append(b.Announce, pfx)
+			}
+		}
+	}
 	return b
 }
 
