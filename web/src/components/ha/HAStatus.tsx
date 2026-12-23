@@ -197,7 +197,7 @@ export function ClusterCard({ here }: { here: ClusterHere }) {
         description="Every pair of the stack: the packet core, EasyIMS, the ePDG and EasyDNS. Each node with its role and addresses, the floating addresses on the node that holds them, each pair's link, heartbeat and replication, and the pairs' links to the core, as the core reads them; this node is marked This Host."
       />
       <div className="p-4">
-        <ClusterDiagram model={cluster.data as ClusterModel | undefined} now={now} here={here} />
+        <ClusterDiagram model={cluster.data as ClusterModel | undefined} now={now} here={here} designSwitch />
         {cluster.error && <p className="mt-2 text-[12px] text-fg-muted">The cluster view could not be read: {String((cluster.error as Error).message ?? cluster.error)}</p>}
       </div>
     </Card>
