@@ -77,7 +77,7 @@ type DNNServers struct {
 // DNSZone is one zone BIND serves.
 type DNSZone struct {
 	Name    string  `json:"name" example:"5gc.mnc001.mcc001.3gppnetwork.org" doc:"The zone (no trailing dot)"`
-	Purpose string  `json:"purpose" enum:"core-5gc,core-epc,plmn-parent,plmn-pub-parent,local" doc:"core-5gc and core-epc: the core's 3GPP zones; plmn-parent and plmn-pub-parent: the PLMN domains that delegate ims to EasyIMS; local: a zone of a local record"`
+	Purpose string  `json:"purpose" enum:"core-5gc,core-epc,plmn-parent,plmn-pub-parent,local,ims" doc:"core-5gc and core-epc: the core's 3GPP zones; plmn-parent and plmn-pub-parent: the PLMN domains that delegate ims to EasyIMS; local: a zone of a local record; ims: an IMS zone from the records EasyIMS published (PUT /link/ims/dns), served by EasyDNS"`
 	TTL     int     `json:"ttl" example:"300" doc:"The zone's default TTL (seconds)"`
 	SOA     DNSSOA  `json:"soa"`
 	Records []DNSRR `json:"records" doc:"Every record the zone file holds (the SOA aside), in its order"`
@@ -97,10 +97,10 @@ type DNSSOA struct {
 // DNSRR is one record.
 type DNSRR struct {
 	Name   string `json:"name" example:"amf.5gc.mnc001.mcc001.3gppnetwork.org." doc:"The owner (FQDN with a trailing dot)"`
-	Type   string `json:"type" enum:"A,NS" example:"A"`
+	Type   string `json:"type" enum:"A,AAAA,NS,CNAME,SRV,NAPTR,TXT,MX,PTR" example:"A"`
 	TTL    int    `json:"ttl" example:"300"`
 	RData  string `json:"rdata" example:"203.0.113.8" doc:"Presentation form; names are absolute (trailing dot)"`
-	Rule   string `json:"rule" example:"nf.address" doc:"The stable ID of what made the record: nf.address, nf.ran-binding, nf.metrics, mme.gummei, amf.guami, epc.apn, epc.gw-alias, ims.delegation, epdg.name, local.record, zone.ns (the zone's name server and its glue), zone.child (a core zone inside a PLMN parent)"`
+	Rule   string `json:"rule" example:"nf.address" doc:"The stable ID of what made the record: nf.address, nf.ran-binding, nf.metrics, mme.gummei, amf.guami, epc.apn, epc.gw-alias, ims.delegation, epdg.name, local.record, zone.ns (the zone's name server and its glue), zone.child (a core zone inside a PLMN parent), ims.zone (a record EasyIMS published)"`
 	Reason string `json:"reason" example:"AMF address (network.l3.nf_addresses.amf)" doc:"Why, in words, with the plan field it comes from"`
 	Scope  string `json:"scope" enum:"global,host-local" example:"global" doc:"host-local: the address is a loopback (127.0.0.0/8, ::1), meaningful only on this core: answer it only to client_addresses"`
 }
@@ -163,6 +163,9 @@ type DNSManifestInput struct {
 	Pair *hanode.Node
 	// APINodes are the pair's API endpoints (nil on a single node).
 	APINodes []CoreAPINode
+	// IMS is the publication of EasyIMS served as the ims zones (nil:
+	// none, the ims subdomain stays delegated to EasyIMS's DNS).
+	IMS *IMSDNSDoc
 }
 
 // BuildDNSManifest describes the core's DNS. It is pure: the same input
@@ -229,6 +232,7 @@ func BuildDNSManifest(in DNSManifestInput) DNSManifest {
 	}
 	m.Facts.LocalRecords = append(m.Facts.LocalRecords, s.DNS.Records...)
 	m.ClientAddresses = clientAddresses(s, in.Host, in.Pair)
+	withIMSZones(&m, in.IMS)
 	return m
 }
 
@@ -359,6 +363,11 @@ func (s *Service) DNSManifest(ctx context.Context) (*DNSManifest, string, error)
 	}
 	if s.d.APINodes != nil {
 		in.APINodes = s.d.APINodes(ctx)
+	}
+	if in.Deployed {
+		if in.IMS, err = s.imsDNSPublished(ctx); err != nil {
+			return nil, "", err
+		}
 	}
 	m := BuildDNSManifest(in)
 	hash := DNSContentHash(m)

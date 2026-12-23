@@ -36,6 +36,9 @@ type ManifestInput struct {
 	Pair *PairView
 	// APINodes are the pair's API endpoints (nil on a single node).
 	APINodes []CoreAPINode
+	// EasyDNS is the EasyDNS this core owns (nil: none), with IMSZones
+	// set when it serves EasyIMS's published zones.
+	EasyDNS *EasyDNSInfo
 }
 
 // PairView is the high-availability pair as the manifest needs it: this
@@ -98,7 +101,7 @@ func BuildCoreManifest(in ManifestInput) CoreManifest {
 			Message: fmt.Sprintf("BIND's address %s goes live with the next deployment of the core plan; until then the core's DNS answers this host only", v.DNSAddress)})
 	} else if servers := core.EasyDNSServers(s); len(servers) > 0 {
 		// After the handover EasyIMS forwards the epc/5gc zones to the
-		// EasyDNS servers (BIND is stopped).
+		// EasyDNS servers (the core's BIND is a forward-only cache).
 		m.DNS.Servers = append(m.DNS.Servers, servers...)
 	} else if v.DNSAddress != "" {
 		m.DNS.Servers = append(m.DNS.Servers, v.DNSAddress)
@@ -106,7 +109,16 @@ func BuildCoreManifest(in ManifestInput) CoreManifest {
 		m.Warnings = append(m.Warnings, ManifestNote{Code: "link.dns_local_only",
 			Message: "The core's DNS answers this host only: keep the core's epc/5gc names on EasyIMS with this manifest's addresses"})
 	}
-	m.DNS.Delegations = append(m.DNS.Delegations, imsDelegations(s)...)
+	m.DNS.Mode = core.DNSMode(s)
+	if in.EasyDNS != nil {
+		e := *in.EasyDNS
+		e.Servers, e.Names = orEmpty(e.Servers), orEmpty(e.Names)
+		m.DNS.EasyDNS = &e
+	}
+	if in.EasyDNS == nil || !in.EasyDNS.IMSZones {
+		// Once EasyDNS serves the IMS zones nothing is delegated to EasyIMS.
+		m.DNS.Delegations = append(m.DNS.Delegations, imsDelegations(s)...)
+	}
 
 	// Rx: the PCRF.
 	m.Rx = CoreRx{Available: has4G, Transport: "tcp"}

@@ -33,6 +33,7 @@
     "ims": "ims.mnc001.mcc001.3gppnetwork.org"
   },
   "dns": {
+    "mode": "local",
     "servers": [
       "203.0.113.17"
     ],

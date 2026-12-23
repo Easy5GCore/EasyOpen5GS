@@ -15864,6 +15864,18 @@
             },
             "type": "array"
           },
+          "easydns": {
+            "$ref": "#/components/schemas/LinkEasyDNSInfo",
+            "description": "The EasyDNS this core owns (absent: none)"
+          },
+          "mode": {
+            "description": "The core's own DNS mode: local (its BIND serves the zones) or easydns (handed over: EasyDNS alone serves them, BIND is a forward-only cache)",
+            "enum": [
+              "local",
+              "easydns"
+            ],
+            "type": "string"
+          },
           "servers": {
             "description": "Where EasyIMS forwards the epc/5gc zones: the IMS-facing address in L2, BIND's own /32 (network.l3.dns_address, advertised into OSPF) in L3; empty: the core's DNS answers only itself (EasyIMS keeps its own copies with this manifest's addresses)",
             "items": {
@@ -15879,6 +15891,7 @@
           }
         },
         "required": [
+          "mode",
           "servers",
           "zones",
           "delegations"
@@ -16838,7 +16851,7 @@
             "type": "string"
           },
           "rule": {
-            "description": "The stable ID of what made the record: nf.address, nf.ran-binding, nf.metrics, mme.gummei, amf.guami, epc.apn, epc.gw-alias, ims.delegation, epdg.name, local.record, zone.ns (the zone's name server and its glue), zone.child (a core zone inside a PLMN parent)",
+            "description": "The stable ID of what made the record: nf.address, nf.ran-binding, nf.metrics, mme.gummei, amf.guami, epc.apn, epc.gw-alias, ims.delegation, epdg.name, local.record, zone.ns (the zone's name server and its glue), zone.child (a core zone inside a PLMN parent), ims.zone (a record EasyIMS published)",
             "examples": [
               "nf.address"
             ],
@@ -16865,7 +16878,14 @@
           "type": {
             "enum": [
               "A",
-              "NS"
+              "AAAA",
+              "NS",
+              "CNAME",
+              "SRV",
+              "NAPTR",
+              "TXT",
+              "MX",
+              "PTR"
             ],
             "examples": [
               "A"
@@ -17046,13 +17066,14 @@
             "type": "string"
           },
           "purpose": {
-            "description": "core-5gc and core-epc: the core's 3GPP zones; plmn-parent and plmn-pub-parent: the PLMN domains that delegate ims to EasyIMS; local: a zone of a local record",
+            "description": "core-5gc and core-epc: the core's 3GPP zones; plmn-parent and plmn-pub-parent: the PLMN domains that delegate ims to EasyIMS; local: a zone of a local record; ims: an IMS zone from the records EasyIMS published (PUT /link/ims/dns), served by EasyDNS",
             "enum": [
               "core-5gc",
               "core-epc",
               "plmn-parent",
               "plmn-pub-parent",
-              "local"
+              "local",
+              "ims"
             ],
             "type": "string"
           },
@@ -17443,6 +17464,50 @@
         ],
         "type": "object"
       },
+      "LinkEasyDNSInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "auth": {
+            "description": "The floating authoritative address",
+            "type": "string"
+          },
+          "ims_zones": {
+            "description": "The core serves the IMS zones EasyIMS published through EasyDNS",
+            "type": "boolean"
+          },
+          "names": {
+            "description": "The name servers' names (ns1.\u003czone\u003e., ns2.\u003czone\u003e.)",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "owned": {
+            "description": "This core owns an EasyDNS server or pair (adopted, not released)",
+            "type": "boolean"
+          },
+          "recursive": {
+            "description": "The floating recursive address",
+            "type": "string"
+          },
+          "servers": {
+            "description": "The name servers' addresses: ns1 (node a's loopback), ns2 (node b's)",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "owned",
+          "servers",
+          "names",
+          "auth",
+          "recursive",
+          "ims_zones"
+        ],
+        "type": "object"
+      },
       "LinkHeartbeat": {
         "additionalProperties": false,
         "properties": {
@@ -17821,6 +17886,242 @@
         },
         "required": [
           "servers"
+        ],
+        "type": "object"
+      },
+      "LinkIMSDNSDoc": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/LinkIMSDNSDoc.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "mode": {
+            "description": "EasyIMS's own DNS: local (its BIND serves the zones) or easydns (handed over)",
+            "enum": [
+              "local",
+              "easydns"
+            ],
+            "type": "string"
+          },
+          "schema": {
+            "examples": [
+              "easyims.dns/v1"
+            ],
+            "type": "string"
+          },
+          "zones": {
+            "items": {
+              "$ref": "#/components/schemas/LinkIMSDNSZone"
+            },
+            "maxItems": 8,
+            "type": "array"
+          }
+        },
+        "required": [
+          "schema",
+          "mode",
+          "zones"
+        ],
+        "type": "object"
+      },
+      "LinkIMSDNSRecord": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "description": "The owner, absolute (trailing dot), inside the zone",
+            "examples": [
+              "pcscf.ims.mnc001.mcc001.3gppnetwork.org."
+            ],
+            "maxLength": 253,
+            "type": "string"
+          },
+          "rdata": {
+            "description": "Presentation form; names inside it absolute",
+            "examples": [
+              "192.0.2.71"
+            ],
+            "maxLength": 512,
+            "minLength": 1,
+            "type": "string"
+          },
+          "reason": {
+            "description": "Why EasyIMS publishes it, in words",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "ttl": {
+            "description": "Seconds; 0: the zone's TTL",
+            "examples": [
+              300
+            ],
+            "format": "int64",
+            "maximum": 86400,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": {
+            "enum": [
+              "A",
+              "AAAA",
+              "CNAME",
+              "SRV",
+              "NAPTR",
+              "TXT",
+              "MX",
+              "PTR"
+            ],
+            "examples": [
+              "A"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "type",
+          "ttl",
+          "rdata"
+        ],
+        "type": "object"
+      },
+      "LinkIMSDNSResult": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/LinkIMSDNSResult.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "core_mode": {
+            "description": "The core's own DNS mode (dns.mode)",
+            "enum": [
+              "local",
+              "easydns"
+            ],
+            "type": "string"
+          },
+          "etag": {
+            "description": "The stored publication's entity tag",
+            "type": "string"
+          },
+          "notes": {
+            "description": "What the core noted",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "published": {
+            "description": "The core serves the zones to EasyDNS now (it owns EasyDNS)",
+            "type": "boolean"
+          },
+          "records": {
+            "description": "Records stored",
+            "format": "int64",
+            "type": "integer"
+          },
+          "stored": {
+            "description": "The core stored the publication",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "stored",
+          "etag",
+          "core_mode",
+          "published",
+          "records",
+          "notes"
+        ],
+        "type": "object"
+      },
+      "LinkIMSDNSStored": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/LinkIMSDNSStored.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "core_mode": {
+            "enum": [
+              "local",
+              "easydns"
+            ],
+            "type": "string"
+          },
+          "doc": {
+            "$ref": "#/components/schemas/LinkIMSDNSDoc",
+            "description": "The last publication (absent: none)"
+          },
+          "etag": {
+            "type": "string"
+          },
+          "published": {
+            "type": "boolean"
+          },
+          "stored": {
+            "type": "boolean"
+          },
+          "stored_at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "stored",
+          "etag",
+          "core_mode",
+          "published"
+        ],
+        "type": "object"
+      },
+      "LinkIMSDNSZone": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "description": "The zone (no trailing dot): the IMS domain, or one under it",
+            "examples": [
+              "ims.mnc001.mcc001.3gppnetwork.org"
+            ],
+            "maxLength": 253,
+            "type": "string"
+          },
+          "records": {
+            "items": {
+              "$ref": "#/components/schemas/LinkIMSDNSRecord"
+            },
+            "maxItems": 2000,
+            "type": "array"
+          },
+          "ttl": {
+            "examples": [
+              300
+            ],
+            "format": "int64",
+            "maximum": 86400,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "ttl",
+          "records"
         ],
         "type": "object"
       },
@@ -18446,6 +18747,143 @@
         "required": [
           "items",
           "missing"
+        ],
+        "type": "object"
+      },
+      "LinkLookupRR": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "ttl": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "type",
+          "ttl",
+          "data"
+        ],
+        "type": "object"
+      },
+      "LinkLookupRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/LinkLookupRequest.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "name": {
+            "description": "The name to look up",
+            "examples": [
+              "pcscf.ims.mnc001.mcc001.3gppnetwork.org"
+            ],
+            "maxLength": 253,
+            "minLength": 1,
+            "type": "string"
+          },
+          "norec": {
+            "description": "Ask without recursion (what the server holds itself)",
+            "type": "boolean"
+          },
+          "server": {
+            "description": "ns1 (EasyDNS node a), ns2 (node b), auth or recursive (the floating addresses); default ns1",
+            "enum": [
+              "",
+              "ns1",
+              "ns2",
+              "auth",
+              "recursive"
+            ],
+            "type": "string"
+          },
+          "type": {
+            "description": "A, AAAA, NS, SOA, SRV, NAPTR, CNAME, TXT, PTR or MX; default A",
+            "examples": [
+              "A"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "LinkLookupResult": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/LinkLookupResult.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "address": {
+            "description": "Its address",
+            "type": "string"
+          },
+          "answer": {
+            "items": {
+              "$ref": "#/components/schemas/LinkLookupRR"
+            },
+            "type": "array"
+          },
+          "authority": {
+            "items": {
+              "$ref": "#/components/schemas/LinkLookupRR"
+            },
+            "type": "array"
+          },
+          "error": {
+            "description": "Why nothing answered",
+            "type": "string"
+          },
+          "flags": {
+            "description": "qr, aa (authoritative), rd, ra, ad, tc",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "rtt_ms": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "server": {
+            "description": "ns1, ns2, auth or recursive",
+            "type": "string"
+          },
+          "status": {
+            "description": "NOERROR, NXDOMAIN, SERVFAIL, REFUSED...; empty when nothing answered",
+            "type": "string"
+          }
+        },
+        "required": [
+          "server",
+          "address",
+          "status",
+          "answer",
+          "authority",
+          "flags",
+          "rtt_ms"
         ],
         "type": "object"
       },
@@ -39071,6 +39509,50 @@
         "x-permission-conditional": "config.read dns.read link.peer"
       }
     },
+    "/link/dns/lookup": {
+      "post": {
+        "description": "The EasyIMS link token or a session with config.read. The active EasyDNS node runs the query (its lookup tool) at ns1, ns2, the floating authoritative or recursive address: what EasyIMS's handover checks before it hands over. No other address is asked. 404 easydns.not_adopted when the core owns no EasyDNS.",
+        "operationId": "linkDNSLookup",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkLookupRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkLookupResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Ask an EasyDNS name server of this core a question (for EasyIMS)",
+        "tags": [
+          "link"
+        ],
+        "x-permission": "",
+        "x-permission-conditional": "config.read link.peer"
+      }
+    },
     "/link/ha": {
       "get": {
         "description": "The link token or a session with ha.read. This node's HA status, both nodes' identities, the EasyIMS view (GET /ha/ims) and the routing status: what this core's HA page draws its diagram from, so EasyIMS draws the same one. Read live; only the active node answers the link.",
@@ -39379,6 +39861,81 @@
           }
         },
         "summary": "Apply the stored intent's plan",
+        "tags": [
+          "link"
+        ],
+        "x-permission": "link.peer"
+      }
+    },
+    "/link/ims/dns": {
+      "get": {
+        "description": "The EasyIMS link token or a session with config.read. stored=false before the first publication; published: EasyDNS serves them now.",
+        "operationId": "getLinkIMSDNS",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkIMSDNSStored"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The IMS zone records EasyIMS published last",
+        "tags": [
+          "link"
+        ],
+        "x-permission": "",
+        "x-permission-conditional": "config.read link.peer"
+      },
+      "put": {
+        "description": "The EasyIMS link token. schema easyims.dns/v1: EasyIMS's DNS mode (local or easydns) and the records of every IMS zone it serves (names absolute; A, AAAA, CNAME, SRV, NAPTR, TXT, MX, PTR; the SOA and NS are EasyDNS's). Only the IMS domain and the ims subdomains of the PLMN zones (and zones under them) are taken: 422 link.dns_zone_foreign for any other (the core's own zones above all). Stored content-idempotently (etag); while the core owns EasyDNS the zones go into the DNS manifest (GET /link/dns, purpose ims, rule ims.zone) and the PLMN zones stop delegating ims to EasyIMS's DNS. published says whether they are served now. 409 link.core_not_deployed before the first deployment; 422 link.invalid with errors[]; 422 link.schema_unsupported.",
+        "operationId": "putLinkIMSDNS",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkIMSDNSDoc"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkIMSDNSResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Publish EasyIMS's IMS zone records to the core (served by the EasyDNS it owns)",
         "tags": [
           "link"
         ],

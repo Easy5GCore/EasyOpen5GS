@@ -69,6 +69,15 @@ func (s *Service) manifestInput(ctx context.Context, site core.Site, deployed bo
 	if s.d.APINodes != nil {
 		in.APINodes = s.d.APINodes(ctx)
 	}
+	if e := s.ownedEasyDNS(ctx); e != nil {
+		c := *e
+		pub, err := s.imsDNSPublished(ctx)
+		if err != nil {
+			return ManifestInput{}, err
+		}
+		c.IMSZones = pub != nil && deployed
+		in.EasyDNS = &c
+	}
 	return in, nil
 }
 

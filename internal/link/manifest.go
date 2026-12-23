@@ -233,6 +233,8 @@ type CoreDomains struct {
 
 // CoreDNS is the core's DNS.
 type CoreDNS struct {
+	Mode        string       `json:"mode" enum:"local,easydns" doc:"The core's own DNS mode: local (its BIND serves the zones) or easydns (handed over: EasyDNS alone serves them, BIND is a forward-only cache)"`
+	EasyDNS     *EasyDNSInfo `json:"easydns,omitempty" required:"false" doc:"The EasyDNS this core owns (absent: none)"`
 	Servers     []string     `json:"servers" doc:"Where EasyIMS forwards the epc/5gc zones: the IMS-facing address in L2, BIND's own /32 (network.l3.dns_address, advertised into OSPF) in L3; empty: the core's DNS answers only itself (EasyIMS keeps its own copies with this manifest's addresses)"`
 	Zones       []string     `json:"zones"`
 	Delegations []Delegation `json:"delegations"`

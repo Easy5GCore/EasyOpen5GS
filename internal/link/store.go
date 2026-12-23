@@ -155,6 +155,10 @@ type Store interface {
 	BumpManifest(ctx context.Context, hash string) (int64, error)
 	// BumpDNSManifest does the same for the DNS manifest (GET /link/dns).
 	BumpDNSManifest(ctx context.Context, hash string) (int64, error)
+	// Setting and PutSetting keep one JSON value (app_settings): the IMS
+	// zones EasyIMS published (link.ims_dns).
+	Setting(ctx context.Context, name string) (string, bool, error)
+	PutSetting(ctx context.Context, name, value string) error
 }
 
 // Peer kinds: the appliances that pair with this core.
@@ -454,6 +458,7 @@ type MemStore struct {
 	links    map[string]Link
 	codes    []PairingCode
 	changes  map[string]ChangeRec
+	settings map[string]string
 }
 
 // NewMemStore returns an empty in-memory store.

@@ -90,6 +90,9 @@ This core's own BIND: the state of `named.service`, the addresses it listens on,
 | `POST /easydns/handover/apply` (a job, `confirm: true`) | easydns.manage |
 | `POST /easydns/handover/rollback` (a job) | easydns.manage |
 | `GET /link/dns` | config.read |
+| `PUT /link/ims/dns` (EasyIMS publishes its IMS zones) | the EasyIMS link token |
+| `GET /link/ims/dns` | the EasyIMS link token or config.read |
+| `POST /link/dns/lookup` (EasyIMS asks ns1, ns2, auth or recursive) | the EasyIMS link token or config.read |
 
 ## Troubleshooting
 

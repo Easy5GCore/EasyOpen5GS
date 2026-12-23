@@ -59,7 +59,15 @@ func NewEasyDNS(d Deps) *easydns.Service {
 			_ = al.Write(ctx, e)
 		}
 	}
-	return easydns.New(ed)
+	svc := easydns.New(ed)
+	d.Link.SetEasyDNS(func(ctx context.Context) *link.EasyDNSInfo {
+		o := svc.Owned(ctx)
+		if o == nil {
+			return nil
+		}
+		return &link.EasyDNSInfo{Owned: true, Servers: o.Servers, Names: o.Names, Auth: o.Auth, Recursive: o.Recursive}
+	})
+	return svc
 }
 
 // easydnsCore is what the adoption needs of the core.

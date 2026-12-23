@@ -3388,6 +3388,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/link/dns/lookup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask an EasyDNS name server of this core a question (for EasyIMS)
+         * @description The EasyIMS link token or a session with config.read. The active EasyDNS node runs the query (its lookup tool) at ns1, ns2, the floating authoritative or recursive address: what EasyIMS's handover checks before it hands over. No other address is asked. 404 easydns.not_adopted when the core owns no EasyDNS.
+         */
+        post: operations["linkDNSLookup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/link/ha": {
         parameters: {
             query?: never;
@@ -3486,6 +3506,30 @@ export interface paths {
          * @description Link token. expect must equal the plan's expect (409 link.stale_plan otherwise). The plan's impact must be within the policy's auto_apply, or acknowledged (acknowledge_impact); disruptive always needs acknowledge_impact=disruptive (409 link.impact_not_acknowledged). Network risks or require_core_approval: 202 status pending_approval (job_id null) until the core's administrator approves. Otherwise 202 running with the job: the normal core deployment (render, merge hand edits, network transaction, version history, rollback); the administrator's draft is kept and rebased. Errors: 409 link.plan_has_errors, link.busy (Retry-After), link.no_intent, link.overridden.
          */
         post: operations["applyLinkIMS"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/link/ims/dns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The IMS zone records EasyIMS published last
+         * @description The EasyIMS link token or a session with config.read. stored=false before the first publication; published: EasyDNS serves them now.
+         */
+        get: operations["getLinkIMSDNS"];
+        /**
+         * Publish EasyIMS's IMS zone records to the core (served by the EasyDNS it owns)
+         * @description The EasyIMS link token. schema easyims.dns/v1: EasyIMS's DNS mode (local or easydns) and the records of every IMS zone it serves (names absolute; A, AAAA, CNAME, SRV, NAPTR, TXT, MX, PTR; the SOA and NS are EasyDNS's). Only the IMS domain and the ims subdomains of the PLMN zones (and zones under them) are taken: 422 link.dns_zone_foreign for any other (the core's own zones above all). Stored content-idempotently (etag); while the core owns EasyDNS the zones go into the DNS manifest (GET /link/dns, purpose ims, rule ims.zone) and the PLMN zones stop delegating ims to EasyIMS's DNS. published says whether they are served now. 409 link.core_not_deployed before the first deployment; 422 link.invalid with errors[]; 422 link.schema_unsupported.
+         */
+        put: operations["putLinkIMSDNS"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -11346,6 +11390,13 @@ export interface components {
         };
         LinkCoreDNS: {
             delegations: components["schemas"]["LinkDelegation"][];
+            /** @description The EasyDNS this core owns (absent: none) */
+            easydns?: components["schemas"]["LinkEasyDNSInfo"];
+            /**
+             * @description The core's own DNS mode: local (its BIND serves the zones) or easydns (handed over: EasyDNS alone serves them, BIND is a forward-only cache)
+             * @enum {string}
+             */
+            mode: "local" | "easydns";
             /** @description Where EasyIMS forwards the epc/5gc zones: the IMS-facing address in L2, BIND's own /32 (network.l3.dns_address, advertised into OSPF) in L3; empty: the core's DNS answers only itself (EasyIMS keeps its own copies with this manifest's addresses) */
             servers: string[];
             zones: string[];
@@ -11698,7 +11749,7 @@ export interface components {
              */
             reason: string;
             /**
-             * @description The stable ID of what made the record: nf.address, nf.ran-binding, nf.metrics, mme.gummei, amf.guami, epc.apn, epc.gw-alias, ims.delegation, epdg.name, local.record, zone.ns (the zone's name server and its glue), zone.child (a core zone inside a PLMN parent)
+             * @description The stable ID of what made the record: nf.address, nf.ran-binding, nf.metrics, mme.gummei, amf.guami, epc.apn, epc.gw-alias, ims.delegation, epdg.name, local.record, zone.ns (the zone's name server and its glue), zone.child (a core zone inside a PLMN parent), ims.zone (a record EasyIMS published)
              * @example nf.address
              */
             rule: string;
@@ -11717,7 +11768,7 @@ export interface components {
              * @example A
              * @enum {string}
              */
-            type: "A" | "NS";
+            type: "A" | "AAAA" | "NS" | "CNAME" | "SRV" | "NAPTR" | "TXT" | "MX" | "PTR";
         };
         LinkDNSRecursion: {
             /**
@@ -11793,10 +11844,10 @@ export interface components {
              */
             name: string;
             /**
-             * @description core-5gc and core-epc: the core's 3GPP zones; plmn-parent and plmn-pub-parent: the PLMN domains that delegate ims to EasyIMS; local: a zone of a local record
+             * @description core-5gc and core-epc: the core's 3GPP zones; plmn-parent and plmn-pub-parent: the PLMN domains that delegate ims to EasyIMS; local: a zone of a local record; ims: an IMS zone from the records EasyIMS published (PUT /link/ims/dns), served by EasyDNS
              * @enum {string}
              */
-            purpose: "core-5gc" | "core-epc" | "plmn-parent" | "plmn-pub-parent" | "local";
+            purpose: "core-5gc" | "core-epc" | "plmn-parent" | "plmn-pub-parent" | "local" | "ims";
             /** @description Every record the zone file holds (the SOA aside), in its order */
             records: components["schemas"]["LinkDNSRR"][];
             soa: components["schemas"]["LinkDNSSOA"];
@@ -11969,6 +12020,20 @@ export interface components {
              *     ]
              */
             paths: string[];
+        };
+        LinkEasyDNSInfo: {
+            /** @description The floating authoritative address */
+            auth: string;
+            /** @description The core serves the IMS zones EasyIMS published through EasyDNS */
+            ims_zones: boolean;
+            /** @description The name servers' names (ns1.<zone>., ns2.<zone>.) */
+            names: string[];
+            /** @description This core owns an EasyDNS server or pair (adopted, not released) */
+            owned: boolean;
+            /** @description The floating recursive address */
+            recursive: string;
+            /** @description The name servers' addresses: ns1 (node a's loopback), ns2 (node b's) */
+            servers: string[];
         };
         LinkHeartbeat: {
             /**
@@ -12155,6 +12220,103 @@ export interface components {
             zones?: string[];
         } & {
             [key: string]: unknown;
+        };
+        LinkIMSDNSDoc: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/LinkIMSDNSDoc.json
+             */
+            readonly $schema?: string;
+            /**
+             * @description EasyIMS's own DNS: local (its BIND serves the zones) or easydns (handed over)
+             * @enum {string}
+             */
+            mode: "local" | "easydns";
+            /** @example easyims.dns/v1 */
+            schema: string;
+            zones: components["schemas"]["LinkIMSDNSZone"][];
+        };
+        LinkIMSDNSRecord: {
+            /**
+             * @description The owner, absolute (trailing dot), inside the zone
+             * @example pcscf.ims.mnc001.mcc001.3gppnetwork.org.
+             */
+            name: string;
+            /**
+             * @description Presentation form; names inside it absolute
+             * @example 192.0.2.71
+             */
+            rdata: string;
+            /** @description Why EasyIMS publishes it, in words */
+            reason?: string;
+            /**
+             * Format: int64
+             * @description Seconds; 0: the zone's TTL
+             * @example 300
+             */
+            ttl: number;
+            /**
+             * @example A
+             * @enum {string}
+             */
+            type: "A" | "AAAA" | "CNAME" | "SRV" | "NAPTR" | "TXT" | "MX" | "PTR";
+        };
+        LinkIMSDNSResult: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/LinkIMSDNSResult.json
+             */
+            readonly $schema?: string;
+            /**
+             * @description The core's own DNS mode (dns.mode)
+             * @enum {string}
+             */
+            core_mode: "local" | "easydns";
+            /** @description The stored publication's entity tag */
+            etag: string;
+            /** @description What the core noted */
+            notes: string[];
+            /** @description The core serves the zones to EasyDNS now (it owns EasyDNS) */
+            published: boolean;
+            /**
+             * Format: int64
+             * @description Records stored
+             */
+            records: number;
+            /** @description The core stored the publication */
+            stored: boolean;
+        };
+        LinkIMSDNSStored: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/LinkIMSDNSStored.json
+             */
+            readonly $schema?: string;
+            /** @enum {string} */
+            core_mode: "local" | "easydns";
+            /** @description The last publication (absent: none) */
+            doc?: components["schemas"]["LinkIMSDNSDoc"];
+            etag: string;
+            published: boolean;
+            stored: boolean;
+            /** Format: date-time */
+            stored_at?: string;
+        };
+        LinkIMSDNSZone: {
+            /**
+             * @description The zone (no trailing dot): the IMS domain, or one under it
+             * @example ims.mnc001.mcc001.3gppnetwork.org
+             */
+            name: string;
+            records: components["schemas"]["LinkIMSDNSRecord"][];
+            /**
+             * Format: int64
+             * @example 300
+             */
+            ttl: number;
         };
         LinkIMSEPDG: {
             /** @description The AAA servers the HSS (SWx) and SMF (S6b) peer with */
@@ -12401,6 +12563,60 @@ export interface components {
             items: components["schemas"]["LinkKeyItem"][];
             /** @description IMSIs the core doesn't have */
             missing: string[];
+        };
+        LinkLookupRR: {
+            data: string;
+            name: string;
+            /** Format: int64 */
+            ttl: number;
+            type: string;
+        };
+        LinkLookupRequest: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/LinkLookupRequest.json
+             */
+            readonly $schema?: string;
+            /**
+             * @description The name to look up
+             * @example pcscf.ims.mnc001.mcc001.3gppnetwork.org
+             */
+            name: string;
+            /** @description Ask without recursion (what the server holds itself) */
+            norec?: boolean;
+            /**
+             * @description ns1 (EasyDNS node a), ns2 (node b), auth or recursive (the floating addresses); default ns1
+             * @enum {string}
+             */
+            server?: "" | "ns1" | "ns2" | "auth" | "recursive";
+            /**
+             * @description A, AAAA, NS, SOA, SRV, NAPTR, CNAME, TXT, PTR or MX; default A
+             * @example A
+             */
+            type?: string;
+        };
+        LinkLookupResult: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/LinkLookupResult.json
+             */
+            readonly $schema?: string;
+            /** @description Its address */
+            address: string;
+            answer: components["schemas"]["LinkLookupRR"][];
+            authority: components["schemas"]["LinkLookupRR"][];
+            /** @description Why nothing answered */
+            error?: string;
+            /** @description qr, aa (authoritative), rd, ra, ad, tc */
+            flags: string[];
+            /** Format: int64 */
+            rtt_ms: number;
+            /** @description ns1, ns2, auth or recursive */
+            server: string;
+            /** @description NOERROR, NXDOMAIN, SERVFAIL, REFUSED...; empty when nothing answered */
+            status: string;
         };
         LinkManifestNote: {
             /** @example link.metrics_unavailable */
@@ -23173,6 +23389,39 @@ export interface operations {
             };
         };
     };
+    linkDNSLookup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkLookupRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkLookupResult"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     getLinkHA: {
         parameters: {
             query?: never;
@@ -23363,6 +23612,68 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LinkApplyResult"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getLinkIMSDNS: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkIMSDNSStored"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    putLinkIMSDNS: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkIMSDNSDoc"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkIMSDNSResult"];
                 };
             };
             /** @description Error */

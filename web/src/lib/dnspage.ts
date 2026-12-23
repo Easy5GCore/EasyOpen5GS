@@ -99,11 +99,13 @@ export const recordRules: Record<string, Info> = {
   },
   "ims.delegation": {
     title: "IMS Delegation",
-    explain: "The NS record (and its glue address) that hands the ims subdomain to EasyIMS's DNS, which serves the IMS zones.",
+    explain:
+      "The NS record (and its glue address) for the ims subdomain: to EasyIMS's DNS while EasyIMS serves the IMS zones itself; once EasyIMS has published them (PUT /link/ims/dns), to EasyDNS, which then serves them.",
   },
   "ims.zone": {
     title: "IMS Record",
-    explain: "A record of an IMS zone as EasyIMS serves it (pushed by EasyIMS over the link): published here in place of the delegation once the core's DNS is handed over to EasyDNS.",
+    explain:
+      "A record of an IMS zone as EasyIMS defines it (published by EasyIMS over the link, PUT /link/ims/dns): EasyDNS serves it while the core owns EasyDNS, in place of the delegation to EasyIMS's DNS.",
   },
   "epdg.name": {
     title: "ePDG Name",
@@ -142,7 +144,8 @@ export const zonePurposes: Record<string, Info> = {
   local: { title: "Local Zone", explain: "A small zone of its own for a local record that no core zone holds." },
   ims: {
     title: "IMS Zone",
-    explain: "An IMS zone EasyIMS serves (its records pushed over the link): the core publishes it once its DNS is handed over to EasyDNS.",
+    explain:
+      "An IMS zone from the records EasyIMS published over the link (PUT /link/ims/dns): the core hands it to the EasyDNS it owns, with EasyDNS as its name server, so EasyIMS can hand its own DNS over too.",
   },
 };
 

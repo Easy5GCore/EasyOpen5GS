@@ -143,6 +143,9 @@ type Service struct {
 	cmu     sync.Mutex
 	changed chan struct{} // closed by CoreChanged
 
+	// easydns reports the EasyDNS this core owns (SetEasyDNS).
+	easydns func(ctx context.Context) *EasyDNSInfo
+
 	clmu sync.Mutex // guards d.Cluster (set once the API server is built)
 }
 

@@ -36,6 +36,7 @@ type EasyDNSLookupInput struct {
 func (s *Server) registerEasyDNSOps() {
 	s.registerEasyDNSHandover()
 	s.registerEasyDNSBGP()
+	s.registerLinkIMSDNS()
 	huma.Register(s.api, huma.Operation{OperationID: "getEasyDNSNetwork", Method: http.MethodGet, Path: "/easydns/network", Tags: easydnsTags,
 		Summary: "The network of the EasyDNS servers this core owns",
 		Description: "Every node's identity (role, management, transit, loopback name server, pair link) from its public role endpoint, and the network " +
