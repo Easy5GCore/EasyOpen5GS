@@ -45,6 +45,19 @@ type OwnerRecord struct {
 type NetworkState struct {
 	Model   json.RawMessage `json:"model"`
 	Pending *NetworkTx      `json:"pending,omitempty"`
+	// Links are the node's interfaces as they are now (the live state).
+	Links []LiveLink `json:"links"`
+}
+
+// LiveLink is one interface of GET /network's live state.
+type LiveLink struct {
+	Name      string `json:"name"`
+	Kind      string `json:"kind"`
+	Addresses []struct {
+		CIDR   string `json:"cidr"`
+		Family int    `json:"family"`
+		Scope  string `json:"scope"`
+	} `json:"addresses"`
 }
 
 // NetworkPreview is POST /network/preview.

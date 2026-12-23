@@ -281,6 +281,77 @@ type LiveNetwork struct {
 	Auth, Recursive  string
 }
 
+// loopbackLink is the dummy that carries a node's own loopback (ns1, ns2).
+const loopbackLink = "dummy-loopback"
+
+// Over puts the node's live addresses over the model's: the transit
+// interface's global IPv4 and the loopback dummy's /32 as they are on the
+// node now. The live state wins: a node that left a pair keeps a copy of
+// the other node's model, whose addresses are not its own.
+func (l LiveNetwork) Over(links []LiveLink) LiveNetwork {
+	v4 := func(name string, host bool) string {
+		for _, k := range links {
+			if k.Name != name {
+				continue
+			}
+			for _, a := range k.Addresses {
+				p, err := netip.ParsePrefix(a.CIDR)
+				if err != nil || !p.Addr().Is4() || a.Scope == "host" || a.Scope == "link" {
+					continue
+				}
+				if host != (p.Bits() == 32) {
+					continue
+				}
+				return p.String()
+			}
+		}
+		return ""
+	}
+	if l.TransitInterface != "" {
+		if t := v4(l.TransitInterface, false); t != "" {
+			l.Transit = t
+		}
+	}
+	if lo := v4(loopbackLink, true); lo != "" {
+		l.Loopback = hostOf(lo)
+	}
+	return l
+}
+
+// PreferredZone is the zone the pair's name servers are named in: the one
+// that is the parent of most of the others (mnc001.mcc001.3gppnetwork.org
+// over its 5gc and epc children), else the first.
+func PreferredZone(zones []string) string {
+	best, score := "", -1
+	for _, z := range zones {
+		n := 0
+		for _, o := range zones {
+			if o != z && strings.HasSuffix(strings.TrimSuffix(o, "."), "."+strings.TrimSuffix(z, ".")) {
+				n++
+			}
+		}
+		if n > score {
+			best, score = z, n
+		}
+	}
+	return best
+}
+
+// SuggestLink proposes a node's pair-link /32 when none is known: the
+// address after its loopback (the reference plan's layout). The operator
+// confirms it with the rest.
+func SuggestLink(loopback string) string {
+	a, err := netip.ParseAddr(loopback)
+	if err != nil || !a.Is4() {
+		return ""
+	}
+	n := a.Next()
+	if !n.IsValid() || n.As4()[3] == 0 || n.As4()[3] == 255 {
+		return ""
+	}
+	return n.String()
+}
+
 // ReadNetwork reads a model's L3 addressing: the transit link that runs
 // OSPF (with its IPv4), the node loopback, and the floating DNS addresses on
 // the default dummies.

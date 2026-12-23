@@ -270,9 +270,7 @@ func (s *Service) Prefill(ctx context.Context) Prefill {
 	if f, err := s.d.Core.Facts(ctx); err == nil {
 		out.UpstreamRID = f.UpstreamRID
 		out.Zones = append(out.Zones, f.Zones...)
-		if len(f.Zones) > 0 {
-			out.Zone = f.Zones[0]
-		}
+		out.Zone = PreferredZone(f.Zones)
 	}
 	return out
 }

@@ -576,12 +576,15 @@ func (r *run) inputs() error {
 			return stepErr("easydns.unreachable", n.Node, "%s: GET /network: %v", title(n.Node), err)
 		}
 		n.Interfaces = Interfaces(st.Model)
-		live := ReadNetwork(st.Model)
+		live := ReadNetwork(st.Model).Over(st.Links)
 		na := a.Node(n.Node)
 		na.Management = n.Address
 		fill(&na.TransitInterface, live.TransitInterface)
 		fill(&na.Transit, live.Transit)
 		fill(&na.Loopback, live.Loopback)
+		if r.rec.Mode == "pair" {
+			fill(&na.Link, SuggestLink(na.Loopback))
+		}
 		a.set(na)
 		if n.Node == "a" {
 			var ps DNSPlanState
@@ -600,9 +603,7 @@ func (r *run) inputs() error {
 	if f, err := r.s.d.Core.Facts(r.ctx()); err == nil {
 		if r.rec.Mode == "pair" {
 			fill(&a.UpstreamRID, f.UpstreamRID)
-			if len(f.Zones) > 0 {
-				fill(&a.Zone, f.Zones[0])
-			}
+			fill(&a.Zone, PreferredZone(f.Zones))
 		}
 	}
 	slices.SortFunc(a.Nodes, func(x, y NodeAddress) int { return strings.Compare(x.Node, y.Node) })
