@@ -42,6 +42,10 @@ The EasyDNS servers this core owns and the EasyDNS link (see [Pairing with EasyD
 
 A name inside one of the core's zones joins it; any other name gets a zone of its own, shared by the records under the shortest such name. Target names are made absolute. **Table** lists them with any problem the draft has; **Advanced** shows them as zone-file lines (`name [ttl] [IN] type value`, `; override` after an override) in the code editor, taken back as you type once every line reads (a line that does not is named and nothing is taken until it does). **Save** stores the draft; **Review & deploy** is the same review and deployment as Core setup, after which EasyDNS gets the new revision (and, in DNS mode local, this core's BIND serves them). **History** at the top right lists the core plan's versions. Generated records are not in the editor: they follow the core plan.
 
+**Hand edits of the NF files.** The core renders every NF's listeners and peers as names of its zones (`amf.5gc...`, `http://nrf.5gc...:7777`). When an NF file is edited by hand (its Advanced editor, a file apply or rollback, or over SSH), the core compares it with its own rendering and gives EasyDNS the names the file now needs (rule **Hand Edit**, `nf.hand-edit`): another name in place of the plan's answers the address the plan's name has; a listener moved to an address takes the plan's name along, so the peers that use the name follow; an advertised name (`advertise:`) answers the listener's address. The files are only read, never written. A change is seen at once from the UI and within the file watcher's scan (about 20 seconds) from SSH; EasyDNS gets the new revision from its next long poll.
+
+**Last Change** on the Source Link card is the check after every new revision (a deployment, your records, EasyIMS's IMS zones, a hand edit): EasyDNS must take the revision within two minutes, then every name server must answer each changed record (up to 16) as published. **In Step** is green; **Not In Step** is red and lists what failed (it is also in the audit log, action `easydns.sync`).
+
 Every zone the core publishes, its purpose and its records grouped by rule. Open a zone to see each record's name, type, TTL and data, **Generated From** (the rule and the plan field) and its **Scope**:
 
 | Scope | Meaning |
@@ -120,5 +124,7 @@ This core's own BIND: the state of `named.service`, the addresses it listens on,
 | Hand Over stays disabled | A blocker or a failed check (listed above the changes) | Fix what it names, then **Run Checks Again** |
 | Check "routes to the UE pools" failed | EasyDNS has no BGP route back to a pool | Check the sessions on the Network tab (TCP 179 and BFD through the router), re-run the adoption |
 | Check "phones on <DNN>" failed | A query from the pool's gateway gets no answer | The same: EasyDNS cannot route the answer back |
+| Last Change says Not In Step: revision | EasyDNS did not take the new revision | The Source Link card's state and last error (held, conflicts, unreachable) |
+| Last Change says Not In Step: a record at ns1 or ns2 | EasyDNS took the revision but answers otherwise (a conflict with another source, an override on EasyDNS) | Look the name up on the Lookup tab |
 | Rolled Back at Route Withdrawn | Another router still announces the core's DNS /32 | Remove it there and hand over again |
 | Lookup: REFUSED | The name is outside EasyDNS's zones and recursion is not allowed for that server | Ask the recursive floating address, or check the zone on Records |

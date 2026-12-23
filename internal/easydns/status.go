@@ -111,6 +111,7 @@ type Status struct {
 	DoneAt    *time.Time    `json:"done_at,omitempty" required:"false"`
 	LiveAt    *time.Time    `json:"live_at,omitempty" required:"false" doc:"When roles, pair and source were last read live"`
 	Handover  *HandoverView `json:"handover,omitempty" required:"false" doc:"The handover of the core's DNS to these servers (GET /easydns/handover has the whole of it)"`
+	Sync      *SyncView     `json:"sync,omitempty" required:"false" doc:"The check after the last change of the core's DNS manifest (this core node, since its API started): EasyDNS took the revision and answers the changed records"`
 }
 
 // HandoverView is the handover in short.
@@ -206,6 +207,7 @@ func (s *Service) Status(ctx context.Context) (*Status, error) {
 	}
 	out.Floating = Floating{Auth: rec.Addresses.Auth, Recursive: rec.Addresses.Recursive}
 	out.StartedAt, out.StartedBy, out.DoneAt = &rec.StartedAt, rec.StartedBy, rec.DoneAt
+	out.Sync = s.syncView()
 	if h := rec.Handover; h.State != "" {
 		out.Handover = &HandoverView{State: h.State, Adopted: h.Adopted, JobID: h.JobID}
 	}

@@ -15,6 +15,7 @@ import {
   ruleInfo,
   scopes,
   sourceState,
+  syncState,
   ueDNSText,
   type DNSZone,
 } from "@/lib/dnspage";
@@ -61,6 +62,7 @@ function SourceCard({ status, revision }: { status?: EasyDNSStatus; revision?: n
         <Stat label="Records" value={src.records ?? 0} />
         <Stat label="Conflicts" value={src.conflicts ?? 0} tone={src.conflicts ? "text-err" : undefined} />
       </div>
+      {status?.sync && <LastChange sync={status.sync} />}
       {(src.held || src.last_error || behind) && (
         <div className="space-y-1 border-t border-line px-4 py-2.5 text-sm">
           {src.held && <p className="text-warn">Held: {src.held_reason || "EasyDNS holds this core's records back."}</p>}
@@ -69,6 +71,34 @@ function SourceCard({ status, revision }: { status?: EasyDNSStatus; revision?: n
         </div>
       )}
     </Card>
+  );
+}
+
+/** The check after the last DNS manifest change (Status.sync). */
+function LastChange({ sync }: { sync: NonNullable<EasyDNSStatus["sync"]> }) {
+  const st = syncState(sync.state);
+  const bad = (sync.checks ?? []).filter((c) => !c.ok);
+  return (
+    <div className="space-y-1 border-t border-line px-4 py-2.5 text-sm">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="label-caps">Last Change</span>
+        <Tip content={st.explain}>
+          <span>
+            <Badge tone={st.tone}>{st.title}</Badge>
+          </span>
+        </Tip>
+        <span className="text-fg-muted">
+          Revision: {sync.revision}
+          {sync.accepted_in !== undefined && <> Taken In: {Math.round(sync.accepted_in)} s</>} Changed Records: {(sync.changed ?? []).length}{" "}
+          Checked: {fmtTime(sync.started_at)}
+        </span>
+      </div>
+      {bad.map((c, i) => (
+        <p key={i} className="text-err">
+          {c.name}: {c.detail}
+        </p>
+      ))}
+    </div>
   );
 }
 

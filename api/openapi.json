@@ -9360,6 +9360,10 @@
             },
             "type": "array"
           },
+          "sync": {
+            "$ref": "#/components/schemas/EasyDNSSyncView",
+            "description": "The check after the last change of the core's DNS manifest (this core node, since its API started): EasyDNS took the revision and answers the changed records"
+          },
           "updated_at": {
             "format": "date-time",
             "type": "string"
@@ -9437,6 +9441,60 @@
         "required": [
           "name",
           "state"
+        ],
+        "type": "object"
+      },
+      "EasyDNSSyncView": {
+        "additionalProperties": false,
+        "properties": {
+          "accepted_in": {
+            "description": "Seconds EasyDNS took to accept the revision",
+            "format": "double",
+            "type": "number"
+          },
+          "changed": {
+            "description": "The records that changed (name and type), at most 16",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "checks": {
+            "description": "EasyDNS took the revision; then each changed record at each name server",
+            "items": {
+              "$ref": "#/components/schemas/EasyDNSCheck"
+            },
+            "type": "array"
+          },
+          "done_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "revision": {
+            "description": "The DNS manifest revision checked",
+            "format": "int64",
+            "type": "integer"
+          },
+          "started_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "state": {
+            "description": "checking: waiting for EasyDNS; ok: EasyDNS took the revision and answers every changed record; failed: see checks",
+            "enum": [
+              "checking",
+              "ok",
+              "failed"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "revision",
+          "state",
+          "changed",
+          "checks",
+          "started_at"
         ],
         "type": "object"
       },
@@ -16994,7 +17052,7 @@
             "type": "string"
           },
           "rule": {
-            "description": "The stable ID of what made the record: nf.address, nf.ran-binding, nf.metrics, mme.gummei, amf.guami, epc.apn, epc.gw-alias, ims.delegation, epdg.name, local.record, zone.ns (the zone's name server and its glue), zone.child (a core zone inside a PLMN parent), ims.zone (a record EasyIMS published), local.override (a local record that answers one of the core's own names with another address)",
+            "description": "The stable ID of what made the record: nf.address, nf.ran-binding, nf.metrics, mme.gummei, amf.guami, epc.apn, epc.gw-alias, ims.delegation, epdg.name, local.record, zone.ns (the zone's name server and its glue), zone.child (a core zone inside a PLMN parent), ims.zone (a record EasyIMS published), local.override (a local record that answers one of the core's own names with another address), nf.hand-edit (a name a hand edit of an NF file needs)",
             "examples": [
               "nf.address"
             ],

@@ -116,6 +116,9 @@ type Deps struct {
 	Cluster func(ctx context.Context) *cluster.Model
 	// Time reports the host clock (optional).
 	Time func(ctx context.Context) TimeStatus
+	// LiveNames are the names hand edits of the NF files need, for the DNS
+	// manifest (optional).
+	LiveNames func(ctx context.Context) []core.LiveName
 	// CoreStatus summarises the core for the heartbeat (optional).
 	CoreStatus func(ctx context.Context) CoreStatus
 	// Now is the clock (tests); default time.Now.
@@ -145,6 +148,12 @@ type Service struct {
 
 	// easydns reports the EasyDNS this core owns (SetEasyDNS).
 	easydns func(ctx context.Context) *EasyDNSInfo
+
+	// dmu guards lastDNS (the DNS manifest built last on this node) and
+	// onDNS (SetOnDNSRevision).
+	dmu     sync.Mutex
+	lastDNS *DNSManifest
+	onDNS   func(ctx context.Context, rev int64, changed []ChangedRecord)
 
 	clmu sync.Mutex // guards d.Cluster (set once the API server is built)
 }

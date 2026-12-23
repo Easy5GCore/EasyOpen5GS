@@ -60,6 +60,13 @@ func NewEasyDNS(d Deps) *easydns.Service {
 		}
 	}
 	svc := easydns.New(ed)
+	d.Link.SetOnDNSRevision(func(ctx context.Context, rev int64, changed []link.ChangedRecord) {
+		names := make([]easydns.LookupName, 0, len(changed))
+		for _, c := range changed {
+			names = append(names, easydns.LookupName{Name: c.Name, Type: c.Type, Data: c.RData})
+		}
+		svc.SyncCheck(ctx, rev, names)
+	})
 	d.Link.SetEasyDNS(func(ctx context.Context) *link.EasyDNSInfo {
 		o := svc.Owned(ctx)
 		if o == nil {

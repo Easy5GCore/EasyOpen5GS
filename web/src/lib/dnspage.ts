@@ -115,6 +115,11 @@ export const recordRules: Record<string, Info> = {
     title: "Local Record",
     explain: "A local DNS record of the core plan (dns.records): a name the core answers itself, such as a carrier's Wi-Fi calling name.",
   },
+  "nf.hand-edit": {
+    title: "Hand Edit",
+    explain:
+      "A name a hand edit of an NF file needs (its Advanced editor, a file apply or an edit over SSH): another name in place of the plan's answers the address the plan's name has, a listener moved to an address takes its name along, an advertised name answers the listener. The files are only read; EasyDNS follows within seconds.",
+  },
   "local.override": {
     title: "Override",
     explain:
@@ -473,4 +478,21 @@ export function bgpRouteText(r: { ok: boolean; next_hops?: string[] | null }): s
   if (!r.ok) return "No Route: the phones' DNS answers would be lost";
   const via = (r.next_hops ?? []).join(", ");
   return via ? `Via BGP: ${via}` : "Via BGP";
+}
+
+// ------------------------------------------------------------- the last change
+
+/** The check after a DNS manifest change (Status.sync.state). */
+export const syncStates: Record<string, { title: string; tone: "ok" | "warn" | "err"; explain: string }> = {
+  checking: { title: "Checking", tone: "warn", explain: "Waiting for EasyDNS to take the new revision, then asking every name server for each changed record." },
+  ok: { title: "In Step", tone: "ok", explain: "EasyDNS took the revision and every name server answers each changed record." },
+  failed: {
+    title: "Not In Step",
+    tone: "err",
+    explain: "EasyDNS did not take the revision in time, or a name server does not answer a changed record as published: see the checks.",
+  },
+};
+
+export function syncState(s: string | undefined) {
+  return syncStates[s ?? ""] ?? { title: s ?? "", tone: "warn" as const, explain: "" };
 }

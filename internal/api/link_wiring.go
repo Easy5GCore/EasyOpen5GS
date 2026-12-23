@@ -115,6 +115,7 @@ func NewLink(d Deps) *link.Service {
 			return out
 		}
 	}
+	ld.LiveNames = d.Core.LiveNames
 	svc := link.New(ld)
 	d.Core.SetIMSOwner(svc.Owner)
 	d.Core.SetOnSave(svc.CoreChanged)

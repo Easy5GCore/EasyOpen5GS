@@ -407,3 +407,108 @@ func withIMSZones(m *DNSManifest, d *IMSDNSDoc) {
 		m.Zones = append(m.Zones, dz)
 	}
 }
+
+// withLiveNames puts the names the hand-edited NF files need into a DNS
+// manifest (rule nf.hand-edit): a generated record of the name takes the
+// file's address, any other name joins the zone that holds it, or a zone of
+// its own (EasyDNS as its name server).
+func withLiveNames(m *DNSManifest, live []core.LiveName) {
+	for _, l := range live {
+		ip, err := netip.ParseAddr(l.Address)
+		if err != nil {
+			continue
+		}
+		typ, scope := "A", "global"
+		if ip.Is6() && !ip.Is4In6() {
+			typ = "AAAA"
+		}
+		if ip.IsLoopback() {
+			scope = "host-local"
+		}
+		fq := l.Name + "."
+		zi := -1
+		for i, z := range m.Zones {
+			if (l.Name == z.Name || strings.HasSuffix(l.Name, "."+z.Name)) && (zi < 0 || len(z.Name) > len(m.Zones[zi].Name)) {
+				zi = i
+			}
+		}
+		if zi < 0 {
+			m.Zones = append(m.Zones, DNSZone{Name: l.Name, Purpose: "local", TTL: 300,
+				SOA: DNSSOA{MName: "ns." + fq, RName: "hostmaster." + fq, Refresh: 3600, Retry: 900, Expire: 604800, Minimum: 300},
+				Records: []DNSRR{
+					{Name: fq, Type: "NS", TTL: 300, RData: "ns." + fq, Rule: "zone.ns", Reason: "The zone's name server: EasyDNS", Scope: "global"},
+					{Name: "ns." + fq, Type: "A", TTL: 300, RData: "127.0.0.1", Rule: "zone.ns", Reason: "Glue of the zone's name server (EasyDNS's authoritative address there)", Scope: "host-local"},
+				}})
+			zi = len(m.Zones) - 1
+		}
+		z := &m.Zones[zi]
+		done := false
+		for k, r := range z.Records {
+			if r.Name == fq && r.Type == typ && r.Rule != "zone.ns" {
+				z.Records[k].RData, z.Records[k].Rule, z.Records[k].Reason, z.Records[k].Scope = ip.String(), "nf.hand-edit", l.Reason, scope
+				done = true
+			}
+		}
+		if !done {
+			z.Records = append(z.Records, DNSRR{Name: fq, Type: typ, TTL: z.TTL, RData: ip.String(), Rule: "nf.hand-edit", Reason: l.Reason, Scope: scope})
+		}
+	}
+}
+
+// ---------------------------------------------------------------- changes
+
+// ChangedRecord is a record a new DNS manifest revision adds or changes.
+type ChangedRecord struct {
+	Name, Type, RData string
+}
+
+// ChangedRecords are the records of cur that prev lacks (added, or with
+// new data), global scope only (EasyDNS answers host-local records to this
+// core alone), each name and type once.
+func ChangedRecords(prev, cur *DNSManifest) []ChangedRecord {
+	if prev == nil || cur == nil {
+		return nil
+	}
+	had := map[string]bool{}
+	for _, z := range prev.Zones {
+		for _, r := range z.Records {
+			had[r.Name+"|"+r.Type+"|"+r.RData] = true
+		}
+	}
+	var out []ChangedRecord
+	seen := map[string]bool{}
+	for _, z := range cur.Zones {
+		for _, r := range z.Records {
+			k := r.Name + "|" + r.Type
+			if had[k+"|"+r.RData] || seen[k] || r.Rule == "zone.ns" || r.Scope == "host-local" {
+				continue
+			}
+			seen[k] = true
+			out = append(out, ChangedRecord{Name: strings.TrimSuffix(r.Name, "."), Type: r.Type, RData: r.RData})
+		}
+	}
+	return out
+}
+
+// SetOnDNSRevision sets what runs when the DNS manifest gets a new revision
+// on this node (in its own goroutine): the check that EasyDNS follows.
+func (s *Service) SetOnDNSRevision(f func(ctx context.Context, rev int64, changed []ChangedRecord)) {
+	s.dmu.Lock()
+	defer s.dmu.Unlock()
+	s.onDNS = f
+}
+
+// dnsRevision records the manifest just built and, when its revision is new
+// on this node, runs the hook with what changed.
+func (s *Service) dnsRevision(m *DNSManifest) {
+	s.dmu.Lock()
+	prev, f := s.lastDNS, s.onDNS
+	cp := *m
+	s.lastDNS = &cp
+	s.dmu.Unlock()
+	if f == nil || prev == nil || prev.Revision == m.Revision {
+		return
+	}
+	ch := ChangedRecords(prev, &cp)
+	go f(context.Background(), cp.Revision, ch)
+}

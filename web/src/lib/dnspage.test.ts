@@ -2,6 +2,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  syncState,
+  syncStates,
   bgpRouteText,
   nodeLabel,
   bindBanner,
@@ -151,4 +153,13 @@ test("BGP words", () => {
   assert.equal(nodeLabel("", "This Core"), "This Core");
   assert.match(bgpRouteText({ ok: false }), /^No Route/);
   assert.equal(bgpRouteText({ ok: true, next_hops: ["198.51.100.1"] }), "Via BGP: 198.51.100.1");
+});
+
+test("the last change's states", () => {
+  for (const k of ["checking", "ok", "failed"]) {
+    assert.ok(syncStates[k].explain.length > 20, k);
+    assert.match(syncStates[k].title, /^[A-Z]/);
+  }
+  assert.equal(syncState("ok").tone, "ok");
+  assert.equal(syncState("failed").tone, "err");
 });

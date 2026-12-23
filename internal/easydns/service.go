@@ -152,6 +152,9 @@ type Deps struct {
 	// BGPWait is how long the adoption's bgp step waits for the sessions
 	// and the routes (default 3 min).
 	BGPWait time.Duration
+	// SyncWait is how long EasyDNS may take to accept a new revision of
+	// the DNS manifest (default SyncWait).
+	SyncWait time.Duration
 	// RouteWait is how long the handover waits for OSPF to withdraw the
 	// core's DNS /32 (default 2 min).
 	RouteWait time.Duration
@@ -169,6 +172,9 @@ type Service struct {
 
 	vmu  sync.Mutex
 	live *Live
+
+	// sync is the last check of a DNS manifest change (SyncCheck).
+	sync syncState
 }
 
 // New returns the service.
@@ -193,6 +199,9 @@ func New(d Deps) *Service {
 	}
 	if d.BGPWait == 0 {
 		d.BGPWait = 3 * time.Minute
+	}
+	if d.SyncWait == 0 {
+		d.SyncWait = SyncWait
 	}
 	if d.RouteWait == 0 {
 		d.RouteWait = 2 * time.Minute

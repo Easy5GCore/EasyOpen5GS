@@ -8945,6 +8945,8 @@ export interface components {
             state: "none" | "running" | "needs_input" | "failed" | "done" | "releasing" | "released";
             /** @description The steps in order: claim, addresses, network, pair and token (pair only), source, dns, verify (release while releasing); state pending, running, done, failed, waiting or skipped */
             steps: components["schemas"]["EasyDNSStepRec"][];
+            /** @description The check after the last change of the core's DNS manifest (this core node, since its API started): EasyDNS took the revision and answers the changed records */
+            sync?: components["schemas"]["EasyDNSSyncView"];
             /** Format: date-time */
             updated_at?: string;
             verify: components["schemas"]["EasyDNSVerifyRec"];
@@ -8965,6 +8967,31 @@ export interface components {
             /** Format: date-time */
             started?: string;
             state: string;
+        };
+        EasyDNSSyncView: {
+            /**
+             * Format: double
+             * @description Seconds EasyDNS took to accept the revision
+             */
+            accepted_in?: number;
+            /** @description The records that changed (name and type), at most 16 */
+            changed: string[];
+            /** @description EasyDNS took the revision; then each changed record at each name server */
+            checks: components["schemas"]["EasyDNSCheck"][];
+            /** Format: date-time */
+            done_at?: string;
+            /**
+             * Format: int64
+             * @description The DNS manifest revision checked
+             */
+            revision: number;
+            /** Format: date-time */
+            started_at: string;
+            /**
+             * @description checking: waiting for EasyDNS; ok: EasyDNS took the revision and answers every changed record; failed: see checks
+             * @enum {string}
+             */
+            state: "checking" | "ok" | "failed";
         };
         EasyDNSUEDNS: {
             after: string[];
@@ -11841,7 +11868,7 @@ export interface components {
              */
             reason: string;
             /**
-             * @description The stable ID of what made the record: nf.address, nf.ran-binding, nf.metrics, mme.gummei, amf.guami, epc.apn, epc.gw-alias, ims.delegation, epdg.name, local.record, zone.ns (the zone's name server and its glue), zone.child (a core zone inside a PLMN parent), ims.zone (a record EasyIMS published), local.override (a local record that answers one of the core's own names with another address)
+             * @description The stable ID of what made the record: nf.address, nf.ran-binding, nf.metrics, mme.gummei, amf.guami, epc.apn, epc.gw-alias, ims.delegation, epdg.name, local.record, zone.ns (the zone's name server and its glue), zone.child (a core zone inside a PLMN parent), ims.zone (a record EasyIMS published), local.override (a local record that answers one of the core's own names with another address), nf.hand-edit (a name a hand edit of an NF file needs)
              * @example nf.address
              */
             rule: string;

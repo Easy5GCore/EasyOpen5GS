@@ -110,6 +110,8 @@ type Provisioner struct {
 	imsOwner func(ctx context.Context) string
 	// onSave runs after the plans are saved (SetOnSave).
 	onSave func()
+	// live caches the names hand edits of the NF files need (LiveNames).
+	live liveNamesCache
 }
 
 // SetOnSave installs what runs after every save of the core's plans (a

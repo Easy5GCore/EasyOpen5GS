@@ -6,6 +6,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/Easy5GCore/EasyOpen5GS/internal/core"
 )
 
 func imsDoc() IMSDNSDoc {
@@ -87,5 +90,61 @@ func TestIMSDNSPublish(t *testing.T) {
 	}
 	if !strings.Contains(strings.Join(again.Notes, " "), "hand it over") {
 		t.Errorf("notes %v", again.Notes)
+	}
+}
+
+// Names a hand edit of an NF file needs reach the DNS manifest, and a new
+// revision tells the hook what changed.
+func TestLiveNamesInDNSManifest(t *testing.T) {
+	r := newRig(t)
+	ctx := context.Background()
+	z := "5gc.mnc001.mcc001.3gppnetwork.org"
+	var live []core.LiveName
+	r.svc.d.LiveNames = func(context.Context) []core.LiveName { return live }
+	type change struct {
+		rev int64
+		ch  []ChangedRecord
+	}
+	got := make(chan change, 4)
+	r.svc.SetOnDNSRevision(func(_ context.Context, rev int64, ch []ChangedRecord) { got <- change{rev, ch} })
+	m1, _, err := r.svc.DNSManifest(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	live = []core.LiveName{
+		{Name: "nrf-a." + z, Address: "203.0.113.10", Reason: "Hand edit of /etc/open5gs/amf.yaml: renamed"},
+		{Name: "amf." + z, Address: "192.0.2.88", Reason: "Hand edit of /etc/open5gs/amf.yaml: moved"},
+		{Name: "portal.example.org", Address: "192.0.2.89", Reason: "Hand edit: advertised"},
+	}
+	m2, _, _ := r.svc.DNSManifest(ctx)
+	if m2.Revision == m1.Revision {
+		t.Fatal("the revision did not move")
+	}
+	recs := map[string]DNSRR{}
+	purpose := map[string]string{}
+	for _, zz := range m2.Zones {
+		for _, rr := range zz.Records {
+			if rr.Rule == "nf.hand-edit" {
+				recs[rr.Name] = rr
+				purpose[rr.Name] = zz.Name
+			}
+		}
+	}
+	if recs["nrf-a."+z+"."].RData != "203.0.113.10" || purpose["nrf-a."+z+"."] != z {
+		t.Errorf("renamed %+v in %s", recs["nrf-a."+z+"."], purpose["nrf-a."+z+"."])
+	}
+	if recs["amf."+z+"."].RData != "192.0.2.88" {
+		t.Errorf("moved %+v", recs["amf."+z+"."])
+	}
+	if purpose["portal.example.org."] != "portal.example.org" {
+		t.Errorf("own zone %v", purpose)
+	}
+	select {
+	case c := <-got:
+		if c.rev != m2.Revision || len(c.ch) != 3 {
+			t.Fatalf("hook %+v", c)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("no hook")
 	}
 }

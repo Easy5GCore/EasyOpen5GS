@@ -169,6 +169,8 @@ export const codes: Record<string, string> = {
   "easydns.already_owned":
     "The EasyDNS node is already owned (or the code was used). Make a new owner code on the node; a node owned by another core must be released there first.",
   "easydns.busy": "Another setup step runs now. Wait for it to finish.",
+  "easydns.sync":
+    "A change of the core's DNS did not reach EasyDNS: it did not take the new revision in time, or a name server does not answer a changed record as published (the Records tab's Last Change lists which).",
   "easydns.bgp":
     "The BGP peering with EasyDNS could not be set: EasyDNS refused its network change, or the core plan with the EasyDNS neighbors failed. Its detail says which; fix it and re-run.",
   "easydns.bgp_down":
