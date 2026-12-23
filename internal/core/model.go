@@ -69,8 +69,15 @@ type CoreDNS struct {
 
 // DNSRecord is one local A record.
 type DNSRecord struct {
-	Name    string `json:"name" doc:"Fully qualified name (lower case, no trailing dot)" example:"wo.example.net"`
-	Address string `json:"address" doc:"IPv4 address the name resolves to" example:"192.0.2.60"`
+	Name string `json:"name" doc:"Fully qualified name (lower case, no trailing dot); SRV and NAPTR names may hold underscore labels (_sip._udp.example.net)" example:"wo.example.net"`
+	Type string `json:"type,omitempty" required:"false" enum:",A,AAAA,CNAME,SRV,NAPTR,TXT,MX,PTR" doc:"The record type; empty: A"`
+	// Address is the A record's IPv4 address, or the AAAA record's IPv6 one.
+	Address string `json:"address" required:"false" doc:"Type A: the IPv4 address the name resolves to; AAAA: the IPv6 address; empty for the other types" example:"192.0.2.60"`
+	Data    string `json:"data,omitempty" required:"false" doc:"The other types' data in zone-file form: CNAME and PTR a name; MX preference and name; SRV priority, weight, port and target; NAPTR order, preference, \"flags\", \"service\", \"regexp\" and replacement; TXT the text. Target names are made absolute" example:"0 0 5060 sip.example.net."`
+	TTL     int    `json:"ttl,omitempty" required:"false" minimum:"0" maximum:"86400" doc:"Seconds; 0: the zone's TTL"`
+	// Override answers one of the core's own names (an A record) with
+	// Address instead of the address the plan gives it.
+	Override bool `json:"override,omitempty" required:"false" doc:"Type A only: the name is one of the core's own and this address replaces the one the plan gives it (the NF still listens on its own)"`
 }
 
 // UPF and SGW-U data-plane backends (Globex5GS upf.performance.backend and

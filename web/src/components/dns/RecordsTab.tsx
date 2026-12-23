@@ -1,7 +1,8 @@
-// The Records tab: every zone and record this core publishes to EasyDNS
-// (GET /link/dns), each record with the rule that made it and the plan
-// field it comes from, and EasyDNS's own view of this core as its source.
-// Read-only: the records follow the core plan's deployments.
+// The Records tab: the zone editor (your own records and overrides, in the
+// core draft: Save, Review & deploy), then every zone and record this core
+// publishes to EasyDNS (GET /link/dns), each record with the rule that made
+// it and the plan field it comes from, and EasyDNS's own view of this core
+// as its source. Generated records are read-only: they follow the plan.
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronDown, ChevronRight, FileText } from "lucide-react";
@@ -17,8 +18,12 @@ import {
   ueDNSText,
   type DNSZone,
 } from "@/lib/dnspage";
+import type { Schemas } from "@/lib/api";
+
+type DNSManifest = Schemas["LinkDNSManifest"];
 import { fmtTime } from "@/lib/utils";
 import { Badge, Card, CardHeader, Empty, ErrorBox, Input, Spinner, Table, Td, Th, Tip } from "@/components/ui";
+import { ZoneEditor } from "@/components/dns/ZoneEditor";
 
 function Stat({ label, value, tone }: { label: string; value: React.ReactNode; tone?: string }) {
   return (
@@ -161,6 +166,7 @@ function ZoneCard({ zone, filter }: { zone: DNSZone; filter: string }) {
 
 export function RecordsTab({ status }: { status?: EasyDNSStatus }) {
   const [filter, setFilter] = useState("");
+  const [editStep, setEditStep] = useState<string>("edit");
   const q = useQuery({
     queryKey: ["link-dns"],
     queryFn: () => unwrap(api.GET("/link/dns", { params: { query: {} } })),
@@ -170,16 +176,36 @@ export function RecordsTab({ status }: { status?: EasyDNSStatus }) {
   const zones = useMemo(() => m?.zones ?? [], [m]);
   if (q.isLoading) return <Spinner />;
   if (q.error) return <ErrorBox error={q.error} />;
+  const editing = editStep === "edit";
   return (
     <div className="space-y-4">
-      <SourceCard status={status} revision={m?.revision} />
+      {editing && <SourceCard status={status} revision={m?.revision} />}
+      <ZoneEditor onStep={setEditStep} />
+      {editing && <PublishedRecords m={m} zones={zones} filter={filter} setFilter={setFilter} />}
+    </div>
+  );
+}
+
+function PublishedRecords({
+  m,
+  zones,
+  filter,
+  setFilter,
+}: {
+  m?: DNSManifest;
+  zones: DNSZone[];
+  filter: string;
+  setFilter: (v: string) => void;
+}) {
+  return (
+    <>
       <Card>
         <CardHeader
           title="Published Records"
           description={
             <>
-              Every zone and record this core publishes to EasyDNS, from the plan in force. Read-only: change the core plan (Network, Data
-              Networks, IMS & Voice) and the records follow its next deployment.
+              Every zone and record this core publishes to EasyDNS, from the plan in force: the generated ones are read-only (change the core
+              plan, Network, Data Networks, IMS & Voice, and they follow its next deployment); yours are edited above.
               {m?.generated_at && !m.generated_at.startsWith("0001") && <> Generated: {fmtTime(m.generated_at)}.</>}
             </>
           }
@@ -237,6 +263,6 @@ export function RecordsTab({ status }: { status?: EasyDNSStatus }) {
           </Table>
         </Card>
       )}
-    </div>
+    </>
   );
 }

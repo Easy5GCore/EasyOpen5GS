@@ -275,6 +275,11 @@ func Normalize(s *Site) {
 		r := &s.DNS.Records[i]
 		r.Name = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(r.Name), "."))
 		r.Address = strings.TrimSpace(r.Address)
+		r.Type = strings.ToUpper(strings.TrimSpace(r.Type))
+		if r.Type == "A" {
+			r.Type = ""
+		}
+		r.Data = strings.Join(strings.Fields(r.Data), " ")
 	}
 	if s.DNS.Records == nil {
 		s.DNS.Records = []DNSRecord{}

@@ -6733,15 +6733,32 @@ export interface components {
         };
         CoreDNSRecord: {
             /**
-             * @description IPv4 address the name resolves to
+             * @description Type A: the IPv4 address the name resolves to; AAAA: the IPv6 address; empty for the other types
              * @example 192.0.2.60
              */
-            address: string;
+            address?: string;
             /**
-             * @description Fully qualified name (lower case, no trailing dot)
+             * @description The other types' data in zone-file form: CNAME and PTR a name; MX preference and name; SRV priority, weight, port and target; NAPTR order, preference, "flags", "service", "regexp" and replacement; TXT the text. Target names are made absolute
+             * @example 0 0 5060 sip.example.net.
+             */
+            data?: string;
+            /**
+             * @description Fully qualified name (lower case, no trailing dot); SRV and NAPTR names may hold underscore labels (_sip._udp.example.net)
              * @example wo.example.net
              */
             name: string;
+            /** @description Type A only: the name is one of the core's own and this address replaces the one the plan gives it (the NF still listens on its own) */
+            override?: boolean;
+            /**
+             * Format: int64
+             * @description Seconds; 0: the zone's TTL
+             */
+            ttl?: number;
+            /**
+             * @description The record type; empty: A
+             * @enum {string}
+             */
+            type?: "" | "A" | "AAAA" | "CNAME" | "SRV" | "NAPTR" | "TXT" | "MX" | "PTR";
         };
         CoreDataPlaneIfs: {
             /** @description Where the gNodeBs' user plane (N3, to the UPF) arrives; empty without 5G */
@@ -11749,7 +11766,7 @@ export interface components {
              */
             reason: string;
             /**
-             * @description The stable ID of what made the record: nf.address, nf.ran-binding, nf.metrics, mme.gummei, amf.guami, epc.apn, epc.gw-alias, ims.delegation, epdg.name, local.record, zone.ns (the zone's name server and its glue), zone.child (a core zone inside a PLMN parent), ims.zone (a record EasyIMS published)
+             * @description The stable ID of what made the record: nf.address, nf.ran-binding, nf.metrics, mme.gummei, amf.guami, epc.apn, epc.gw-alias, ims.delegation, epdg.name, local.record, zone.ns (the zone's name server and its glue), zone.child (a core zone inside a PLMN parent), ims.zone (a record EasyIMS published), local.override (a local record that answers one of the core's own names with another address)
              * @example nf.address
              */
             rule: string;

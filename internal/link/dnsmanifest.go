@@ -100,7 +100,7 @@ type DNSRR struct {
 	Type   string `json:"type" enum:"A,AAAA,NS,CNAME,SRV,NAPTR,TXT,MX,PTR" example:"A"`
 	TTL    int    `json:"ttl" example:"300"`
 	RData  string `json:"rdata" example:"203.0.113.8" doc:"Presentation form; names are absolute (trailing dot)"`
-	Rule   string `json:"rule" example:"nf.address" doc:"The stable ID of what made the record: nf.address, nf.ran-binding, nf.metrics, mme.gummei, amf.guami, epc.apn, epc.gw-alias, ims.delegation, epdg.name, local.record, zone.ns (the zone's name server and its glue), zone.child (a core zone inside a PLMN parent), ims.zone (a record EasyIMS published)"`
+	Rule   string `json:"rule" example:"nf.address" doc:"The stable ID of what made the record: nf.address, nf.ran-binding, nf.metrics, mme.gummei, amf.guami, epc.apn, epc.gw-alias, ims.delegation, epdg.name, local.record, zone.ns (the zone's name server and its glue), zone.child (a core zone inside a PLMN parent), ims.zone (a record EasyIMS published), local.override (a local record that answers one of the core's own names with another address)"`
 	Reason string `json:"reason" example:"AMF address (network.l3.nf_addresses.amf)" doc:"Why, in words, with the plan field it comes from"`
 	Scope  string `json:"scope" enum:"global,host-local" example:"global" doc:"host-local: the address is a loopback (127.0.0.0/8, ::1), meaningful only on this core: answer it only to client_addresses"`
 }
@@ -207,7 +207,11 @@ func BuildDNSManifest(in DNSManifestInput) DNSManifest {
 			if ip, err := netip.ParseAddr(r.RData); err == nil && r.Type == "A" && ip.IsLoopback() {
 				scope = "host-local"
 			}
-			dz.Records = append(dz.Records, DNSRR{Name: r.Name, Type: r.Type, TTL: z.TTL, RData: r.RData, Rule: r.Rule, Reason: r.Reason, Scope: scope})
+			ttl := z.TTL
+			if r.TTL > 0 {
+				ttl = r.TTL
+			}
+			dz.Records = append(dz.Records, DNSRR{Name: r.Name, Type: r.Type, TTL: ttl, RData: r.RData, Rule: r.Rule, Reason: r.Reason, Scope: scope})
 		}
 		m.Zones = append(m.Zones, dz)
 	}

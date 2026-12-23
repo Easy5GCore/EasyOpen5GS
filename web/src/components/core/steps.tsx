@@ -1476,11 +1476,18 @@ function CoreDnsCard({ site, set, problems }: Pick<StepProps, "site" | "set" | "
         <div>
           <div className="mb-1 text-sm font-medium">Local DNS records</div>
           <p className="mb-2 text-xs text-fg-subtle">
-            Names BIND answers itself (A records), such as a carrier's Wi-Fi calling name that must point at the ePDG. A name inside one
-            of the core's zones joins it; any other name gets a small zone of its own.
+            Names the core's DNS answers itself (A records), such as a carrier's Wi-Fi calling name that must point at the ePDG. A name
+            inside one of the core's zones joins it; any other name gets a small zone of its own. Other types (AAAA, CNAME, SRV, NAPTR,
+            TXT, MX, PTR) and overrides of the core's own names are on the DNS page's Records tab.
           </p>
+          {records.some((r) => (r.type && r.type !== "A") || r.override) && (
+            <p className="mb-2 text-xs text-fg-muted">
+              Also In The Plan: {records.filter((r) => (r.type && r.type !== "A") || r.override).length} record(s) edited on the DNS page.
+            </p>
+          )}
           <div className="space-y-2">
             {records.map((r, i) => {
+              if ((r.type && r.type !== "A") || r.override) return null;
               const e = err(`dns.records[${i}].name`) ?? err(`dns.records[${i}].address`);
               return (
                 <div key={i}>

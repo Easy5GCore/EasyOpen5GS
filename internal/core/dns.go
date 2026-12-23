@@ -113,6 +113,9 @@ func AutoDNSClients(s Site) []string {
 func localRecords(s Site) []DNSRecord {
 	var out []DNSRecord
 	add := func(r DNSRecord) {
+		if RecordType(r) != "A" || r.Override {
+			return
+		}
 		a, ok := parseV4(r.Address)
 		if !ok || !ValidDNSName(r.Name) || slices.ContainsFunc(out, func(o DNSRecord) bool { return o.Name == r.Name }) {
 			return
@@ -129,16 +132,24 @@ func localRecords(s Site) []DNSRecord {
 }
 
 // localZone is the zone holding a local record: the most specific core
-// zone that contains the name, else a zone of the record's own name.
+// zone that contains the name, else a zone of its own: the shortest name of
+// a local record above it (or its own), so the records under one name
+// share a zone.
 func localZone(s Site, name string) string {
 	zone := ""
 	for _, z := range zones(s) {
-		if strings.HasSuffix(name, "."+z) && len(z) > len(zone) {
+		if (name == z || strings.HasSuffix(name, "."+z)) && len(z) > len(zone) {
 			zone = z
 		}
 	}
-	if zone == "" {
-		return name
+	if zone != "" {
+		return zone
+	}
+	zone = name
+	for _, r := range s.DNS.Records {
+		if strings.HasSuffix(name, "."+r.Name) && len(r.Name) < len(zone) && (ValidDNSName(r.Name) || ValidOwnerName(r.Name)) {
+			zone = r.Name
+		}
 	}
 	return zone
 }
@@ -148,6 +159,11 @@ func ownZones(s Site) []string {
 	var out []string
 	for _, r := range localRecords(s) {
 		if z := localZone(s, r.Name); z == r.Name && !slices.Contains(out, z) {
+			out = append(out, z)
+		}
+	}
+	for _, r := range typedRecords(s) {
+		if z := localZone(s, r.Name); z == r.Name && !slices.Contains(out, z) && !slices.Contains(zones(s), z) {
 			out = append(out, z)
 		}
 	}
@@ -182,30 +198,15 @@ func validateDNS(p *problems, s Site) {
 	if len(s.DNS.Clients) > 0 && DNSAddress(s) == "" {
 		p.err("dns.clients", "BIND has no address to answer on: give the core an IMS-facing address (network.l2.ims_facing) with the EasyIMS settings on, or use L3 mode.")
 	}
-	core := map[string]bool{}
+	own := map[string]string{}
 	for _, r := range coreNames(s, newAddrMap(s)) {
-		core[r.Name] = true
+		if own[r.Name] == "" {
+			own[r.Name] = r.Address
+		}
 	}
+	zoneNames := map[string]bool{}
 	for _, z := range zones(s) {
-		core[z] = true
+		zoneNames[z] = true
 	}
-	seen := map[string]bool{}
-	if imsOn(s) && s.IMS.EPDG != "" {
-		seen[EPDGName(s)] = true
-	}
-	for k, r := range s.DNS.Records {
-		f := fmt.Sprintf("dns.records[%d]", k)
-		switch {
-		case !ValidDNSName(r.Name):
-			p.err(f+".name", "%q is not a valid DNS name: labels of a-z, 0-9 and hyphens (63 characters each, 253 in all) and at least one dot.", r.Name)
-		case core[r.Name]:
-			p.err(f+".name", "%s is one of the core's own names.", r.Name)
-		case seen[r.Name]:
-			p.err(f+".name", "%s is listed twice.", r.Name)
-		}
-		seen[r.Name] = true
-		if a, ok := parseV4(r.Address); !ok || badHost(a) != "" {
-			p.err(f+".address", "The address %q is not a usable IPv4 address.", r.Address)
-		}
-	}
+	validateRecords(p, s, own, zoneNames)
 }

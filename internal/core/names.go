@@ -144,6 +144,9 @@ type NameRecord struct {
 	// "alias" (TS 23.003 node and pool names, APN names).
 	NF   string `json:"nf"`
 	Role string `json:"role,omitempty"`
+	// Overridden: a local record (dns.records, override) gives the name
+	// this address instead of the plan's.
+	Overridden bool `json:"overridden,omitempty"`
 }
 
 // Names lists every name the BIND zones hold, zone by zone, in canonical
@@ -158,6 +161,13 @@ func Names(s Site) []NameRecord {
 // plan's DNS records).
 func names(s Site, m addrMap) []NameRecord {
 	out := coreNames(s, m)
+	if ov := overrides(s); len(ov) > 0 {
+		for i := range out {
+			if a, ok := ov[out[i].Name]; ok {
+				out[i].Address, out[i].Overridden = a, true
+			}
+		}
+	}
 	for _, r := range localNames(s) {
 		if !slices.ContainsFunc(out, func(o NameRecord) bool { return o.Name == r.Name }) {
 			out = append(out, r)
@@ -279,7 +289,10 @@ const serialMarker = "; serial"
 
 func renderZone(s Site, zone string, recs []NameRecord) string {
 	var b strings.Builder
-	rr := func(owner, typ, data string) {
+	rr := func(owner string, ttl int, typ, data string) {
+		if ttl > 0 {
+			owner = fmt.Sprintf("%s %d", owner, ttl)
+		}
 		fmt.Fprintf(&b, "%-40s IN %-5s %s\n", owner, typ, data)
 	}
 	what := "5G core (TS 23.003 §28.3.2)"
@@ -303,7 +316,7 @@ func renderZone(s Site, zone string, recs []NameRecord) string {
 	// The records come from zoneRRs (zonerecords.go), which the DNS
 	// manifest reads too.
 	for i, r := range zoneRRs(s, zone, recs) {
-		rr(r.Owner, r.Type, r.Data)
+		rr(r.Owner, r.TTL, r.Type, r.Data)
 		if i == 1 {
 			// A blank line after the name server and its glue.
 			b.WriteString("\n")

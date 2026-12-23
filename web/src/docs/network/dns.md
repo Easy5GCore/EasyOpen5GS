@@ -3,7 +3,7 @@ title: DNS
 summary: The DNS page: the EasyDNS servers this core owns and their link, every record the core publishes to them and why, their network (OSPF, announced addresses) changed from the core, lookups at ns1, ns2 and the floating addresses, the handover that makes EasyDNS the only authoritative DNS, and this core's own BIND (a forward-only cache after the handover).
 order: 7
 routes: [/dns]
-tags: [DNS, EasyDNS, BGP, eBGP, UE pools, multihop, BFD, dns.bgp, BIND, named, forward-only cache, dns.mode, Take DNS Back, ns1, ns2, records, zones, DNS manifest, dns-link, owner code, lookup, dig, OSPF, transit, floating address, handover, resolver, UE DNS]
+tags: [DNS, EasyDNS, zone editor, override, SRV, NAPTR, CNAME, TXT, AAAA, BGP, eBGP, UE pools, multihop, BFD, dns.bgp, BIND, named, forward-only cache, dns.mode, Take DNS Back, ns1, ns2, records, zones, DNS manifest, dns-link, owner code, lookup, dig, OSPF, transit, floating address, handover, resolver, UE DNS]
 ---
 
 The **DNS** page holds everything about this core's DNS. Once the core owns EasyDNS servers, EasyDNS's own UI leaves their network and records to this page: EasyDNS shows "Managed by EasyOpen5GS" and points here.
@@ -27,6 +27,21 @@ The EasyDNS servers this core owns and the EasyDNS link (see [Pairing with EasyD
 
 ### Records
 
+**Your Records** is the zone editor: records of your own in the core plan (`dns.records`), next to the generated ones. Each has a **Name** (absolute, without the trailing dot; SRV and NAPTR names may start with underscore labels such as `_sip._udp`), a **Type** and its **Value**, and an optional **TTL** (empty: the zone's):
+
+| Type | Value |
+| --- | --- |
+| A | An IPv4 address. With **Override** ticked, the name is one of the core's own (amf, nrf...) and this address answers it instead of the generated one: every NF and phone that reaches it by name follows, while the NF itself still listens on its own address. |
+| AAAA | An IPv6 address. |
+| CNAME | Another name (a CNAME's name holds no other record, so never one of the core's own names). |
+| SRV | Priority, weight, port and target: `0 0 5060 sip.example.net.` |
+| NAPTR | Order, preference, `"flags"`, `"service"`, `"regexp"` and the replacement: `10 50 "s" "SIP+D2U" "" _sip._udp.example.net.` |
+| TXT | Text, quoted when it is not already. |
+| MX | Preference and mail server: `10 mail.example.net.` |
+| PTR | A name, in a reverse zone. |
+
+A name inside one of the core's zones joins it; any other name gets a zone of its own, shared by the records under the shortest such name. Target names are made absolute. **Table** lists them with any problem the draft has; **Advanced** shows them as zone-file lines (`name [ttl] [IN] type value`, `; override` after an override) in the code editor, taken back as you type once every line reads (a line that does not is named and nothing is taken until it does). **Save** stores the draft; **Review & deploy** is the same review and deployment as Core setup, after which EasyDNS gets the new revision (and, in DNS mode local, this core's BIND serves them). **History** at the top right lists the core plan's versions. Generated records are not in the editor: they follow the core plan.
+
 Every zone the core publishes, its purpose and its records grouped by rule. Open a zone to see each record's name, type, TTL and data, **Generated From** (the rule and the plan field) and its **Scope**:
 
 | Scope | Meaning |
@@ -34,7 +49,7 @@ Every zone the core publishes, its purpose and its records grouped by rule. Open
 | Global | Answered to every client EasyDNS serves. |
 | Host Local | A loopback address that means something on this core only: EasyDNS answers it only to this core's own addresses. |
 
-The **Source Link** card shows EasyDNS's own view of this core: its state, the revision it accepted against the one published, its zone and record counts, conflicts, and a hold with its reason. The tab is read-only: change the core plan and the records follow its next deployment.
+The **Source Link** card shows EasyDNS's own view of this core: its state, the revision it accepted against the one published, its zone and record counts, conflicts, and a hold with its reason. The generated records are read-only: change the core plan and they follow its next deployment.
 
 ### Network
 

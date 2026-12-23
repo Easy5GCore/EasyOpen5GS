@@ -115,6 +115,11 @@ export const recordRules: Record<string, Info> = {
     title: "Local Record",
     explain: "A local DNS record of the core plan (dns.records): a name the core answers itself, such as a carrier's Wi-Fi calling name.",
   },
+  "local.override": {
+    title: "Override",
+    explain:
+      "A local record (dns.records, Override ticked) that answers one of the core's own names with another address: every NF and phone that reaches the name follows it, while the NF itself still listens on its own address.",
+  },
   "zone.ns": {
     title: "Zone Name Server",
     explain: "The zone's own name server record and its glue. EasyDNS replaces the core's loopback glue with its own authoritative address.",

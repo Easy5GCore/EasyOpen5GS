@@ -48,6 +48,8 @@ type ZoneRR struct {
 	// epc.gw-alias, ims.delegation, epdg.name, local.record, zone.ns,
 	// zone.child); Reason says it in words with the plan field.
 	Rule, Reason string
+	// TTL is the record's own TTL (0: the zone's).
+	TTL int
 }
 
 // Zone is one zone BIND serves for a plan.
@@ -155,7 +157,21 @@ func zoneRRs(s Site, zone string, recs []NameRecord) []ZoneRR {
 			owner = "@"
 		}
 		rule, reason := nameRule(s, r)
+		if r.Overridden {
+			rule, reason = "local.override", "Override (dns.records) of: "+reason
+		}
 		add(owner, "A", r.Address, rule, reason)
+	}
+	for _, r := range typedRecords(s) {
+		if localZone(s, r.Name) != zone {
+			continue
+		}
+		owner := strings.TrimSuffix(r.Name, "."+zone)
+		if r.Name == zone {
+			owner = "@"
+		}
+		out = append(out, ZoneRR{Owner: owner, Type: r.Type, Data: r.Data, Name: abs(owner), RData: r.Data, Rule: "local.record",
+			Reason: "Local record (dns.records)", TTL: r.TTL})
 	}
 	return out
 }
