@@ -156,6 +156,7 @@ func (s *Server) localOnlyCluster(ctx context.Context, why string) *cluster.Mode
 		p.State, p.Reason = "unknown", why
 		m.Pairs = append(m.Pairs, p)
 	}
+	m.NormalizeBGP()
 	return m
 }
 

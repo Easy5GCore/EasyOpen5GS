@@ -1,5 +1,5 @@
 import { useId, type ReactNode } from "react";
-import { clusterView, type ClusterHere, type ClusterLineView, type ClusterLinkView, type ClusterModel, type ClusterNodeView, type ClusterPairView, type ClusterTone } from "@/lib/cluster";
+import { CLUSTER_KINDS, clusterView, type ClusterChipView, type ClusterHere, type ClusterKind, type ClusterLineView, type ClusterLinkView, type ClusterModel, type ClusterNodeView, type ClusterPairView, type ClusterTone } from "@/lib/cluster";
 
 /*
  * The EasyCore cluster as one living picture, the same on every product's
@@ -35,10 +35,15 @@ const DROP_DX = 24;
 const RY = 14;
 const RH = 78;
 const BUS = RY + RH + 40;
-const CY = BUS + 100;
+const CY = BUS + 124;
 const ROW = 19;
 const GAP = 92;
 const LEVEL = 66;
+/** A BGP bundle's band below the columns: its card with the session chips, two to a row. */
+const BGP_LEVEL = 134;
+const CHIP_W = 136;
+const CHIP_H = 28;
+const CHIP_GAP = 6;
 
 const colX = (i: number) => M + i * (COLW + CG);
 const cardX = (i: number) => colX(i) + CARD_DX;
@@ -63,11 +68,6 @@ const VIOLET = { c: "var(--color-violet)", s: "var(--color-violet-soft)" };
 /** toneColor: the node and link tones, with standby in the accent blue. */
 function toneColor(t: ClusterTone | "standby"): { c: string; s: string } {
   return t === "standby" ? { c: BLUE, s: BFILL } : tok[t];
-}
-
-/** roleColor: active green, standby blue, moving amber, fault red, unknown grey. */
-function roleColor(role: string): string {
-  return role === "active" || role === "single" ? tok.ok.c : role === "standby" ? BLUE : role === "fault" ? tok.err.c : role === "promoting" || role === "demoting" ? tok.warn.c : tok.neutral.c;
 }
 
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, Math.max(1, n - 1))}…` : s);
@@ -265,14 +265,14 @@ function Flow({ d, color }: { d: string; color: string }) {
   );
 }
 
-/** BgpPath draws a BGP wire: orange with a stripe in its core node's role colour; live (the active nodes' session) glows and its stripe flows. */
-function BgpPath({ d, up, stripe, tone, live }: { d: string; up: boolean; stripe: string; tone: ClusterTone; live: boolean }) {
-  if (!up) return <path d={d} fill="none" stroke={tok[tone].c} strokeWidth={2.5} strokeDasharray="6 4" strokeLinejoin="round" />;
+/** BgpPath draws a BGP bundle: orange while a session is Established, glowing with the data path's flow while the active nodes' session is. */
+function BgpPath({ d, up, tone, live, dashed }: { d: string; up: boolean; tone: ClusterTone; live: boolean; dashed: boolean }) {
+  if (!up) return <path d={d} fill="none" stroke={tok[tone].c} strokeWidth={2.5} strokeDasharray={dashed ? "6 4" : undefined} strokeLinejoin="round" />;
   return (
     <g>
-      {live && <path d={d} fill="none" stroke={stripe} strokeOpacity={0.22} strokeWidth={10} strokeLinejoin="round" />}
-      <path d={d} fill="none" stroke={ORANGE} strokeWidth={2.5} strokeLinejoin="round" />
-      <path d={d} fill="none" stroke={stripe} strokeWidth={2.5} strokeDasharray="9 9" strokeLinejoin="round" className={live ? "ha-flow" : undefined} />
+      {live && <path d={d} fill="none" stroke={ORANGE} strokeOpacity={0.22} strokeWidth={11} strokeLinejoin="round" />}
+      <path d={d} fill="none" stroke={ORANGE} strokeWidth={3.5} strokeLinejoin="round" />
+      {live && <path d={d} fill="none" stroke={tok.ok.c} strokeWidth={2} strokeDasharray="9 9" strokeLinejoin="round" className="ha-flow" />}
     </g>
   );
 }
@@ -436,8 +436,11 @@ function PairHead({ p, i }: { p: ClusterPairView; i: number }) {
   const st = tok[p.stateTone];
   const room = right - x;
   const reasonTone = p.state === "down" ? tok.err.c : p.state === "degraded" ? tok.warn.c : MUTE;
+  // The note on one line when it fits, else split after its first comma.
+  const cut = p.note.indexOf(", ");
+  const notes = !p.note ? [] : textW(p.note, 11) <= room || cut < 0 ? [p.note] : [p.note.slice(0, cut + 1), p.note.slice(cut + 2)];
   return (
-    <g role="group" aria-label={`${p.title}: ${p.stateWord}${p.reason ? `: ${p.reason}` : ""}`}>
+    <g role="group" aria-label={`${p.title}: ${p.stateWord}${p.note ? `. ${p.note}` : ""}${p.reason ? `: ${p.reason}` : ""}`}>
       <title>{`${p.title} (${p.product}${p.name ? ` ${p.name}` : ""}): ${p.stateWord}${p.reason ? `: ${p.reason}` : ""}. ${p.source}`}</title>
       <T x={x} y={BUS + 34} weight={700} size={15}>
         {p.title}
@@ -449,8 +452,13 @@ function PairHead({ p, i }: { p: ClusterPairView; i: number }) {
       <T x={x} y={BUS + 70} fill={MUTE} size={11}>
         {clip(p.source, Math.floor(room / (11 * 0.54)))}
       </T>
+      {notes.map((t, k) => (
+        <T key={t} x={x} y={BUS + 86 + k * 14} fill={MUTE} size={11}>
+          {clip(t, Math.floor(room / (11 * 0.54)))}
+        </T>
+      ))}
       {p.reason && (
-        <T x={x} y={BUS + 86} fill={reasonTone} size={11} weight={600}>
+        <T x={x} y={BUS + 86 + notes.length * 14} fill={reasonTone} size={11} weight={600}>
           {clip(p.reason, Math.floor(room / (11 * 0.56)))}
         </T>
       )}
@@ -458,54 +466,117 @@ function PairHead({ p, i }: { p: ClusterPairView; i: number }) {
   );
 }
 
-/** The x where each of the core's links leaves the bottom of its column, and where it enters its pair's. */
-const EXIT = { dns: cardX(0) + 44, epdg: cardX(0) + 110, bgp: cardX(0) + 180 };
-const ENTRY = { ims: cardX(1) + CW / 2, epdg: cardX(2) + CW / 2, dns: cardX(3) + CW / 2 };
-/** Each link's depth below the columns: the nearest pair runs shallowest, so the deeper ones pass under it. */
-const DEPTH = { bgp: 1, epdg: 2, dns: 3 };
+/** A link's band below the columns: a BGP bundle's holds its chips. */
+const bandOf = (l: ClusterLinkView) => (l.bgp ? BGP_LEVEL : LEVEL);
+
+/** LinkGeo is where a link runs: out of the core column's bottom at xs, along y, into its pair's column at xe. */
+interface LinkGeo {
+  l: ClusterLinkView;
+  xs: number;
+  xe: number;
+  y: number;
+  /** The top of its band: its card sits between it and the wire. */
+  top: number;
+}
+
+/**
+ * linkGeometry nests the links below the columns so none crosses another:
+ * the first runs shallowest, leaves the core's column furthest right and
+ * enters its pair's column furthest left; each later one runs deeper,
+ * leaves further left and enters further right (several into one column
+ * spread out leftwards from its right edge, the deeper one outermost).
+ */
+function linkGeometry(links: ClusterLinkView[], yBot: number): LinkGeo[] {
+  const col = (k: ClusterKind) => CLUSTER_KINDS.indexOf(k);
+  let y = yBot;
+  return links.map((l, i) => {
+    const top = y;
+    y += bandOf(l);
+    const into = links.filter((x) => x.to === l.to);
+    const idx = into.indexOf(l);
+    const xs = cardX(0) + CW - 62 - i * Math.min(52, (CW - 92) / Math.max(1, links.length - 1));
+    const xe = cardX(col(l.to)) + CW - 40 - (into.length - 1 - idx) * 70;
+    return { l, xs, xe, y, top };
+  });
+}
+
+/** bgpCardSize is a BGP bundle card's width and height: the title, the summary and the chips two to a row. */
+function bgpCardSize(l: ClusterLinkView): { w: number; h: number } {
+  const rows = Math.ceil(l.chips.length / 2);
+  const cols = Math.min(2, l.chips.length);
+  const w = Math.max(labelW(l.title, l.lines), cols * CHIP_W + (cols - 1) * CHIP_GAP + 18);
+  return { w, h: labelH(l.lines) + (rows ? rows * (CHIP_H + CHIP_GAP) + 2 : 0) };
+}
+
+/** Chip is one BGP session: who to whom, Up (green) or Down (red), its uptime and the prefixes the core sends. */
+function Chip({ c, x, y }: { c: ClusterChipView; x: number; y: number }) {
+  const t = tok[c.tone];
+  return (
+    <g>
+      <title>{c.tip}</title>
+      <rect x={x} y={y} width={CHIP_W} height={CHIP_H} rx={6} fill={c.tone === "neutral" ? PANEL : t.s} stroke={t.c} strokeDasharray={c.dashed ? "3 2" : undefined} />
+      <T x={x + 8} y={y + 12} fill={c.tone === "neutral" ? MUTE : INK} size={9.5} weight={700}>
+        {c.title}
+      </T>
+      <T x={x + 8} y={y + 23} fill={t.c} size={9.5} weight={600}>
+        {clip(c.detail, Math.floor((CHIP_W - 14) / (9.5 * 0.56)))}
+      </T>
+    </g>
+  );
+}
+
+/** BgpCard is a BGP bundle's label: the title, how many sessions are Established and a chip per session. */
+function BgpCard({ l, x, y }: { l: ClusterLinkView; x: number; y: number }) {
+  const { w, h } = bgpCardSize(l);
+  const color = l.up ? ORANGE : tok[l.tone].c;
+  const y0 = y + labelH(l.lines) - 2;
+  return (
+    <g>
+      <rect x={x} y={y} width={w} height={h} rx={5} fill={PG} stroke={color} strokeDasharray={l.dashed ? "4 3" : undefined} />
+      <T x={x + 9} y={y + 14} fill={color} size={10.5} weight={700}>
+        {l.title}
+      </T>
+      {l.lines.map((t, i) => (
+        <T key={t} x={x + 9} y={y + 28 + i * 13} fill={MUTE} size={10}>
+          {t}
+        </T>
+      ))}
+      {l.chips.map((c, i) => (
+        <Chip key={c.key} c={c} x={x + 9 + (i % 2) * (CHIP_W + CHIP_GAP)} y={y0 + Math.floor(i / 2) * (CHIP_H + CHIP_GAP)} />
+      ))}
+    </g>
+  );
+}
 
 /** LinkWire is one of the core's links to another pair: down from the core's column, along its depth, up into the other pair's. */
-function LinkWire({ l, yBot }: { l: ClusterLinkView; yBot: number }) {
-  const key = l.key;
-  const xs = EXIT[key];
-  const xe = ENTRY[l.to as "ims" | "epdg" | "dns"];
-  const ly = yBot + DEPTH[key] * LEVEL;
+function LinkWire({ g, yBot }: { g: LinkGeo; yBot: number }) {
+  const { l, xs, xe, y: ly } = g;
   const c = tok[l.tone].c;
-  const lw = labelW(l.title, l.lines);
-  const lh = labelH(l.lines);
-  // The label sits above its own wire, between its two ends, clear of the other wires' drops.
-  const lx = Math.min(Math.max((xs + xe) / 2 - lw / 2, xs + 14), xe - 14 - lw);
-  const label = <LabelCard x={lx} y={ly - 9 - lh} title={l.title} lines={l.lines} color={l.key === "bgp" && l.up ? ORANGE : c} dashed={l.dashed} />;
-  if (key === "bgp") {
-    // Two wires, one per core node (each carries that node's sessions to both EasyIMS nodes), nested so they never cross.
+  const size = l.bgp ? bgpCardSize(l) : { w: labelW(l.title, l.lines), h: labelH(l.lines) };
+  // The card sits above its own wire, between its two ends, clear of the deeper wires' drops.
+  const lx = Math.min(Math.max((xs + xe) / 2 - size.w / 2, xs + 14), xe - 14 - size.w);
+  const cy = ly - 9 - size.h;
+  const path = `M${xs} ${yBot} V${ly} H${xe} V${yBot}`;
+  if (l.bgp) {
+    const end = l.up ? ORANGE : c;
     return (
-      <g role="group" aria-label={`${l.title}: ${l.lines.join(", ")}`}>
+      <g role="group" aria-label={`${l.title}: ${l.lines.join(", ")}${l.chips.length ? `: ${l.chips.map((x) => `${x.title} ${x.detail}`).join(", ")}` : ""}`}>
         <title>{`${l.title}: ${l.lines.join("; ")}`}</title>
-        {l.bundles.map((b, i) => {
-          const d = l.bundles.length < 2 ? 0 : i === 0 ? 5 : -5;
-          const path = `M${xs - d} ${yBot} V${ly + d} H${xe + d} V${yBot}`;
-          return (
-            <g key={b.node}>
-              <title>{`BGP From Core ${b.node.toUpperCase()} (${b.role || "unknown"}): ${b.live ? "Live" : b.up ? "Up" : "Not Known"}`}</title>
-              <BgpPath d={path} up={b.up} stripe={roleColor(b.role)} tone={l.tone} live={b.live} />
-              <Dot x={xs - d} y={yBot} color={b.up ? ORANGE : c} r={3.5} />
-              <Dot x={xe + d} y={yBot} color={b.up ? ORANGE : c} r={3.5} />
-            </g>
-          );
-        })}
-        {label}
+        <BgpPath d={path} up={l.up} tone={l.tone} live={l.live} dashed={l.dashed} />
+        <Dot x={xs} y={yBot} color={end} />
+        <Dot x={xe} y={yBot} color={end} />
+        <BgpCard l={l} x={lx} y={cy} />
       </g>
     );
   }
-  const path = `M${xs} ${yBot} V${ly} H${xe} V${yBot}`;
   return (
     <g role="group" aria-label={`${l.title}: ${l.lines.join(", ")}`}>
       <title>{`${l.title}: ${l.lines.join("; ")}`}</title>
       <path d={path} fill="none" stroke={c} strokeWidth={2.5} strokeDasharray={l.dashed ? "6 4" : undefined} strokeLinejoin="round" />
       {l.pulseKey && <PulsePath key={l.pulseKey} d={path} color={c} />}
       <Dot x={xs} y={yBot} color={c} />
-      {key === "dns" && l.up ? <polygon points={`${xe},${yBot + 2} ${xe - 5},${yBot + 12} ${xe + 5},${yBot + 12}`} fill={c} /> : <Dot x={xe} y={yBot} color={c} />}
-      {label}
+      {l.key === "dns" && l.up ? <polygon points={`${xe},${yBot + 2} ${xe - 5},${yBot + 12} ${xe + 5},${yBot + 12}`} fill={c} /> : <Dot x={xe} y={yBot} color={c} />}
+      <LabelCard x={lx} y={cy} title={l.title} lines={l.lines} color={c} dashed={l.dashed} />
     </g>
   );
 }
@@ -529,7 +600,8 @@ export function ClusterDiagram({ model, now, here }: { model: ClusterModel | nul
   const g = geometry(v.pairs);
   const yB = CY + g.ch + GAP;
   const yBot = yB + g.ch;
-  const H = yBot + 3 * LEVEL + 36;
+  const lg = linkGeometry(v.links, yBot);
+  const H = (lg.length ? lg[lg.length - 1].y : yBot) + 36;
   const laneY = yB + 23;
   const attachColor = (n: ClusterNodeView) => (n.attach === "up" ? BLUE : n.attach === "down" ? tok.err.c : LINE);
   // The active nodes' paths to the router: up their drops, along the bus to the riser.
@@ -584,8 +656,8 @@ export function ClusterDiagram({ model, now, here }: { model: ClusterModel | nul
             </g>
           ))}
           {/* the core's links to the other pairs, nested below the columns */}
-          {v.links.map((l) => (
-            <LinkWire key={l.key} l={l} yBot={yBot} />
+          {lg.map((x) => (
+            <LinkWire key={x.l.key} g={x} yBot={yBot} />
           ))}
           <T x={M} y={H - 12} fill={MUTE} size={11.5}>
             {v.footer}
@@ -613,20 +685,23 @@ export function ClusterDiagram({ model, now, here }: { model: ClusterModel | nul
   );
 }
 
-/** LegendBgp shows the BGP wire: orange striped green from the active core node, blue from the standby. */
+/** LegendBgp shows a BGP bundle and its session chips. */
 function LegendBgp() {
-  const stripe = (c: string) => (
-    <svg width="26" height="6" aria-hidden>
-      <line x1="0" y1="3" x2="26" y2="3" stroke={ORANGE} strokeWidth="3" />
-      <line x1="0" y1="3" x2="26" y2="3" stroke={c} strokeWidth="3" strokeDasharray="5 5" />
+  const chip = (t: ClusterTone) => (
+    <svg width="18" height="12" aria-hidden>
+      <rect x="1" y="1" width="16" height="10" rx="3" fill={tok[t].s} stroke={tok[t].c} />
     </svg>
   );
   return (
     <span className="inline-flex items-center gap-1.5">
-      {stripe("var(--color-ok)")}
-      <span>BGP From the Active Core Node</span>
-      {stripe(BLUE)}
-      <span>From the Standby</span>
+      <svg width="26" height="6" aria-hidden>
+        <line x1="0" y1="3" x2="26" y2="3" stroke={ORANGE} strokeWidth="3.5" />
+      </svg>
+      <span>BGP Bundle, a Chip per Session:</span>
+      {chip("ok")}
+      <span>Established</span>
+      {chip("err")}
+      <span>Down</span>
     </span>
   );
 }

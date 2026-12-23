@@ -623,6 +623,7 @@ func (s *Server) clusterModel(ctx context.Context) *cluster.Model {
 		m.Reporter = string(mode.Node.ID)
 	}
 	m.Pairs = []cluster.Pair{s.clusterCore(ctx), s.clusterIMS(ctx), s.clusterEPDG(ctx), s.clusterDNS(ctx)}
+	m.BGP = clusterSessions(s.bgpReadings(ctx), m.Pairs)
 	return m
 }
 
