@@ -116,9 +116,9 @@ EasyIMS over BGP. The values you fill in are your own; the reference lab's are t
 
 *Every network function has its own /32 on a dummy interface, and the router learns it over OSPF.*
 
-![The three virtual machines](docs/images/architecture-vms.png)
+![The five virtual machines](docs/images/architecture-vms.png)
 
-*The three virtual machines of the reference lab: the core, EasyIMS and the ePDG.*
+*The five virtual machines of the reference lab: the core, EasyIMS, the ePDG and the EasyDNS pair (ns1, ns2).*
 
 The full explanation is in the [reference architecture guide](docs/guides/reference-architecture.md).
 
@@ -209,7 +209,7 @@ Download a tarball from [Releases](https://github.com/Easy5GCore/EasyOpen5GS/rel
 | [Installation](docs/guides/installation.md) | Requirements, building, installing, first sign-in, the appliance CA, upgrades, ports, backups, troubleshooting |
 | [Upgrade and roll back](docs/guides/upgrading.md) | Updating to a new release, what restarts, rolling back |
 | [Build the reference lab](docs/guides/reference-lab.md) | The whole lab by hand: three VMs, OSPF to a router, a /32 per network function, BGP to EasyIMS, DNS, the ePDG's addresses, radios, subscribers and SUCI keys |
-| [Reference architecture](docs/guides/reference-architecture.md) | The routed lab network as diagrams: who routes what, every service address, the three VMs |
+| [Reference architecture](docs/guides/reference-architecture.md) | The routed lab network as diagrams: who routes what, every service address, the five VMs |
 | [Built-in documentation](web/src/docs/README.md) | The full manual shipped in the GUI: first setup, L2 and L3, network, subscribers, SUCI, backups |
 
 ## Components
