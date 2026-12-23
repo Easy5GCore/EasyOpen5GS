@@ -65,9 +65,9 @@ test("served PLMNs: primary first, empty TACs take the primary's", () => {
   assert.equal(taiTotal(s), 4);
 });
 
-test("limits follow Globex5GS: 7 with the MME, 11 for 5G only", () => {
-  assert.equal(maxExtraPLMNs("4g"), 7);
-  assert.equal(maxExtraPLMNs("both"), 7);
+test("limits follow Globex5GS: 31 with the MME only, 11 once 5G is on", () => {
+  assert.equal(maxExtraPLMNs("4g"), 31);
+  assert.equal(maxExtraPLMNs("both"), 11);
   assert.equal(maxExtraPLMNs("5g"), 11);
 });
 

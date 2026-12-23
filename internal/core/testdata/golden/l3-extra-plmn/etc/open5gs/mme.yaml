@@ -31,13 +31,10 @@ mme:
         port: 9090
   gummei:
     - plmn_id:
-        mcc: 001
-        mnc: 01
-      mme_gid: 2
-      mme_code: 1
-    - plmn_id:
-        mcc: 315
-        mnc: 010
+        - mcc: 001
+          mnc: 01
+        - mcc: 315
+          mnc: 010
       mme_gid: 2
       mme_code: 1
   tai:

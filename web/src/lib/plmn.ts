@@ -3,17 +3,17 @@
 // side (rendering, limits, validation) is internal/core/plmn.go. Tested by
 // plmn.test.ts.
 import type { CoreDNN as DNN, CoreExtraPLMN as ExtraPLMN, CoreSite as Site } from './api.ts'
-import { has4G } from './core.ts'
+import { has4G, has5G } from './core.ts'
 
 /** The PLMN limits of Globex5GS (internal/core/plmn.go). */
-export const MAX_PLMNS_MME = 8 // one GUMMEI per PLMN (OGS_MAX_NUM_OF_SERVED_GUMMEI)
+export const MAX_PLMNS_MME = 32 // the PLMNs of the MME's one GUMMEI (OGS_MAX_NUM_OF_PLMN_PER_MME)
 export const MAX_PLMNS_AMF = 12 // plmn_support and the NRF's serving list (OGS_MAX_NUM_OF_PLMN)
 export const MAX_TACS_PER_PLMN = 16
 export const MAX_TAIS = 16 // one tracking area list (TS 24.301 9.9.3.33)
 
 /** How many additional PLMNs a core of this type takes. */
 export function maxExtraPLMNs(coreType: string): number {
-  return (has4G(coreType) ? MAX_PLMNS_MME : MAX_PLMNS_AMF) - 1
+  return (has5G(coreType) ? MAX_PLMNS_AMF : MAX_PLMNS_MME) - 1
 }
 
 /** A PLMN as MCC-MNC (001-01); "…" stands for a code not typed yet. */
@@ -83,9 +83,9 @@ export const REVIEW_INTRO =
 /** The editor's text while no additional PLMN is set. */
 export function noneText(site: Site): string {
   const max = maxExtraPLMNs(site.core_type)
-  const why = has4G(site.core_type)
-    ? "with the 4G core: the MME takes 8 PLMNs (one GUMMEI each), the primary one included"
-    : "for 5G only: the AMF and NRF take 12 PLMNs, the primary one included"
+  const why = has5G(site.core_type)
+    ? "with the 5G core: the AMF and NRF take 12 PLMNs, the primary one included"
+    : "with the 4G core only: the MME's GUMMEI lists 32 PLMNs, the primary one included"
   return `None: the core serves its primary PLMN ${plmnID(site.identity.mcc, site.identity.mnc)} only. Up to ${max} more ${why}.`
 }
 
@@ -140,7 +140,7 @@ export const PLMN_TERMS: Record<string, { label: string; help: string }> = {
   },
   gummei: {
     label: 'GUMMEI',
-    help: "Globally Unique MME Identifier: a PLMN with the MME's group identifier and code; the MME has one for each PLMN it serves.",
+    help: "Globally Unique MME Identifier: a PLMN with the MME's group identifier and code; the MME has one, listing every PLMN it serves.",
   },
   mme: { label: 'MME', help: 'Mobility Management Entity: the 4G function that attaches phones.' },
   nrf: { label: 'NRF', help: 'Network Repository Function: the 5G directory of functions; it tells them which PLMNs are home.' },
@@ -161,7 +161,7 @@ export const NOT_COVERED =
 
 /**
  * What the GUTI the core gives a phone of an additional PLMN means, from
- * the Globex5GS sources: the MME always uses the first GUMMEI (the primary
+ * the Globex5GS sources: the MME always uses the first PLMN of its GUMMEI (the primary
  * PLMN); the AMF picks the GUAMI of the SIM's home PLMN when the phone
  * registers with its SUCI, else the first one.
  */
@@ -171,7 +171,7 @@ export function gutiNote(site: Site): string[] {
   const ct = site.core_type
   if (has4G(ct)) {
     out.push(
-      `4G: the MME gives every phone a GUTI of the primary PLMN ${primary}, whatever PLMN it attached on (Globex5GS uses its first GUMMEI). Phones then count ${primary} as the PLMN they are registered on: one that also sees a cell broadcasting ${primary} may pick it after a restart and attach as a roamer (data roaming must then be on). Keep a test PLMN on its own cells for now; a core patch (a GUTI of the PLMN the phone attached on) is the lasting fix.`,
+      `4G: the MME gives every phone a GUTI of the primary PLMN ${primary}, whatever PLMN it attached on (Globex5GS uses the first PLMN of its GUMMEI). Phones then count ${primary} as the PLMN they are registered on: one that also sees a cell broadcasting ${primary} may pick it after a restart and attach as a roamer (data roaming must then be on). Keep a test PLMN on its own cells for now; a core patch (a GUTI of the PLMN the phone attached on) is the lasting fix.`,
     )
   }
   if (ct === '5g' || ct === 'both') {

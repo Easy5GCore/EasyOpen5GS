@@ -9,8 +9,9 @@ import (
 // primary PLMN on the same network functions, user plane, UE pools and
 // slices. What Globex5GS needs for each PLMN, read from its sources:
 //
-//   - MME (src/mme/mme-context.c): a gummei entry (the same MMEGI and MMEC)
-//     and a tai entry. The MME sends S6a to its own realm, so the local HSS
+//   - MME (src/mme/mme-context.c): one gummei entry whose plmn_id lists every
+//     PLMN (the MME has one identity, MMEGI and MMEC, for all of them) and
+//     a tai entry per PLMN (a tai entry holds one PLMN). The MME sends S6a to its own realm, so the local HSS
 //     answers any IMSI (no hss_map), and the HSS derives KASME from the
 //     Visited-PLMN-Id the MME sends: the PLMN of the phone's cell (EPS AKA
 //     works for any served PLMN).
@@ -35,9 +36,9 @@ import (
 
 // PLMN limits of Globex5GS (lib/proto/types.h).
 const (
-	// MaxPLMNsMME is OGS_MAX_NUM_OF_SERVED_GUMMEI: the MME has one gummei
-	// entry per PLMN.
-	MaxPLMNsMME = 8
+	// MaxPLMNsMME is OGS_MAX_NUM_OF_PLMN_PER_MME: the PLMNs of the MME's
+	// one gummei entry.
+	MaxPLMNsMME = 32
 	// MaxPLMNsAMF is OGS_MAX_NUM_OF_PLMN: the AMF's plmn_support and the
 	// NRF's serving list.
 	MaxPLMNsAMF = 12
@@ -50,10 +51,10 @@ const (
 
 // MaxExtraPLMNs is how many additional PLMNs a core of coreType takes.
 func MaxExtraPLMNs(coreType string) int {
-	if has4G(coreType) {
-		return MaxPLMNsMME - 1
+	if has5G(coreType) {
+		return MaxPLMNsAMF - 1
 	}
-	return MaxPLMNsAMF - 1
+	return MaxPLMNsMME - 1
 }
 
 // ServedPLMN is one PLMN the MME and AMF serve, with its tracking areas.
@@ -105,10 +106,10 @@ func validateExtraPLMNs(p *problems, s Site, maxTAC int) {
 	extras := id.ExtraPLMNs
 	primary := id.MCC + "-" + id.MNC
 	if limit := MaxExtraPLMNs(s.CoreType); len(extras) > limit {
-		if has4G(s.CoreType) {
-			p.err("identity.extra_plmns", "At most %d additional PLMNs with the 4G core: the MME serves up to %d PLMNs (one GUMMEI each), the primary one included. Remove %d.", limit, MaxPLMNsMME, len(extras)-limit)
+		if has5G(s.CoreType) {
+			p.err("identity.extra_plmns", "At most %d additional PLMNs with the 5G core: the AMF and the NRF take up to %d PLMNs, the primary one included (the MME alone would take %d). Remove %d.", limit, MaxPLMNsAMF, MaxPLMNsMME, len(extras)-limit)
 		} else {
-			p.err("identity.extra_plmns", "At most %d additional PLMNs: the AMF and the NRF take up to %d PLMNs, the primary one included. Remove %d.", limit, MaxPLMNsAMF, len(extras)-limit)
+			p.err("identity.extra_plmns", "At most %d additional PLMNs with the 4G core: the MME's gummei lists up to %d PLMNs, the primary one included. Remove %d.", limit, MaxPLMNsMME, len(extras)-limit)
 		}
 	}
 	seen := map[string]int{}

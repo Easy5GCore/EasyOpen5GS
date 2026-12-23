@@ -6944,7 +6944,7 @@ export interface components {
             amf_region: number;
             /** Format: int64 */
             amf_set: number;
-            /** @description Additional PLMNs served next to the primary one (mcc/mnc), on the same network functions, user plane, UE pools and slices: the MME and AMF announce them to the base stations and accept their SIMs. Only the primary PLMN carries IMS. At most 7 with the 4G core (the MME's 8 GUMMEIs), 11 for 5G only (the AMF's and NRF's 12 PLMNs). Empty: the primary PLMN only */
+            /** @description Additional PLMNs served next to the primary one (mcc/mnc), on the same network functions, user plane, UE pools and slices: the MME and AMF announce them to the base stations and accept their SIMs. Only the primary PLMN carries IMS. At most 31 with the 4G core only (the MME's one GUMMEI lists 32 PLMNs), 11 once 5G is on (the AMF's and NRF's 12 PLMNs). Empty: the primary PLMN only */
             extra_plmns?: components["schemas"]["CoreExtraPLMN"][] | null;
             mcc: string;
             /** Format: int64 */

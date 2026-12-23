@@ -54,6 +54,25 @@ func liveIdentity(s *Site) {
 const (
 	handMME = `  gummei:
     - plmn_id:
+        - mcc: 001
+          mnc: 01
+        - mcc: 315
+          mnc: 010
+      mme_gid: 2
+      mme_code: 1
+  tai:
+    - plmn_id:
+        mcc: 001
+        mnc: 01
+      tac: 1
+    - plmn_id:
+        mcc: 315
+        mnc: 010
+      tac: 1
+`
+	// The older hand edit: one gummei entry per PLMN.
+	oldHandMME = `  gummei:
+    - plmn_id:
         mcc: 001
         mnc: 01
       mme_gid: 2
@@ -138,31 +157,50 @@ func TestExtraPLMNMatchesHandEdit(t *testing.T) {
 // Adopting a PLMN added by hand merges cleanly: the live file (the last
 // rendering plus the hand-added entries and an unrelated comment) and the
 // new rendering made the same change, so the merge keeps the comment and
-// reports no conflict.
+// reports no conflict. The MME's live block is either the condensed gummei
+// (one entry, a list of PLMNs) or the older one entry per PLMN. Both merge
+// without a conflict, but the older form does not come out clean: the
+// three-way merge keeps the live 315-010 gummei entry next to the plan's
+// condensed one (the lines it added by hand are not in the base, so it
+// treats them as the user's own). The test records that.
 func TestExtraPLMNAdoptsHandEdit(t *testing.T) {
 	s, _ := siteL3EasyIMSFull()
 	liveIdentity(&s)
-	for _, c := range []struct{ path, block string }{{"/etc/open5gs/mme.yaml", handMME}, {"/etc/open5gs/amf.yaml", handAMF}} {
-		base := renderedFile(t, s, c.path)
-		primary := c.block
-		// The primary-only block is the hand block without the 315-010 entries.
-		primary = strings.Join(dropPLMN(strings.Split(primary, "\n"), "315"), "\n")
-		if !strings.Contains(base, primary) {
-			t.Fatalf("%s: the primary-only block is not in the base rendering:\n%s\nbase:\n%s", c.path, primary, base)
-		}
-		live := strings.Replace(base, primary, c.block, 1)
-		live = strings.Replace(live, "\nlogger:\n", "\n# edited by hand\nlogger:\n", 1)
+	for _, c := range []struct{ name, path, block, primarySource string }{
+		{"mme condensed gummei", "/etc/open5gs/mme.yaml", handMME, oldHandMME},
+		{"mme separate gummei entries", "/etc/open5gs/mme.yaml", oldHandMME, oldHandMME},
+		{"amf", "/etc/open5gs/amf.yaml", handAMF, handAMF},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			base := renderedFile(t, s, c.path)
+			// The primary-only block is the hand block without the 315-010 entries.
+			primary := strings.Join(dropPLMN(strings.Split(c.primarySource, "\n"), "315"), "\n")
+			if !strings.Contains(base, primary) {
+				t.Fatalf("%s: the primary-only block is not in the base rendering:\n%s\nbase:\n%s", c.path, primary, base)
+			}
+			live := strings.Replace(base, primary, c.block, 1)
+			live = strings.Replace(live, "\nlogger:\n", "\n# edited by hand\nlogger:\n", 1)
 
-		n := s.Clone()
-		n.Identity.ExtraPLMNs = []ExtraPLMN{{MCC: "315", MNC: "010", TACs: []int{1}, DNNs: []string{"internet"}}}
-		next := renderedFile(t, n, c.path)
-		got, conflicts := textmerge.Merge3(base, live, next)
-		if len(conflicts) > 0 {
-			t.Fatalf("%s: conflicts %v", c.path, conflicts)
-		}
-		if want := strings.Replace(next, "\nlogger:\n", "\n# edited by hand\nlogger:\n", 1); got != want {
-			t.Errorf("%s: merge result differs:\n%s", c.path, firstDiff(want, got))
-		}
+			n := s.Clone()
+			n.Identity.ExtraPLMNs = []ExtraPLMN{{MCC: "315", MNC: "010", TACs: []int{1}, DNNs: []string{"internet"}}}
+			next := renderedFile(t, n, c.path)
+			got, conflicts := textmerge.Merge3(base, live, next)
+			if len(conflicts) > 0 {
+				t.Fatalf("%s: conflicts %v", c.path, conflicts)
+			}
+			want := strings.Replace(next, "\nlogger:\n", "\n# edited by hand\nlogger:\n", 1)
+			if c.name == "mme separate gummei entries" {
+				// Not clean: the old 315-010 entry stays as a second gummei entry.
+				leftover := "      mme_code: 1\n    - plmn_id:\n        mcc: 315\n        mnc: 010\n      mme_gid: 2\n      mme_code: 1\n  tai:"
+				if !strings.Contains(got, leftover) {
+					t.Errorf("%s: expected the old 315-010 gummei entry to stay:\n%s", c.path, got)
+				}
+				return
+			}
+			if got != want {
+				t.Errorf("%s: merge result differs:\n%s", c.path, firstDiff(want, got))
+			}
+		})
 	}
 }
 
@@ -263,9 +301,15 @@ func TestValidateExtraPLMNs(t *testing.T) {
 		{"tacs per plmn", siteL3EasyIMSFull, extra(with(func(x *ExtraPLMN) { x.TACs = tacs(17, 1) })), "identity.extra_plmns[0].tacs"},
 		{"tai total", siteL3EasyIMSFull, extra(with(func(x *ExtraPLMN) { x.TACs = tacs(16, 1) })), "identity.extra_plmns"},
 		{"primary tacs", siteL3EasyIMSFull, func(s *Site) { s.Identity.TACs = tacs(17, 1) }, "identity.tacs"},
-		{"too many with 4g", siteL3EasyIMSFull, func(s *Site) {
-			for i := range 8 {
-				s.Identity.ExtraPLMNs = append(s.Identity.ExtraPLMNs, ExtraPLMN{MCC: "315", MNC: "01" + string(rune('0'+i)), DNNs: []string{"internet"}})
+		{"too many with 5g", siteL3EasyIMSFull, func(s *Site) {
+			for i := range 12 {
+				s.Identity.ExtraPLMNs = append(s.Identity.ExtraPLMNs, ExtraPLMN{MCC: "315", MNC: "01" + string(rune('0'+i%10)), DNNs: []string{"internet"}})
+			}
+		}, "identity.extra_plmns"},
+		{"too many with 4g only", siteL3EasyIMSFull, func(s *Site) {
+			s.CoreType = Core4G
+			for i := range 32 {
+				s.Identity.ExtraPLMNs = append(s.Identity.ExtraPLMNs, ExtraPLMN{MCC: "315", MNC: "0" + string(rune('0'+i/10)) + string(rune('0'+i%10)), DNNs: []string{"internet"}})
 			}
 		}, "identity.extra_plmns"},
 	}
@@ -295,9 +339,10 @@ func TestValidateExtraPLMNs(t *testing.T) {
 	}
 }
 
-// Seven additional PLMNs fit the MME (8 GUMMEIs); 5G only takes eleven.
+// The MME's one gummei lists 32 PLMNs (31 additional) with 4G only; with 5G
+// on the AMF's 12 PLMNs (11 additional) are the limit.
 func TestExtraPLMNLimits(t *testing.T) {
-	if MaxExtraPLMNs(Core4G) != 7 || MaxExtraPLMNs(CoreBoth) != 7 || MaxExtraPLMNs(Core5G) != 11 {
+	if MaxExtraPLMNs(Core4G) != 31 || MaxExtraPLMNs(CoreBoth) != 11 || MaxExtraPLMNs(Core5G) != 11 {
 		t.Fatalf("limits: 4g %d, both %d, 5g %d", MaxExtraPLMNs(Core4G), MaxExtraPLMNs(CoreBoth), MaxExtraPLMNs(Core5G))
 	}
 	s, h := siteL3EasyIMSFull()

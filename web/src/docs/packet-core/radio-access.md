@@ -150,11 +150,11 @@ Set in [Core settings](/core), step **Core**:
 | AMF pointer | 0 to 63 |
 | Slice | SST 1 to 255, SD empty or 6 hexadecimal characters; a 5G core needs at least one |
 | Network names | 1 to 64 printable ASCII characters |
-| Additional PLMNs | Up to 7 with the 4G core (the MME's 8 GUMMEIs), 11 for 5G only (the AMF's and NRF's 12 PLMNs); at most 16 TACs per PLMN and 16 TAIs (tracking area identities) for all PLMNs together |
+| Additional PLMNs | Up to 31 with the 4G core only (the MME's one GUMMEI lists 32 PLMNs), 11 once 5G is on (the AMF's and NRF's 12 PLMNs); at most 16 TACs per PLMN and 16 TAIs (tracking area identities) for all PLMNs together |
 
 ### Additional PLMNs
 
-Step **Core** also takes **Additional PLMNs**: more PLMNs the same core serves, as when base stations broadcast several PLMNs (MOCN, multi-operator core network). Each has its MCC, MNC, TACs (empty: the primary PLMN's) and the data networks (APNs/DNNs) it offers. The MME gets a GUMMEI and a TAI per PLMN, the AMF a GUAMI, a TAI and the slices per PLMN, and the NRF lists every PLMN as a home PLMN (else 5G SIMs of the extra PLMN are treated as roamers). Every PLMN's TAIs go into one list, sent to phones whole.
+Step **Core** also takes **Additional PLMNs**: more PLMNs the same core serves, as when base stations broadcast several PLMNs (MOCN, multi-operator core network). Each has its MCC, MNC, TACs (empty: the primary PLMN's) and the data networks (APNs/DNNs) it offers. The MME gets one GUMMEI listing every PLMN (it has one identity, MMEGI and MMEC, for all of them) and a TAI per PLMN, the AMF a GUAMI, a TAI and the slices per PLMN, and the NRF lists every PLMN as a home PLMN (else 5G SIMs of the extra PLMN are treated as roamers). Every PLMN's TAIs go into one list, sent to phones whole.
 
 - Only the primary PLMN carries IMS: an additional PLMN can't turn IMS on or pick the ims or xcap data network. DNS and IMS for additional PLMNs are not covered yet: the 3GPP zones and EasyIMS stay on the primary PLMN.
 - The data networks picked are what the PLMN offers; each subscriber's profile still decides what a SIM may use. Give SIMs of an extra PLMN those data networks only.

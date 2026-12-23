@@ -236,7 +236,7 @@ type Identity struct {
 	// ExtraPLMNs are the PLMNs this core serves next to the primary one
 	// (MCC/MNC above), on the same network functions, user plane, UE pools
 	// and slices (see plmn.go). Only the primary PLMN carries IMS.
-	ExtraPLMNs []ExtraPLMN `json:"extra_plmns,omitempty" required:"false" nullable:"true" maxItems:"11" doc:"Additional PLMNs served next to the primary one (mcc/mnc), on the same network functions, user plane, UE pools and slices: the MME and AMF announce them to the base stations and accept their SIMs. Only the primary PLMN carries IMS. At most 7 with the 4G core (the MME's 8 GUMMEIs), 11 for 5G only (the AMF's and NRF's 12 PLMNs). Empty: the primary PLMN only"`
+	ExtraPLMNs []ExtraPLMN `json:"extra_plmns,omitempty" required:"false" nullable:"true" maxItems:"31" doc:"Additional PLMNs served next to the primary one (mcc/mnc), on the same network functions, user plane, UE pools and slices: the MME and AMF announce them to the base stations and accept their SIMs. Only the primary PLMN carries IMS. At most 31 with the 4G core only (the MME's one GUMMEI lists 32 PLMNs), 11 once 5G is on (the AMF's and NRF's 12 PLMNs). Empty: the primary PLMN only"`
 }
 
 // ExtraPLMN is one additional PLMN of the core.
