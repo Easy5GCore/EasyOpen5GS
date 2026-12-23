@@ -224,7 +224,7 @@ export function HandoverTab({ status }: { status?: EasyDNSStatus }) {
                   </Tip>
                 </span>
               }
-              description="EasyDNS becomes the only authoritative DNS of the core's names: the UEs move to ns1 and ns2, EasyDNS takes over the core's DNS address, and the core's BIND becomes a forward-only cache of them for its own host. Any failed step rolls it back in reverse until BIND answers again."
+              description="EasyDNS becomes the only authoritative DNS of the core's names: the phones keep their DNS address (on L3 EasyDNS takes it over as a floating address; on L2 they get EasyDNS's floating recursive address), and the core's BIND becomes a forward-only cache of them for its own host. Any failed step rolls it back in reverse until BIND answers again."
             />
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 px-4 py-3 text-sm">
               <dt className="text-fg-muted">DNS Mode:</dt>
@@ -340,7 +340,7 @@ export function HandoverTab({ status }: { status?: EasyDNSStatus }) {
           {pv?.adopt && <li>EasyDNS takes over {pv.plan.address}/32 and announces it into OSPF.</li>}
           {warn && <li className="text-warn">{warn}</li>}
         </ul>
-        <p className="mt-2 text-fg-muted">Phones keep their DNS servers until their next session. Any failed step rolls it all back.</p>
+        <p className="mt-2 text-fg-muted">Phones keep their DNS address, so no function restarts and no session drops. Any failed step rolls it all back.</p>
       </Confirm>
       <Confirm
         open={confirm === "back"}

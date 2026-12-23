@@ -289,6 +289,7 @@ func Normalize(s *Site) {
 		s.DNS.Mode = ""
 	}
 	s.DNS.Servers = trimAll(s.DNS.Servers)
+	s.DNS.Recursive = strings.TrimSpace(s.DNS.Recursive)
 	for i := range s.DNS.BGP {
 		nb := &s.DNS.BGP[i]
 		nb.Address = strings.TrimSpace(nb.Address)

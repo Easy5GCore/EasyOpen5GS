@@ -7,7 +7,9 @@ package easydns
 //   - resolve: this core node gets the core's names from ns1 and from ns2;
 //   - peer: so does the other core node (a core pair; signed);
 //   - core: the core plan in force is deployed in DNS mode easydns. The
-//     resolver drop-in and the UEs' DNS move to ns1/ns2, the deployment
+//     resolver drop-in moves to ns1/ns2 (the phones keep their DNS address:
+//     L3, the core's /32, which EasyDNS takes over; L2, EasyDNS's floating
+//     recursive address), the deployment
 //     checks the names resolve through them; BIND on both core nodes
 //     becomes a forward-only cache of ns1/ns2 for its own host
 //     (127.0.0.1, no zones: EasyDNS is the only authoritative server), and
@@ -75,10 +77,10 @@ const bindServer = "127.0.0.1"
 // CorePlan is the core plan, as the handover reads and changes it.
 type CorePlan interface {
 	// DNS reads the plan in force's DNS, and what servers would change.
-	DNS(ctx context.Context, servers []string) (PlanDNS, error)
+	DNS(ctx context.Context, servers []string, recursive string) (PlanDNS, error)
 	// SetDNS deploys the plan in force in DNS mode easydns with servers
 	// (local, BIND back, when servers is empty) and returns the job.
-	SetDNS(ctx context.Context, servers []string, actor string) (uint64, error)
+	SetDNS(ctx context.Context, servers []string, recursive, actor string) (uint64, error)
 	// Wait waits for a deployment job and returns its error.
 	Wait(ctx context.Context, job uint64) error
 	// BGP reads the core's side of the BGP peering with EasyDNS.
@@ -95,6 +97,8 @@ type PlanDNS struct {
 	Servers  []string `json:"servers" doc:"The EasyDNS servers of the plan in force (easydns mode)"`
 	// Address is the core's DNS /32 (L3), "" without one.
 	Address string `json:"address" doc:"The core's DNS /32 (network.l3.dns_address) that EasyDNS takes over; empty in L2 (BIND answers on an interface address that stays)"`
+	// Recursive is EasyDNS's floating recursive address the phones get on an L2 core.
+	Recursive string `json:"recursive" doc:"On an L2 core (no DNS /32 to move): EasyDNS's floating recursive address, which takes the place of the core's DNS address in the data networks' DNS servers, so the phones use a floating address; empty on L3 (the phones keep the core's DNS /32) and in local mode before the handover"`
 	// BIND is where BIND answers phones and EasyIMS now.
 	BIND     string    `json:"bind" doc:"Where the core's BIND answers phones and EasyIMS now"`
 	Resolver Change    `json:"resolver" doc:"The core resolver's DNS servers for the core's zones (the drop-in)"`
@@ -301,7 +305,7 @@ type HandoverPreview struct {
 	Plan     PlanDNS      `json:"plan" doc:"What changes on the core"`
 	// Named are the core nodes whose BIND becomes a forward-only cache.
 	Named   []string `json:"named" doc:"The core nodes whose BIND becomes a forward-only cache of ns1/ns2 for its own host (127.0.0.1, no zones)"`
-	Adopt   bool     `json:"adopt" doc:"EasyDNS takes over the core's DNS /32 (L3)"`
+	Adopt   bool     `json:"adopt" doc:"EasyDNS takes over the core's DNS /32 (L3) as a floating address, so the phones keep their DNS address"`
 	Checks  []Check  `json:"checks" doc:"EasyDNS's checks and the lookups from the core nodes, now"`
 	Steps   []string `json:"steps" doc:"The steps Hand Over runs, in order"`
 	CanBack bool     `json:"can_back" doc:"Take DNS Back can run (easydns mode, nothing running)"`
@@ -320,7 +324,7 @@ func (s *Service) HandoverPreview(ctx context.Context) (*HandoverPreview, error)
 		return nil, errf(503, "easydns.unavailable", "the core plan is not available to the handover")
 	}
 	servers := nameServers(rec)
-	pd, err := s.d.Plan.DNS(ctx, serverAddrs(servers))
+	pd, err := s.d.Plan.DNS(ctx, serverAddrs(servers), rec.Addresses.Recursive)
 	if err != nil {
 		return nil, err
 	}
@@ -352,6 +356,9 @@ func (s *Service) HandoverPreview(ctx context.Context) (*HandoverPreview, error)
 	}
 	if len(servers) == 0 || (rec.Mode == "pair" && len(servers) < 2) {
 		block("The EasyDNS name servers' addresses are missing")
+	}
+	if pd.Address == "" && pd.Mode != "easydns" && rec.Addresses.Recursive == "" {
+		block("EasyDNS has no floating recursive address: on an L2 core the phones' DNS moves to it, so the handover cannot run")
 	}
 	if len(pd.Names) == 0 {
 		block("The core has no names to check yet")
@@ -428,7 +435,7 @@ func (s *Service) Revert(ctx context.Context, actor string) (*StartResult, error
 	if s.d.Plan == nil {
 		return nil, errf(503, "easydns.unavailable", "the core plan is not available to the handover")
 	}
-	pd, err := s.d.Plan.DNS(ctx, nil)
+	pd, err := s.d.Plan.DNS(ctx, nil, "")
 	if err != nil {
 		return nil, err
 	}
@@ -458,7 +465,7 @@ func (s *Service) startHandover(ctx context.Context, actor string, back bool, pv
 		h.State, h.LastError = HStateReverting, nil
 		h.Rollback = &RollbackRec{Reason: "asked by " + actor, Steps: []StepRec{}, At: &now}
 	} else {
-		*h = HandoverRec{State: HStateRunning, Servers: serverAddrs(pv.Servers), Address: pv.Plan.Address, By: actor, StartedAt: &now,
+		*h = HandoverRec{State: HStateRunning, Servers: serverAddrs(pv.Servers), Recursive: rec.Addresses.Recursive, Address: pv.Plan.Address, By: actor, StartedAt: &now,
 			PlanBefore: pv.Plan.Version, Checks: pv.Checks}
 		for _, n := range pv.Steps {
 			h.Steps = append(h.Steps, StepRec{Name: n, State: SPending})
@@ -573,7 +580,7 @@ func (h *handover) load() error {
 	}
 	h.rec = rec
 	rec.Handover.JobID = h.sc.JobID
-	pd, err := h.s.d.Plan.DNS(h.ctx(), rec.Handover.Servers)
+	pd, err := h.s.d.Plan.DNS(h.ctx(), rec.Handover.Servers, rec.Handover.Recursive)
 	if err != nil {
 		return err
 	}
@@ -732,7 +739,7 @@ func failed(cs []Check) string {
 
 func (h *handover) core() error {
 	h.coreStarted = true
-	id, err := h.s.d.Plan.SetDNS(h.ctx(), h.rec.Handover.Servers, h.actor)
+	id, err := h.s.d.Plan.SetDNS(h.ctx(), h.rec.Handover.Servers, h.rec.Handover.Recursive, h.actor)
 	if err != nil {
 		return hErr("easydns.handover_deploy", "deploy the core plan in DNS mode easydns: %v", err)
 	}
@@ -742,7 +749,7 @@ func (h *handover) core() error {
 		return hErr("easydns.handover_deploy", "the core deployment (job %d) failed: %v (it rolled itself back)", id, err)
 	}
 	h.coreDone = true
-	if pd, err := h.s.d.Plan.DNS(h.ctx(), nil); err == nil {
+	if pd, err := h.s.d.Plan.DNS(h.ctx(), nil, ""); err == nil {
 		h.rec.Handover.PlanAfter = pd.Version
 	}
 	h.note("the core resolves through EasyDNS; BIND is a forward-only cache (job %d)", id)
@@ -876,7 +883,7 @@ func (h *handover) unadopt() error {
 }
 
 func (h *handover) restore() error {
-	id, err := h.s.d.Plan.SetDNS(h.ctx(), nil, h.actor)
+	id, err := h.s.d.Plan.SetDNS(h.ctx(), nil, "", h.actor)
 	if err != nil {
 		return hErr("easydns.handover_restore", "deploy the core plan in DNS mode local: %v", err)
 	}

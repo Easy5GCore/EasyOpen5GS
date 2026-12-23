@@ -3809,8 +3809,12 @@
               "null"
             ]
           },
+          "recursive": {
+            "description": "In easydns mode, EasyDNS's floating recursive service address, set by the handover from the EasyDNS adoption. On an L2 core (no DNS /32 to move) it takes the place of the core's DNS address in every data network's DNS servers, so the phones use a floating address; on L3 it is not used, the phones keep the core's DNS /32 and EasyDNS takes it over",
+            "type": "string"
+          },
           "servers": {
-            "description": "In easydns mode, the EasyDNS name servers, ns1 then ns2 (their node loopbacks): BIND forwards to them, and they take the place of the core's DNS address in every data network's DNS servers",
+            "description": "In easydns mode, the EasyDNS name servers, ns1 then ns2 (their node loopbacks): BIND forwards to them, BIND forwards to them and the host resolver uses 127.0.0.1. The phones do not get them: they are per-node addresses",
             "items": {
               "type": "string"
             },
@@ -7573,7 +7577,7 @@
             "type": "string"
           },
           "adopt": {
-            "description": "EasyDNS takes over the core's DNS /32 (L3)",
+            "description": "EasyDNS takes over the core's DNS /32 (L3) as a floating address, so the phones keep their DNS address",
             "type": "boolean"
           },
           "blockers": {
@@ -7697,6 +7701,9 @@
             "format": "int64",
             "minimum": 0,
             "type": "integer"
+          },
+          "recursive": {
+            "type": "string"
           },
           "rollback": {
             "$ref": "#/components/schemas/EasyDNSRollbackRec"
@@ -8856,6 +8863,10 @@
             ],
             "type": "string"
           },
+          "recursive": {
+            "description": "On an L2 core (no DNS /32 to move): EasyDNS's floating recursive address, which takes the place of the core's DNS address in the data networks' DNS servers, so the phones use a floating address; empty on L3 (the phones keep the core's DNS /32) and in local mode before the handover",
+            "type": "string"
+          },
           "resolver": {
             "$ref": "#/components/schemas/EasyDNSChange",
             "description": "The core resolver's DNS servers for the core's zones (the drop-in)"
@@ -8897,6 +8908,7 @@
           "mode",
           "servers",
           "address",
+          "recursive",
           "bind",
           "resolver",
           "ue",
@@ -35869,7 +35881,7 @@
     },
     "/easydns/handover": {
       "get": {
-        "description": "The core plan's DNS mode; the EasyDNS name servers (ns1, and ns2 on a pair); what changes on the core (resolver drop-in, each data network's UE DNS, the SMF's two DNS slots and what they drop, the DNS /32 EasyDNS takes over, the core nodes whose BIND becomes a forward-only cache); EasyDNS's checks and the lookups of the core's names at ns1 and ns2 from both core nodes, run now; the steps; and the last handover with its rollback. 404 easydns.not_adopted. Needs easydns.read.",
+        "description": "The core plan's DNS mode; the EasyDNS name servers (ns1, and ns2 on a pair); what changes on the core (resolver drop-in, each data network's UE DNS (the phones keep their DNS address: on L3 the core's DNS /32, which EasyDNS takes over as a floating address, so the SMF's file does not change and nothing restarts; on L2 EasyDNS's floating recursive address), the SMF's two DNS slots and what they drop, the DNS /32 EasyDNS takes over, the core nodes whose BIND becomes a forward-only cache); EasyDNS's checks and the lookups of the core's names at ns1 and ns2 from both core nodes, run now; the steps; and the last handover with its rollback. 404 easydns.not_adopted. Needs easydns.read.",
         "operationId": "getEasyDNSHandover",
         "responses": {
           "200": {
@@ -35902,7 +35914,7 @@
     },
     "/easydns/handover/apply": {
       "post": {
-        "description": "A background job (GET /jobs/{id}): EasyDNS's checks; the core's names resolved at ns1 and ns2 from this core node and the other one; the core plan deployed in DNS mode easydns (UE DNS to ns1/ns2, BIND on both core nodes a forward-only cache of ns1/ns2 on 127.0.0.1 holding no zone); on L3, OSPF withdrawing the core's DNS /32, then EasyDNS taking it over (its own dummy announced into OSPF, a floating listener, the standby brought up to date); then lookups at ns1, ns2 and the /32. Any failure rolls back in reverse until BIND answers again. 409 easydns.handover_blocked with the reasons when it cannot run. Needs easydns.manage.",
+        "description": "A background job (GET /jobs/{id}): EasyDNS's checks; the core's names resolved at ns1 and ns2 from this core node and the other one; the core plan deployed in DNS mode easydns (the phones keep their DNS address: on L2 it becomes EasyDNS's floating recursive address; the resolver and BIND's forwarders use ns1/ns2, BIND on both core nodes a forward-only cache of ns1/ns2 on 127.0.0.1 holding no zone); on L3, OSPF withdrawing the core's DNS /32, then EasyDNS taking it over (its own dummy announced into OSPF, a floating listener, the standby brought up to date); then lookups at ns1, ns2 and the /32. Any failure rolls back in reverse until BIND answers again. 409 easydns.handover_blocked with the reasons when it cannot run, among them an L2 core whose EasyDNS has no floating recursive address. Needs easydns.manage.",
         "operationId": "applyEasyDNSHandover",
         "requestBody": {
           "content": {

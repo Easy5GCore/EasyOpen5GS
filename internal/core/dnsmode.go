@@ -12,7 +12,9 @@ import (
 // installed, its files still rendered so a rollback finds them), it leaves
 // the HA managed set, the core's DNS /32 leaves the host (EasyDNS adopts
 // it), port 53 closes, the resolver asks the EasyDNS servers, and the
-// core's DNS address in the data networks' DNS servers becomes them.
+// core's DNS address in the data networks' DNS servers stays on L3 (EasyDNS
+// answers it as a floating address) and becomes EasyDNS's floating recursive
+// address on L2.
 
 const (
 	DNSModeLocal   = "local"
@@ -64,12 +66,29 @@ func coreDNSAddresses(s Site) []string {
 	return out
 }
 
+// EasyDNSRecursive is EasyDNS's floating recursive service address in
+// easydns mode (dns.recursive): what the phones' DNS becomes on an L2 core.
+// "" in local mode, or when the plan carries none or an invalid one.
+func EasyDNSRecursive(s Site) string {
+	if !EasyDNSMode(s) {
+		return ""
+	}
+	if ip, ok := parseV4(strings.TrimSpace(s.DNS.Recursive)); ok {
+		return ip.String()
+	}
+	return ""
+}
+
 // DNNDNS are the DNS servers a data network hands to UEs as the SMF gets
-// them: its own list, where in easydns mode the core's DNS address becomes
-// the EasyDNS servers (in its place, once).
+// them. The phones' DNS address does not change with the DNS mode on an L3
+// core: its DNS /32 stays in the list and EasyDNS takes it over as a
+// floating address, so the SMF's file is the same in both modes. On an L2
+// core, which has no /32 to move, the core's DNS address becomes EasyDNS's
+// floating recursive address (dns.recursive), in its place, once. Never
+// ns1 or ns2: those are per-node addresses.
 func DNNDNS(s Site, dn DNN) []string {
-	servers := EasyDNSServers(s)
-	if len(servers) == 0 {
+	rec := EasyDNSRecursive(s)
+	if rec == "" || DNSServiceAddress(s) != "" {
 		return slices.Clone(dn.DNS)
 	}
 	own := coreDNSAddresses(s)
@@ -81,9 +100,7 @@ func DNNDNS(s Site, dn DNN) []string {
 	}
 	for _, a := range dn.DNS {
 		if ip, ok := parseV4(a); ok && slices.Contains(own, ip.String()) {
-			for _, x := range servers {
-				add(x)
-			}
+			add(rec)
 			continue
 		}
 		add(a)
@@ -120,15 +137,16 @@ func SMFDNSDropped(s Site) []string {
 	return out
 }
 
-// WithEasyDNS is s in easydns mode with the given servers (local, with no
-// servers, when servers is empty).
-func WithEasyDNS(s Site, servers []string) Site {
+// WithEasyDNS is s in easydns mode with the given name servers (BIND's
+// forwarders) and EasyDNS's floating recursive address (the phones' DNS on
+// an L2 core); local, with neither, when servers is empty.
+func WithEasyDNS(s Site, servers []string, recursive string) Site {
 	c := s.Clone()
 	if len(servers) == 0 {
-		c.DNS.Mode, c.DNS.Servers = "", nil
+		c.DNS.Mode, c.DNS.Servers, c.DNS.Recursive = "", nil, ""
 		return c
 	}
-	c.DNS.Mode, c.DNS.Servers = DNSModeEasyDNS, slices.Clone(servers)
+	c.DNS.Mode, c.DNS.Servers, c.DNS.Recursive = DNSModeEasyDNS, slices.Clone(servers), strings.TrimSpace(recursive)
 	return c
 }
 
@@ -149,6 +167,11 @@ func validateDNSMode(p *problems, s Site) {
 				p.err(fmt.Sprintf("dns.servers[%d]", i), "EasyDNS name server %q is not a usable IPv4 address.", a)
 			}
 		}
+		if DNSServiceAddress(s) == "" {
+			if ip, ok := parseV4(strings.TrimSpace(s.DNS.Recursive)); !ok || badHost(ip) != "" {
+				p.err("dns.recursive", "easydns mode on an L2 core needs EasyDNS's floating recursive address: the phones' DNS (there is no DNS /32 to move).")
+			}
+		}
 	default:
 		p.err("dns.mode", "DNS mode %q: local or easydns.", s.DNS.Mode)
 	}
@@ -165,6 +188,9 @@ func validateDNSMode(p *problems, s Site) {
 func EasyDNSPools(s Site) []string {
 	core := coreDNSAddresses(s)
 	ed := EasyDNSServers(s)
+	if r := EasyDNSRecursive(s); r != "" {
+		ed = append(ed, r)
+	}
 	var out []string
 	for _, d := range s.DNNs {
 		p, ok := parseV4Prefix(d.Subnet)

@@ -1,7 +1,7 @@
 // BGP With The Core: every core node's session with every EasyDNS node
 // (GET /easydns/bgp), loopback to loopback, read from each core node's own
 // FRR; and EasyDNS's active node's routes back to the UE pools the core
-// announces. The phones ask ns1 and ns2 by their own addresses: without
+// announces. The phones ask EasyDNS by their own addresses: without
 // these routes EasyDNS's answers would be lost.
 import { useQuery } from "@tanstack/react-query";
 import { api, unwrap } from "@/lib/api";
@@ -17,7 +17,7 @@ export function BGPCard() {
     <Card>
       <CardHeader
         title="BGP With The Core"
-        description="Every core node peers with every EasyDNS node, loopback to loopback (multihop 2, BFD): the core announces the UE pools whose phones ask ns1 and ns2, EasyDNS accepts those alone and announces nothing. The adoption's BGP step sets it up; re-run the adoption to repeat it."
+        description="Every core node peers with every EasyDNS node, loopback to loopback (multihop 2, BFD): the core announces the UE pools whose phones ask EasyDNS, EasyDNS accepts those alone and announces nothing. The adoption's BGP step sets it up; re-run the adoption to repeat it."
       />
       <ErrorBox error={q.error} className="mx-4 mt-3" />
       {b && b.sessions.length === 0 ? (

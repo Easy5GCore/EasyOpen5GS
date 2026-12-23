@@ -126,7 +126,7 @@ func TestBindingsEasyDNSMode(t *testing.T) {
 	h := labHost()
 	s := siteL3(h)
 	s.DNS.Clients = []string{"198.51.100.0/24"}
-	s = core.WithEasyDNS(s, []string{"192.0.2.30", "192.0.2.31"})
+	s = core.WithEasyDNS(s, []string{"192.0.2.30", "192.0.2.31"}, "192.0.2.40")
 	core.Normalize(&s)
 	for _, b := range Bindings(s) {
 		if b.Ports == "53" {

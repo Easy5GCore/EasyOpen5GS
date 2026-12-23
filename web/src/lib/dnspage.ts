@@ -45,7 +45,7 @@ export const tabs: Record<DNSTab, Info> = {
   handover: {
     title: "Handover",
     explain:
-      "Make EasyDNS the only authoritative DNS: the UEs move to ns1 and ns2, EasyDNS takes over the core's DNS address, and the core's BIND becomes a forward-only cache of ns1 and ns2 for its own host. One confirmation; any failed check rolls it back.",
+      "Make EasyDNS the only authoritative DNS: the phones keep their DNS address (on L3 EasyDNS takes it over as a floating address; on L2 they get EasyDNS's floating recursive address), and the core's BIND becomes a forward-only cache of ns1 and ns2 for its own host. One confirmation; any failed check rolls it back.",
   },
   bind: {
     title: "Core BIND (Local)",
@@ -387,7 +387,7 @@ export type HandoverRec = Schemas["EasyDNSHandoverRec"];
 export const handoverStates: Record<string, Info & { tone: Tone }> = {
   "": { title: "Not Run", tone: "neutral", explain: "The core's own BIND answers its names; the handover has never run." },
   running: { title: "Running", tone: "info", explain: "The handover job runs its steps now." },
-  done: { title: "Done", tone: "ok", explain: "The EasyDNS servers answer the core's names: the UEs use ns1 and ns2, and the core's BIND only forwards this host's lookups to them." },
+  done: { title: "Done", tone: "ok", explain: "The EasyDNS servers answer the core's names: the phones keep their DNS address, now answered by EasyDNS, and the core's BIND only forwards this host's lookups to them." },
   rolled_back: {
     title: "Rolled Back",
     tone: "warn",
@@ -410,7 +410,7 @@ export const handoverSteps: Record<string, Info> = {
   core: {
     title: "Core Deployment",
     explain:
-      "The core plan in force is deployed in DNS mode easydns: the resolver and the UEs move to ns1 and ns2, BIND on both core nodes becomes a forward-only cache of ns1 and ns2 (127.0.0.1, no zones), the names must resolve through it, and the core's DNS /32 leaves the host.",
+      "The core plan in force is deployed in DNS mode easydns: the resolver moves to ns1 and ns2 and the phones keep their DNS address (L3: the core's DNS /32, which EasyDNS takes over; L2: EasyDNS's floating recursive address), BIND on both core nodes becomes a forward-only cache of ns1 and ns2 (127.0.0.1, no zones), the names must resolve through it, and the core's DNS /32 leaves the host.",
   },
   withdrawn: { title: "Route Withdrawn", explain: "No router announces the core's DNS /32 into OSPF any more (EasyDNS's OSPF routes say so)." },
   adopt: {

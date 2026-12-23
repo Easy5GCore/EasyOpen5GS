@@ -220,6 +220,9 @@ type HandoverRec struct {
 	Steps []StepRec `json:"steps,omitempty"`
 	// Servers are the name servers the core's resolver and UEs use.
 	Servers []string `json:"servers,omitempty"`
+	// Recursive is EasyDNS's floating recursive address the phones use on an
+	// L2 core (no DNS /32 to move).
+	Recursive string `json:"recursive,omitempty"`
 	// Address is the core's DNS /32 EasyDNS takes over; Adopted is set
 	// once EasyDNS serves it (on the dummy AdoptInterface).
 	Address        string `json:"address,omitempty"`

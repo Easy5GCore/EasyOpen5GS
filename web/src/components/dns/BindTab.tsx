@@ -34,8 +34,7 @@ export function BindTab({ status }: { status?: EasyDNSStatus }) {
     <div className="space-y-4">
       {banner && (
         <Callout tone="warn" title={banner}>
-          The EasyDNS servers this core owns already serve every record below. The handover moves the UEs to ns1 and ns2, lets EasyDNS take
-          over the core's DNS address, and turns this BIND into a forward-only cache of ns1 and ns2 for its own host (127.0.0.1, no zones).
+          The EasyDNS servers this core owns already serve every record below. The handover keeps the phones' DNS address (on L3 EasyDNS takes it over as a floating address; on L2 the phones get EasyDNS's floating recursive address), and turns this BIND into a forward-only cache of ns1 and ns2 for its own host (127.0.0.1, no zones).
         </Callout>
       )}
       <Card>

@@ -47,7 +47,7 @@ type easydnsPlan struct {
 	ha func() (hactl.Mode, error)
 }
 
-func (p easydnsPlan) DNS(ctx context.Context, servers []string) (easydns.PlanDNS, error) {
+func (p easydnsPlan) DNS(ctx context.Context, servers []string, recursive string) (easydns.PlanDNS, error) {
 	out := easydns.PlanDNS{Mode: core.DNSModeLocal, Servers: []string{}, UE: []easydns.UEDNS{},
 		Resolver: easydns.Change{Now: []string{}, After: []string{}}, SMF: easydns.SMFChange{Now: []string{}, After: []string{}, Dropped: []string{}}}
 	pl, err := p.core.Plans(ctx)
@@ -65,9 +65,10 @@ func (p easydnsPlan) DNS(ctx context.Context, servers []string) (easydns.PlanDNS
 	}
 	target := a
 	if len(servers) > 0 && !core.EasyDNSMode(a) {
-		target = core.WithEasyDNS(a, servers)
+		target = core.WithEasyDNS(a, servers, recursive)
 	}
 	out.Address = core.DNSServiceAddress(a)
+	out.Recursive = core.EasyDNSRecursive(a)
 	out.BIND = strings.Join(core.BindListen(a), ", ")
 	out.Resolver.Now = resolverServers(a)
 	out.Resolver.After = resolverServers(target)
@@ -112,7 +113,7 @@ func strsOrEmpty(l []string) []string {
 // is empty), keeping the draft. The way there refuses network risks (the
 // admin never saw them); the way back accepts them (it restores a plan
 // that was in force).
-func (p easydnsPlan) SetDNS(ctx context.Context, servers []string, actor string) (uint64, error) {
+func (p easydnsPlan) SetDNS(ctx context.Context, servers []string, recursive, actor string) (uint64, error) {
 	pl, err := p.core.Plans(ctx)
 	if err != nil {
 		return 0, err
@@ -120,7 +121,7 @@ func (p easydnsPlan) SetDNS(ctx context.Context, servers []string, actor string)
 	if pl.Applied == nil {
 		return 0, errors.New("the core plan is not deployed")
 	}
-	target := core.WithEasyDNS(*pl.Applied, servers)
+	target := core.WithEasyDNS(*pl.Applied, servers, recursive)
 	pv, err := p.core.PlanSite(ctx, target, network.Admin{})
 	if err != nil {
 		return 0, err
@@ -314,7 +315,7 @@ func (s *Server) registerEasyDNSHandover() {
 	huma.Register(s.api, huma.Operation{OperationID: "getEasyDNSHandover", Method: http.MethodGet, Path: "/easydns/handover", Tags: easydnsTags,
 		Summary: "What handing the core's DNS over to EasyDNS changes, and its checks now",
 		Description: "The core plan's DNS mode; the EasyDNS name servers (ns1, and ns2 on a pair); what changes on the core (resolver drop-in, each " +
-			"data network's UE DNS, the SMF's two DNS slots and what they drop, the DNS /32 EasyDNS takes over, the core nodes whose BIND becomes a forward-only cache); " +
+			"data network's UE DNS (the phones keep their DNS address: on L3 the core's DNS /32, which EasyDNS takes over as a floating address, so the SMF's file does not change and nothing restarts; on L2 EasyDNS's floating recursive address), the SMF's two DNS slots and what they drop, the DNS /32 EasyDNS takes over, the core nodes whose BIND becomes a forward-only cache); " +
 			"EasyDNS's checks and the lookups of the core's names at ns1 and ns2 from both core nodes, run now; the steps; and the last handover " +
 			"with its rollback. 404 easydns.not_adopted. Needs easydns.read."},
 		func(ctx context.Context, _ *struct{}) (*struct{ Body easydns.HandoverPreview }, error) {
@@ -334,10 +335,10 @@ func (s *Server) registerEasyDNSHandover() {
 	huma.Register(s.api, huma.Operation{OperationID: "applyEasyDNSHandover", Method: http.MethodPost, Path: "/easydns/handover/apply", Tags: easydnsTags,
 		Summary: "Hand the core's DNS over to EasyDNS",
 		Description: "A background job (GET /jobs/{id}): EasyDNS's checks; the core's names resolved at ns1 and ns2 from this core node and the " +
-			"other one; the core plan deployed in DNS mode easydns (UE DNS to ns1/ns2, BIND on both core nodes a forward-only cache of ns1/ns2 " +
+			"other one; the core plan deployed in DNS mode easydns (the phones keep their DNS address: on L2 it becomes EasyDNS's floating recursive address; the resolver and BIND's forwarders use ns1/ns2, BIND on both core nodes a forward-only cache of ns1/ns2 " +
 			"on 127.0.0.1 holding no zone); on L3, OSPF withdrawing the core's DNS /32, then EasyDNS taking it over (its own dummy announced into OSPF, a floating " +
 			"listener, the standby brought up to date); then lookups at ns1, ns2 and the /32. Any failure rolls back in reverse until BIND answers " +
-			"again. 409 easydns.handover_blocked with the reasons when it cannot run. Needs easydns.manage.",
+			"again. 409 easydns.handover_blocked with the reasons when it cannot run, among them an L2 core whose EasyDNS has no floating recursive address. Needs easydns.manage.",
 		DefaultStatus: http.StatusAccepted},
 		func(ctx context.Context, in *EasyDNSHandoverApplyInput) (*struct{ Body easydns.StartResult }, error) {
 			p, err := require(ctx, auth.PermEasyDNSManage)

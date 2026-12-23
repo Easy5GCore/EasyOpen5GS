@@ -9,7 +9,7 @@ import (
 func easyDNSSite() (Site, HostFacts) {
 	s, h := siteL3DNSClients()
 	s.DNNs[1].DNS = []string{s.IMS.DNS}
-	s = WithEasyDNS(s, []string{"192.0.2.30", "192.0.2.31"})
+	s = WithEasyDNS(s, []string{"192.0.2.30", "192.0.2.31"}, "192.0.2.40")
 	return s, h
 }
 
@@ -89,21 +89,21 @@ func TestDNSModeAddressAndUEDNS(t *testing.T) {
 	if DNSServiceAddress(s) != addr {
 		t.Fatal("the plan lost its DNS address")
 	}
-	// UE DNS: the core's address becomes ns1, ns2 in its place.
-	if got := DNNDNS(s, s.DNNs[0]); strings.Join(got, ",") != "192.0.2.30,192.0.2.31,8.8.8.8" {
+	// UE DNS: on L3 the phones keep the core's DNS /32 (EasyDNS takes it
+	// over as a floating address), so nothing changes for the SMF.
+	if got := DNNDNS(s, s.DNNs[0]); strings.Join(got, ",") != addr+",8.8.8.8" {
 		t.Fatalf("internet DNS %v", got)
 	}
 	if got := DNNDNS(local, local.DNNs[0]); strings.Join(got, ",") != addr+",8.8.8.8" {
 		t.Fatalf("local internet DNS %v", got)
 	}
-	// Two slots: 8.8.8.8 and EasyIMS's DNS are dropped, with a warning.
-	if d := SMFDNSDropped(s); strings.Join(d, ",") != "8.8.8.8,"+s.IMS.DNS {
-		t.Fatalf("dropped %v of %v", d, SMFDNS(s))
+	if strings.Join(SMFDNS(s), ",") != strings.Join(SMFDNS(local), ",") {
+		t.Fatalf("SMFDNS differs: %v vs %v", SMFDNS(s), SMFDNS(local))
 	}
+	lf, _ := Render(local)
 	files, _ := Render(s)
-	smf := fileOf(t, files, "/etc/open5gs/smf.yaml").Content
-	if !strings.Contains(smf, "192.0.2.30") || !strings.Contains(smf, "192.0.2.31") || strings.Contains(smf, "- "+addr+"\n") {
-		t.Fatalf("smf.yaml DNS:\n%s", smf)
+	if fileOf(t, files, "/etc/open5gs/smf.yaml").Content != fileOf(t, lf, "/etc/open5gs/smf.yaml").Content {
+		t.Fatal("smf.yaml differs between local and easydns mode")
 	}
 	found := false
 	for _, p := range Validate(s, h) {
@@ -145,7 +145,7 @@ func TestDNSModeValidation(t *testing.T) {
 	if c.DNS.Mode != "" || c.DNS.Servers[0] != "192.0.2.30" {
 		t.Fatalf("normalize: %q %v", c.DNS.Mode, c.DNS.Servers)
 	}
-	if l := WithEasyDNS(s, nil); EasyDNSMode(l) || l.DNS.Servers != nil {
+	if l := WithEasyDNS(s, nil, ""); EasyDNSMode(l) || l.DNS.Servers != nil {
 		t.Fatal("WithEasyDNS(nil) is not local")
 	}
 }
@@ -196,5 +196,37 @@ func TestDNSPeers(t *testing.T) {
 	c.DNS.BGP[0].Address = "192.0.2.99"
 	if s.DNS.BGP[0].Address != "192.0.2.30" {
 		t.Fatal("Clone shares dns.bgp")
+	}
+}
+
+// On an L2 core there is no DNS /32 to move: in easydns mode the core's DNS
+// address becomes EasyDNS's floating recursive address, never ns1 or ns2.
+func TestDNSModeL2UsesRecursiveFloat(t *testing.T) {
+	local, h := siteL2EasyIMS()
+	if DNSServiceAddress(local) != "" {
+		t.Fatal("L2 has a DNS /32")
+	}
+	own := DNSAddress(local)
+	if own == "" {
+		t.Fatal("no DNS address in the fixture")
+	}
+	local.DNNs[0].DNS = []string{own, "8.8.8.8"}
+	s := WithEasyDNS(local, []string{"192.0.2.30", "192.0.2.31"}, "192.0.2.40")
+	if got := DNNDNS(s, s.DNNs[0]); strings.Join(got, ",") != "192.0.2.40,8.8.8.8" {
+		t.Fatalf("L2 internet DNS %v", got)
+	}
+	if got := DNNDNS(local, local.DNNs[0]); strings.Join(got, ",") != own+",8.8.8.8" {
+		t.Fatalf("local DNS %v", got)
+	}
+	// Without the float the plan does not validate.
+	s.DNS.Recursive = ""
+	found := false
+	for _, p := range Validate(s, h) {
+		if p.Severity == SeverityError && p.Field == "dns.recursive" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("no dns.recursive error on L2")
 	}
 }

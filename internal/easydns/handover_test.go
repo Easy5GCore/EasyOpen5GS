@@ -29,7 +29,7 @@ type fakePlan struct {
 	sources    []UESource
 }
 
-func (p *fakePlan) DNS(_ context.Context, servers []string) (PlanDNS, error) {
+func (p *fakePlan) DNS(_ context.Context, servers []string, _ string) (PlanDNS, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	mode := p.mode
@@ -41,7 +41,7 @@ func (p *fakePlan) DNS(_ context.Context, servers []string) (PlanDNS, error) {
 		Names: []LookupName{{Name: "amf.5gc.mnc001.mcc001.3gppnetwork.org.", Type: "A", Data: "203.0.113.8"}, {Name: "upf.lo.example.", Type: "A", Data: "127.0.9.7"}}}, nil
 }
 
-func (p *fakePlan) SetDNS(_ context.Context, servers []string, _ string) (uint64, error) {
+func (p *fakePlan) SetDNS(_ context.Context, servers []string, _, _ string) (uint64, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.calls = append(p.calls, slices.Clone(servers))
@@ -305,6 +305,34 @@ func TestHandoverBlocked(t *testing.T) {
 	withHandover(h2, false)
 	if _, err := h2.s.HandoverPreview(ctx); err == nil {
 		t.Fatal("preview without EasyDNS")
+	}
+}
+
+// On an L2 core (no DNS /32) the phones' DNS moves to EasyDNS's floating
+// recursive address: without one the handover refuses with a reason.
+func TestHandoverL2NeedsRecursiveFloat(t *testing.T) {
+	h := adoptStandalone(t)
+	plan, _ := withHandover(h, false)
+	plan.address = ""
+	ctx := context.Background()
+	rec := h.rec(t)
+	rec.Addresses.Recursive = ""
+	if err := h.s.d.Store.Save(ctx, rec); err != nil {
+		t.Fatal(err)
+	}
+	pv, err := h.s.HandoverPreview(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pv.Ready || !slices.ContainsFunc(pv.Blockers, func(b string) bool { return strings.Contains(b, "floating recursive address") }) {
+		t.Fatalf("blockers: %v", pv.Blockers)
+	}
+	// With the float (or on L3, with a /32) nothing blocks for it.
+	rec.Addresses.Recursive = "192.0.2.54"
+	_ = h.s.d.Store.Save(ctx, rec)
+	pv, _ = h.s.HandoverPreview(ctx)
+	if slices.ContainsFunc(pv.Blockers, func(b string) bool { return strings.Contains(b, "floating recursive address") }) {
+		t.Fatalf("blockers: %v", pv.Blockers)
 	}
 }
 
