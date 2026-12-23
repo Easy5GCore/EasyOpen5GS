@@ -17,6 +17,8 @@ HANDOVER*.md
 /docs/*
 !/docs/guides/
 !/docs/images/
+!/docs/diagrams/
+/docs/diagrams/build/
 
 # Private lab material (owner only): never published
 test/lab/

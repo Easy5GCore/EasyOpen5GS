@@ -103,27 +103,30 @@ EasyIMS over BGP. The values you fill in are your own; the reference lab's are t
 
 ## Reference architecture
 
-![L3 logical: OSPF for every service /32, BGP for the UE pools](docs/images/architecture-logical.png)
+EasyCore deploys as one HA cluster of eight hosts on one routed network: an active/standby pair each
+for the core, EasyIMS, the ePDG and EasyDNS. Every EasyCore repository shows the same two HA
+diagrams.
 
-*The routed lab: OSPF carries every service /32, BGP carries the UE pools to EasyIMS.*
+**HA, L3 logical.** Every service is a /32 on a dummy interface, announced over OSPF, and the /32s
+float on the active node of each pair. The UE pools go to EasyIMS alone, over eBGP from loopback to
+loopback.
 
-![L3 routed: every service is a /32 on a dummy interface, carried by OSPF](docs/images/architecture-routed.png)
+![HA L3 logical: four active/standby pairs, OSPF for every service /32, eBGP for the UE pools](docs/images/architecture/ha-l3-logical.png)
 
-**L2 alternative, logical:** the same addresses, each product's range a flat subnet with the router as .1; UE pools by static route, no OSPF or BGP.
+**HA, L3 physical.** Every host has a management NIC and a transit NIC.
 
-![L2 logical: the same addresses on flat subnets, UE pools by static route on the router](docs/images/architecture-l2-logical.png)
+![HA L3 physical: eight hosts, each with a management NIC and a transit NIC](docs/images/architecture/ha-l3-physical.png)
 
-**L2 alternative, physical:** every service is a plain host address on its product's VLAN.
+**Standalone.** A single EasyOpen5GS host, in L3 (OSPF) or L2 (a shared subnet with the router as
+gateway). The rest of the stack is drawn as external boxes. Select an image to see it at full size.
 
-![L2 physical: every service is a host address on its product's subnet, router .1 on each](docs/images/architecture-l2-physical.png)
-
-*Every network function has its own /32 on a dummy interface, and the router learns it over OSPF.*
-
-![The eight virtual machines](docs/images/architecture-vms.png)
-
-*The eight virtual machines of the reference lab: an active/standby pair each for the core, EasyIMS, the ePDG and EasyDNS (ns1, ns2).*
+| L3 | L2 |
+|---|---|
+| ![EasyOpen5GS standalone L3 logical](docs/images/architecture/standalone-l3-logical.png)<br>**L3 logical** | ![EasyOpen5GS standalone L2 logical](docs/images/architecture/standalone-l2-logical.png)<br>**L2 logical** |
+| ![EasyOpen5GS standalone L3 physical](docs/images/architecture/standalone-l3-physical.png)<br>**L3 physical** | ![EasyOpen5GS standalone L2 physical](docs/images/architecture/standalone-l2-physical.png)<br>**L2 physical** |
 
 The full explanation is in the [reference architecture guide](docs/guides/reference-architecture.md).
+The diagrams are generated and checked by [docs/diagrams](docs/diagrams/README.md).
 
 ## Screenshots
 
@@ -174,7 +177,7 @@ flowchart LR
 `easyopen5gs-api` serves the GUI and the REST API and runs unprivileged. `easyopen5gs-agent` is a small
 privileged agent on a Unix socket: it writes only allow-listed files and controls only allow-listed
 units. State is kept in MariaDB, and secrets are encrypted with a key sealed by `systemd-creds`.
-The reference network (core, IMS and ePDG on one routed lab) is in the
+The reference network (the HA cluster, and a standalone host in L3 and L2) is in the
 [reference architecture](docs/guides/reference-architecture.md).
 
 ## Quick start
@@ -212,7 +215,7 @@ Download a tarball from [Releases](https://github.com/Easy5GCore/EasyOpen5GS/rel
 | [Installation](docs/guides/installation.md) | Requirements, building, installing, first sign-in, the appliance CA, upgrades, ports, backups, troubleshooting |
 | [Upgrade and roll back](docs/guides/upgrading.md) | Updating to a new release, what restarts, rolling back |
 | [Build the reference lab](docs/guides/reference-lab.md) | The whole lab by hand: three VMs, OSPF to a router, a /32 per network function, BGP to EasyIMS, DNS, the ePDG's addresses, radios, subscribers and SUCI keys |
-| [Reference architecture](docs/guides/reference-architecture.md) | The routed lab network as diagrams: who routes what, every service address, the eight VMs (four active/standby pairs) |
+| [Reference architecture](docs/guides/reference-architecture.md) | The HA cluster and a standalone core as diagrams: who routes what, every service address, the eight hosts (four active/standby pairs), L3 and L2 |
 | [Built-in documentation](web/src/docs/README.md) | The full manual shipped in the GUI: first setup, L2 and L3, network, subscribers, SUCI, backups |
 
 ## Components

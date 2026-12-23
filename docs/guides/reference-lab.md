@@ -40,7 +40,7 @@ your own admin password and keep your own keys: this guide never contains either
 | 125 | EasyIMS: P-, I- and S-CSCF, HSS, SMSC, MMTel, PSTN gateway | 172.16.0.220 | 192.168.253.220 | 10.0.50.30 to .36 |
 | 126 | ePDG for Wi-Fi calling (required): EasyCore-ePDG and VectorCore's AAA, osmo-epdg switchable | 172.16.0.223 | 192.168.253.223 | 10.0.52.30 to .32 |
 
-![The routed lab: who routes what](../images/architecture-logical.png)
+![The HA cluster: who routes what](../images/architecture/ha-l3-logical.png)
 
 - **Proxmox host:** `pvedev` at 172.16.0.49. All three VMs have 8 vCPU, 16 GB RAM and a 64 GB disk,
   Ubuntu 26.04 with `qemu-guest-agent`.

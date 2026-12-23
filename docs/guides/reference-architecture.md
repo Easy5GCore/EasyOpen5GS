@@ -1,97 +1,140 @@
 # Reference network architecture
 
-The reference lab is the design the repository deploys: eight VMs on one routed network: an
-active/standby pair each for the EasyOpen5GS core, EasyIMS, the VoWiFi ePDG and EasyDNS (ns1 and ns2). Every service is a /32 on a dummy interface, carried by OSPF to
-a router. The UE pools never enter OSPF: the core announces them to EasyIMS alone over eBGP.
+EasyCore deploys as one HA cluster of eight hosts on one routed network. There is an active/standby
+pair each for the EasyOpen5GS core, EasyIMS, the VoWiFi ePDG and EasyDNS (ns1 and ns2). Every
+service is a /32 on a dummy interface, carried by OSPF to a router. The UE pools never enter OSPF:
+the core announces them to EasyIMS alone over eBGP.
 
-This page presents the design as diagrams. An interactive version, with tooltips, is
-[reference-architecture.html](../images/reference-architecture.html) (download it and open it in a
-browser; GitHub does not render HTML). To build it by hand, follow the [reference lab
-guide](reference-lab.md).
+This page shows the design as diagrams. To build it by hand, follow the
+[reference lab guide](reference-lab.md).
 
-Eight VMs and 36 routed /32s (28 services, 4 BGP loopbacks and 4 node loopbacks). The service /32s float to the
-active node of each pair; every node also announces its own loopback, and the ha0 WireGuard link between the nodes is not announced. Each product has its own /24 for its
-service /32s, handed out from `.30` upwards (`.1` to `.29` stay free for the site).
+The same diagram set is published in every EasyCore repository: EasyOpen5GS, EasyIMS, EasyDNS,
+EasyCore-ePDG and EasyCore-HA. The two HA images are byte-identical everywhere, and `HASHES.txt` next
+to them holds their SHA-256. A generator draws every diagram from one model and checks that no two
+lines cross and no text overlaps. See [docs/diagrams](../diagrams/README.md) for how to regenerate
+them.
 
-## L3 · logical: who routes what
+The addresses follow the service plan. Each product has its own /24 for its service /32s, handed out
+from `.30` upwards, so `.1` to `.29` stay free for the site. The transit, management and Wi-Fi
+networks use documentation ranges (RFC 5737); use your own.
 
-![L3 logical: OSPF for every service /32, BGP for the UE pools](../images/architecture-logical.png)
+## HA, L3 logical: who routes what
 
-Every VM is an OSPF host on the transit that advertises only its own /32s; the router (a Nexus
-in the lab) learns all 36 and reaches the Wi-Fi network, the radios and the internet. The UE
-pools never enter OSPF: the core pair announces them to the EasyIMS pair alone over eBGP with BFD, each core
-node to each EasyIMS node (four sessions), between dedicated loopbacks (`dummy-bgp`: `10.0.51.47` and
-`10.0.53.30` on the core, `10.0.50.36` and `10.0.54.30` on EasyIMS), which OSPF advertises like every other
-/32. The sessions are multihop 2 and each side's loopback is its update source. The diagram draws them as one
-labelled bundle, "BGP: 4 Sessions, Loopback to Loopback".
+![HA L3 logical: four active/standby pairs, OSPF for every service /32, eBGP for the UE pools](../images/architecture/ha-l3-logical.png)
+
+Every host is an OSPF host on the transit and advertises only its own /32s. The router learns all
+of them, and also reaches the Wi-Fi network, the radios and the internet. The service /32s float to
+the active node of each pair (Node A in the diagram). Every node also announces its own loopback.
+The ha0 WireGuard link between the two nodes of a pair is not announced.
+
+The UE pools never enter OSPF. The core pair announces them to the EasyIMS pair alone over eBGP
+with BFD. Each core node peers with each EasyIMS node, so there are four sessions, drawn as one
+bundle. The sessions run between dedicated loopbacks (`dummy-bgp`): `10.0.51.47` and `10.0.53.30` on
+the core, and `10.0.50.36` and `10.0.54.30` on EasyIMS. OSPF advertises these like every other /32.
+The sessions are multihop 2, and each side's loopback is its update source.
 
 | Piece | Value |
 |---|---|
-| Transit | `192.168.253.0/24`, VLAN 253, OSPF area 0, MTU 9000; the router is `.1` (DR) |
-| VMs on the transit | EasyIMS `.220`, core `.229`, ePDG `.223`, node b of each pair (EasyIMS `.221`, core `.222`, ePDG `.219`) and the EasyDNS nodes (`.234`, `.218`); OSPF priority 0 |
-| Management | `172.16.0.0/24`, every VM's `eth0`; web GUIs on port 8443; never advertised |
-| Wi-Fi phones | `172.16.4.0/24`, reaching the ePDG `10.0.52.30` |
-| RAN | eNodeB `10.0.2.47` to the MME `10.0.51.30`; gNodeB `10.0.2.48` to the AMF `10.0.51.32` |
-| BGP | core AS 65030 (`10.0.51.47`, `10.0.53.30`) to EasyIMS AS 65010 (`10.0.50.36`, `10.0.54.30`), four sessions, multihop 2, BFD |
+| Transit | `192.0.2.0/24`, OSPF area 0, MTU 9000 (the ePDG uses 3000); the router is `.1` (DR) |
+| Hosts on the transit | core `.11` and `.12`, EasyIMS `.21` and `.22`, ePDG `.31` and `.32`, EasyDNS `.41` and `.42`; OSPF priority 0 |
+| Management | `198.51.100.0/24`, every host's management NIC with the same host numbers; web GUIs and APIs on HTTPS 8443; never advertised |
+| Wi-Fi phones | `203.0.113.0/24`, reaching the ePDG `10.0.52.30` over IKEv2 and ESP (UDP 500 and 4500) |
+| RAN | eNodeB to the MME `10.0.51.30` (S1-MME) and the SGW-U `10.0.51.31` (S1-U); gNodeB to the AMF `10.0.51.32` (N2) and the UPF `10.0.51.33` (N3) |
+| BGP | the core loopbacks (`10.0.51.47`, `10.0.53.30`) to the EasyIMS loopbacks (`10.0.50.36`, `10.0.54.30`), four sessions, multihop 2, BFD, UE pools only |
 | UE pools | `10.45.0.0/24` internet, `10.46.0.0/24` ims, `10.47.0.0/24` xcap: on `ogstun`, never in OSPF |
+| Policy | EasyIMS reaches the PCRF `10.0.51.34` (Rx) and the SCP `10.0.51.35` (N5) |
+| ePDG to the core | S2b to the SMF and UPF, SWx and S6b to the HSS and SMF |
+| SIP trunk | the carrier reaches the EasyIMS PSTN gateway on port 5080, media `10.0.50.35` |
 
-## L3 · routed: every service address
+### Inside each pair
 
-![L3 routed: every service is a /32 on a dummy interface, carried by OSPF](../images/architecture-routed.png)
+All four pairs use the same HA controller (EasyCore-HA):
 
-**L2 alternative, logical:** the same addresses, each product's range a flat subnet with the router as .1; UE pools by static route, no OSPF or BGP.
+- **ha0** is a WireGuard link between the two transit addresses on UDP 51844. It carries the
+  heartbeat, the replication and the file sync.
+- **The heartbeat** runs on UDP 7843 over two paths: inside ha0, and between the management
+  addresses.
+- **Replication** depends on the product. The core uses MariaDB (GTID) and MongoDB (`rs0`). EasyIMS
+  uses MariaDB and file sync (TCP 7845). The ePDG uses file sync only. EasyDNS uses MariaDB, which
+  holds the zone data.
+- **No hypervisor fencing.** A node promotes only when the OSPF link-state database shows no other
+  routed holder of the floating /32s. An active node that is isolated for 30 seconds, outranked or
+  unhealthy gives the service up by itself.
 
-![L2 logical: the same addresses on flat subnets, UE pools by static route on the router](../images/architecture-l2-logical.png)
+## HA, L3 physical: hosts, NICs and switches
 
-**L2 alternative, physical:** every service is a plain host address on its product's VLAN.
+![HA L3 physical: eight hosts, each with a management NIC and a transit NIC](../images/architecture/ha-l3-physical.png)
 
-![L2 physical: every service is a host address on its product's subnet, router .1 on each](../images/architecture-l2-physical.png)
+Every host has two NICs. The management NIC carries the web GUI, the API and the second heartbeat
+path. The transit NIC carries OSPF, every service /32 and ha0. The transit switch trunks the
+transit VLAN to the router.
 
-Each VM advertises its service /32s over the transit VLAN, and the router learns all 36. The UE
-pools never enter OSPF: the core announces them to EasyIMS alone over BGP between the two purple
-loopbacks.
-
-## The virtual machines
-
-![The eight virtual machines](../images/architecture-vms.png)
-
-Each product is an active/standby pair. The service /32s float to the active node (node a in the diagrams);
-each node keeps its own loopback, and ha0 is the WireGuard link between the two nodes (tunnel-internal, not
-announced). Failover never depends on the hypervisor.
-
-| VM | Product | Role | /32s |
+| Host | Product | Role | Recommended size |
 |---|---|---|---|
-| 125 | EasyIMS node a (`10.0.50.0/24`) | P-, I- and S-CSCF, HSS, rtpengine media, IMS DNS, SMSC, MMTel/Ut, PSTN gateway | floating `.30` P-CSCF, `.31` media, `.32` IMS DNS, `.33` XCAP, `.34` Rx and N5, `.35` PSTN media; `.36` BGP loopback; ha0 `.37` |
-| 128 | EasyIMS node b (`10.0.54.0/24`) | standby for node a | `.30` BGP loopback; ha0 `.31` |
-| 124 | EasyOpen5GS node a (`10.0.51.0/24`) | MME, SGW-C/U, SMF/PGW-C, native UPF, AMF, PCRF/PCF, HSS, NRF, SCP, AUSF, UDM, UDR, NSSF, BSF, MongoDB | floating `.30` MME, `.31` SGW-U, `.32` AMF, `.33` UPF, `.34` PCRF, `.35` SCP, `.36` HSS, `.37` SMF, `.38` SGW-C, `.39` DNS (adopted by EasyDNS), `.40` to `.46` NRF, AUSF, UDM, UDR, PCF, NSSF, BSF, `.49` NTP; `.47` BGP loopback; ha0 `.48` |
-| 127 | EasyOpen5GS node b (`10.0.53.0/24`) | standby for node a | `.30` BGP loopback; ha0 `.31` |
-| 126 | ePDG node a (`10.0.52.0/24`) | EasyCore-ePDG and vectorcore-aaa in containers; transit MTU 3000 | floating `.30` ePDG, `.31` AAA; `.34` node loopback; ha0 `.33` |
-| 129 | ePDG node b (`10.0.55.0/24`) | standby for node a | `.31` node loopback; ha0 `.30` |
-| 131 | EasyDNS node a, ns1 (`10.0.57.0/24`) | BIND 9, authoritative and recursive, always answering; holds the floating /32s while it is the active node | floating `.30` authoritative, `.31` recursive; `.32` node loopback; ha0 `.33` |
-| 132 | EasyDNS node b, ns2 (`10.0.58.0/24`) | BIND 9, authoritative and recursive, always answering; takes the floating /32s if node a fails | `.30` node loopback; ha0 `.31` |
+| `EASYOPEN5GS-00101`, `EASYOPEN5GS-00101-B` | EasyOpen5GS | MME, SGW-C/U, SMF/PGW-C, native UPF, AMF, PCRF/PCF, HSS, NRF, SCP, AUSF, UDM, UDR, NSSF, BSF, NTP, MongoDB | 16 vCPU, 16 GB RAM |
+| `EASYIMS-00101`, `EASYIMS-00101-B` | EasyIMS | Kamailio P-, I- and S-CSCF, pyHSS, rtpengine, IMS DNS, SMSC, MMTel/Ut, Asterisk PSTN gateway | 8 vCPU, 16 GB RAM |
+| `EPDG-00101`, `EPDG-00101-B` | ePDG and AAA | EasyCore-ePDG with vectorcore-aaa; transit MTU 3000 | 8 vCPU, 16 GB RAM |
+| `EASYDNS-00101`, `EASYDNS-00101-B` | EasyDNS | BIND 9, authoritative and recursive, ns1 and ns2 | 4 vCPU, 6 GB RAM |
 
-Both EasyDNS VMs are 4 vCPU and 6 GB.
+## Every service address
+
+| Node | /32s |
+|---|---|
+| Core Node A (`10.0.51.0/24`) | floating `.30` MME, `.31` SGW-U, `.32` AMF, `.33` UPF, `.34` PCRF, `.35` SCP, `.36` HSS, `.37` SMF, `.38` SGW-C, `.39` DNS (adopted by EasyDNS), `.40` to `.46` NRF, AUSF, UDM, UDR, PCF, NSSF and BSF, `.49` NTP; `.47` BGP loopback; ha0 `.48` |
+| Core Node B (`10.0.53.0/24`) | `.30` BGP loopback; ha0 `.31` |
+| EasyIMS Node A (`10.0.50.0/24`) | floating `.30` P-CSCF, `.31` media, `.32` IMS DNS, `.33` XCAP, `.34` Rx and N5, `.35` PSTN media; `.36` BGP loopback; ha0 `.37` |
+| EasyIMS Node B (`10.0.54.0/24`) | `.30` BGP loopback; ha0 `.31` |
+| ePDG Node A (`10.0.52.0/24`) | floating `.30` ePDG, `.31` AAA; `.34` node loopback; ha0 `.33` |
+| ePDG Node B (`10.0.55.0/24`) | `.31` node loopback; ha0 `.30` |
+| EasyDNS Node A, ns1 (`10.0.57.0/24`) | floating `.30` authoritative, `.31` recursive; `.32` node loopback (ns1); ha0 `.33` |
+| EasyDNS Node B, ns2 (`10.0.58.0/24`) | `.30` node loopback (ns2); ha0 `.31` |
+
+The core's traffic toward the routed network leaves from the SCP address `10.0.51.35`. The ePDG host
+routes the Wi-Fi network via the router with source `10.0.52.30`, because the ePDG builds each ESP
+security association on the source address of its route to the phone.
 
 ## DNS: the EasyDNS pair
 
-EasyDNS replaces the packet core's own BIND as the stack's DNS. Two servers form an active/standby pair, and
-both always answer:
+EasyDNS replaces the packet core's own BIND as the stack's DNS. Two servers form an active/standby
+pair, and both always answer:
 
 | Piece | Value |
 |---|---|
-| ns1 (node a) | node loopback `10.0.57.32`, ha0 `10.0.57.33` |
-| ns2 (node b) | node loopback `10.0.58.30`, ha0 `10.0.58.31` |
+| ns1 (Node A) | node loopback `10.0.57.32`, ha0 `10.0.57.33` |
+| ns2 (Node B) | node loopback `10.0.58.30`, ha0 `10.0.58.31` |
 | Floating, on the active node | `10.0.57.30` authoritative (also used by nsupdate and zone transfers), `10.0.57.31` recursive |
 | Pair link | ha0 WireGuard between the transits, UDP 51844; heartbeat UDP 7843; pairing TCP 8443 |
-| Clients | ns1 and ns2: the UEs (through the core's DNN DNS settings), the core's resolvers and the lab |
+| Clients | ns1 and ns2: the UEs (through the core's DNN DNS settings) and the core's resolvers |
 | Owner | the packet core claims both servers with owner codes and feeds them its records over the link (`GET /link/dns`); the API runs on HTTPS 8443 in both directions |
 | Core DNS `10.0.51.39` | adopted by EasyDNS in a handover: the core's BIND is replaced, so the address is no longer a core service (drawn dashed) |
 
-In the L2 diagrams every node sits on its own product subnet like the other hosts, with the router as `.1`
-(node a on `10.0.50.0/24`, `10.0.51.0/24`, `10.0.52.0/24` and `10.0.57.0/24`; node b on `10.0.54.0/24`,
-`10.0.53.0/24`, `10.0.55.0/24` and `10.0.58.0/24`). There are no loopbacks or BGP in L2, so the standby nodes
-show no service addresses.
+## Standalone: one EasyOpen5GS host
 
-The core's traffic toward the routed network leaves from the SCP address `10.0.51.35`. The ePDG VM routes
-the Wi-Fi network (`172.16.4.0/24`) via the router `.1` with source `10.0.52.30`, because the ePDG
-builds each ESP security association on the source address of its route to the phone.
+A single core host works as well, in L3 or in L2. In the standalone diagrams the core is the host in
+focus. The rest of the stack sits in the same places as in the HA diagrams and is drawn as external
+boxes. Each of those can be a pair or a single host.
+
+**L3, logical.** This is the same routed design with one host: every network function is a /32 on a
+dummy interface, announced over OSPF, and the UE pools go to EasyIMS over eBGP.
+
+![EasyOpen5GS standalone L3 logical](../images/architecture/standalone-l3-logical.png)
+
+**L3, physical.** A management NIC and a transit NIC.
+
+![EasyOpen5GS standalone L3 physical](../images/architecture/standalone-l3-physical.png)
+
+**L2, logical.** Every network function is a plain host address on one subnet and one interface,
+with no dummy interfaces, no OSPF and no BGP. The router holds the subnet as connected and is its
+gateway `.1`. It reaches the UE pools by static routes via the UPF address. This is the "address per
+function" layout, the default for new plans. Only this layout lets the ePDG reach the SMF, the UPF
+and the HSS directly.
+
+![EasyOpen5GS standalone L2 logical](../images/architecture/standalone-l2-logical.png)
+
+**L2, physical.** A management NIC and a service NIC on the shared subnet.
+
+![EasyOpen5GS standalone L2 physical](../images/architecture/standalone-l2-physical.png)
+
+An HA pair is always L3: the pair refuses an L2 plan. The EasyIMS and EasyDNS repositories carry
+their own standalone L3 and L2 sets. EasyCore-ePDG carries only L3, because the ePDG host network is
+routed.
