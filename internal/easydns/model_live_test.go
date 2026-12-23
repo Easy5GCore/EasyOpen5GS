@@ -49,3 +49,19 @@ func TestPreferredZoneIsTheParent(t *testing.T) {
 		t.Fatalf("none: %q", got)
 	}
 }
+
+func TestSignedZonesRunAhead(t *testing.T) {
+	if !serialAtLeast(2026122305, 2026122303) || !serialAtLeast(7, 7) || serialAtLeast(2026122302, 2026122303) {
+		t.Fatal("plain comparison")
+	}
+	if !serialAtLeast(3, 4294967290) { // wrapped past 2^32
+		t.Fatal("wrap")
+	}
+	act := []HAZoneSerial{{Zone: "sec.example.net", View: "v", Serial: 2026122303}, {Zone: "example.net", View: "v", Serial: 5}}
+	if !sameSerials(act, []HAZoneSerial{{Zone: "sec.example.net", View: "v", Serial: 2026122305}, {Zone: "example.net", View: "v", Serial: 5}}) {
+		t.Fatal("a signed zone ahead on the standby is in sync")
+	}
+	if sameSerials(act, []HAZoneSerial{{Zone: "example.net", View: "v", Serial: 4}}) {
+		t.Fatal("a standby behind is not")
+	}
+}

@@ -1339,7 +1339,9 @@ func (r *run) checks() []Check {
 	} else {
 		bad := ""
 		for _, z := range ds.Zones {
-			if !z.Loaded || z.Serial != z.LiveSerial {
+			// A signed or dynamic zone's live serial runs ahead of the
+			// planned one (inline signing, updates): behind is not loaded.
+			if !z.Loaded || !serialAtLeast(z.LiveSerial, z.Serial) {
 				bad = fmt.Sprintf("zone %s: loaded %t, serial %d, live %d", z.Zone, z.Loaded, z.Serial, z.LiveSerial)
 				break
 			}
@@ -1427,17 +1429,27 @@ func lastErr(s string) string {
 	return ": " + s
 }
 
+// sameSerials: every zone the standby reports is at least the active
+// node's planned serial. A signed or dynamic zone the standby holds by
+// transfer reports its live serial, which runs ahead of the plan's.
 func sameSerials(a, b []HAZoneSerial) bool {
 	m := map[string]int64{}
 	for _, z := range a {
 		m[z.Zone+"|"+z.View] = z.Serial
 	}
 	for _, z := range b {
-		if s, ok := m[z.Zone+"|"+z.View]; ok && s != z.Serial {
+		if s, ok := m[z.Zone+"|"+z.View]; ok && !serialAtLeast(z.Serial, s) {
 			return false
 		}
 	}
 	return true
+}
+
+// serialAtLeast compares SOA serials in RFC 1982 arithmetic: x == y or x
+// is after y.
+func serialAtLeast(x, y int64) bool {
+	d := uint32(x) - uint32(y)
+	return d < 1<<31
 }
 
 // ------------------------------------------------------------- g: release
