@@ -259,6 +259,10 @@ func orEmpty(l []ProgressStep) []ProgressStep {
 	return l
 }
 
+// pairHeard is how recent a heartbeat must be for its path to count as up
+// (the controller declares the peer lost after 3 s on both paths).
+const pairHeard = 5 * time.Second
+
 // ClusterPair is the EasyDNS entry of the cluster model.
 func (s *Service) ClusterPair(ctx context.Context) cluster.Pair {
 	rec, err := s.d.Store.Load(ctx)
@@ -296,7 +300,14 @@ func (s *Service) pairView(rec *Record, lv *Live) cluster.Pair {
 				peerHeard = &seen
 			}
 			peer = hs.Status.Peer.Node
-			p.Health = &cluster.Health{HeartbeatUp: cluster.Bool(!hs.Status.Peer.Lost), LastPulse: peerHeard}
+			// The ha0 link is up while heartbeats arrive on it: heard within
+			// pairHeard of when the active node's controller wrote the status.
+			at := hs.Status.Updated
+			if at.IsZero() {
+				at = lv.At
+			}
+			link := !hs.Status.Peer.SeenLink.IsZero() && at.Sub(hs.Status.Peer.SeenLink) < pairHeard
+			p.Health = &cluster.Health{LinkUp: cluster.Bool(link), HeartbeatUp: cluster.Bool(!hs.Status.Peer.Lost), LastPulse: peerHeard}
 			if pr := hs.Pair; pr != nil && pr.Degraded {
 				p.Degraded, p.Reason = true, pr.ReasonCode
 				if pr.Reason != "" {

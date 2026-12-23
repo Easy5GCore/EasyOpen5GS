@@ -17,6 +17,8 @@ type HAIMSPairNode struct {
 	Role       string `json:"role,omitempty" required:"false" doc:"active, standby, fault or another role word EasyIMS uses; empty when unknown"`
 	Management string `json:"management,omitempty" required:"false" doc:"The node's management address"`
 	BGPAddress string `json:"bgp_address,omitempty" required:"false" doc:"The node's own BGP loopback: the neighbor the core nodes peer with"`
+	Transit    string `json:"transit,omitempty" required:"false" doc:"The node's own address on the L3 transit (its OSPF interface); empty when EasyIMS does not report it"`
+	Link       string `json:"link,omitempty" required:"false" doc:"The node's address on the EasyIMS pair link (ha0); empty when EasyIMS does not report it"`
 	Version    string `json:"version,omitempty" required:"false"`
 	Holds      *bool  `json:"holds,omitempty" required:"false" doc:"The node announces the EasyIMS service /32s now; absent when EasyIMS cannot tell"`
 }
@@ -127,7 +129,8 @@ func imsPairFrom(p map[string]any, at *time.Time) *HAIMSPair {
 		}
 		seen[id] = true
 		out.Nodes = append(out.Nodes, HAIMSPairNode{ID: id, Hostname: pairText(m, "hostname"), Role: strings.ToLower(pairText(m, "role")),
-			Management: pairAddr(m, "management"), BGPAddress: pairAddr(m, "bgp_address"), Version: pairText(m, "version"), Holds: pairBool(m, "holds")})
+			Management: pairAddr(m, "management"), BGPAddress: pairAddr(m, "bgp_address"), Transit: pairAddr(m, "transit"), Link: pairAddr(m, "link"),
+			Version: pairText(m, "version"), Holds: pairBool(m, "holds")})
 	}
 	if !seen["a"] || !seen["b"] || out.Node == "" {
 		return nil

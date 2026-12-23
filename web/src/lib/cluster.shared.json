@@ -1,7 +1,7 @@
 {
   "note": "The EasyCore cluster diagram, shared by EasyOpen5GS (source), EasyIMS and EasyDNS: SHA-256 of each file under web/. See src/lib/clustershared.test.ts.",
   "files": {
-    "src/components/ha/ClusterDiagram.tsx": "ed79b0537a9a19415e3027d218c755e754f93a7b877102d0733e7cc4dc687949",
+    "src/components/ha/ClusterDiagram.tsx": "274e0f8659298448051bde5b3a338b963e6e1c5ac1c26335102d6adb54168618",
     "src/lib/cluster.test.ts": "2b196c691a8cf6647667b8f5b6642681d79557bad8bf63cea65a207aa5c4aa1c",
     "src/lib/cluster.ts": "8004fee5a7df3d96e29e335dd0f61e5463986569836b20fcabe1e28fd5cef6ae",
     "src/lib/clustershared.test.ts": "6bb8e36c3ef250894264725ffbda5d7847757a1f2208e8bc76a35d7344327528"

@@ -22,7 +22,7 @@ func linkWithStatus(t *testing.T, status string) *link.Link {
 func TestIMSPairOf(t *testing.T) {
 	l := linkWithStatus(t, `{"version":"v1","pair":{"node":"B","nodes":[
 		{"id":"b","hostname":"ims-b","role":"Standby","management":"192.0.2.21","bgp_address":"198.51.100.30","version":"v1"},
-		{"id":"a","hostname":"ims-a","role":"active","management":"192.0.2.20","bgp_address":"198.51.100.36","version":"v1","holds":true}],
+		{"id":"a","hostname":"ims-a","role":"active","management":"192.0.2.20","bgp_address":"198.51.100.36","transit":"198.51.100.20","link":"not-an-ip","version":"v1","holds":true}],
 		"health":{"link_up":true,"replication_ok":false,"replication_lag_seconds":4,"replication_from":"a","junk":"x"},
 		"service":["203.0.113.32"," 203.0.113.30 ","203.0.113.32","not-an-ip",7]}}`)
 	p := imsPairOf(l)
@@ -34,6 +34,9 @@ func TestIMSPairOf(t *testing.T) {
 	}
 	if p.Nodes[1].Role != "standby" || p.Nodes[0].BGPAddress != "198.51.100.36" || p.Nodes[1].Management != "192.0.2.21" {
 		t.Errorf("nodes %+v", p.Nodes)
+	}
+	if p.Nodes[0].Transit != "198.51.100.20" || p.Nodes[0].Link != "" || p.Nodes[1].Transit != "" {
+		t.Errorf("transit and ha0 addresses %+v", p.Nodes)
 	}
 	if p.Nodes[0].Holds == nil || !*p.Nodes[0].Holds || p.Nodes[1].Holds != nil {
 		t.Errorf("holds %+v", p.Nodes)

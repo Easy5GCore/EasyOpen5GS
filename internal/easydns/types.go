@@ -201,11 +201,12 @@ type HAStatusBody struct {
 
 // HAStatus is a node's own HA view.
 type HAStatus struct {
-	Node   string     `json:"node"`
-	Role   string     `json:"role"`
-	Term   uint64     `json:"term"`
-	Health HAHealth   `json:"health"`
-	Peer   HAPeerView `json:"peer"`
+	Node    string     `json:"node"`
+	Role    string     `json:"role"`
+	Term    uint64     `json:"term"`
+	Health  HAHealth   `json:"health"`
+	Peer    HAPeerView `json:"peer"`
+	Updated time.Time  `json:"updated"` // when the node's controller wrote this status
 }
 
 // HAHealth is a node's health.

@@ -9316,12 +9316,20 @@
             ],
             "type": "string"
           },
+          "link": {
+            "description": "The node's address on the EasyIMS pair link (ha0); empty when EasyIMS does not report it",
+            "type": "string"
+          },
           "management": {
             "description": "The node's management address",
             "type": "string"
           },
           "role": {
             "description": "active, standby, fault or another role word EasyIMS uses; empty when unknown",
+            "type": "string"
+          },
+          "transit": {
+            "description": "The node's own address on the L3 transit (its OSPF interface); empty when EasyIMS does not report it",
             "type": "string"
           },
           "version": {

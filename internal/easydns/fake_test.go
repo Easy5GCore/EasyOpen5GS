@@ -343,7 +343,7 @@ func (n *fakeNode) serve(w http.ResponseWriter, r *http.Request) {
 			peer = "a"
 		}
 		zones := []HAZoneSerial{{Zone: "5gc.example", Serial: n.db.version}}
-		writeJSON(w, 200, HAStatusBody{Paired: n.w.paired, Status: HAStatus{Node: n.id, Role: "active", Peer: HAPeerView{Node: peer, Role: "standby", CaughtUp: true, IdentityOK: true, SeenLink: now}},
+		writeJSON(w, 200, HAStatusBody{Paired: n.w.paired, Status: HAStatus{Node: n.id, Role: "active", Updated: now, Peer: HAPeerView{Node: peer, Role: "standby", CaughtUp: true, IdentityOK: true, SeenLink: now}},
 			Pair: &HAPairState{Version: n.db.version, Zones: zones, Standby: &HARenderStatus{State: "done", Version: n.db.version, Zones: zones}}})
 	case key == "POST /ha/switchover":
 		n.w.active = n.other().id

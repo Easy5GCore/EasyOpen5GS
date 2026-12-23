@@ -541,7 +541,7 @@ export function ClusterDiagram({ model, now, here }: { model: ClusterModel | nul
   return (
     <figure className="w-full">
       <div className="overflow-x-auto">
-        <svg viewBox={`0 0 ${W} ${H}`} className="block h-auto w-full min-w-[1040px]" role="img" aria-label={v.summary}>
+        <svg viewBox={`0 0 ${W} ${H}`} className="block h-auto w-full min-w-[930px]" role="img" aria-label={v.summary}>
           <title>{v.summary}</title>
           <style>{PULSE_CSS}</style>
           <RouterBox cx={W / 2} sub={v.transit.startsWith("L3") ? "OSPF Neighbor of Every Node" : "Every Node's Gateway"} />

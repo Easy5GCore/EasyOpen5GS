@@ -8689,10 +8689,14 @@ export interface components {
              * @enum {string}
              */
             id: "a" | "b";
+            /** @description The node's address on the EasyIMS pair link (ha0); empty when EasyIMS does not report it */
+            link?: string;
             /** @description The node's management address */
             management?: string;
             /** @description active, standby, fault or another role word EasyIMS uses; empty when unknown */
             role?: string;
+            /** @description The node's own address on the L3 transit (its OSPF interface); empty when EasyIMS does not report it */
+            transit?: string;
             version?: string;
         };
         HAIMSPeerSession: {
