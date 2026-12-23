@@ -26,6 +26,7 @@ import (
 	"github.com/Easy5GCore/EasyOpen5GS/internal/audit"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/auth"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/configengine"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/easydns"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/iperflog"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/iperfrun"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/jobs"
@@ -89,6 +90,8 @@ type Deps struct {
 	// StandbyAuth checks an administrator's credentials on a standby node
 	// (its Leave the pair dialog; nil: the standby cannot check any).
 	StandbyAuth StandbyVerifier
+	// EasyDNS is the EasyDNS servers this core owns (nil: /easydns answers 503).
+	EasyDNS *easydns.Service
 }
 
 // StandbyVerifier checks credentials against a standby's read-only replica
@@ -292,6 +295,14 @@ func (s *Server) handler() http.Handler {
 			if strings.HasSuffix(t.PkgPath(), "/internal/backupfmt") && !strings.HasPrefix(name, "Backup") {
 				return "Backup" + name
 			}
+			// The EasyDNS servers the core owns: EasyDNSStatus, EasyDNSNodeStatus...
+			if strings.HasSuffix(t.PkgPath(), "/internal/easydns") && !strings.HasPrefix(name, "EasyDNS") {
+				return "EasyDNS" + name
+			}
+			// The cluster model: ClusterModel, ClusterPair, ClusterNode...
+			if strings.HasSuffix(t.PkgPath(), "/internal/cluster") && !strings.HasPrefix(name, "Cluster") {
+				return "Cluster" + name
+			}
 			// The CPU & NUMA view: CpuTopology, CpuNode, CpuThread...
 			if strings.HasSuffix(t.PkgPath(), "/internal/cputopo") && !strings.HasPrefix(name, "CPU") {
 				return "Cpu" + name
@@ -336,6 +347,8 @@ func (s *Server) handler() http.Handler {
 		s.registerHAIMS()
 		s.registerLinkHA()
 		s.registerLinkPair()
+		s.registerEasyDNS()
+		s.registerCluster()
 	})
 
 	// Grafana: the EasyOpen5GS session, no CSRF token (Grafana's frontend

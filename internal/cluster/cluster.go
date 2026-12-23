@@ -25,7 +25,7 @@ var Kinds = []string{KindCore, KindIMS, KindEPDG, KindDNS}
 
 // Model is the whole cluster as one core node sees it.
 type Model struct {
-	Schema string `json:"schema" example:"easycore.cluster/v1" doc:"The model's version"`
+	SchemaID string `json:"schema" example:"easycore.cluster/v1" doc:"The model's version"`
 	// At is when the reporting node built the model.
 	At time.Time `json:"at" doc:"When the reporting core node built the model"`
 	// Reporter is the core node that built it.
@@ -58,7 +58,7 @@ type Pair struct {
 
 // Node is one node of a pair.
 type Node struct {
-	ID         string `json:"id" enum:"a,b" doc:"The node: a or b"`
+	ID         string `json:"id" enum:"a,b" doc:"The node: a or b (a single node is a, with role single)"`
 	Hostname   string `json:"hostname,omitempty" required:"false"`
 	Management string `json:"management,omitempty" required:"false" doc:"Its management address (web UI and API)"`
 	Transit    string `json:"transit,omitempty" required:"false" doc:"Its address on the OSPF transit network (its OSPF router ID)"`
@@ -77,7 +77,7 @@ type Node struct {
 // Address is one floating service address.
 type Address struct {
 	Address string `json:"address" example:"192.0.2.30"`
-	Purpose string `json:"purpose" example:"dns-auth" doc:"What it serves: core-nf (an NF /32 of the core), dns-auth, dns-recursive, epdg, aaa, ims, ..."`
+	Purpose string `json:"purpose" example:"dns-auth" doc:"What it serves: core-nf (a service /32 of the core), ims (EasyIMS's), epdg (the ePDG's SWu address), aaa (its AAA address), epdg-service (another ePDG floating address), dns-auth, dns-recursive"`
 	Holder  string `json:"holder,omitempty" required:"false" enum:",a,b" doc:"The node that holds it now; empty when unknown"`
 }
 

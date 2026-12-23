@@ -2619,6 +2619,311 @@
         ],
         "type": "object"
       },
+      "ClusterAddress": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "examples": [
+              "192.0.2.30"
+            ],
+            "type": "string"
+          },
+          "holder": {
+            "description": "The node that holds it now; empty when unknown",
+            "enum": [
+              "",
+              "a",
+              "b"
+            ],
+            "type": "string"
+          },
+          "purpose": {
+            "description": "What it serves: core-nf (a service /32 of the core), ims (EasyIMS's), epdg (the ePDG's SWu address), aaa (its AAA address), epdg-service (another ePDG floating address), dns-auth, dns-recursive",
+            "examples": [
+              "dns-auth"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "address",
+          "purpose"
+        ],
+        "type": "object"
+      },
+      "ClusterEPDGSettings": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/ClusterEPDGSettings.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "nodes": {
+            "description": "The ePDG nodes' management addresses (address, or address:port when the role listens elsewhere than TCP 7846): the core reads each node's public role at http://\u003caddress\u003e:7846/ha/role. Empty: the ePDG pair is not read (shown unknown when the core has an ePDG address, absent otherwise)",
+            "examples": [
+              [
+                "198.51.100.60",
+                "198.51.100.61"
+              ]
+            ],
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 2,
+            "type": "array"
+          }
+        },
+        "required": [
+          "nodes"
+        ],
+        "type": "object"
+      },
+      "ClusterHealth": {
+        "additionalProperties": false,
+        "properties": {
+          "heartbeat_up": {
+            "description": "The nodes hear each other",
+            "type": "boolean"
+          },
+          "last_pulse": {
+            "description": "When the active node last heard its peer's heartbeat",
+            "format": "date-time",
+            "type": "string"
+          },
+          "link_up": {
+            "description": "The pair link (WireGuard) is up",
+            "type": "boolean"
+          },
+          "replication_lag_seconds": {
+            "format": "double",
+            "type": "number"
+          },
+          "replication_ok": {
+            "description": "The standby's data follows the active's",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "ClusterModel": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/ClusterModel.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "at": {
+            "description": "When the reporting core node built the model",
+            "format": "date-time",
+            "type": "string"
+          },
+          "pairs": {
+            "description": "Every pair of the stack, always in this order: core, ims, epdg, dns (one entry per kind, also when it is not set up)",
+            "items": {
+              "$ref": "#/components/schemas/ClusterPair"
+            },
+            "type": "array"
+          },
+          "reporter": {
+            "description": "The core node that built the model: a or b; empty on a single core",
+            "examples": [
+              "a"
+            ],
+            "type": "string"
+          },
+          "schema": {
+            "description": "The model's version",
+            "examples": [
+              "easycore.cluster/v1"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "schema",
+          "at",
+          "reporter",
+          "pairs"
+        ],
+        "type": "object"
+      },
+      "ClusterNode": {
+        "additionalProperties": false,
+        "properties": {
+          "answering": {
+            "description": "The node answered the last read; absent when it was not asked",
+            "type": "boolean"
+          },
+          "detail": {
+            "description": "Why the node is not answering or its role is unknown",
+            "type": "string"
+          },
+          "hostname": {
+            "type": "string"
+          },
+          "id": {
+            "description": "The node: a or b (a single node is a, with role single)",
+            "enum": [
+              "a",
+              "b"
+            ],
+            "type": "string"
+          },
+          "last_heard": {
+            "description": "When the pair last heard this node (its peer's heartbeat), or the core last reached it",
+            "format": "date-time",
+            "type": "string"
+          },
+          "link": {
+            "description": "Its address inside the pair link (WireGuard ha0); never announced",
+            "type": "string"
+          },
+          "loopback": {
+            "description": "Its own loopback /32 (the core and EasyIMS: the BGP loopback; EasyDNS: its name server address)",
+            "type": "string"
+          },
+          "management": {
+            "description": "Its management address (web UI and API)",
+            "type": "string"
+          },
+          "ns_name": {
+            "description": "EasyDNS only: the name server this node serves (ns1 on node a, ns2 on node b)",
+            "examples": [
+              "ns1.dns.example.net."
+            ],
+            "type": "string"
+          },
+          "role": {
+            "description": "active, standby, promoting, demoting, fault, single (a node without a pair) or unknown",
+            "type": "string"
+          },
+          "transit": {
+            "description": "Its address on the OSPF transit network (its OSPF router ID)",
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "role"
+        ],
+        "type": "object"
+      },
+      "ClusterPair": {
+        "additionalProperties": false,
+        "properties": {
+          "active": {
+            "description": "The node that serves now (holds the floating addresses); empty when none is known",
+            "enum": [
+              "",
+              "a",
+              "b"
+            ],
+            "type": "string"
+          },
+          "at": {
+            "description": "When the entry's data was read",
+            "format": "date-time",
+            "type": "string"
+          },
+          "degraded": {
+            "description": "The pair reports itself degraded (the standby does not serve the version in force, a node is lost...)",
+            "type": "boolean"
+          },
+          "floating": {
+            "description": "The floating service addresses the active node announces",
+            "items": {
+              "$ref": "#/components/schemas/ClusterAddress"
+            },
+            "type": "array"
+          },
+          "health": {
+            "$ref": "#/components/schemas/ClusterHealth",
+            "description": "The pair's own links as it reports them; absent when it does not"
+          },
+          "kind": {
+            "description": "core: the packet core (EasyOpen5GS); ims: EasyIMS; epdg: the ePDG (EasyCore-ePDG); dns: EasyDNS",
+            "enum": [
+              "core",
+              "ims",
+              "epdg",
+              "dns"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "description": "The pair's name (its first node's host name); empty when unknown",
+            "type": "string"
+          },
+          "nodes": {
+            "description": "The nodes, a first",
+            "items": {
+              "$ref": "#/components/schemas/ClusterNode"
+            },
+            "type": "array"
+          },
+          "paired": {
+            "description": "Two nodes form a pair; false: a single node (nodes then lists one)",
+            "type": "boolean"
+          },
+          "product": {
+            "description": "The product's name",
+            "examples": [
+              "EasyDNS"
+            ],
+            "type": "string"
+          },
+          "reason": {
+            "description": "Why the pair is degraded, down or unknown, in words",
+            "type": "string"
+          },
+          "source": {
+            "description": "local: this core's own HA controller; link: the peer's link heartbeat; owner: the EasyDNS API (the core owns EasyDNS); poll: the nodes' public role endpoints; none: nothing to read",
+            "enum": [
+              "local",
+              "link",
+              "owner",
+              "poll",
+              "none"
+            ],
+            "type": "string"
+          },
+          "state": {
+            "description": "ok: every node answers and the pair is healthy; degraded: it serves but a node or the pair's health is not right; down: no node answers; unknown: the core could not read it; absent: not part of this stack (not linked, owned or configured)",
+            "enum": [
+              "ok",
+              "degraded",
+              "down",
+              "unknown",
+              "absent"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "product",
+          "state",
+          "paired",
+          "degraded",
+          "floating",
+          "nodes",
+          "source"
+        ],
+        "type": "object"
+      },
       "ComponentInfo": {
         "additionalProperties": false,
         "properties": {
@@ -6598,6 +6903,938 @@
         "required": [
           "name",
           "param"
+        ],
+        "type": "object"
+      },
+      "EasyDNSAddresses": {
+        "additionalProperties": false,
+        "properties": {
+          "auth": {
+            "type": "string"
+          },
+          "nodes": {
+            "items": {
+              "$ref": "#/components/schemas/EasyDNSNodeAddress"
+            },
+            "type": "array"
+          },
+          "recursive": {
+            "type": "string"
+          },
+          "upstream_rid": {
+            "type": "string"
+          },
+          "zone": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "zone",
+          "upstream_rid",
+          "auth",
+          "recursive",
+          "nodes"
+        ],
+        "type": "object"
+      },
+      "EasyDNSCheck": {
+        "additionalProperties": false,
+        "properties": {
+          "detail": {
+            "type": "string"
+          },
+          "name": {
+            "description": "source, dns_status, pair, lookup \u003cserver\u003e",
+            "type": "string"
+          },
+          "ok": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "ok"
+        ],
+        "type": "object"
+      },
+      "EasyDNSCodeInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "description": "The EasyDNS node's management address",
+            "type": "string"
+          },
+          "error": {
+            "description": "Why the paste is not a code: paste all of it again",
+            "type": "string"
+          },
+          "fingerprint": {
+            "description": "SHA-256 of its HTTPS certificate: compare it with the EasyDNS page (System, Certificate)",
+            "type": "string"
+          },
+          "given": {
+            "description": "A code was pasted for this node",
+            "type": "boolean"
+          },
+          "node": {
+            "enum": [
+              "a",
+              "b"
+            ],
+            "type": "string"
+          },
+          "port": {
+            "description": "Its web/API port",
+            "format": "int64",
+            "type": "integer"
+          },
+          "valid": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "node",
+          "given",
+          "valid"
+        ],
+        "type": "object"
+      },
+      "EasyDNSCodes": {
+        "additionalProperties": false,
+        "properties": {
+          "a": {
+            "description": "EasyDNS A's owner code (edns-owner1:...); white space is ignored",
+            "type": "string"
+          },
+          "b": {
+            "description": "EasyDNS B's owner code: on a core pair only",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "EasyDNSDNSRec": {
+        "additionalProperties": false,
+        "properties": {
+          "changed": {
+            "type": "boolean"
+          },
+          "job_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "EasyDNSFloating": {
+        "additionalProperties": false,
+        "properties": {
+          "auth": {
+            "description": "The authoritative floating /32",
+            "type": "string"
+          },
+          "recursive": {
+            "description": "The recursive floating /32",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "EasyDNSHACheck": {
+        "additionalProperties": false,
+        "properties": {
+          "detail": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "warning": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "ok"
+        ],
+        "type": "object"
+      },
+      "EasyDNSHASwitchoverResult": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/EasyDNSHASwitchoverResult.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "accepted": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "accepted",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "EasyDNSInspectBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/EasyDNSInspectBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "codes": {
+            "description": "Node a, then node b: what each pasted code names (parsed here; nothing is contacted)",
+            "items": {
+              "$ref": "#/components/schemas/EasyDNSCodeInfo"
+            },
+            "type": "array"
+          },
+          "core_paired": {
+            "description": "This core is an HA pair: it needs codes for EasyDNS A and B",
+            "type": "boolean"
+          },
+          "prefill": {
+            "$ref": "#/components/schemas/EasyDNSPrefill"
+          }
+        },
+        "required": [
+          "core_paired",
+          "codes",
+          "prefill"
+        ],
+        "type": "object"
+      },
+      "EasyDNSInspectInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/EasyDNSInspectInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "codes": {
+            "$ref": "#/components/schemas/EasyDNSCodes"
+          }
+        },
+        "required": [
+          "codes"
+        ],
+        "type": "object"
+      },
+      "EasyDNSNetRec": {
+        "additionalProperties": false,
+        "properties": {
+          "auth_interface": {
+            "type": "string"
+          },
+          "outcome": {
+            "type": "string"
+          },
+          "recursive_interface": {
+            "type": "string"
+          },
+          "tx_id": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "EasyDNSNodeAddress": {
+        "additionalProperties": false,
+        "properties": {
+          "link": {
+            "type": "string"
+          },
+          "loopback": {
+            "type": "string"
+          },
+          "management": {
+            "type": "string"
+          },
+          "node": {
+            "type": "string"
+          },
+          "transit": {
+            "type": "string"
+          },
+          "transit_interface": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "node",
+          "management",
+          "transit_interface",
+          "transit",
+          "loopback",
+          "link"
+        ],
+        "type": "object"
+      },
+      "EasyDNSNodeStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "answering": {
+            "description": "It answered the last live read",
+            "type": "boolean"
+          },
+          "claimed": {
+            "type": "boolean"
+          },
+          "claimed_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "fingerprint": {
+            "description": "The pinned certificate fingerprint",
+            "type": "string"
+          },
+          "hostname": {
+            "type": "string"
+          },
+          "interfaces": {
+            "description": "The node's interface names (its network model)",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "last_heard": {
+            "description": "When the active node last heard this one (the standby)",
+            "format": "date-time",
+            "type": "string"
+          },
+          "link": {
+            "description": "Its ha0 pair-link address",
+            "type": "string"
+          },
+          "loopback": {
+            "description": "Its node loopback (the name server address)",
+            "type": "string"
+          },
+          "management": {
+            "description": "The management address (from its owner code)",
+            "type": "string"
+          },
+          "merged": {
+            "description": "Node b after the join: its own token is gone, the pair works with node a's",
+            "type": "boolean"
+          },
+          "node": {
+            "enum": [
+              "a",
+              "b"
+            ],
+            "type": "string"
+          },
+          "ns_name": {
+            "description": "The name server it serves (ns1 on node a, ns2 on node b; pair only)",
+            "type": "string"
+          },
+          "port": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "role": {
+            "description": "active, standby, single (no pair), promoting, demoting, fault or unknown",
+            "type": "string"
+          },
+          "token_prefix": {
+            "description": "The owner token's prefix (the token itself is never shown)",
+            "type": "string"
+          },
+          "transit": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "node",
+          "management",
+          "port",
+          "fingerprint",
+          "claimed",
+          "merged",
+          "interfaces",
+          "role"
+        ],
+        "type": "object"
+      },
+      "EasyDNSPairStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "active": {
+            "enum": [
+              "",
+              "a",
+              "b"
+            ],
+            "type": "string"
+          },
+          "checks": {
+            "description": "The session's checks",
+            "items": {
+              "$ref": "#/components/schemas/EasyDNSHACheck"
+            },
+            "type": "array"
+          },
+          "degraded": {
+            "description": "The standby does not serve the version in force",
+            "type": "boolean"
+          },
+          "error": {
+            "type": "string"
+          },
+          "formed": {
+            "type": "boolean"
+          },
+          "last_pulse": {
+            "description": "When the active node last heard the standby's heartbeat",
+            "format": "date-time",
+            "type": "string"
+          },
+          "local": {
+            "description": "Node a's pairing steps",
+            "items": {
+              "$ref": "#/components/schemas/EasyDNSProgressStep"
+            },
+            "type": "array"
+          },
+          "phase": {
+            "description": "The pairing session's phase on node a: checked, running, failed, done, cancelled",
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "remote": {
+            "description": "Node b's join steps",
+            "items": {
+              "$ref": "#/components/schemas/EasyDNSProgressStep"
+            },
+            "type": "array"
+          },
+          "retries": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "stage": {
+            "description": "adopt, bundle, send, join",
+            "type": "string"
+          },
+          "version": {
+            "description": "The DNS version deployed on the active node",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "formed",
+          "retries",
+          "local",
+          "remote",
+          "checks",
+          "degraded"
+        ],
+        "type": "object"
+      },
+      "EasyDNSPrefill": {
+        "additionalProperties": false,
+        "properties": {
+          "core_paired": {
+            "description": "This core is an HA pair: paste codes for EasyDNS A and B (the core forms the EasyDNS pair)",
+            "type": "boolean"
+          },
+          "upstream_rid": {
+            "description": "The upstream OSPF router the core uses (its pair's upstream router, or the DR it is adjacent to)",
+            "type": "string"
+          },
+          "zone": {
+            "description": "The zone proposed for the pair's name servers (the core's first zone)",
+            "type": "string"
+          },
+          "zones": {
+            "description": "The core's zones",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "core_paired",
+          "upstream_rid",
+          "zone",
+          "zones"
+        ],
+        "type": "object"
+      },
+      "EasyDNSProgressStep": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "state"
+        ],
+        "type": "object"
+      },
+      "EasyDNSReleaseRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/EasyDNSReleaseRequest.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "keep_source": {
+            "description": "Keep this core as an EasyDNS source (EasyDNS keeps serving the core's names, unowned); default: unpair it first",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "EasyDNSRetryRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/EasyDNSRetryRequest.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "addresses": {
+            "$ref": "#/components/schemas/EasyDNSAddresses",
+            "description": "The confirmed addresses (all of them): needed while the run waits for them"
+          },
+          "codes": {
+            "$ref": "#/components/schemas/EasyDNSCodes",
+            "description": "New owner codes, for a node that must be claimed again (code_needed)"
+          }
+        },
+        "type": "object"
+      },
+      "EasyDNSSourceNode": {
+        "additionalProperties": false,
+        "properties": {
+          "answering": {
+            "type": "boolean"
+          },
+          "last_error": {
+            "type": "string"
+          },
+          "node": {
+            "type": "string"
+          },
+          "pin_state": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "node",
+          "url",
+          "role",
+          "answering",
+          "pin_state"
+        ],
+        "type": "object"
+      },
+      "EasyDNSSourceStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "accepted_revision": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "allowed_sources": {
+            "description": "Where the core's EasyDNS link token works from",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "conflicts": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "ha": {
+            "description": "EasyDNS sees this core as a pair",
+            "type": "boolean"
+          },
+          "held": {
+            "type": "boolean"
+          },
+          "held_reason": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "last_error": {
+            "type": "string"
+          },
+          "nodes": {
+            "description": "The core nodes as EasyDNS follows them",
+            "items": {
+              "$ref": "#/components/schemas/EasyDNSSourceNode"
+            },
+            "type": "array"
+          },
+          "policy": {
+            "type": "string"
+          },
+          "records": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "revision": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "state": {
+            "description": "linked, unreachable, unlinked, trust_failed, error",
+            "type": "string"
+          },
+          "zones": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "state",
+          "revision",
+          "accepted_revision",
+          "held",
+          "conflicts",
+          "zones",
+          "records",
+          "ha",
+          "nodes",
+          "allowed_sources"
+        ],
+        "type": "object"
+      },
+      "EasyDNSStartRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/EasyDNSStartRequest.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "addresses": {
+            "$ref": "#/components/schemas/EasyDNSAddresses",
+            "description": "The L3 addresses, all or some; absent or partial: the run claims the nodes, reads what their networks already give, and waits for you to confirm the addresses (POST /easydns/retry with addresses)"
+          },
+          "codes": {
+            "$ref": "#/components/schemas/EasyDNSCodes",
+            "description": "The owner codes: a only on a single core, a and b on a core pair. Never stored or logged"
+          }
+        },
+        "required": [
+          "codes"
+        ],
+        "type": "object"
+      },
+      "EasyDNSStartResult": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/EasyDNSStartResult.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "job_id": {
+            "description": "The core job (GET /jobs/{id})",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "state": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "job_id",
+          "state"
+        ],
+        "type": "object"
+      },
+      "EasyDNSStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/EasyDNSStatus.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "addresses": {
+            "$ref": "#/components/schemas/EasyDNSAddresses",
+            "description": "The L3 addresses: what you gave, completed from the EasyDNS nodes' networks and the core"
+          },
+          "adopted": {
+            "description": "This core owns EasyDNS servers (an adoption exists and is not released)",
+            "type": "boolean"
+          },
+          "confirmed": {
+            "description": "You confirmed the addresses",
+            "type": "boolean"
+          },
+          "core_paired": {
+            "description": "This core is an HA pair (paste codes for EasyDNS A and B)",
+            "type": "boolean"
+          },
+          "dns": {
+            "$ref": "#/components/schemas/EasyDNSDNSRec"
+          },
+          "done_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "floating": {
+            "$ref": "#/components/schemas/EasyDNSFloating",
+            "description": "The floating DNS addresses (the active node holds them)"
+          },
+          "job_id": {
+            "description": "The core job of the current or last run",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "last_error": {
+            "$ref": "#/components/schemas/EasyDNSStepError",
+            "description": "Why the run stopped (state failed or needs_input)"
+          },
+          "live_at": {
+            "description": "When roles, pair and source were last read live",
+            "format": "date-time",
+            "type": "string"
+          },
+          "missing": {
+            "description": "Address fields still to give (while state is needs_input)",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "mode": {
+            "description": "standalone: one EasyDNS server (a single core); pair: two, formed into an EasyDNS pair (a core pair)",
+            "enum": [
+              "",
+              "standalone",
+              "pair"
+            ],
+            "type": "string"
+          },
+          "network": {
+            "$ref": "#/components/schemas/EasyDNSNetRec"
+          },
+          "nodes": {
+            "description": "The EasyDNS nodes, a first",
+            "items": {
+              "$ref": "#/components/schemas/EasyDNSNodeStatus"
+            },
+            "type": "array"
+          },
+          "pair": {
+            "$ref": "#/components/schemas/EasyDNSPairStatus",
+            "description": "The EasyDNS pair (pair mode)"
+          },
+          "running": {
+            "description": "A run is in progress on this core node",
+            "type": "boolean"
+          },
+          "source": {
+            "$ref": "#/components/schemas/EasyDNSSourceStatus",
+            "description": "This core as an EasyDNS source"
+          },
+          "started_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "started_by": {
+            "type": "string"
+          },
+          "state": {
+            "description": "none: never adopted; running: a run works on it; needs_input: waiting for you (the addresses, or a new owner code: last_error says which); failed: a step failed (retry); done: adopted and verified; releasing; released",
+            "enum": [
+              "none",
+              "running",
+              "needs_input",
+              "failed",
+              "done",
+              "releasing",
+              "released"
+            ],
+            "type": "string"
+          },
+          "steps": {
+            "description": "The steps in order: claim, addresses, network, pair and token (pair only), source, dns, verify (release while releasing); state pending, running, done, failed, waiting or skipped",
+            "items": {
+              "$ref": "#/components/schemas/EasyDNSStepRec"
+            },
+            "type": "array"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "verify": {
+            "$ref": "#/components/schemas/EasyDNSVerifyRec"
+          }
+        },
+        "required": [
+          "adopted",
+          "state",
+          "core_paired",
+          "running",
+          "steps",
+          "nodes",
+          "addresses",
+          "missing",
+          "confirmed",
+          "floating",
+          "network",
+          "dns",
+          "verify"
+        ],
+        "type": "object"
+      },
+      "EasyDNSStepError": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "node": {
+            "type": "string"
+          },
+          "step": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "step",
+          "code",
+          "detail",
+          "at"
+        ],
+        "type": "object"
+      },
+      "EasyDNSStepRec": {
+        "additionalProperties": false,
+        "properties": {
+          "detail": {
+            "type": "string"
+          },
+          "finished": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "started": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "state"
+        ],
+        "type": "object"
+      },
+      "EasyDNSVerifyRec": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/EasyDNSCheck"
+            },
+            "type": "array"
+          },
+          "ok": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
         ],
         "type": "object"
       },
@@ -13160,6 +14397,10 @@
           "capabilities": {
             "$ref": "#/components/schemas/LinkCapabilities"
           },
+          "cluster": {
+            "$ref": "#/components/schemas/ClusterModel",
+            "description": "The EasyCore cluster as this core sees it: the core, EasyIMS, ePDG and EasyDNS pairs with their nodes, roles and floating addresses, for every product's HA page (status: not part of the content hash or the ETag)"
+          },
           "core_type": {
             "enum": [
               "4g",
@@ -13806,8 +15047,15 @@
             "readOnly": true,
             "type": "string"
           },
+          "api_nodes": {
+            "description": "A high-availability pair's nodes: where each node's API answers and the CA it chains to, so EasyDNS can follow the active node (as in GET /link/manifest; not part of the content hash). Empty on a single node",
+            "items": {
+              "$ref": "#/components/schemas/LinkCoreAPINode"
+            },
+            "type": "array"
+          },
           "client_addresses": {
-            "description": "Every address this core may send DNS queries from (management, transit, the NF and DNS /32s, BGP peering, L2 bindings, the host's interfaces): a central server answers host-local records only to these",
+            "description": "Every address this core may send DNS queries from (management, transit, the NF and DNS /32s, BGP peering, L2 bindings, the host's interfaces): a central server answers host-local records only to these. On a high-availability pair: both nodes' management, transit, loopback and pair-link addresses (node a first), then the pair's service /32s, BGP update sources and L2 bindings, the same list in the same order on both nodes",
             "examples": [
               [
                 "198.51.100.20",
@@ -13819,6 +15067,10 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "cluster": {
+            "$ref": "#/components/schemas/ClusterModel",
+            "description": "The EasyCore cluster as this core sees it (core, EasyIMS, ePDG and EasyDNS pairs), for every product's HA page (status: not part of the content hash or the ETag)"
           },
           "deployed": {
             "description": "A core plan has been deployed. false: dns, zones, facts and client_addresses are empty (BIND serves nothing of the core yet)",
@@ -13896,7 +15148,8 @@
           "dns",
           "zones",
           "facts",
-          "client_addresses"
+          "client_addresses",
+          "api_nodes"
         ],
         "type": "object"
       },
@@ -32254,6 +33507,244 @@
         "x-permission": "subscribers.read"
       }
     },
+    "/easydns": {
+      "get": {
+        "description": "The adoption's state and every step's progress, each EasyDNS node (claim, role, name server, addresses), the EasyDNS pair (pairing progress, active node, degraded, last heartbeat), the floating DNS addresses, this core as an EasyDNS source, the DNS deploy, the verification and the last error. Roles, the pair and the source are read live every 15 s (live_at). state none: never adopted. Needs easydns.read.",
+        "operationId": "getEasyDNS",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EasyDNSStatus"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The EasyDNS servers this core owns",
+        "tags": [
+          "easydns"
+        ],
+        "x-permission": "easydns.read"
+      }
+    },
+    "/easydns/adopt": {
+      "post": {
+        "description": "Starts a background job (GET /jobs/{id}): claims each node with its owner code (one on a single core, a and b on a core pair), reads their networks, then, with the addresses confirmed, gives node a its L3 network, forms the EasyDNS pair (core pair only), registers this core as an EasyDNS source, sets the DNS plan's listeners, name servers and recursion, deploys and verifies. Without every address the run stops after the claim with state needs_input: confirm them with POST /easydns/retry. 409 easydns.exists when the core already owns EasyDNS servers. The codes are never stored or logged. Needs easydns.manage.",
+        "operationId": "adoptEasyDNS",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EasyDNSStartRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EasyDNSStartResult"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Claim EasyDNS servers with their owner codes and set them up",
+        "tags": [
+          "easydns"
+        ],
+        "x-permission": "easydns.manage"
+      }
+    },
+    "/easydns/codes/inspect": {
+      "post": {
+        "description": "Parses the pasted owner codes (edns-owner1:...) and answers each node's management address, port and certificate fingerprint, with what the core proposes for the addresses (its upstream OSPF router and zones). Nothing is contacted and nothing is kept: the codes are never stored or logged. Needs easydns.manage.",
+        "operationId": "inspectEasyDNSCodes",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EasyDNSInspectInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EasyDNSInspectBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "What EasyDNS owner codes name (parsed only)",
+        "tags": [
+          "easydns"
+        ],
+        "x-permission": "easydns.manage"
+      }
+    },
+    "/easydns/release": {
+      "post": {
+        "description": "A background job: unpairs this core as an EasyDNS source (unless keep_source), ends the core's EasyDNS link and releases the ownership of every node. EasyDNS keeps every setting (network, pair, zones) and runs on its own. Needs easydns.manage.",
+        "operationId": "releaseEasyDNS",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EasyDNSReleaseRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EasyDNSStartResult"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Release the EasyDNS servers",
+        "tags": [
+          "easydns"
+        ],
+        "x-permission": "easydns.manage"
+      }
+    },
+    "/easydns/retry": {
+      "post": {
+        "description": "Runs the adoption again as a background job: every step reads EasyDNS's live state first and does only what is missing. Give addresses (all of them) when the run waits for them, and a new owner code for a node that must be claimed again (last_error easydns.code_needed). 404 easydns.not_adopted, 409 easydns.busy. Needs easydns.manage.",
+        "operationId": "retryEasyDNS",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EasyDNSRetryRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EasyDNSStartResult"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Go on with the EasyDNS adoption from where it stopped",
+        "tags": [
+          "easydns"
+        ],
+        "x-permission": "easydns.manage"
+      }
+    },
+    "/easydns/switchover": {
+      "post": {
+        "description": "Asks the EasyDNS pair's active node to hand the floating DNS addresses to its standby (EasyDNS POST /ha/switchover). ns1 and ns2 keep answering; the floating addresses pause for some seconds. 409 easydns.not_paired when the EasyDNS servers are not a formed pair. Needs easydns.manage.",
+        "operationId": "switchoverEasyDNS",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EasyDNSHASwitchoverResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Switch the EasyDNS pair over",
+        "tags": [
+          "easydns"
+        ],
+        "x-permission": "easydns.manage"
+      }
+    },
     "/ha/archives": {
       "get": {
         "description": "Each archive (/var/lib/easyopen5gs/ha/archive/\u003cUTC time\u003e/) holds a MariaDB dump and MongoDB's data directory with the reason; the newest three are kept. Needs ha.read.",
@@ -32285,6 +33776,113 @@
           "high-availability"
         ],
         "x-permission": "ha.read"
+      }
+    },
+    "/ha/cluster": {
+      "get": {
+        "description": "Every pair of the stack in one shape (schema easycore.cluster/v1), always in the order core, ims, epdg, dns: per node its addresses (management, transit, loopback, pair link), role and whether it answers; per pair the active node, the floating addresses, health and state (ok, degraded, down, unknown, absent). The core reads itself from its HA controller, EasyIMS from its link, EasyDNS from the EasyDNS API and the ePDG from its nodes' public role (PUT /ha/cluster/epdg). EasyIMS and EasyDNS get the same model in their link manifests. Needs ha.read.",
+        "operationId": "getHACluster",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClusterModel"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The whole EasyCore cluster: the core, EasyIMS, ePDG and EasyDNS pairs",
+        "tags": [
+          "high-availability"
+        ],
+        "x-permission": "ha.read"
+      }
+    },
+    "/ha/cluster/epdg": {
+      "get": {
+        "description": "The ePDG nodes' management addresses the cluster view polls (GET http://\u003caddress\u003e:7846/ha/role, 2 s timeout). Needs ha.read.",
+        "operationId": "getHAClusterEPDG",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClusterEPDGSettings"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Where the core reads the ePDG pair from",
+        "tags": [
+          "high-availability"
+        ],
+        "x-permission": "ha.read"
+      },
+      "put": {
+        "description": "One or two addresses (address, or address:port); empty turns the poll off. Nothing is sent to the ePDG: its role is public and read-only. Needs ha.write.",
+        "operationId": "putHAClusterEPDG",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClusterEPDGSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClusterEPDGSettings"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Set the ePDG nodes' management addresses for the cluster view",
+        "tags": [
+          "high-availability"
+        ],
+        "x-permission": "ha.write"
       }
     },
     "/ha/diagram": {

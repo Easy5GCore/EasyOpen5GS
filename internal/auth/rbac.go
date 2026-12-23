@@ -51,6 +51,12 @@ const (
 	// fencing. Admin only.
 	PermHARead  Permission = "ha.read"
 	PermHAWrite Permission = "ha.write"
+	// PermEasyDNSRead views the EasyDNS servers this core owns (viewer and
+	// up); PermEasyDNSManage claims them with owner codes, sets their
+	// network, forms their pair, switches it over and releases them. Admin
+	// only.
+	PermEasyDNSRead   Permission = "easydns.read"
+	PermEasyDNSManage Permission = "easydns.manage"
 )
 
 // Link scopes: held only by a link's service principal (role ims-link for
@@ -122,6 +128,8 @@ var AllPermissions = []struct {
 	{PermIPerfRun, "Start and stop iperf3 tests from the core toward a connected phone (the core sends traffic through the user plane)"},
 	{PermHARead, "View the high-availability status of the core pair"},
 	{PermHAWrite, "Switch the core pair over, set maintenance mode and test fencing (every UE re-attaches on a switchover)"},
+	{PermEasyDNSRead, "View the EasyDNS servers this core owns: their claim, network, pair, source and verification"},
+	{PermEasyDNSManage, "Claim EasyDNS servers with their owner codes, set their network, form and switch over their pair, and release them"},
 	{PermBackupFull, "Create, download, schedule and restore full backups (they hold every secret: the encryption key, SUCI private keys, subscriber keys)"},
 }
 
@@ -147,6 +155,7 @@ var BuiltinRoles = []BuiltinRole{
 			PermConfigRead, PermConfigWrite, PermSubscribersRead, PermSubscribersWrite,
 			PermNetworkRead, PermNetworkWrite, PermJobsRead, PermSUCIKeys, PermSubscribersKeys,
 			PermSpeedTestsRead, PermSpeedTestsWrite, PermIPerfRead, PermIPerfWrite, PermIPerfRun, PermHARead,
+			PermEasyDNSRead,
 		},
 	},
 	{
@@ -155,6 +164,7 @@ var BuiltinRoles = []BuiltinRole{
 		Permissions: []Permission{
 			PermSystemRead, PermServicesRead, PermLogsRead, PermConfigRead,
 			PermSubscribersRead, PermNetworkRead, PermJobsRead, PermSpeedTestsRead, PermIPerfRead, PermHARead,
+			PermEasyDNSRead,
 		},
 	},
 }

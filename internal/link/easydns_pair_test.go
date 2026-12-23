@@ -65,7 +65,7 @@ func TestDNSManifestPairStable(t *testing.T) {
 	pulses := 0
 	r.svc.d.Cluster = func(context.Context) *cluster.Model {
 		pulses++
-		return &cluster.Model{Schema: cluster.Schema, Reporter: string(node), Pairs: []cluster.Pair{{Kind: cluster.KindCore, Active: string(node)}}}
+		return &cluster.Model{SchemaID: cluster.Schema, Reporter: string(node), Pairs: []cluster.Pair{{Kind: cluster.KindCore, Active: string(node)}}}
 	}
 	fromA, etagA, err := r.svc.DNSManifest(ctx)
 	if err != nil {
@@ -113,14 +113,14 @@ func TestCoreManifestClusterNotContent(t *testing.T) {
 	s := TargetSite(testSite(), testManifest(t), DefaultPolicy)
 	m := pairManifest(t, s, &PairView{Node: pairNode(hanode.A), Role: "active", PeerRole: "standby"})
 	h := ContentHash(m)
-	m.Cluster = &cluster.Model{Schema: cluster.Schema, Pairs: []cluster.Pair{cluster.Absent(cluster.KindDNS, "EasyDNS")}}
+	m.Cluster = &cluster.Model{SchemaID: cluster.Schema, Pairs: []cluster.Pair{cluster.Absent(cluster.KindDNS, "EasyDNS")}}
 	if ContentHash(m) != h {
 		t.Error("the cluster changed the core manifest's content hash")
 	}
 	r := newRig(t)
-	r.svc.d.Cluster = func(context.Context) *cluster.Model { return &cluster.Model{Schema: cluster.Schema} }
+	r.svc.d.Cluster = func(context.Context) *cluster.Model { return &cluster.Model{SchemaID: cluster.Schema} }
 	got, _, err := r.svc.Manifest(context.Background())
-	if err != nil || got.Cluster == nil || got.Cluster.Schema != cluster.Schema {
+	if err != nil || got.Cluster == nil || got.Cluster.SchemaID != cluster.Schema {
 		t.Fatalf("manifest cluster: %+v %v", got, err)
 	}
 }

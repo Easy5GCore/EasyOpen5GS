@@ -365,9 +365,7 @@ func (s *Service) DNSManifest(ctx context.Context) (*DNSManifest, string, error)
 	for i := range m.Zones {
 		m.Zones[i].SOA.Serial = rev
 	}
-	if s.d.Cluster != nil {
-		m.Cluster = s.d.Cluster(ctx)
-	}
+	m.Cluster = s.cluster(ctx)
 	return &m, fmt.Sprintf("\"d%d-%s\"", rev, hash[:8]), nil
 }
 

@@ -227,6 +227,8 @@ func run(cfgPath string) error {
 	deps.Endpoints = api.NewEndpoints(cfg.HTTP.Listen, tlsStore, ctl, agent)
 	go deps.Endpoints.Peer.Run(ctx, log.Info)
 	deps.Link = api.NewLink(deps) // the EasyIMS link (/link/*)
+	// The EasyDNS servers this core owns (/easydns/*).
+	deps.EasyDNS = api.NewEasyDNS(deps)
 	// Speed-test results: the speed-test service posts them on a local
 	// socket; retention runs hourly.
 	deps.SpeedLog = api.NewSpeedLog(deps)
@@ -312,6 +314,13 @@ func run(cfgPath string) error {
 	// Scheduled backups (ADR-0034): starts the jobs of the Backup & restore schedule.
 	bg.Add(1)
 	go func() { defer bg.Done(); apiServer.RunBackupSchedule(ctx) }()
+	// EasyDNS ownership: resumes a run whose runner is gone (a restart, or
+	// a core failover: only the active node runs this process) and reads
+	// the EasyDNS servers' roles every 15 s.
+	if deps.EasyDNS != nil {
+		bg.Add(1)
+		go func() { defer bg.Done(); deps.EasyDNS.Run(ctx) }()
+	}
 	// Routing neighbor states, for the events list and the pending
 	// change's job log.
 	go func() { defer bg.Done(); netSvc.WatchRouting(ctx) }()

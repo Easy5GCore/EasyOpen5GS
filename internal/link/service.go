@@ -142,6 +142,8 @@ type Service struct {
 	touched map[string]touchMark
 	cmu     sync.Mutex
 	changed chan struct{} // closed by CoreChanged
+
+	clmu sync.Mutex // guards d.Cluster (set once the API server is built)
 }
 
 // touchMark is a link's last contact written to the database: EasyIMS and
@@ -169,6 +171,25 @@ func New(d Deps) *Service {
 }
 
 func (s *Service) now() time.Time { return s.d.Now().UTC() }
+
+// SetCluster sets where the manifests' cluster field comes from (the API
+// server's cluster view, set once it is built).
+func (s *Service) SetCluster(f func(ctx context.Context) *cluster.Model) {
+	s.clmu.Lock()
+	s.d.Cluster = f
+	s.clmu.Unlock()
+}
+
+// cluster is the cluster model for a manifest (nil: none).
+func (s *Service) cluster(ctx context.Context) *cluster.Model {
+	s.clmu.Lock()
+	f := s.d.Cluster
+	s.clmu.Unlock()
+	if f == nil {
+		return nil
+	}
+	return f(ctx)
+}
 
 func (s *Service) audit(ctx context.Context, action, actor string, details map[string]any, err error) {
 	if s.d.Audit != nil {
