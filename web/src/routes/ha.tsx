@@ -12,8 +12,7 @@ import { Button, Callout, Card, CardHeader, Confirm, ErrorBox, PageHeader, Segme
 import { AuditHistoryButton } from "@/components/history/AuditHistory";
 import { SystemTabStack } from "@/components/system/SystemTabStack";
 import { useHARole } from "@/components/ha/HighAvailability";
-import { SingleNodeDiagram } from "@/components/ha/PairDiagram";
-import { HAStatusView } from "@/components/ha/HAStatus";
+import { ClusterCard, HAStatusView } from "@/components/ha/HAStatus";
 import { HAActions } from "@/components/ha/HAActions";
 import { HASettingsTab } from "@/components/ha/HASettings";
 import { HAPairingTab } from "@/components/ha/HAPairing";
@@ -109,11 +108,9 @@ function SingleNode({ onPair }: { onPair: (mode: "make" | "join") => void }) {
   return (
     <SystemTabStack>
       <Unfinished />
+      <ClusterCard here={{ kind: "core", node: "a" }} />
       <Card>
         <CardHeader title="This node is a single node" description="It is not part of a high-availability pair." />
-        <div className="px-4 pt-4">
-          <SingleNodeDiagram />
-        </div>
         <div className="space-y-3 px-4 py-3 text-[13px]">
           <p>
             A pair is two nodes: the active node serves {PRODUCT.what}; the standby keeps a live copy of its configuration and data and takes over within seconds
