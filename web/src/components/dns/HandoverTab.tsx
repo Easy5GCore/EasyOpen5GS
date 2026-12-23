@@ -15,6 +15,7 @@ import { useCan } from "@/lib/auth";
 import { codes, type EasyDNSStatus } from "@/lib/easydns";
 import {
   changeText,
+  checkLabel,
   dnsMode,
   handoverState,
   handoverStep,
@@ -138,7 +139,7 @@ function Checks({ pv }: { pv: HandoverPreview }) {
           <tbody>
             {pv.checks.map((c, i) => (
               <tr key={`${c.name}-${i}`}>
-                <Td className="capitalize">{c.name}</Td>
+                <Td>{checkLabel(c.name)}</Td>
                 <Td>
                   <Badge tone={c.ok ? "ok" : "err"}>
                     <Dot tone={c.ok ? "ok" : "err"} /> {c.ok ? "Passed" : "Failed"}

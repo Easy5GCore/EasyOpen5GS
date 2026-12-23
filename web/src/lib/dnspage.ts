@@ -496,3 +496,30 @@ export const syncStates: Record<string, { title: string; tone: "ok" | "warn" | "
 export function syncState(s: string | undefined) {
   return syncStates[s ?? ""] ?? { title: s ?? "", tone: "warn" as const, explain: "" };
 }
+
+// ------------------------------------------------------------- check names
+
+const checkWords: Record<string, string> = {
+  source: "Source Link",
+  dns_status: "DNS Status",
+  pair: "Pair",
+  revision: "Revision",
+  easydns: "EasyDNS",
+  lookup: "Lookup",
+  "bgp sessions": "BGP Sessions",
+  "routes to the UE pools": "Routes To The UE Pools",
+  "the other core node": "The Other Core Node",
+};
+
+/** A check's name as a label: known names in Title Case, server and record
+ * names (ns1.dns.example.net, amf.5gc... A at ns1) as they are. */
+export function checkLabel(name: string): string {
+  if (checkWords[name]) return checkWords[name];
+  const m = /^(lookup|phones on|this core node at|the other core node at)\s+(.+)$/i.exec(name);
+  if (m) {
+    const head = m[1].toLowerCase() === "lookup" ? "Lookup At" : m[1].replace(/\b\w/g, (c) => c.toUpperCase());
+    const rest = /[.:\d]/.test(m[2]) || /^ns\d/.test(m[2]) ? m[2] : m[2].replace(/\b\w/g, (c) => c.toUpperCase());
+    return `${head} ${rest}`;
+  }
+  return name;
+}

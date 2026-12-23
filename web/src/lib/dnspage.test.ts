@@ -2,6 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  checkLabel,
   syncState,
   syncStates,
   bgpRouteText,
@@ -162,4 +163,13 @@ test("the last change's states", () => {
   }
   assert.equal(syncState("ok").tone, "ok");
   assert.equal(syncState("failed").tone, "err");
+});
+
+test("check names read as labels", () => {
+  assert.equal(checkLabel("dns_status"), "DNS Status");
+  assert.equal(checkLabel("lookup ns1.dns.example.net"), "Lookup At ns1.dns.example.net");
+  assert.equal(checkLabel("phones on internet"), "Phones On Internet");
+  assert.equal(checkLabel("this core node at ns2"), "This Core Node At ns2");
+  assert.equal(checkLabel("lookup authoritative floating"), "Lookup At Authoritative Floating");
+  assert.equal(checkLabel("amf.5gc.example A at ns1"), "amf.5gc.example A at ns1");
 });

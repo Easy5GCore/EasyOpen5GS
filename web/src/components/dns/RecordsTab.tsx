@@ -16,6 +16,7 @@ import {
   scopes,
   sourceState,
   syncState,
+  checkLabel,
   ueDNSText,
   type DNSZone,
 } from "@/lib/dnspage";
@@ -87,15 +88,16 @@ function LastChange({ sync }: { sync: NonNullable<EasyDNSStatus["sync"]> }) {
             <Badge tone={st.tone}>{st.title}</Badge>
           </span>
         </Tip>
-        <span className="text-fg-muted">
-          Revision: {sync.revision}
-          {sync.accepted_in !== undefined && <> Taken In: {Math.round(sync.accepted_in)} s</>} Changed Records: {(sync.changed ?? []).length}{" "}
-          Checked: {fmtTime(sync.started_at)}
+        <span className="flex flex-wrap gap-x-4 text-fg-muted">
+          <span>Revision: {sync.revision}</span>
+          {sync.accepted_in !== undefined && <span>Taken In: {Math.round(sync.accepted_in)} s</span>}
+          <span>Changed Records: {(sync.changed ?? []).length}</span>
+          <span>Checked: {fmtTime(sync.started_at)}</span>
         </span>
       </div>
       {bad.map((c, i) => (
         <p key={i} className="text-err">
-          {c.name}: {c.detail}
+          {checkLabel(c.name)}: {c.detail}
         </p>
       ))}
     </div>

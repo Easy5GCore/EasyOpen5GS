@@ -140,7 +140,7 @@ function ProblemText({ problems }: { problems: CoreProblem[] }) {
   return (
     <div className="mt-0.5 space-y-0.5">
       {problems.map((p, i) => (
-        <p key={i} className={p.severity === "error" ? "text-xs text-err" : "text-xs text-warn"}>
+        <p key={i} className={`text-xs break-words ${p.severity === "error" ? "text-err" : "text-warn"}`}>
           {p.message}
         </p>
       ))}
@@ -266,8 +266,8 @@ export function ZoneEditor({ onStep }: { onStep?: (s: Step) => void }) {
         ) : (
           <Table className="table-fixed">
             <colgroup>
-              <col className="w-[32%]" />
-              <col className="w-[5.5rem]" />
+              <col className="w-[36%]" />
+              <col className="w-[6.5rem]" />
               <col className="w-[4.5rem]" />
               <col />
               <col className="w-[5.5rem]" />
@@ -286,13 +286,13 @@ export function ZoneEditor({ onStep }: { onStep?: (s: Step) => void }) {
                 const ps = recordProblems(problems, i);
                 return (
                   <tr key={i}>
-                    <Td className="font-mono text-xs break-all">
-                      {r.name}
+                    <Td className="text-xs">
+                      <span className="font-mono break-all">{r.name}</span>
                       <ProblemText problems={ps} />
                     </Td>
                     <Td>
                       <Tip content={recordTypes[typeOf(r)]?.explain}>
-                        <span className="inline-flex items-center gap-1">
+                        <span className="inline-flex flex-col items-start gap-1">
                           <Badge>{typeOf(r)}</Badge>
                           {r.override && <Badge tone="warn">Override</Badge>}
                         </span>
