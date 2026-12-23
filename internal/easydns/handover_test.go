@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"sync"
@@ -561,5 +562,57 @@ func TestProblemDetailsSurface(t *testing.T) {
 	if r.State != StateFailed || r.LastError == nil || r.LastError.Code == "" ||
 		!strings.Contains(r.LastError.Detail, "password_set") || !strings.Contains(r.LastError.Detail, "neighbors[0]") {
 		t.Fatalf("%s %+v", r.State, r.LastError)
+	}
+}
+
+// EasyDNS refuses a network change while a DNS deployment runs: the core
+// waits for the revision to be accepted and retries the 503, noting each wait.
+func TestNetworkWaitsForBusyEasyDNS(t *testing.T) {
+	h := adoptStandalone(t)
+	ctx := context.Background()
+	rec := h.rec(t)
+	p, err := h.s.ownPair(ctx, rec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	change := func(m json.RawMessage) (json.RawMessage, string, error) {
+		return AdoptAddress(m, AdoptInterface, "192.0.2.39")
+	}
+	var notes []string
+	note := func(f string, a ...any) { notes = append(notes, fmt.Sprintf(f, a...)) }
+
+	// The revision is not accepted yet: it is waited for.
+	h.w.mu.Lock()
+	h.w.nodes["a"].db.sources[0].Revision = h.w.nodes["a"].db.sources[0].AcceptedRevision + 1
+	h.w.mu.Unlock()
+	go func() {
+		time.Sleep(40 * time.Millisecond)
+		h.w.mu.Lock()
+		h.w.nodes["a"].db.sources[0].AcceptedRevision = h.w.nodes["a"].db.sources[0].Revision
+		h.w.mu.Unlock()
+	}()
+	// Then 503 busy twice, then 200.
+	h.w.mu.Lock()
+	h.w.busy = map[string]int{"a POST /network/apply": 2}
+	h.w.mu.Unlock()
+	if _, err := h.s.pushModel(ctx, rec, p, change, note); err != nil {
+		t.Fatalf("%v (%q)", err, notes)
+	}
+	if !strings.Contains(string(h.w.nodes["a"].db.model), "192.0.2.39/32") {
+		t.Fatal("the change never reached EasyDNS")
+	}
+	joined := strings.Join(notes, "\n")
+	if strings.Count(joined, "EasyDNS is busy") != 2 || !strings.Contains(joined, "has accepted revision") {
+		t.Fatalf("notes: %q", notes)
+	}
+
+	// Busy for longer than BusyWait: it fails, saying so.
+	h.s.d.BusyWait = 30 * time.Millisecond
+	h.w.mu.Lock()
+	h.w.busy = map[string]int{"a POST /network/apply": 1000}
+	h.w.mu.Unlock()
+	drop := func(m json.RawMessage) (json.RawMessage, string, error) { return DropAddress(m, "192.0.2.39") }
+	if _, err := h.s.pushModel(ctx, rec, p, drop, note); err == nil || !strings.Contains(err.Error(), "still busy") {
+		t.Fatalf("err: %v", err)
 	}
 }

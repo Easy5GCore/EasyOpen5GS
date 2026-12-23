@@ -389,7 +389,7 @@ func (r *run) bgp() error {
 		out, a, err := PeerCore(m, c, src, DefaultEasyDNSASN)
 		asn = a
 		return out, "", err
-	}); err != nil {
+	}, r.note); err != nil {
 		return &Error{Status: 502, Code: "easydns.bgp", Detail: "EasyDNS's BGP with the core: " + err.Error()}
 	}
 	r.note("EasyDNS (AS %d) peers with %s, accepting %s", asn, speakerText(c.Speakers), strings.Join(c.Pools, ", "))

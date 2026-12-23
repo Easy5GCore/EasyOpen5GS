@@ -172,19 +172,22 @@ type plan struct {
 	// saved is site as a deployment stores it: without this node's
 	// localization (the pair's plan keeps the addresses it was planned
 	// with; each node localizes it).
-	saved    core.Site
-	host     core.HostFacts
-	files    []core.File
-	changed  map[string]bool // rendered paths whose live content differs
-	units    []UnitAction
-	enable   []string
-	disable  []string
-	model    *network.Model // nil: no network change
-	before   network.Model  // the model in force
-	owned    NetOwned
-	netAuto  bool // the network change may be kept without confirmation
-	preview  *Preview
-	netFiles []network.FileChange
+	saved   core.Site
+	host    core.HostFacts
+	files   []core.File
+	changed map[string]bool // rendered paths whose live content differs
+	units   []UnitAction
+	enable  []string
+	disable []string
+	model   *network.Model // nil: no network change
+	before  network.Model  // the model in force
+	owned   NetOwned
+	netAuto bool // the network change may be kept without confirmation
+	// netAutoWhy is why a change with risks is kept without confirmation
+	// (DeployRequest.AutoKeepNetwork); "" otherwise.
+	netAutoWhy string
+	preview    *Preview
+	netFiles   []network.FileChange
 	// rendered is each file's rendering before the admin's edits were
 	// merged in: the base the next deployment merges against.
 	rendered map[string]string

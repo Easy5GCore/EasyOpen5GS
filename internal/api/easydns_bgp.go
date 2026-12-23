@@ -116,7 +116,7 @@ func (p easydnsPlan) SetBGP(ctx context.Context, peers []easydns.BGPPeer, actor 
 	}
 	return p.core.DeploySite(ctx, provision.SiteDeploy{Site: target, Expect: pv.Expect, AcknowledgeRisks: risks,
 		Req: provision.DeployRequest{Actor: actorNamed(actor), Source: provision.SourceEasyDNS, Title: "Peer the core with EasyDNS over BGP",
-			Trigger: "The EasyDNS adoption's BGP step, asked by " + actor}})
+			Trigger: "The EasyDNS adoption's BGP step, asked by " + actor, AutoKeepNetwork: true}})
 }
 
 // ueSources are the pools whose phones will ask ns1 and ns2, with their

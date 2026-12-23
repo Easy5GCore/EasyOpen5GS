@@ -110,9 +110,11 @@ func strsOrEmpty(l []string) []string {
 }
 
 // SetDNS deploys the plan in force in DNS mode easydns (local when servers
-// is empty), keeping the draft. The way there refuses network risks (the
-// admin never saw them); the way back accepts them (it restores a plan
-// that was in force).
+// is empty), keeping the draft. The handover is a confirmed operation with
+// its own checks and rollback, so its network change is kept at once (never
+// waiting for Keep, the rollback above all), unless it touches the
+// management interface or takes the host over from netplan: then the
+// deployment is refused before anything is applied.
 func (p easydnsPlan) SetDNS(ctx context.Context, servers []string, recursive, actor string) (uint64, error) {
 	pl, err := p.core.Plans(ctx)
 	if err != nil {
@@ -142,15 +144,9 @@ func (p easydnsPlan) SetDNS(ctx context.Context, servers []string, recursive, ac
 	title, trigger := "Hand the core's DNS over to EasyDNS", "The EasyDNS handover, asked by "+actor
 	if len(servers) == 0 {
 		title, trigger = "Take the core's DNS back to its BIND", "The EasyDNS handover's rollback, asked by "+actor
-	} else if len(risks) > 0 {
-		var msgs []string
-		for _, r := range pv.Network.Risks {
-			msgs = append(msgs, r.Message)
-		}
-		return 0, fmt.Errorf("the change has network risks: %s", strings.Join(msgs, "; "))
 	}
 	return p.core.DeploySite(ctx, provision.SiteDeploy{Site: target, Expect: pv.Expect, AcknowledgeRisks: risks,
-		Req: provision.DeployRequest{Actor: actorNamed(actor), Source: provision.SourceEasyDNS, Title: title, Trigger: trigger}})
+		Req: provision.DeployRequest{Actor: actorNamed(actor), Source: provision.SourceEasyDNS, Title: title, Trigger: trigger, AutoKeepNetwork: true}})
 }
 
 // Wait waits for a deployment job (2 hours at most).

@@ -77,6 +77,9 @@ type fakeWorld struct {
 	jobs       int64
 	// fail makes the next call of a path answer this problem.
 	fail map[string]*Problem
+	// busy makes the next N calls of a path answer 503 "a DNS deployment
+	// is running" (EasyDNS refuses a network change meanwhile).
+	busy map[string]int
 	// links are the pairing links EasyDNS was given.
 	links []string
 	// routes are the OSPF routes EasyDNS learns; routeHolds is how many
@@ -193,6 +196,11 @@ func (n *fakeNode) serve(w http.ResponseWriter, r *http.Request) {
 	path := strings.TrimPrefix(r.URL.Path, "/api/v1")
 	key := r.Method + " " + path
 	n.calls = append(n.calls, key)
+	if c := n.w.busy[n.id+" "+key]; c > 0 {
+		n.w.busy[n.id+" "+key] = c - 1
+		problemFull(w, &Problem{Status: 503, Code: "dns.deploy_running", Detail: "a DNS deployment is running; wait for it to finish (job 36)"})
+		return
+	}
 	if p := n.w.fail[n.id+" "+key]; p != nil {
 		delete(n.w.fail, n.id+" "+key)
 		problemFull(w, p)
@@ -623,7 +631,7 @@ type harness struct {
 func newHarness(t *testing.T, corePaired bool) *harness {
 	h := &harness{w: newWorld(t, corePaired), store: &MemStore{}, secrets: &fakeSecrets{m: map[string]string{}}, link: &fakeLink{}, jobs: &fakeJobs{}}
 	h.s = New(Deps{Store: h.store, Secrets: h.secrets, Core: fakeCore{paired: corePaired}, Link: h.link, Jobs: h.jobs,
-		Poll: 5 * time.Millisecond, PrereqWait: 2 * time.Second, PairWait: 3 * time.Second, VerifyWait: 2 * time.Second, DeployWait: 2 * time.Second,
+		Poll: 5 * time.Millisecond, BusyStep: 2 * time.Millisecond, BusyWait: 2 * time.Second, PrereqWait: 2 * time.Second, PairWait: 3 * time.Second, VerifyWait: 2 * time.Second, DeployWait: 2 * time.Second,
 		ClaimEvery: 5 * time.Millisecond})
 	return h
 }

@@ -36,6 +36,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -926,7 +927,7 @@ func (h *handover) network(change modelChange) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return h.s.pushModel(h.ctx(), h.rec, p, change)
+	return h.s.pushModel(h.ctx(), h.rec, p, change, h.note)
 }
 
 // modelChange edits a network model; it returns the edited model and a
@@ -935,9 +936,15 @@ type modelChange func(json.RawMessage) (json.RawMessage, string, error)
 
 // pushModel changes EasyDNS's network model on the active node (preview,
 // apply, confirm, and on a pair the standby brought up to date).
-func (s *Service) pushModel(ctx context.Context, rec *Record, p *Pair, change modelChange) (string, error) {
+func (s *Service) pushModel(ctx context.Context, rec *Record, p *Pair, change modelChange, note func(string, ...any)) (string, error) {
+	if note == nil {
+		note = func(string, ...any) {}
+	}
+	if err := s.waitIdle(ctx, rec, p, note); err != nil {
+		return "", err
+	}
 	var st NetworkState
-	if err := p.Do(ctx, Call{Method: http.MethodGet, Path: "/network", Out: &st}); err != nil {
+	if err := s.doBusy(ctx, p, Call{Method: http.MethodGet, Path: "/network", Out: &st}, note); err != nil {
 		return "", err
 	}
 	if st.Pending != nil && st.Pending.ID != "" {
@@ -959,7 +966,7 @@ func (s *Service) pushModel(ctx context.Context, rec *Record, p *Pair, change mo
 	}
 	pair := rec.Mode == "pair"
 	var tx NetworkTx
-	if err := p.Do(ctx, Call{Method: http.MethodPost, Path: "/network/apply", In: map[string]any{"model": model, "acknowledge": true, "timeout_sec": 180, "for_pair": pair}, Out: &tx}); err != nil {
+	if err := s.doBusy(ctx, p, Call{Method: http.MethodPost, Path: "/network/apply", In: map[string]any{"model": model, "acknowledge": true, "timeout_sec": 180, "for_pair": pair}, Out: &tx}, note); err != nil {
 		return "", err
 	}
 	if err := s.confirmTx(ctx, p.Node(p.Current()), tx.ID, tx.Deadline, p.Current()); err != nil {
@@ -971,6 +978,65 @@ func (s *Service) pushModel(ctx context.Context, rec *Record, p *Pair, change mo
 		}
 	}
 	return name, nil
+}
+
+// isBusy reports whether err is EasyDNS saying a DNS deployment runs (503).
+func isBusy(err error) bool {
+	var pr *Problem
+	if !errors.As(err, &pr) || pr.Status != http.StatusServiceUnavailable {
+		return false
+	}
+	return strings.Contains(strings.ToLower(pr.Detail+" "+pr.Title), "deployment is running")
+}
+
+// doBusy runs a call; while EasyDNS answers that a DNS deployment is
+// running (the core's new manifest revision starts one), it backs off (2 s,
+// 5 s, 12.5 s, then 15 s) for BusyWait, noting each wait, and only then
+// fails.
+func (s *Service) doBusy(ctx context.Context, p *Pair, call Call, note func(string, ...any)) error {
+	end := s.now().Add(s.d.BusyWait)
+	step := s.d.BusyStep
+	for {
+		err := p.Do(ctx, call)
+		if err == nil || !isBusy(err) {
+			return err
+		}
+		if !s.now().Add(step).Before(end) {
+			return fmt.Errorf("EasyDNS is still busy after %s: %w", s.d.BusyWait, err)
+		}
+		note("EasyDNS is busy (%v); retrying %s %s in %s", err, call.Method, call.Path, step)
+		if e := sleepCtx(ctx, step); e != nil {
+			return e
+		}
+		if step = step * 5 / 2; step > 15*time.Second {
+			step = 15 * time.Second
+		}
+	}
+}
+
+// waitIdle waits until EasyDNS has accepted the core's current manifest
+// revision, so the DNS deployment that revision starts is not running when
+// the network call comes (it answers 503 while one runs). The calls
+// themselves are retried too (doBusy).
+func (s *Service) waitIdle(ctx context.Context, rec *Record, p *Pair, note func(string, ...any)) error {
+	if rec == nil || rec.Source.ID == "" {
+		return nil
+	}
+	end := s.now().Add(s.d.BusyWait)
+	for {
+		var src Source
+		err := p.Do(ctx, Call{Method: http.MethodGet, Path: "/sources/" + url.PathEscape(rec.Source.ID), Out: &src})
+		if err != nil || src.AcceptedRevision >= src.Revision {
+			return nil // unknown source: the call itself says if EasyDNS is busy
+		}
+		if s.now().After(end) {
+			return fmt.Errorf("EasyDNS has accepted revision %d of the core's DNS, not %d, after %s", src.AcceptedRevision, src.Revision, s.d.BusyWait)
+		}
+		note("EasyDNS has accepted revision %d of the core's DNS, not %d: waiting", src.AcceptedRevision, src.Revision)
+		if e := sleepCtx(ctx, s.d.Poll); e != nil {
+			return e
+		}
+	}
 }
 
 // syncStandby brings the standby up to date and waits until its identity

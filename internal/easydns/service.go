@@ -133,6 +133,10 @@ type Deps struct {
 	Now   func() time.Time
 	// Poll is how often long steps look again (default 3 s).
 	Poll time.Duration
+	// BusyWait is how long a call EasyDNS answers "a DNS deployment is
+	// running" is retried (default 3 min), BusyStep the first back-off
+	// (default 2 s; 2.5 times longer each time, at most 15 s).
+	BusyWait, BusyStep time.Duration
 	// Timeouts of the long waits (defaults in New).
 	PrereqWait, PairWait, VerifyWait, DeployWait time.Duration
 	// ClaimEvery and ClaimBurst are EasyDNS's claim rate limit (one per
@@ -187,6 +191,12 @@ func New(d Deps) *Service {
 	}
 	if d.Poll == 0 {
 		d.Poll = 3 * time.Second
+	}
+	if d.BusyWait == 0 {
+		d.BusyWait = 3 * time.Minute
+	}
+	if d.BusyStep == 0 {
+		d.BusyStep = 2 * time.Second
 	}
 	if d.PrereqWait == 0 {
 		d.PrereqWait = 5 * time.Minute

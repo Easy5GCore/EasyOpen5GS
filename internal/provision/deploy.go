@@ -45,6 +45,37 @@ type DeployRequest struct {
 	// Expect, when set, is the preview's expect hash: the deployment runs
 	// only if the plan is still exactly what was previewed (ErrStale).
 	Expect string
+	// AutoKeepNetwork keeps the deployment's network change at once, never
+	// waiting for Keep on the Network page, as long as it leaves the
+	// management interface alone and does not take the host over from
+	// netplan (the only lock-out risks the Keep guard exists for; either one
+	// refuses the deployment before anything is applied). For operations
+	// that were confirmed and carry their own checks and rollback (the
+	// EasyDNS handover and adoption), never for an ordinary deploy.
+	AutoKeepNetwork bool
+}
+
+// lockoutRisks are the network risk IDs that can cut the admin off.
+var lockoutRisks = []string{"takeover", "mgmt-interface"}
+
+// netKeep decides how the deployment's network change is kept. Without
+// risks it is kept at once; with risks it waits for Keep on the Network
+// page, unless autoKeep (DeployRequest.AutoKeepNetwork) asks to keep it at
+// once: then only a lock-out risk refuses it. why is logged in the job
+// when a change with risks is kept automatically.
+func netKeep(risks []Risk, autoKeep bool) (auto bool, why string, err error) {
+	if len(risks) == 0 {
+		return true, "", nil
+	}
+	if !autoKeep {
+		return false, "", nil
+	}
+	for _, r := range risks {
+		if slices.Contains(lockoutRisks, r.ID) {
+			return false, "", errors.New("the network change cannot be kept automatically: " + r.Message)
+		}
+	}
+	return true, "it was confirmed with its operation (which checks it and rolls back by itself), and it touches neither the management interface nor netplan", nil
 }
 
 // ProblemsError means the plan doesn't validate on this host.
@@ -118,6 +149,13 @@ func (p *Provisioner) Deploy(ctx context.Context, req DeployRequest) (uint64, er
 	}
 	if core.HasErrors(pl.preview.Problems) {
 		return 0, &ProblemsError{Problems: pl.preview.Problems}
+	}
+	if pl.model != nil {
+		auto, why, err := netKeep(pl.preview.Network.Risks, req.AutoKeepNetwork)
+		if err != nil {
+			return 0, err
+		}
+		pl.netAuto, pl.netAutoWhy = auto, why
 	}
 	if !req.AcknowledgeAll {
 		var missing []Risk
@@ -416,7 +454,7 @@ func (p *Provisioner) deploySpec(req DeployRequest, prev stored, pl *plan) jobs.
 				sc.Log.Warn("acknowledged: " + r.Message)
 			}
 			ctx := deployCtx(sc, &pl.site)
-			tx, _, err := p.net.Apply(ctx, network.ApplyRequest{Model: *pl.model, Acknowledge: !pl.netAuto, TimeoutSec: netConfirmTimeout,
+			tx, _, err := p.net.Apply(ctx, network.ApplyRequest{Model: *pl.model, Acknowledge: !pl.netAuto || pl.netAutoWhy != "", TimeoutSec: netConfirmTimeout,
 				Admin: req.Admin, Actor: actor})
 			if errors.Is(err, network.ErrNoChange) {
 				sc.Detail("the host network already matches the plan")
@@ -428,6 +466,9 @@ func (p *Provisioner) deploySpec(req DeployRequest, prev stored, pl *plan) jobs.
 			netTx = tx.ID
 			sc.Log.Infof("Network change %s applied (job %d); FRR: %s", tx.ID, tx.JobID, orDash(tx.Routing))
 			if pl.netAuto {
+				if pl.netAutoWhy != "" {
+					sc.Log.Infof("Network change %s is kept automatically: %s", tx.ID, pl.netAutoWhy)
+				}
 				if _, err := p.net.Confirm(ctx, tx.ID, actor); err != nil {
 					return fmt.Errorf("keep network change %s: %w", tx.ID, err)
 				}

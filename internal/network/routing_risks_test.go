@@ -45,3 +45,26 @@ func TestRisksAnnounceManagementSubnet(t *testing.T) {
 		})
 	}
 }
+
+// A brand-new BGP neighbor resets nothing; an existing one still warns.
+func TestRisksNoResetForNewNeighbor(t *testing.T) {
+	old := routingFixtures()["bgp-only"]
+	m := routingFixtures()["bgp-only"]
+	m.Routing.BGP.Neighbors = append(m.Routing.BGP.Neighbors, Neighbor{Address: "192.0.2.77", RemoteASN: 65099})
+	impacts := []RoutingImpact{
+		{Class: ImpactBGPResetMaybe, Target: "192.0.2.77", Text: "resets the BGP session with 192.0.2.77", Lines: []string{"router bgp > neighbor 192.0.2.77 remote-as 65099"}},
+	}
+	st := &agentapi.NetState{}
+	if w := strings.Join(routingRisks(st, old, m, Admin{}, impacts, false), "\n"); strings.Contains(w, "resets the BGP session") {
+		t.Fatalf("warned about a new neighbor: %s", w)
+	}
+	// Known to the committed model: warns.
+	if w := strings.Join(routingRisks(st, m, m, Admin{}, impacts, false), "\n"); !strings.Contains(w, "resets the BGP session") {
+		t.Fatalf("no warning for an existing neighbor: %s", w)
+	}
+	// Running in FRR though not in the committed model: warns.
+	st.Routing.FRRConf = "router bgp 65001\n neighbor 192.0.2.77 remote-as 65098\n"
+	if w := strings.Join(routingRisks(st, old, m, Admin{}, impacts, false), "\n"); !strings.Contains(w, "resets the BGP session") {
+		t.Fatalf("no warning for a running neighbor: %s", w)
+	}
+}
