@@ -179,9 +179,9 @@ type SourceStatus struct {
 // Status is the adoption's status.
 func (s *Service) Status(ctx context.Context) (*Status, error) {
 	out := &Status{State: "none", Steps: []StepRec{}, Nodes: []NodeStatus{}, Missing: []string{}, Running: s.Running()}
-	if self, err := s.d.Core.Self(ctx); err == nil {
-		out.CorePaired = self.Paired
-	}
+	// Self may fail on the peer's certificate and still say the core is a pair.
+	self, _ := s.d.Core.Self(ctx)
+	out.CorePaired = self.Paired
 	rec, err := s.d.Store.Load(ctx)
 	if err != nil || rec == nil {
 		return out, err

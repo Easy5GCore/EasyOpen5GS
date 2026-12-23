@@ -264,9 +264,9 @@ type Prefill struct {
 // Prefill proposes what the core knows.
 func (s *Service) Prefill(ctx context.Context) Prefill {
 	out := Prefill{Zones: []string{}}
-	if self, err := s.d.Core.Self(ctx); err == nil {
-		out.CorePaired = self.Paired
-	}
+	// Self may fail on the peer's certificate and still say the core is a pair.
+	self, _ := s.d.Core.Self(ctx)
+	out.CorePaired = self.Paired
 	if f, err := s.d.Core.Facts(ctx); err == nil {
 		out.UpstreamRID = f.UpstreamRID
 		out.Zones = append(out.Zones, f.Zones...)

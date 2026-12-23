@@ -13,6 +13,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"net/netip"
@@ -28,6 +29,7 @@ import (
 	"github.com/Easy5GCore/EasyOpen5GS/internal/auth"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/core"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/easydns"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/haendpoint"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/link"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/ownerclaim"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/version"
@@ -83,19 +85,30 @@ func (c *easydnsCore) listenPort() string {
 
 // peerFingerprint is the HA peer's certificate fingerprint: both nodes'
 // certificates chain to the pair's one appliance CA.
-func (c *easydnsCore) peerFingerprint(ctx context.Context, mgmt netip.Addr) (string, error) {
-	if c.d.TLS == nil {
-		return "", errors.New("no certificate store")
+func (c *easydnsCore) peerFingerprint(ctx context.Context, mgmt netip.Addr, peerID string) (string, error) {
+	base := "https://" + net.JoinHostPort(mgmt.String(), c.listenPort())
+	// Each core node has its own appliance CA: the peer's is in its signed
+	// endpoint record (the tracker's copy, or fetched now and checked with
+	// the pair's endpoint key). This node's CA is the fallback for a pair
+	// whose nodes share one.
+	var rec *haendpoint.Record
+	if e := c.d.Endpoints; e != nil {
+		if e.Peer != nil {
+			if r, ok := e.Peer.PeerRecord(); ok && r.Node == peerID && r.CAPEM != "" {
+				rec = &r
+			}
+		}
+		if rec == nil {
+			if key, err := e.endpointKey(ctx); err == nil {
+				if r, err := haendpoint.Fetch(ctx, base, peerID, key); err == nil {
+					rec = &r
+				}
+			}
+		}
 	}
-	ca, _, err := c.d.TLS.CA()
-	if err != nil {
-		return "", err
-	}
-	pool := x509.NewCertPool()
-	if !pool.AppendCertsFromPEM(ca) {
-		return "", errors.New("the appliance CA does not parse")
-	}
-	d := tls.Dialer{Config: &tls.Config{RootCAs: pool, ServerName: mgmt.String(), MinVersion: tls.VersionTLS12}, NetDialer: &net.Dialer{Timeout: 4 * time.Second}}
+	// The record (or the CA below) is what the presented chain is checked
+	// against, not the system roots.
+	d := tls.Dialer{Config: &tls.Config{InsecureSkipVerify: true, MinVersion: tls.VersionTLS12}, NetDialer: &net.Dialer{Timeout: 4 * time.Second}} //nolint:gosec // checked below
 	cctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	conn, err := d.DialContext(cctx, "tcp", net.JoinHostPort(mgmt.String(), c.listenPort()))
@@ -106,6 +119,30 @@ func (c *easydnsCore) peerFingerprint(ctx context.Context, mgmt netip.Addr) (str
 	certs := conn.(*tls.Conn).ConnectionState().PeerCertificates
 	if len(certs) == 0 {
 		return "", errors.New("no certificate")
+	}
+	if rec != nil {
+		if err := haendpoint.Chains(*rec, certs); err != nil {
+			return "", err
+		}
+		return ownerclaim.Fingerprint(certs[0].Raw), nil
+	}
+	if c.d.TLS == nil {
+		return "", errors.New("no certificate store, and the peer's endpoint record cannot be read")
+	}
+	ca, _, err := c.d.TLS.CA()
+	if err != nil {
+		return "", err
+	}
+	pool := x509.NewCertPool()
+	if !pool.AppendCertsFromPEM(ca) {
+		return "", errors.New("the appliance CA does not parse")
+	}
+	inter := x509.NewCertPool()
+	for _, x := range certs[1:] {
+		inter.AddCert(x)
+	}
+	if _, err := certs[0].Verify(x509.VerifyOptions{Roots: pool, Intermediates: inter, KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}}); err != nil {
+		return "", fmt.Errorf("the peer's certificate chains neither to its endpoint record (unreadable) nor to this node's CA: %w", err)
 	}
 	return ownerclaim.Fingerprint(certs[0].Raw), nil
 }
@@ -158,8 +195,9 @@ func (c *easydnsCore) Self(ctx context.Context) (easydns.CoreSelf, error) {
 			url := "https://" + net.JoinHostPort(x.Management.String(), c.listenPort())
 			fp := ownFP
 			if x.ID != n.ID {
-				if fp, err = c.peerFingerprint(ctx, x.Management); err != nil {
-					return easydns.CoreSelf{}, &easydns.Error{Status: http.StatusBadGateway, Code: "easydns.core_peer",
+				if fp, err = c.peerFingerprint(ctx, x.Management, string(x.ID)); err != nil {
+					// Paired and Node stay set: the dialog still asks for two codes.
+					return out, &easydns.Error{Status: http.StatusBadGateway, Code: "easydns.core_peer",
 						Detail: "the other core node (" + string(x.ID) + ") does not answer on its API, so its certificate cannot be registered with EasyDNS: " + err.Error()}
 				}
 			}
