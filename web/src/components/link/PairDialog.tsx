@@ -2,7 +2,9 @@
 // chooses the peer and what its link may do, mints a one-time pairing link
 // (POST /link/pairing-codes), copies it to the peer, and can revoke it
 // (DELETE /link/pairing-codes?kind=). The dialog watches GET /link?kind= and
-// says when the peer has used the link.
+// says when the peer has used the link. Choosing EasyDNS opens the
+// owner-code dialog first (the core sets EasyDNS up and owns it); its
+// pairing link stays one click away.
 import { useEffect, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -31,6 +33,7 @@ import {
   Tip,
 } from "@/components/ui";
 import { CopyButton, useLink } from "./parts";
+import { EasyDNSAdoptDialog } from "./EasyDNSAdoptDialog";
 
 type Policy = Schemas["LinkPolicy"];
 type Minted = Schemas["LinkMinted"];
@@ -95,9 +98,14 @@ export function PairDialog({
   const [host, setHost] = useState("");
   const [minted, setMinted] = useState<Minted | null>(null);
   const [now, setNow] = useState(Date.now());
+  // EasyDNS: owner codes (the core owns it) or the pairing link.
+  const [byLink, setByLink] = useState(false);
 
   useEffect(() => {
-    if (open) setPeer(kind);
+    if (open) {
+      setPeer(kind);
+      setByLink(false);
+    }
   }, [open, kind]);
 
   useEffect(() => {
@@ -162,6 +170,16 @@ export function PairDialog({
       ? link.data.peer
       : null;
 
+  if (peer === "easydns" && !byLink && !minted) {
+    return (
+      <EasyDNSAdoptDialog
+        open={open}
+        onOpenChange={close}
+        onPairingLink={() => setByLink(true)}
+      />
+    );
+  }
+
   return (
     <Dialog
       open={open}
@@ -221,6 +239,15 @@ export function PairDialog({
               <span className="text-[12.5px] text-fg-muted">
                 {peerKinds[peer].explain} One link of each kind at a time.
               </span>
+              {!ims && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => setByLink(false)}
+                >
+                  Own EasyDNS With Its Owner Codes Instead
+                </Button>
+              )}
             </div>
           </section>
           {ims ? (

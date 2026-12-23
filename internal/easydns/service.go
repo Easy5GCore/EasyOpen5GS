@@ -394,6 +394,17 @@ type RetryRequest struct {
 	Addresses *Addresses `json:"addresses,omitempty" required:"false" doc:"The confirmed addresses (all of them): needed while the run waits for them"`
 }
 
+// TODO(easydns §4.7): a standalone core that becomes a pair later. The
+// owner record EasyDNS keeps (instance, both core nodes' API URLs and pins,
+// caller addresses) was registered with one core node: after the core
+// pair forms, PUT /owner (EasyDNS owner.Update, UpdateRecord) with
+// CoreSelf of the pair, re-check the source's nodes and pins, and, when
+// EasyDNS is a single node, offer a second owner code to form its pair
+// (steps network, pair, token on the existing record). Until then, after
+// a core failover the second node runs the record (it is replicated) but
+// its address is not among the owner's caller addresses and its pin is
+// not in the owner record: release and adopt again with new codes.
+
 // Retry goes on from where the adoption stopped.
 func (s *Service) Retry(ctx context.Context, in RetryRequest, actor string) (*StartResult, error) {
 	rec, err := s.d.Store.Load(ctx)

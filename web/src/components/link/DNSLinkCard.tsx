@@ -2,7 +2,8 @@
 // state, pairing, peer, heartbeat, the DNS manifest revision EasyDNS
 // follows (GET /link/dns), the checks, link settings and unlink
 // (GET/DELETE /link?kind=easydns). EasyDNS only reads: there is nothing to
-// apply or approve, so the card has no changes or policy.
+// apply or approve, so the card has no changes or policy. The EasyDNS
+// servers this core owns have their own card above it (EasyDNSCard).
 import { useEffect, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -41,6 +42,7 @@ import { Cell, N, Split, SplitCard } from "@/components/overview/parts";
 import { LinkSettingsDialog } from "./LinkSettingsDialog";
 import { PairDialog } from "./PairDialog";
 import { CheckRows, StateBadge, useLink } from "./parts";
+import { EasyDNSCard } from "./EasyDNSCard";
 
 const kind = "easydns";
 
@@ -138,6 +140,7 @@ export function DNSLinkCard() {
     const left = remaining(v.pairing_expires_at, now);
     return (
       <>
+        <EasyDNSCard />
         <Card>
           <CardHeader
             title={
@@ -216,6 +219,7 @@ export function DNSLinkCard() {
   return (
     <>
       <div className="space-y-4">
+        <EasyDNSCard />
         {state === "unreachable" && (
           <Callout tone="warn" title="EasyDNS not heard from">
             {info.explain}
