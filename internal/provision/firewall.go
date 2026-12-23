@@ -67,7 +67,8 @@ func Bindings(s core.Site) []network.Binding {
 	// BIND also answers EasyIMS (the epc/5gc zones) on the IMS-facing
 	// address (L2) or its own /32 (L3); BIND is not an NF, so it has no
 	// listener above.
-	if x := core.IMSDNSAddress(s); x != "" {
+	// In easydns mode BIND is stopped: no DNS opening at all.
+	if x := core.IMSDNSAddress(s); x != "" && !core.EasyDNSMode(s) {
 		for _, proto := range []string{"udp", "tcp"} {
 			out = append(out, network.Binding{Address: x, UsedBy: "BIND DNS (EasyIMS)", Proto: proto, Ports: "53", From: network.FromCore})
 		}
@@ -77,7 +78,7 @@ func Bindings(s core.Site) []network.Binding {
 	// change address: open DNS on BIND's address to everyone and let BIND's
 	// own ACL ("clients", with allow-query and allow-recursion) restrict
 	// who is answered.
-	if x := core.DNSAddress(s); x != "" && len(core.DNSClients(s)) > 0 {
+	if x := core.DNSAddress(s); x != "" && len(core.DNSClients(s)) > 0 && !core.EasyDNSMode(s) {
 		for _, proto := range []string{"udp", "tcp"} {
 			out = append(out, network.Binding{Address: x, UsedBy: "BIND DNS (DNS clients)", Proto: proto, Ports: "53", From: network.FromAny})
 		}

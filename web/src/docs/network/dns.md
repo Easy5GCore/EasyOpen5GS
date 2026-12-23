@@ -1,9 +1,9 @@
 ---
 title: DNS
-summary: The DNS page: the EasyDNS servers this core owns and their link, every record the core publishes to them and why, their network (OSPF, announced addresses) changed from the core, lookups at ns1, ns2 and the floating addresses, and this core's own BIND until the handover retires it.
+summary: The DNS page: the EasyDNS servers this core owns and their link, every record the core publishes to them and why, their network (OSPF, announced addresses) changed from the core, lookups at ns1, ns2 and the floating addresses, the handover that makes EasyDNS the only authoritative DNS, and this core's own BIND (a forward-only cache after the handover).
 order: 7
 routes: [/dns]
-tags: [DNS, EasyDNS, BIND, named, ns1, ns2, records, zones, DNS manifest, dns-link, owner code, lookup, dig, OSPF, transit, floating address, handover, resolver, UE DNS]
+tags: [DNS, EasyDNS, BIND, named, forward-only cache, dns.mode, Take DNS Back, ns1, ns2, records, zones, DNS manifest, dns-link, owner code, lookup, dig, OSPF, transit, floating address, handover, resolver, UE DNS]
 ---
 
 The **DNS** page holds everything about this core's DNS. Once the core owns EasyDNS servers, EasyDNS's own UI leaves their network and records to this page: EasyDNS shows "Managed by EasyOpen5GS" and points here.
@@ -13,7 +13,8 @@ The **DNS** page holds everything about this core's DNS. Once the core owns Easy
 - **EasyDNS servers.** One EasyDNS node, or a pair (Node A and Node B), that this core owns with their owner codes. ns1 is Node A's loopback and ns2 Node B's: each always answers on its own. The floating authoritative and recursive addresses move with the active node.
 - **The DNS manifest.** Every zone and record this core's plan makes (`GET /link/dns`), with the rule that made each record and the plan field behind it. EasyDNS follows it and serves the records; nothing in it is secret.
 - **One network model.** A pair keeps one network model on its active node, and each node renders it with its own transit address, router ID and loopback. The core changes the model on the active node only, then brings the standby up to date; it never pushes Node B's network on its own.
-- **Core BIND (Local).** Until the handover, this core's own BIND (named) answers the core's network functions and UEs on the core's DNS address.
+- **Core BIND (Local).** Until the handover, this core's own BIND (named) holds the core's zones and answers the core's network functions and UEs on the core's DNS address. After it, BIND holds no zone: it is a forward-only cache of ns1 and ns2 for its own host (127.0.0.1), and EasyDNS is the only authoritative server.
+- **DNS mode.** `dns.mode` in the core plan: `local` (BIND authoritative) or `easydns` (after the handover, with `dns.servers` the EasyDNS name servers).
 
 ## Tabs
 
@@ -51,9 +52,27 @@ Each node's identity (role, management, transit, name server, pair link), then t
 
 Asks an EasyDNS name server for a name, as a phone or a network function would: **ns1 (Node A)**, **ns2 (Node B)** on a pair, the **Authoritative Floating** or **Recursive Floating** address, or **Another Address**. EasyDNS's active node sends the query. **No Recursion** asks without the RD flag (the server answers from its own zones only), **TCP** asks over TCP, **DNSSEC** asks for signatures. The answer shows its response code (NOERROR, NXDOMAIN, SERVFAIL, REFUSED...), the header flags in words, the time taken, and the answer, authority and additional sections. The last ten lookups stay listed.
 
+### Handover
+
+Makes EasyDNS the only authoritative DNS of the core's names. The tab shows what changes on the core (the name servers, BIND on each core node, the resolver for the core's zones, each data network's UE DNS, the SMF's DNS list, the DNS address), the checks run now and the steps. **Hand Over to EasyDNS** in the bottom bar asks one confirmation, then runs a job:
+
+| Step | What it does |
+| --- | --- |
+| EasyDNS Checks | EasyDNS is verified: this core is its source with every record accepted, its DNS is deployed, the pair is in step, its lookups answer. |
+| Lookups From This Core Node | This core node gets the core's names right from ns1 and ns2. |
+| Lookups From The Other Core Node | So does the other core node (a request signed with the pair key, answered signed; a single core skips it). |
+| Core Deployment | The core plan in force is deployed in DNS mode easydns: the UEs get ns1 and ns2, BIND becomes a forward-only cache of them (127.0.0.1, no zones), the names must resolve through it, and the core's DNS /32 leaves the host. |
+| Route Withdrawn | No router announces the core's DNS /32 into OSPF any more (L3 only). |
+| EasyDNS Takes The Address | EasyDNS holds the /32 on its own dummy, announced into OSPF, with a floating listener; the standby is brought up to date (L3 only). |
+| Verify | Lookups at ns1, ns2 and the adopted address, and EasyDNS's checks again. |
+
+Any failed step rolls back in reverse: **EasyDNS Drops The Address**, **Core Back To BIND** (DNS mode local: BIND holds the zones again, the /32 comes back), **BIND Answers**. **Take DNS Back** runs the same rollback on request. The core cannot release its EasyDNS servers while the handover is done (`easydns.handover_active`): take the DNS back first.
+
+**SMF DNS Slots: Two.** Open5GS's SMF hands UEs the first two IPv4 DNS servers of all data networks combined; the preview warns which servers are dropped.
+
 ### Core BIND (Local)
 
-This core's own BIND while it serves: the state of `named.service`, the addresses it listens on, recursion, the DNS servers handed to UEs and its zones. **Edit the BIND Files** opens the BIND component (`/config/dns`), whose files are rendered from the core plan (hand edits are kept). Once EasyDNS is owned the tab says "EasyDNS is linked: hand over to retire this".
+This core's own BIND: the state of `named.service`, the addresses it listens on, and in DNS mode local its recursion, the DNS servers handed to UEs and its zones; after the handover, the EasyDNS servers it forwards to (and no zones). **Edit the BIND Files** opens the BIND component (`/config/dns`), whose files are rendered from the core plan (hand edits are kept). Once EasyDNS is owned and before the handover, the tab says "EasyDNS is linked: hand over to make it the only authoritative DNS".
 
 ## API
 
@@ -63,6 +82,9 @@ This core's own BIND while it serves: the state of `named.service`, the addresse
 | `POST /easydns/network/preview` | easydns.manage |
 | `POST /easydns/network/apply` (a job) | easydns.manage |
 | `POST /easydns/lookup` | easydns.read |
+| `GET /easydns/handover` (preview and checks) | easydns.read |
+| `POST /easydns/handover/apply` (a job, `confirm: true`) | easydns.manage |
+| `POST /easydns/handover/rollback` (a job) | easydns.manage |
 | `GET /link/dns` | config.read |
 
 ## Troubleshooting
@@ -73,4 +95,6 @@ This core's own BIND while it serves: the state of `named.service`, the addresse
 | `easydns.busy` on Apply | The setup, a release or another network change is running | Wait for it to finish |
 | Review shows "drops the management address" | The model no longer has the address the core reaches the node at | Keep that address, or change it on EasyDNS's console |
 | Last Change: Failed, reverted | The change cut the core off from EasyDNS before it confirmed | EasyDNS rolled it back by itself; fix the model and apply again |
+| Hand Over stays disabled | A blocker or a failed check (listed above the changes) | Fix what it names, then **Run Checks Again** |
+| Rolled Back at Route Withdrawn | Another router still announces the core's DNS /32 | Remove it there and hand over again |
 | Lookup: REFUSED | The name is outside EasyDNS's zones and recursion is not allowed for that server | Ask the recursive floating address, or check the zone on Records |

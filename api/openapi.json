@@ -3704,10 +3704,28 @@
               "null"
             ]
           },
+          "mode": {
+            "description": "Who answers the core's names: local (this core's BIND; also when empty) or easydns (the EasyDNS servers this core owns, after the DNS page's handover: BIND is stopped and kept installed, the core's resolver and its UEs ask the servers below)",
+            "enum": [
+              "local",
+              "easydns"
+            ],
+            "type": "string"
+          },
           "records": {
             "description": "Local DNS records: names BIND answers itself, outside or inside the core's zones (a carrier's Wi-Fi calling name, for example)",
             "items": {
               "$ref": "#/components/schemas/CoreDNSRecord"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "servers": {
+            "description": "In easydns mode, the EasyDNS name servers, ns1 then ns2 (their node loopbacks): the core's resolver asks them, and they take the place of the core's DNS address in every data network's DNS servers",
+            "items": {
+              "type": "string"
             },
             "type": [
               "array",
@@ -6937,6 +6955,28 @@
         ],
         "type": "object"
       },
+      "EasyDNSChange": {
+        "additionalProperties": false,
+        "properties": {
+          "after": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "now": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "now",
+          "after"
+        ],
+        "type": "object"
+      },
       "EasyDNSCheck": {
         "additionalProperties": false,
         "properties": {
@@ -7087,6 +7127,222 @@
         "required": [
           "accepted",
           "reason"
+        ],
+        "type": "object"
+      },
+      "EasyDNSHandoverApplyInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/EasyDNSHandoverApplyInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "confirm": {
+            "description": "Must be true: the core's names move to EasyDNS and BIND on the core nodes only forwards to it",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "confirm"
+        ],
+        "type": "object"
+      },
+      "EasyDNSHandoverPreview": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/EasyDNSHandoverPreview.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "adopt": {
+            "description": "EasyDNS takes over the core's DNS /32 (L3)",
+            "type": "boolean"
+          },
+          "blockers": {
+            "description": "What stops the handover now",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "can_back": {
+            "description": "Take DNS Back can run (easydns mode, nothing running)",
+            "type": "boolean"
+          },
+          "checks": {
+            "description": "EasyDNS's checks and the lookups from the core nodes, now",
+            "items": {
+              "$ref": "#/components/schemas/EasyDNSCheck"
+            },
+            "type": "array"
+          },
+          "mode": {
+            "description": "The core plan's DNS mode now",
+            "enum": [
+              "local",
+              "easydns"
+            ],
+            "type": "string"
+          },
+          "named": {
+            "description": "The core nodes whose BIND becomes a forward-only cache of ns1/ns2 for its own host (127.0.0.1, no zones)",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "plan": {
+            "$ref": "#/components/schemas/EasyDNSPlanDNS",
+            "description": "What changes on the core"
+          },
+          "ready": {
+            "description": "Hand Over can run: nothing blocks and every check passes",
+            "type": "boolean"
+          },
+          "record": {
+            "$ref": "#/components/schemas/EasyDNSHandoverRec"
+          },
+          "servers": {
+            "description": "The EasyDNS name servers the core moves to",
+            "items": {
+              "$ref": "#/components/schemas/EasyDNSNameServer"
+            },
+            "type": "array"
+          },
+          "steps": {
+            "description": "The steps Hand Over runs, in order",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "mode",
+          "ready",
+          "blockers",
+          "servers",
+          "plan",
+          "named",
+          "adopt",
+          "checks",
+          "steps",
+          "can_back",
+          "record"
+        ],
+        "type": "object"
+      },
+      "EasyDNSHandoverRec": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "adopt_interface": {
+            "type": "string"
+          },
+          "adopted": {
+            "type": "string"
+          },
+          "by": {
+            "type": "string"
+          },
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/EasyDNSCheck"
+            },
+            "type": "array"
+          },
+          "deploy_job": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "done_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "job_id": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "last_error": {
+            "$ref": "#/components/schemas/EasyDNSStepError"
+          },
+          "plan_after": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "plan_before": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "rollback": {
+            "$ref": "#/components/schemas/EasyDNSRollbackRec"
+          },
+          "servers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "started_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/EasyDNSStepRec"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "EasyDNSHandoverView": {
+        "additionalProperties": false,
+        "properties": {
+          "adopted": {
+            "description": "The core's DNS /32 EasyDNS serves",
+            "type": "string"
+          },
+          "job_id": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "state": {
+            "description": "empty: never run; running; done: the EasyDNS servers answer the core's names; rolled_back: a step failed and the rollback worked; failed: the rollback failed too; reverting; reverted: taken back to BIND",
+            "enum": [
+              "",
+              "running",
+              "done",
+              "rolled_back",
+              "failed",
+              "reverting",
+              "reverted"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "state"
         ],
         "type": "object"
       },
@@ -7363,6 +7619,32 @@
           "authority",
           "additional",
           "rtt_ms"
+        ],
+        "type": "object"
+      },
+      "EasyDNSNameServer": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "description": "The node's loopback",
+            "type": "string"
+          },
+          "name": {
+            "description": "ns1 or ns2 (the name server of a standalone EasyDNS is ns1)",
+            "type": "string"
+          },
+          "node": {
+            "enum": [
+              "a",
+              "b"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "node",
+          "address"
         ],
         "type": "object"
       },
@@ -8139,6 +8421,74 @@
         ],
         "type": "object"
       },
+      "EasyDNSPlanDNS": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "description": "The core's DNS /32 (network.l3.dns_address) that EasyDNS takes over; empty in L2 (BIND answers on an interface address that stays)",
+            "type": "string"
+          },
+          "bind": {
+            "description": "Where the core's BIND answers phones and EasyIMS now",
+            "type": "string"
+          },
+          "busy": {
+            "description": "Why the core cannot deploy now: a deployment runs, or a network change waits",
+            "type": "string"
+          },
+          "deployed": {
+            "description": "The core plan has been deployed",
+            "type": "boolean"
+          },
+          "mode": {
+            "description": "The plan in force's DNS mode",
+            "enum": [
+              "local",
+              "easydns"
+            ],
+            "type": "string"
+          },
+          "resolver": {
+            "$ref": "#/components/schemas/EasyDNSChange",
+            "description": "The core resolver's DNS servers for the core's zones (the drop-in)"
+          },
+          "servers": {
+            "description": "The EasyDNS servers of the plan in force (easydns mode)",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "smf": {
+            "$ref": "#/components/schemas/EasyDNSSMFChange",
+            "description": "The SMF's one DNS list (all data networks combined): it hands UEs the first two IPv4 servers"
+          },
+          "ue": {
+            "description": "Each data network's DNS servers, now and after",
+            "items": {
+              "$ref": "#/components/schemas/EasyDNSUEDNS"
+            },
+            "type": "array"
+          },
+          "version": {
+            "description": "The core plan version in force",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "deployed",
+          "mode",
+          "servers",
+          "address",
+          "bind",
+          "resolver",
+          "ue",
+          "smf"
+        ],
+        "type": "object"
+      },
       "EasyDNSPrefill": {
         "additionalProperties": false,
         "properties": {
@@ -8226,6 +8576,63 @@
             "description": "New owner codes, for a node that must be claimed again (code_needed)"
           }
         },
+        "type": "object"
+      },
+      "EasyDNSRollbackRec": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/EasyDNSStepRec"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "reason",
+          "steps",
+          "ok"
+        ],
+        "type": "object"
+      },
+      "EasyDNSSMFChange": {
+        "additionalProperties": false,
+        "properties": {
+          "after": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "dropped": {
+            "description": "IPv4 servers past the SMF's two slots after the handover: Open5GS ignores them",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "now": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "now",
+          "after",
+          "dropped"
+        ],
         "type": "object"
       },
       "EasyDNSSourceNode": {
@@ -8428,6 +8835,10 @@
             "$ref": "#/components/schemas/EasyDNSFloating",
             "description": "The floating DNS addresses (the active node holds them)"
           },
+          "handover": {
+            "$ref": "#/components/schemas/EasyDNSHandoverView",
+            "description": "The handover of the core's DNS to these servers (GET /easydns/handover has the whole of it)"
+          },
           "job_id": {
             "description": "The core job of the current or last run",
             "format": "int64",
@@ -8585,6 +8996,32 @@
         "required": [
           "name",
           "state"
+        ],
+        "type": "object"
+      },
+      "EasyDNSUEDNS": {
+        "additionalProperties": false,
+        "properties": {
+          "after": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "dnn": {
+            "type": "string"
+          },
+          "now": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "dnn",
+          "now",
+          "after"
         ],
         "type": "object"
       },
@@ -16204,7 +16641,7 @@
             "type": "array"
           },
           "listen": {
-            "description": "Addresses BIND listens on besides the loopback (127.0.0.1, ::1)",
+            "description": "Addresses BIND listens on besides the loopback (127.0.0.1, ::1); none in easydns mode",
             "examples": [
               [
                 "203.0.113.13"
@@ -16216,7 +16653,7 @@
             "type": "array"
           },
           "mode": {
-            "description": "local: this core's BIND serves the zones (always, for now); easydns: EasyDNS serves them (later)",
+            "description": "The plan's DNS mode (dns.mode): local, this core's BIND serves the zones; easydns, after the DNS page's handover, EasyDNS alone serves them and BIND is a forward-only cache for the core's own host (127.0.0.1, no zones)",
             "enum": [
               "local",
               "easydns"
@@ -16228,6 +16665,13 @@
           },
           "recursion": {
             "$ref": "#/components/schemas/LinkDNSRecursion"
+          },
+          "servers": {
+            "description": "easydns mode: the EasyDNS name servers (ns1, ns2) the UEs get and BIND forwards to",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           }
         },
         "required": [
@@ -34392,6 +34836,115 @@
           }
         },
         "summary": "What EasyDNS owner codes name (parsed only)",
+        "tags": [
+          "easydns"
+        ],
+        "x-permission": "easydns.manage"
+      }
+    },
+    "/easydns/handover": {
+      "get": {
+        "description": "The core plan's DNS mode; the EasyDNS name servers (ns1, and ns2 on a pair); what changes on the core (resolver drop-in, each data network's UE DNS, the SMF's two DNS slots and what they drop, the DNS /32 EasyDNS takes over, the core nodes whose BIND becomes a forward-only cache); EasyDNS's checks and the lookups of the core's names at ns1 and ns2 from both core nodes, run now; the steps; and the last handover with its rollback. 404 easydns.not_adopted. Needs easydns.read.",
+        "operationId": "getEasyDNSHandover",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EasyDNSHandoverPreview"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "What handing the core's DNS over to EasyDNS changes, and its checks now",
+        "tags": [
+          "easydns"
+        ],
+        "x-permission": "easydns.read"
+      }
+    },
+    "/easydns/handover/apply": {
+      "post": {
+        "description": "A background job (GET /jobs/{id}): EasyDNS's checks; the core's names resolved at ns1 and ns2 from this core node and the other one; the core plan deployed in DNS mode easydns (UE DNS to ns1/ns2, BIND on both core nodes a forward-only cache of ns1/ns2 on 127.0.0.1 holding no zone); on L3, OSPF withdrawing the core's DNS /32, then EasyDNS taking it over (its own dummy announced into OSPF, a floating listener, the standby brought up to date); then lookups at ns1, ns2 and the /32. Any failure rolls back in reverse until BIND answers again. 409 easydns.handover_blocked with the reasons when it cannot run. Needs easydns.manage.",
+        "operationId": "applyEasyDNSHandover",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EasyDNSHandoverApplyInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EasyDNSStartResult"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Hand the core's DNS over to EasyDNS",
+        "tags": [
+          "easydns"
+        ],
+        "x-permission": "easydns.manage"
+      }
+    },
+    "/easydns/handover/rollback": {
+      "post": {
+        "description": "A background job (GET /jobs/{id}), the handover's rollback: EasyDNS drops the core's DNS /32 (listener and network), the core plan goes back to DNS mode local (BIND started, the /32 back on the core), then BIND must answer. EasyDNS keeps serving the zones. 409 easydns.handover_not_done when BIND already answers. Needs easydns.manage.",
+        "operationId": "rollbackEasyDNSHandover",
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EasyDNSStartResult"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Take the core's DNS back to its BIND",
         "tags": [
           "easydns"
         ],

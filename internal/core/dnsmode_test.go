@@ -1,0 +1,151 @@
+package core
+
+import (
+	"slices"
+	"strings"
+	"testing"
+)
+
+func easyDNSSite() (Site, HostFacts) {
+	s, h := siteL3DNSClients()
+	s.DNNs[1].DNS = []string{s.IMS.DNS}
+	s = WithEasyDNS(s, []string{"192.0.2.30", "192.0.2.31"})
+	return s, h
+}
+
+func fileOf(t *testing.T, files []File, path string) File {
+	t.Helper()
+	for _, f := range files {
+		if f.Path == path {
+			return f
+		}
+	}
+	t.Fatalf("%s is not rendered", path)
+	return File{}
+}
+
+func TestDNSModeUnitsAndFiles(t *testing.T) {
+	local, _ := siteL3DNSClients()
+	en, dis := Units(local)
+	if !slices.Contains(en, DNSUnit) || slices.Contains(dis, DNSUnit) {
+		t.Fatalf("local: BIND enabled %v disabled %v", en, dis)
+	}
+	s, _ := easyDNSSite()
+	if !EasyDNSMode(s) || DNSMode(s) != DNSModeEasyDNS || DNSMode(local) != DNSModeLocal {
+		t.Fatal("mode")
+	}
+	// BIND keeps running in easydns mode: a forward-only cache for this
+	// host, holding no zone.
+	en, dis = Units(s)
+	if !slices.Contains(en, DNSUnit) || slices.Contains(dis, DNSUnit) {
+		t.Fatalf("easydns: BIND enabled %v disabled %v", en, dis)
+	}
+	files, err := Render(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r := fileOf(t, files, ResolvedDropIn).Content; !strings.Contains(r, "DNS=127.0.0.1\n") {
+		t.Fatalf("resolver drop-in:\n%s", r)
+	}
+	o := fileOf(t, files, BindOptionsPath).Content
+	for _, want := range []string{"listen-on port 53 { 127.0.0.1; };", "allow-query { localhost; };", "forward only;", "forwarders { 192.0.2.30; 192.0.2.31; };", "allow-recursion { localhost; };"} {
+		if !strings.Contains(o, want) {
+			t.Errorf("options lack %q:\n%s", want, o)
+		}
+	}
+	if strings.Contains(o, "acl ") || strings.Contains(o, DNSServiceAddress(s)) {
+		t.Errorf("the cache answers others:\n%s", o)
+	}
+	if l := fileOf(t, files, BindLocalPath).Content; strings.Contains(l, "zone ") {
+		t.Errorf("BIND still holds zones:\n%s", l)
+	}
+	for _, f := range files {
+		if IsZoneFile(f.Path) {
+			t.Errorf("zone file %s rendered in easydns mode", f.Path)
+		}
+	}
+	// Local mode keeps BIND in the drop-ins.
+	lf, _ := Render(local)
+	if !strings.Contains(fileOf(t, lf, ResolvedDropIn).Content, "DNS=127.0.0.1") {
+		t.Fatal("local resolver drop-in changed")
+	}
+}
+
+func TestDNSModeAddressAndUEDNS(t *testing.T) {
+	local, h := siteL3DNSClients()
+	addr := DNSServiceAddress(local)
+	if addr == "" {
+		t.Fatal("no DNS /32 in the fixture")
+	}
+	if !slices.ContainsFunc(Network(local).Dummies, func(d DummyIntent) bool { return d.NF == DummyDNS }) {
+		t.Fatal("local: no DNS dummy")
+	}
+	s, _ := easyDNSSite()
+	n := Network(s)
+	if slices.ContainsFunc(n.Dummies, func(d DummyIntent) bool { return d.NF == DummyDNS }) || slices.Contains(n.Advertise, addr+"/32") {
+		t.Fatalf("easydns: the DNS /32 is still on the host: %+v %v", n.Dummies, n.Advertise)
+	}
+	// The address stays the core's in the plan (EasyDNS adopts it).
+	if DNSServiceAddress(s) != addr {
+		t.Fatal("the plan lost its DNS address")
+	}
+	// UE DNS: the core's address becomes ns1, ns2 in its place.
+	if got := DNNDNS(s, s.DNNs[0]); strings.Join(got, ",") != "192.0.2.30,192.0.2.31,8.8.8.8" {
+		t.Fatalf("internet DNS %v", got)
+	}
+	if got := DNNDNS(local, local.DNNs[0]); strings.Join(got, ",") != addr+",8.8.8.8" {
+		t.Fatalf("local internet DNS %v", got)
+	}
+	// Two slots: 8.8.8.8 and EasyIMS's DNS are dropped, with a warning.
+	if d := SMFDNSDropped(s); strings.Join(d, ",") != "8.8.8.8,"+s.IMS.DNS {
+		t.Fatalf("dropped %v of %v", d, SMFDNS(s))
+	}
+	files, _ := Render(s)
+	smf := fileOf(t, files, "/etc/open5gs/smf.yaml").Content
+	if !strings.Contains(smf, "192.0.2.30") || !strings.Contains(smf, "192.0.2.31") || strings.Contains(smf, "- "+addr+"\n") {
+		t.Fatalf("smf.yaml DNS:\n%s", smf)
+	}
+	found := false
+	for _, p := range Validate(s, h) {
+		if p.Field == "dnns" && strings.Contains(p.Message, "first 2 IPv4 DNS servers") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("no two-slot warning")
+	}
+}
+
+func TestDNSModeValidation(t *testing.T) {
+	s, h := easyDNSSite()
+	bad := func(mut func(*Site), field string) {
+		t.Helper()
+		c := s.Clone()
+		mut(&c)
+		for _, p := range Validate(c, h) {
+			if p.Severity == SeverityError && p.Field == field {
+				return
+			}
+		}
+		t.Errorf("no error on %s", field)
+	}
+	bad(func(c *Site) { c.DNS.Servers = nil }, "dns.servers")
+	bad(func(c *Site) { c.DNS.Servers = []string{"192.0.2.1", "192.0.2.2", "192.0.2.3"} }, "dns.servers")
+	bad(func(c *Site) { c.DNS.Servers = []string{"nope"} }, "dns.servers[0]")
+	bad(func(c *Site) { c.DNS.Mode = "other" }, "dns.mode")
+	for _, p := range Validate(s, h) {
+		if p.Severity == SeverityError && strings.HasPrefix(p.Field, "dns.") {
+			t.Errorf("%s: %s", p.Field, p.Message)
+		}
+	}
+	// Normalize keeps local as empty and trims the servers.
+	c := s.Clone()
+	c.DNS.Mode, c.DNS.Servers = " Local ", []string{" 192.0.2.30 "}
+	Normalize(&c)
+	if c.DNS.Mode != "" || c.DNS.Servers[0] != "192.0.2.30" {
+		t.Fatalf("normalize: %q %v", c.DNS.Mode, c.DNS.Servers)
+	}
+	if l := WithEasyDNS(s, nil); EasyDNSMode(l) || l.DNS.Servers != nil {
+		t.Fatal("WithEasyDNS(nil) is not local")
+	}
+}

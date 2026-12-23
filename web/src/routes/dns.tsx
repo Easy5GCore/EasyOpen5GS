@@ -5,6 +5,7 @@
 // that BIND itself. Centred tabs, History at the top right (the core plan's:
 // the handover is a core deployment), actions in the bottom bar.
 import type { ReactNode } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { ArrowRightLeft, FileText, Globe, Network, Search, Server, ServerCog } from "lucide-react";
 import { Page } from "@/components/layout/AppShell";
@@ -16,6 +17,8 @@ import { RecordsTab } from "@/components/dns/RecordsTab";
 import { NetworkTab } from "@/components/dns/NetworkTab";
 import { LookupTab } from "@/components/dns/LookupTab";
 import { BindTab } from "@/components/dns/BindTab";
+import { HandoverTab } from "@/components/dns/HandoverTab";
+import { api, unwrap } from "@/lib/api";
 import { tabs, visibleTabs, type DNSTab } from "@/lib/dnspage";
 import { useCan } from "@/lib/auth";
 
@@ -44,8 +47,9 @@ export function DNSPage() {
   const ed = useEasyDNS(can("easydns.read"));
   const st = ed.data;
   const adopted = !!st?.adopted;
-  const mode: string | undefined = undefined;
-  const shown: DNSTab[] = visibleTabs(mode).filter((t) => t !== "handover");
+  const man = useQuery({ queryKey: ["link-dns"], queryFn: () => unwrap(api.GET("/link/dns", { params: { query: {} } })) });
+  const mode = man.data?.dns?.mode;
+  const shown: DNSTab[] = visibleTabs(mode);
   const tab: DNSTab = search.tab && shown.includes(search.tab) ? search.tab : "servers";
   const setTab = (t: DNSTab) => void navigate({ to: "/dns", search: t === "servers" ? {} : { tab: t }, replace: true });
 
@@ -54,7 +58,7 @@ export function DNSPage() {
       <PageHeader
         icon={<Globe className="size-4.5" />}
         title="DNS"
-        description="This core's DNS: the EasyDNS servers it owns and the records it publishes to them, their network, a lookup tool, and the handover that retires this core's own BIND. EasyDNS's own UI leaves all of this to the core that owns it."
+        description="This core's DNS: the EasyDNS servers it owns and the records it publishes to them, their network, a lookup tool, and the handover that makes EasyDNS the only authoritative DNS (this core's BIND then only forwards to it). EasyDNS's own UI leaves all of this to the core that owns it."
         actions={<HistoryButton kind="core" />}
       />
       <div className="mb-4 flex justify-center">
@@ -65,7 +69,7 @@ export function DNSPage() {
             value: t,
             label: <TabLabel icon={icons[t]} text={tabs[t].title} />,
             title: tabs[t].explain,
-            disabled: !adopted && (t === "network" || t === "lookup"),
+            disabled: !adopted && (t === "network" || t === "lookup" || t === "handover"),
           }))}
         />
       </div>
@@ -77,6 +81,7 @@ export function DNSPage() {
       {tab === "records" && <RecordsTab status={st} />}
       {tab === "network" && <NetworkTab />}
       {tab === "lookup" && <LookupTab status={st} />}
+      {tab === "handover" && <HandoverTab status={st} />}
       {tab === "bind" && <BindTab status={st} />}
     </Page>
   );

@@ -18,7 +18,7 @@ func TestUIExplainsEveryCode(t *testing.T) {
 	}
 	ui := string(ts)
 	files, _ := filepath.Glob("*.go")
-	files = append(files, filepath.Join("..", "api", "easydns.go"), filepath.Join("..", "api", "easydns_dns.go"))
+	files = append(files, filepath.Join("..", "api", "easydns.go"), filepath.Join("..", "api", "easydns_dns.go"), filepath.Join("..", "api", "easydns_handover.go"))
 	code := regexp.MustCompile(`"(easydns\.[a-z_]+)"`)
 	audit := regexp.MustCompile(`s\.audit\(ctx, "(easydns\.[a-z_]+)"`)
 	seen := map[string]bool{}
@@ -53,6 +53,22 @@ func TestUIExplainsEveryCode(t *testing.T) {
 		StateRunning, StateNeedsInput, StateFailed, StateDone, StateReleasing, StateReleased} {
 		if !regexp.MustCompile(`(?m)^\s+` + s + `: \{`).MatchString(ui) {
 			t.Errorf("web/src/lib/easydns.ts has no words for %s", s)
+		}
+	}
+}
+
+// The DNS page has words for every handover step and state.
+func TestUIExplainsEveryHandoverWord(t *testing.T) {
+	ts, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "lib", "dnspage.ts"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ui := string(ts)
+	for _, s := range []string{HStepChecks, HStepResolve, HStepPeer, HStepCore, HStepWithdrawn, HStepAdopt, HStepVerify, HStepUnadopt, HStepRestore, HStepBIND,
+		HStateRunning, HStateDone, HStateRolledBack, HStateFailed, HStateReverting, HStateReverted,
+		SPending, SRunning, SDone, SFailed, SSkipped, SWaiting} {
+		if !regexp.MustCompile(`(?m)^\s+"?` + s + `"?: \{`).MatchString(ui) {
+			t.Errorf("web/src/lib/dnspage.ts has no words for %s", s)
 		}
 	}
 }

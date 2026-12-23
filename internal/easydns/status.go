@@ -110,6 +110,14 @@ type Status struct {
 	UpdatedAt *time.Time    `json:"updated_at,omitempty" required:"false"`
 	DoneAt    *time.Time    `json:"done_at,omitempty" required:"false"`
 	LiveAt    *time.Time    `json:"live_at,omitempty" required:"false" doc:"When roles, pair and source were last read live"`
+	Handover  *HandoverView `json:"handover,omitempty" required:"false" doc:"The handover of the core's DNS to these servers (GET /easydns/handover has the whole of it)"`
+}
+
+// HandoverView is the handover in short.
+type HandoverView struct {
+	State   string `json:"state" enum:",running,done,rolled_back,failed,reverting,reverted" doc:"empty: never run; running; done: the EasyDNS servers answer the core's names; rolled_back: a step failed and the rollback worked; failed: the rollback failed too; reverting; reverted: taken back to BIND"`
+	Adopted string `json:"adopted,omitempty" required:"false" doc:"The core's DNS /32 EasyDNS serves"`
+	JobID   uint64 `json:"job_id,omitempty" required:"false"`
 }
 
 // NodeStatus is one EasyDNS node.
@@ -198,6 +206,9 @@ func (s *Service) Status(ctx context.Context) (*Status, error) {
 	}
 	out.Floating = Floating{Auth: rec.Addresses.Auth, Recursive: rec.Addresses.Recursive}
 	out.StartedAt, out.StartedBy, out.DoneAt = &rec.StartedAt, rec.StartedBy, rec.DoneAt
+	if h := rec.Handover; h.State != "" {
+		out.Handover = &HandoverView{State: h.State, Adopted: h.Adopted, JobID: h.JobID}
+	}
 	if !rec.UpdatedAt.IsZero() {
 		out.UpdatedAt = &rec.UpdatedAt
 	}

@@ -369,6 +369,33 @@ func renderBindOptions(s Site) string {
 // edits are kept: the next core deployment merges them into its new rendering.
 //
 `)
+	if servers := EasyDNSServers(s); len(servers) > 0 {
+		fmt.Fprintf(&b, `// DNS mode easydns: the EasyDNS servers this core owns are the only
+// authoritative servers of the core's zones. BIND is a forward-only cache
+// for this host alone (127.0.0.1 and ::1): systemd-resolved sends it the
+// core's 3GPP zones (%s), and it asks
+// the EasyDNS name servers (ns1, ns2) for them. It holds no zone and answers
+// nobody else.
+options {
+	directory "/var/cache/bind";
+	listen-on port 53 { 127.0.0.1; };
+	listen-on-v6 port 53 { ::1; };
+	allow-query { localhost; };
+	allow-transfer { none; };
+	// Recursion for this host only, answered from the EasyDNS servers.
+	recursion yes;
+	allow-recursion { localhost; };
+	forward only;
+	forwarders { %s; };
+	// 3gppnetwork.org names are private to the operator: there is no public
+	// trust chain to validate them against.
+	dnssec-validation no;
+	version none;
+	minimal-responses yes;
+};
+`, ResolvedDropIn, strings.Join(servers, "; "))
+		return b.String()
+	}
 	clients := DNSClients(s)
 	dnsAddr := DNSAddress(s)
 	if x := IMSDNSAddress(s); x != "" {
@@ -492,6 +519,12 @@ acl "clients" { %s; };
 
 func renderBindLocal(s Site) string {
 	var b strings.Builder
+	if EasyDNSMode(s) {
+		b.WriteString("// Managed by EasyOpen5GS: rendered from the core plan (DNS mode easydns).\n")
+		b.WriteString("// No zones: the EasyDNS servers this core owns serve them all (the DNS page's\n")
+		b.WriteString("// Records tab), and BIND forwards this host's lookups to them.\n")
+		return b.String()
+	}
 	b.WriteString("// Zones served by EasyOpen5GS. Managed by EasyOpen5GS: rendered from the core\n")
 	b.WriteString("// plan. Your edits are kept: the next core deployment merges them into its new\n// rendering.\n")
 	for _, z := range zones(s) {
@@ -515,6 +548,16 @@ func renderResolvedDropIn(s Site) string {
 	var doms []string
 	for _, z := range routedZones(s) {
 		doms = append(doms, "~"+z)
+	}
+	if EasyDNSMode(s) {
+		return fmt.Sprintf(`# Managed by EasyOpen5GS: rendered from the core plan (DNS mode easydns).
+# Lookups of the core's 3GPP zones go to the local BIND, a forward-only
+# cache that asks the EasyDNS servers this core owns; every other name uses
+# this host's DNS servers as before.
+[Resolve]
+DNS=%s
+Domains=%s
+`, dnsListen, strings.Join(doms, " "))
 	}
 	return fmt.Sprintf(`# Managed by EasyOpen5GS: rendered from the core plan.
 # Lookups of the core's 3GPP zones go to the local BIND; every other name
@@ -587,7 +630,12 @@ func dnsFiles(s Site, m addrMap) []File {
 		{Path: BindOptionsPath, Content: renderBindOptions(s), Mode: 0o644, Units: bindUnits},
 		{Path: BindLocalPath, Content: renderBindLocal(s), Mode: 0o644, Units: bindUnits},
 	}
+	// In easydns mode BIND holds no zone: EasyDNS is the only
+	// authoritative server of the core's zones.
 	for _, z := range append(slices.Clone(zones(s)), ownZones(s)...) {
+		if EasyDNSMode(s) {
+			break
+		}
 		files = append(files, File{Path: zonePath(z), Content: renderZone(s, z, recs), Mode: 0o644, Units: bindUnits})
 	}
 	files = append(files, File{Path: ResolvedDropIn, Content: renderResolvedDropIn(s), Mode: 0o644, Units: []string{ResolvedUnit}})

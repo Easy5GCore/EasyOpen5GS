@@ -79,6 +79,10 @@ type fakeWorld struct {
 	fail map[string]*Problem
 	// links are the pairing links EasyDNS was given.
 	links []string
+	// routes are the OSPF routes EasyDNS learns; routeHolds is how many
+	// more reads still list them (-1: always).
+	routes     []string
+	routeHolds int
 }
 
 func selfSigned(t *testing.T, ip string) (tls.Certificate, string) {
@@ -345,6 +349,17 @@ func (n *fakeNode) serve(w http.ResponseWriter, r *http.Request) {
 		zones := []HAZoneSerial{{Zone: "5gc.example", Serial: n.db.version}}
 		writeJSON(w, 200, HAStatusBody{Paired: n.w.paired, Status: HAStatus{Node: n.id, Role: "active", Peer: HAPeerView{Node: peer, Role: "standby", CaughtUp: true, IdentityOK: true, SeenLink: now}},
 			Pair: &HAPairState{Version: n.db.version, Zones: zones, Standby: &HARenderStatus{State: "done", Version: n.db.version, Zones: zones}}})
+	case key == "GET /network/routing/ospf/routes":
+		out := []map[string]any{}
+		if n.w.routeHolds != 0 {
+			for _, p := range n.w.routes {
+				out = append(out, map[string]any{"prefix": p, "area": "0.0.0.0", "installed": true})
+			}
+			if n.w.routeHolds > 0 {
+				n.w.routeHolds--
+			}
+		}
+		writeJSON(w, 200, out)
 	case key == "POST /ha/standby/sync":
 		writeJSON(w, 200, HAPairState{Version: n.db.version, Standby: &HARenderStatus{State: "done", Version: n.db.version}})
 	case key == "POST /ha/switchover":

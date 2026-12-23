@@ -45,6 +45,7 @@ func (s *Server) StandbyHandler() http.Handler {
 	r.Get("/api/v1/ha/endpoint", func(w http.ResponseWriter, req *http.Request) { s.standbyEndpoint(w, req, writeJSON) })
 	r.Get("/api/v1/ha/ims-report", func(w http.ResponseWriter, req *http.Request) { s.standbyIMSReport(w, req, writeJSON) })
 	r.Get("/api/v1/ha/node-report", func(w http.ResponseWriter, req *http.Request) { s.standbyNodeReport(w, req, writeJSON) })
+	r.Post(DNSCheckPath, func(w http.ResponseWriter, req *http.Request) { s.standbyDNSCheck(w, req, writeJSON) })
 	r.Get("/api/v1/ha/diagram", func(w http.ResponseWriter, req *http.Request) { s.standbyDiagram(w, req, writeJSON) })
 	s.standbyPairing(r, writeJSON)
 	s.standbyLeave(r, writeJSON)

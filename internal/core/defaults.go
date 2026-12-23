@@ -279,6 +279,11 @@ func Normalize(s *Site) {
 	if s.DNS.Records == nil {
 		s.DNS.Records = []DNSRecord{}
 	}
+	s.DNS.Mode = strings.ToLower(strings.TrimSpace(s.DNS.Mode))
+	if s.DNS.Mode == DNSModeLocal {
+		s.DNS.Mode = ""
+	}
+	s.DNS.Servers = trimAll(s.DNS.Servers)
 	ims.Sources = trimAll(ims.Sources)
 	if ims.Sources == nil {
 		ims.Sources = []string{}

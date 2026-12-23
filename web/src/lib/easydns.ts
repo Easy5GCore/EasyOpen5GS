@@ -189,6 +189,38 @@ export const codes: Record<string, string> = {
     "Setting EasyDNS's DNS plan failed. Its detail names the call; retry once EasyDNS answers.",
   "easydns.dns_problems":
     "EasyDNS's DNS preview found errors in the plan. Its detail lists them; fix the addresses or zones and retry.",
+  "easydns.confirm":
+    "Hand Over needs your confirmation (confirm: true): the core's names move to EasyDNS and BIND on the core nodes only forwards to it.",
+  "easydns.handover_active":
+    "The EasyDNS servers answer the core's names (the handover is done, running or failed). Take DNS Back on the DNS page first, then release.",
+  "easydns.handover_adopt":
+    "EasyDNS could not take over the core's DNS /32 (its network or its DNS plan refused). The handover rolled back: BIND answers again. Its detail names the call.",
+  "easydns.handover_bind":
+    "After the rollback the core's BIND does not answer its names. Check BIND on the core nodes (systemctl status named) and the core's deployment.",
+  "easydns.handover_blocked":
+    "The handover cannot run now. Its detail lists why (a setup not done, a deployment running, a failed check); fix those and look again.",
+  "easydns.handover_checks":
+    "EasyDNS is not verified (its source, DNS, pair or lookups failed a check). Nothing changed on the core; fix EasyDNS and retry.",
+  "easydns.handover_deploy":
+    "The core deployment in DNS mode easydns failed or would not start. Nothing stays changed: the deployment rolled itself back and the handover went back to BIND.",
+  "easydns.handover_failed":
+    "A handover step failed. Its detail says why; the handover rolled back in reverse.",
+  "easydns.handover_not_done":
+    "The core's BIND already answers its names: there is nothing to take back.",
+  "easydns.handover_peer":
+    "The other core node does not get the core's names from ns1 or ns2 (or could not be asked). Nothing changed; check the route from that node to the EasyDNS loopbacks.",
+  "easydns.handover_resolve":
+    "This core node does not get the core's names right from ns1 or ns2. Nothing changed; check the route to the EasyDNS loopbacks and that EasyDNS serves the core's zones.",
+  "easydns.handover_restore":
+    "Going back to DNS mode local (BIND) failed. Deploy the core plan again from Review & deploy; its detail names the job.",
+  "easydns.handover_rollback_failed":
+    "Taking the DNS back failed part way. The steps say which; fix that and run Take DNS Back again.",
+  "easydns.handover_route":
+    "The core's DNS /32 is still announced into OSPF after the core dropped it, so another router announces it. Remove it there and retry; the handover rolled back.",
+  "easydns.handover_unadopt":
+    "EasyDNS would not drop the core's DNS /32 (its network or DNS plan refused). Remove the address on EasyDNS by hand only if the retry keeps failing.",
+  "easydns.handover_verify":
+    "After the handover EasyDNS did not answer the core's names at ns1, ns2 or the /32, or a check failed. The handover rolled back: BIND answers again.",
   "easydns.exists":
     "This core already owns EasyDNS (or a setup runs). Release it first to start over.",
   "easydns.failed":

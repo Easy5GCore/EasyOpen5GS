@@ -1,0 +1,159 @@
+package core
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+)
+
+// The DNS mode: who answers the core's names. local is this core's BIND
+// (the default); easydns is the EasyDNS servers this core owns, after the
+// DNS page's handover. In easydns mode BIND is stopped and disabled (kept
+// installed, its files still rendered so a rollback finds them), it leaves
+// the HA managed set, the core's DNS /32 leaves the host (EasyDNS adopts
+// it), port 53 closes, the resolver asks the EasyDNS servers, and the
+// core's DNS address in the data networks' DNS servers becomes them.
+
+const (
+	DNSModeLocal   = "local"
+	DNSModeEasyDNS = "easydns"
+)
+
+// SMFDNSSlots is how many IPv4 DNS servers Open5GS's SMF hands to UEs
+// (MAX_NUM_OF_DNS in src/smf/context.h): the first two of its one list,
+// the rest ignored.
+const SMFDNSSlots = 2
+
+// EasyDNSMode reports whether the EasyDNS servers answer the core's names.
+func EasyDNSMode(s Site) bool {
+	return strings.EqualFold(strings.TrimSpace(s.DNS.Mode), DNSModeEasyDNS)
+}
+
+// DNSMode is the plan's DNS mode: local or easydns.
+func DNSMode(s Site) string {
+	if EasyDNSMode(s) {
+		return DNSModeEasyDNS
+	}
+	return DNSModeLocal
+}
+
+// EasyDNSServers are the EasyDNS name servers in easydns mode (ns1, then
+// ns2): their valid IPv4 addresses, at most two. nil in local mode.
+func EasyDNSServers(s Site) []string {
+	if !EasyDNSMode(s) {
+		return nil
+	}
+	var out []string
+	for _, a := range s.DNS.Servers {
+		if ip, ok := parseV4(a); ok && !slices.Contains(out, ip.String()) && len(out) < 2 {
+			out = append(out, ip.String())
+		}
+	}
+	return out
+}
+
+// coreDNSAddresses are the addresses that mean "this core's DNS" in a data
+// network's DNS servers: BIND's address and its L3 /32.
+func coreDNSAddresses(s Site) []string {
+	var out []string
+	for _, a := range []string{DNSAddress(s), DNSServiceAddress(s)} {
+		if a != "" && !slices.Contains(out, a) {
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
+// DNNDNS are the DNS servers a data network hands to UEs as the SMF gets
+// them: its own list, where in easydns mode the core's DNS address becomes
+// the EasyDNS servers (in its place, once).
+func DNNDNS(s Site, dn DNN) []string {
+	servers := EasyDNSServers(s)
+	if len(servers) == 0 {
+		return slices.Clone(dn.DNS)
+	}
+	own := coreDNSAddresses(s)
+	var out []string
+	add := func(a string) {
+		if !slices.Contains(out, a) {
+			out = append(out, a)
+		}
+	}
+	for _, a := range dn.DNS {
+		if ip, ok := parseV4(a); ok && slices.Contains(own, ip.String()) {
+			for _, x := range servers {
+				add(x)
+			}
+			continue
+		}
+		add(a)
+	}
+	return out
+}
+
+// SMFDNS is the SMF's one DNS list: every data network's servers (as
+// DNNDNS gives them), first seen first.
+func SMFDNS(s Site) []string {
+	var out []string
+	for _, dn := range s.DNNs {
+		for _, a := range DNNDNS(s, dn) {
+			if !slices.Contains(out, a) {
+				out = append(out, a)
+			}
+		}
+	}
+	return out
+}
+
+// SMFDNSDropped are the IPv4 servers of the SMF's list past its two slots:
+// Open5GS ignores them.
+func SMFDNSDropped(s Site) []string {
+	var v4, out []string
+	for _, a := range SMFDNS(s) {
+		if _, ok := parseV4(a); ok {
+			v4 = append(v4, a)
+		}
+	}
+	if len(v4) > SMFDNSSlots {
+		out = v4[SMFDNSSlots:]
+	}
+	return out
+}
+
+// WithEasyDNS is s in easydns mode with the given servers (local, with no
+// servers, when servers is empty).
+func WithEasyDNS(s Site, servers []string) Site {
+	c := s.Clone()
+	if len(servers) == 0 {
+		c.DNS.Mode, c.DNS.Servers = "", nil
+		return c
+	}
+	c.DNS.Mode, c.DNS.Servers = DNSModeEasyDNS, slices.Clone(servers)
+	return c
+}
+
+// validateDNSMode checks the mode and its servers, and warns when the
+// SMF's two DNS slots drop servers.
+func validateDNSMode(p *problems, s Site) {
+	switch strings.ToLower(strings.TrimSpace(s.DNS.Mode)) {
+	case "", DNSModeLocal:
+	case DNSModeEasyDNS:
+		if len(s.DNS.Servers) == 0 {
+			p.err("dns.servers", "easydns mode needs the EasyDNS name servers (ns1, and ns2 on a pair).")
+		}
+		if len(s.DNS.Servers) > 2 {
+			p.err("dns.servers", "At most two EasyDNS name servers: ns1 and ns2.")
+		}
+		for i, a := range s.DNS.Servers {
+			if ip, ok := parseV4(a); !ok || badHost(ip) != "" {
+				p.err(fmt.Sprintf("dns.servers[%d]", i), "EasyDNS name server %q is not a usable IPv4 address.", a)
+			}
+		}
+	default:
+		p.err("dns.mode", "DNS mode %q: local or easydns.", s.DNS.Mode)
+	}
+	if d := SMFDNSDropped(s); len(d) > 0 {
+		p.warn("dnns", "Open5GS's SMF hands UEs the first %d IPv4 DNS servers of all data networks combined (%s): %s %s dropped.",
+			SMFDNSSlots, strings.Join(SMFDNS(s), ", "), strings.Join(d, ", "), map[bool]string{true: "is", false: "are"}[len(d) == 1])
+	}
+}

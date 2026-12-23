@@ -58,6 +58,9 @@ type Site struct {
 type CoreDNS struct {
 	Clients []string    `json:"clients" required:"false" nullable:"true" doc:"IPv4 networks (CIDR) or addresses that may ask BIND and have it resolve any name (Wi-Fi networks that hand out only the core's DNS, a management network). The UE pools of the DNNs that hand out the core's DNS address are added automatically"`
 	Records []DNSRecord `json:"records" required:"false" nullable:"true" doc:"Local DNS records: names BIND answers itself, outside or inside the core's zones (a carrier's Wi-Fi calling name, for example)"`
+	// Mode and Servers are set by the DNS page's handover (internal/easydns).
+	Mode    string   `json:"mode,omitempty" required:"false" enum:"local,easydns" doc:"Who answers the core's names: local (this core's BIND; also when empty) or easydns (the EasyDNS servers this core owns, after the DNS page's handover: BIND is stopped and kept installed, the core's resolver and its UEs ask the servers below)"`
+	Servers []string `json:"servers,omitempty" required:"false" nullable:"true" doc:"In easydns mode, the EasyDNS name servers, ns1 then ns2 (their node loopbacks): the core's resolver asks them, and they take the place of the core's DNS address in every data network's DNS servers"`
 }
 
 // DNSRecord is one local A record.
@@ -495,6 +498,7 @@ func (s Site) Clone() Site {
 	c.SpeedTest.DNNs = slices.Clone(s.SpeedTest.DNNs)
 	c.IPerf.DNNs = slices.Clone(s.IPerf.DNNs)
 	c.DNS.Records = slices.Clone(s.DNS.Records)
+	c.DNS.Servers = slices.Clone(s.DNS.Servers)
 	if s.IMS.BGP != nil {
 		n := *s.IMS.BGP
 		c.IMS.BGP = &n

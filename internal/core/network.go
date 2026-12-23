@@ -230,8 +230,9 @@ func Network(s Site) NetIntent {
 		}
 		// BIND's /32 (EasyIMS asks it for the epc/5gc zones), whether or
 		// not the IMS settings are on, so turning them on never changes the
-		// routed addresses.
-		if a := DNSServiceAddress(s); a != "" && !slices.Contains(all, a+"/32") {
+		// routed addresses. In easydns mode BIND is stopped and EasyDNS
+		// announces the /32 instead (the handover adopts it).
+		if a := DNSServiceAddress(s); a != "" && !EasyDNSMode(s) && !slices.Contains(all, a+"/32") {
 			all = append(all, a+"/32")
 			n.Dummies = append(n.Dummies, DummyIntent{Name: DummyName(DummyDNS), NF: DummyDNS, Addresses: []string{a + "/32"}})
 		}

@@ -20,7 +20,7 @@ export function BindBanner() {
       <Link to="/dns" search={{ tab: "bind" }} className="font-medium text-accent hover:underline">
         DNS page
       </Link>
-      {banner ? ": the handover there moves the core's DNS to the EasyDNS servers it owns and stops named." : ", beside the EasyDNS servers this core can own."}
+      {banner ? ": the handover there makes the EasyDNS servers this core owns the only authoritative DNS, and this BIND a forward-only cache of them." : ", beside the EasyDNS servers this core can own."}
     </Callout>
   );
 }

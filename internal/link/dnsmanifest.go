@@ -54,8 +54,9 @@ type DNSProduct struct {
 
 // DNSService is how this core's DNS works.
 type DNSService struct {
-	Mode        string       `json:"mode" enum:"local,easydns" example:"local" doc:"local: this core's BIND serves the zones (always, for now); easydns: EasyDNS serves them (later)"`
-	Listen      []string     `json:"listen" example:"[\"203.0.113.13\"]" doc:"Addresses BIND listens on besides the loopback (127.0.0.1, ::1)"`
+	Mode        string       `json:"mode" enum:"local,easydns" example:"local" doc:"The plan's DNS mode (dns.mode): local, this core's BIND serves the zones; easydns, after the DNS page's handover, EasyDNS alone serves them and BIND is a forward-only cache for the core's own host (127.0.0.1, no zones)"`
+	Servers     []string     `json:"servers,omitempty" required:"false" doc:"easydns mode: the EasyDNS name servers (ns1, ns2) the UEs get and BIND forwards to"`
+	Listen      []string     `json:"listen" example:"[\"203.0.113.13\"]" doc:"Addresses BIND listens on besides the loopback (127.0.0.1, ::1); none in easydns mode"`
 	Recursion   DNSRecursion `json:"recursion"`
 	Delegations []Delegation `json:"delegations" doc:"NS delegations of the IMS zones to EasyIMS's DNS (as in the core manifest)"`
 }
@@ -173,7 +174,7 @@ func BuildDNSManifest(in DNSManifestInput) DNSManifest {
 		Product: DNSProduct{Name: "EasyOpen5GS", Version: in.Version, CoreBuild: in.Build}, Deployed: in.Deployed, Mode: s.Network.Mode,
 		PLMN:    PLMN{MCC: s.Identity.MCC, MNC: s.Identity.MNC},
 		Domains: CoreDomains{EPC: core.ZoneEPC(s), FiveGC: core.Zone5GC(s), IMS: core.ZoneIMS(s)},
-		DNS: DNSService{Mode: "local", Listen: []string{}, Delegations: []Delegation{},
+		DNS: DNSService{Mode: core.DNSMode(s), Listen: []string{}, Delegations: []Delegation{},
 			Recursion: DNSRecursion{Clients: []string{}, UEDNS: []DNNServers{}}},
 		Zones:           []DNSZone{},
 		Facts:           DNSFacts{NFs: []DNSNF{}, RANBindings: []DNSRANBinding{}, DNNs: []DNSDNN{}, LocalRecords: []core.DNSRecord{}},
@@ -183,10 +184,14 @@ func BuildDNSManifest(in DNSManifestInput) DNSManifest {
 	if !in.Deployed {
 		return m
 	}
-	m.DNS.Listen = core.BindListen(s)
+	if !core.EasyDNSMode(s) {
+		m.DNS.Listen = core.BindListen(s)
+	} else {
+		m.DNS.Servers = core.EasyDNSServers(s)
+	}
 	m.DNS.Recursion.Enabled, m.DNS.Recursion.Clients = core.BindRecursion(s)
 	for _, d := range s.DNNs {
-		m.DNS.Recursion.UEDNS = append(m.DNS.Recursion.UEDNS, DNNServers{DNN: d.Name, Servers: orEmpty(d.DNS)})
+		m.DNS.Recursion.UEDNS = append(m.DNS.Recursion.UEDNS, DNNServers{DNN: d.Name, Servers: orEmpty(core.DNNDNS(s, d))})
 	}
 	m.DNS.Delegations = imsDelegations(s)
 

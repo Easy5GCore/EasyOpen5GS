@@ -1,8 +1,9 @@
-// The Core BIND (Local) tab: this core's own BIND (named) while it serves
-// the core's DNS (dns.mode local): the service's state, the addresses it
-// listens on, the zones it holds and the UE DNS, with the way to its files
-// (the BIND component). Once EasyDNS is owned, a banner points at the
-// handover that retires it; after the handover the tab is gone.
+// The Core BIND (Local) tab: this core's own BIND (named). In DNS mode local
+// it holds the core's zones: the service's state, the addresses it listens
+// on, the zones and the UE DNS, with the way to its files (the BIND
+// component); once EasyDNS is owned, a banner points at the handover. After
+// the handover (dns.mode easydns) it is a forward-only cache of ns1 and ns2
+// for this host alone (127.0.0.1, no zones).
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { FileCode2 } from "lucide-react";
@@ -11,7 +12,7 @@ import { useCan } from "@/lib/auth";
 import type { EasyDNSStatus } from "@/lib/easydns";
 import { bindBanner, purposeInfo, ueDNSText } from "@/lib/dnspage";
 import { fmtRelative } from "@/lib/utils";
-import { Badge, Button, Callout, Card, CardHeader, Dot, Table, Td, Th } from "@/components/ui";
+import { Badge, Button, Callout, Card, CardHeader, Dot, Empty, Table, Td, Th } from "@/components/ui";
 
 const unit = "named.service";
 
@@ -28,12 +29,13 @@ export function BindTab({ status }: { status?: EasyDNSStatus }) {
   const active = named?.active_state === "active";
   const banner = bindBanner(!!status?.adopted, man.data?.dns?.mode);
   const m = man.data;
+  const cache = m?.dns?.mode === "easydns";
   return (
     <div className="space-y-4">
       {banner && (
         <Callout tone="warn" title={banner}>
-          The EasyDNS servers this core owns already serve every record below. The handover moves the core's resolver and its UEs to ns1 and
-          ns2, lets EasyDNS take over the core's DNS address, and stops named on both core nodes (it stays installed, to roll back).
+          The EasyDNS servers this core owns already serve every record below. The handover moves the UEs to ns1 and ns2, lets EasyDNS take
+          over the core's DNS address, and turns this BIND into a forward-only cache of ns1 and ns2 for its own host (127.0.0.1, no zones).
         </Callout>
       )}
       <Card>
@@ -50,7 +52,11 @@ export function BindTab({ status }: { status?: EasyDNSStatus }) {
               )}
             </span>
           }
-          description="This core's own BIND (named): it answers the core's network functions and UEs on the core's DNS address. Its files are rendered from the core plan; hand edits to them are kept."
+          description={
+            cache
+              ? "This core's own BIND (named), a forward-only cache: it answers this host alone (127.0.0.1) and asks the EasyDNS servers, the only authoritative servers of the core's names. Its files are rendered from the core plan; hand edits to them are kept."
+              : "This core's own BIND (named): it answers the core's network functions and UEs on the core's DNS address. Its files are rendered from the core plan; hand edits to them are kept."
+          }
           actions={
             <Link to="/config/$component" params={{ component: "dns" }}>
               <Button size="sm" variant="outline">
@@ -66,13 +72,27 @@ export function BindTab({ status }: { status?: EasyDNSStatus }) {
             {named?.active_since && active && <span className="text-fg-muted"> Since: {fmtRelative(named.active_since)}</span>}
           </dd>
           <dt className="text-fg-muted">Listens On:</dt>
-          <dd className="font-mono text-xs leading-5">{(m?.dns?.listen ?? []).join(", ") || "None"}</dd>
-          <dt className="text-fg-muted">Recursion:</dt>
-          <dd>{m?.dns?.recursion?.enabled ? `On, for: ${(m.dns.recursion.clients ?? []).join(", ") || "None"}` : "Off"}</dd>
+          <dd className="font-mono text-xs leading-5">{["127.0.0.1", ...(m?.dns?.listen ?? [])].join(", ")}</dd>
+          {cache ? (
+            <>
+              <dt className="text-fg-muted">Forwards To:</dt>
+              <dd className="font-mono text-xs leading-5">{(m?.dns?.servers ?? []).join(", ") || "None"}</dd>
+            </>
+          ) : (
+            <>
+              <dt className="text-fg-muted">Recursion:</dt>
+              <dd>{m?.dns?.recursion?.enabled ? `On, for: ${(m.dns.recursion.clients ?? []).join(", ") || "None"}` : "Off"}</dd>
+            </>
+          )}
           <dt className="text-fg-muted">UE DNS:</dt>
           <dd className="font-mono text-xs leading-5">{ueDNSText(m?.dns?.recursion?.ue_dns)}</dd>
         </dl>
       </Card>
+      {cache ? (
+        <Card>
+          <Empty title="No Zones">The EasyDNS servers hold them all (the Records tab).</Empty>
+        </Card>
+      ) : (
       <Card>
         <CardHeader title="Zones" description="The zones this core's BIND holds, in named.conf.local's order (their records: the Records tab)." />
         <Table>
@@ -96,6 +116,7 @@ export function BindTab({ status }: { status?: EasyDNSStatus }) {
           </tbody>
         </Table>
       </Card>
+      )}
     </div>
   );
 }

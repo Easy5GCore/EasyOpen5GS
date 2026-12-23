@@ -96,6 +96,10 @@ func BuildCoreManifest(in ManifestInput) CoreManifest {
 	if dnsPending {
 		m.Warnings = append(m.Warnings, ManifestNote{Code: "link.dns_pending",
 			Message: fmt.Sprintf("BIND's address %s goes live with the next deployment of the core plan; until then the core's DNS answers this host only", v.DNSAddress)})
+	} else if servers := core.EasyDNSServers(s); len(servers) > 0 {
+		// After the handover EasyIMS forwards the epc/5gc zones to the
+		// EasyDNS servers (BIND is stopped).
+		m.DNS.Servers = append(m.DNS.Servers, servers...)
 	} else if v.DNSAddress != "" {
 		m.DNS.Servers = append(m.DNS.Servers, v.DNSAddress)
 	} else if ims.Enabled {

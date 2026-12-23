@@ -592,7 +592,7 @@ func (p *Provisioner) deploySpec(req DeployRequest, prev stored, pl *plan) jobs.
 			}
 			return nil
 		}},
-		{Name: "Start the DNS server (BIND)", Do: func(sc *jobs.StepContext) error {
+		{Name: dnsStepName(s), Do: func(sc *jobs.StepContext) error {
 			// The NFs resolve their peers' names when they start: BIND and
 			// the resolver routing come first.
 			if core.Build.PackagedReadiness {
@@ -641,6 +641,10 @@ func (p *Provisioner) deploySpec(req DeployRequest, prev stored, pl *plan) jobs.
 			}
 			if err := p.verifyUnits(sc, []string{core.DNSReadyUnit}, 0); err != nil {
 				return fmt.Errorf("the core's names do not resolve through BIND: %w", err)
+			}
+			if core.EasyDNSMode(s) {
+				sc.Detail(fmt.Sprintf("BIND forwards %s to EasyDNS (%s)", strings.Join(core.Zones(s), ", "), strings.Join(core.EasyDNSServers(s), ", ")))
+				return nil
 			}
 			sc.Detail(fmt.Sprintf("BIND serves %s", strings.Join(core.Zones(s), ", ")))
 			return nil
@@ -967,4 +971,13 @@ func firstN(s []string, n int) []string {
 		return s
 	}
 	return append(slices.Clone(s[:n]), fmt.Sprintf("and %d more", len(s)-n))
+}
+
+// dnsStepName names the deployment's DNS step: BIND starts, in easydns
+// mode as a forward-only cache of the EasyDNS servers.
+func dnsStepName(s core.Site) string {
+	if core.EasyDNSMode(s) {
+		return "Start the DNS cache (BIND, forwarding to EasyDNS)"
+	}
+	return "Start the DNS server (BIND)"
 }

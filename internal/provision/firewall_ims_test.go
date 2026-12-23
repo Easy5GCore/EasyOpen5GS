@@ -120,3 +120,17 @@ func TestBindingsDNSClients(t *testing.T) {
 		t.Errorf("automatic client: %d bindings, want 2", open)
 	}
 }
+
+// In easydns mode BIND is stopped: port 53 closes on every address.
+func TestBindingsEasyDNSMode(t *testing.T) {
+	h := labHost()
+	s := siteL3(h)
+	s.DNS.Clients = []string{"198.51.100.0/24"}
+	s = core.WithEasyDNS(s, []string{"192.0.2.30", "192.0.2.31"})
+	core.Normalize(&s)
+	for _, b := range Bindings(s) {
+		if b.Ports == "53" {
+			t.Errorf("53 still open: %+v", b)
+		}
+	}
+}

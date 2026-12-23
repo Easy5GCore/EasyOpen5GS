@@ -44,6 +44,10 @@ func NewEasyDNS(d Deps) *easydns.Service {
 		return nil
 	}
 	ed := easydns.Deps{Store: easydns.SQLStore{DB: d.DB}, Secrets: d.Secrets, Core: &easydnsCore{d: d}, Link: easydnsLink{l: d.Link}, Jobs: d.Jobs, Log: d.Log}
+	ed.Plan = easydnsPlan{core: d.Core, jobs: d.Jobs, names: easydnsLink{l: d.Link}.Names}
+	if d.Endpoints != nil {
+		ed.PeerResolve = d.Endpoints.peerResolve
+	}
 	if d.Audit != nil {
 		al := d.Audit
 		ed.Audit = func(ctx context.Context, action, actor string, details map[string]any, err error) {

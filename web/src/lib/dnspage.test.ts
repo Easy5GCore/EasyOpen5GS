@@ -3,6 +3,16 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   bindBanner,
+  changeText,
+  dnsMode,
+  dnsModes,
+  handoverState,
+  handoverStates,
+  handoverStep,
+  handoverSteps,
+  smfWarning,
+  stepState,
+  stepStates,
   filterRecords,
   flagsText,
   lookupServers,
@@ -37,13 +47,32 @@ test("every tab, rule, purpose and scope has Title Case words and an explanation
   }
 });
 
-test("the BIND tab and banner follow the DNS mode", () => {
+test("the BIND tab stays (a cache after the handover); the banner follows the DNS mode", () => {
   assert.deepEqual(visibleTabs("local"), tabOrder);
-  assert.ok(!visibleTabs("easydns").includes("bind"));
+  assert.deepEqual(visibleTabs("easydns"), tabOrder);
   assert.equal(bindBanner(false, "local"), null);
   assert.equal(bindBanner(true, "easydns"), null);
-  assert.equal(bindBanner(true, "local"), "EasyDNS is linked: hand over to retire this");
-  assert.equal(bindBanner(true, undefined), "EasyDNS is linked: hand over to retire this");
+  assert.equal(bindBanner(true, "local"), "EasyDNS is linked: hand over to make it the only authoritative DNS");
+  assert.equal(bindBanner(true, undefined), "EasyDNS is linked: hand over to make it the only authoritative DNS");
+});
+
+test("handover words", () => {
+  assert.equal(handoverState(undefined).title, "Not Run");
+  assert.equal(handoverState("done").tone, "ok");
+  assert.equal(handoverState("odd").title, "odd");
+  assert.equal(handoverStep("core").title, "Core Deployment");
+  assert.equal(stepState("failed").tone, "err");
+  assert.equal(smfWarning([]), null);
+  assert.match(smfWarning(["192.0.2.53"]) ?? "", /192\.0\.2\.53 is dropped/);
+  assert.equal(changeText(["a"], ["a"]), "No Change: a");
+  assert.equal(changeText(["a"], ["b", "c"]), "a → b, c");
+  assert.equal(changeText(null, []), "No Change: None");
+  assert.equal(dnsMode(undefined).title, "Local (Core BIND)");
+  assert.equal(dnsMode("easydns").title, "EasyDNS");
+  for (const [k, v] of [...Object.entries(handoverStates), ...Object.entries(handoverSteps), ...Object.entries(stepStates), ...Object.entries(dnsModes)]) {
+    assert.match(v.title, titleCase, k);
+    assert.ok(v.explain.length > 8, k);
+  }
 });
 
 test("unknown codes fall back to themselves", () => {

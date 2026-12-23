@@ -43,7 +43,7 @@ type renderData struct {
 	TACs         []int
 	Slices       []Slice
 	DNNs         []DNN
-	DNS          []string // every DNN's servers, first seen first (SMF has one list)
+	DNS          []string // every DNN's servers, first seen first (SMF has one list; SMFDNS)
 	MTU          int      // the smallest DNN MTU (SMF and ogstun have one)
 	PCSCF        []string // every DNN's P-CSCFs (SMF has one list)
 	NAT          []natRule
@@ -209,12 +209,8 @@ func newRenderData(s Site) renderData {
 		IMSFacing: IMSFacingAddress(s),
 	}
 	d.RmemMax, d.WmemMax = sysctlBufferLimits(s)
+	d.DNS = SMFDNS(s)
 	for _, dn := range s.DNNs {
-		for _, a := range dn.DNS {
-			if !slices.Contains(d.DNS, a) {
-				d.DNS = append(d.DNS, a)
-			}
-		}
 		for _, a := range pcscfOf(s, dn) {
 			if !slices.Contains(d.PCSCF, a) {
 				d.PCSCF = append(d.PCSCF, a)

@@ -45,26 +45,26 @@ export const tabs: Record<DNSTab, Info> = {
   handover: {
     title: "Handover",
     explain:
-      "Retire this core's own BIND: the core's resolver and its UEs move to ns1 and ns2, EasyDNS takes over the core's DNS address, and named stops on both core nodes. One confirmation; any failed check rolls it back.",
+      "Make EasyDNS the only authoritative DNS: the UEs move to ns1 and ns2, EasyDNS takes over the core's DNS address, and the core's BIND becomes a forward-only cache of ns1 and ns2 for its own host. One confirmation; any failed check rolls it back.",
   },
   bind: {
     title: "Core BIND (Local)",
     explain:
-      "This core's own BIND (named): it answers the core's network functions and UEs on the core's DNS address until the handover. Its files are edited in the BIND component.",
+      "This core's own BIND (named). Until the handover it holds the core's zones and answers the core's network functions and UEs on the core's DNS address; after it, it is a forward-only cache of ns1 and ns2 for this host alone (127.0.0.1, no zones). Its files are edited in the BIND component.",
   },
 };
 
 export const tabOrder: DNSTab[] = ["servers", "records", "network", "lookup", "handover", "bind"];
 
-/** The tabs the page offers: Core BIND only while the core's own BIND serves (dns.mode local). */
-export function visibleTabs(mode: string | undefined): DNSTab[] {
-  return tabOrder.filter((t) => t !== "bind" || mode !== "easydns");
+/** The tabs the page offers: all of them in both DNS modes (after the handover Core BIND is the host's forward-only cache). */
+export function visibleTabs(_mode: string | undefined): DNSTab[] {
+  return tabOrder;
 }
 
 /** The banner on the BIND tab and the BIND component: shown once EasyDNS is owned and the core's BIND still serves. */
 export function bindBanner(adopted: boolean, mode: string | undefined): string | null {
   if (!adopted || mode === "easydns") return null;
-  return "EasyDNS is linked: hand over to retire this";
+  return "EasyDNS is linked: hand over to make it the only authoritative DNS";
 }
 
 /** What made a record (DNSRR.rule, internal/core zonerecords.go). */
@@ -363,4 +363,92 @@ export function setTransitOSPF(model: Obj, index: number, field: keyof OSPFEdit,
 /** The DNS servers each data network hands to UEs, as one line: "internet: a, b; ims: c". */
 export function ueDNSText(ue: { dnn: string; servers?: string[] | null }[] | null | undefined): string {
   return (ue ?? []).map((d) => `${d.dnn}: ${(d.servers ?? []).join(", ") || "None"}`).join("; ") || "None";
+}
+
+// ------------------------------------------------------------- the handover
+
+export type HandoverPreview = Schemas["EasyDNSHandoverPreview"];
+export type HandoverRec = Schemas["EasyDNSHandoverRec"];
+
+/** The handover's states (HandoverRec.state, internal/easydns handover.go). */
+export const handoverStates: Record<string, Info & { tone: Tone }> = {
+  "": { title: "Not Run", tone: "neutral", explain: "The core's own BIND answers its names; the handover has never run." },
+  running: { title: "Running", tone: "info", explain: "The handover job runs its steps now." },
+  done: { title: "Done", tone: "ok", explain: "The EasyDNS servers answer the core's names: the UEs use ns1 and ns2, and the core's BIND only forwards this host's lookups to them." },
+  rolled_back: {
+    title: "Rolled Back",
+    tone: "warn",
+    explain: "A step failed and the rollback worked: the core's BIND answers its names again. The failed step says why.",
+  },
+  failed: { title: "Failed", tone: "err", explain: "A step failed and so did part of the rollback. The steps say which; fix it and run Take DNS Back." },
+  reverting: { title: "Taking Back", tone: "info", explain: "Take DNS Back runs: EasyDNS drops the core's DNS address and the core's BIND starts again." },
+  reverted: { title: "Taken Back", tone: "neutral", explain: "Taken back on request: the core's BIND answers its names again." },
+};
+
+export function handoverState(s?: string) {
+  return handoverStates[s ?? ""] ?? { title: s ?? "", tone: "neutral" as Tone, explain: "" };
+}
+
+/** The handover's steps and the rollback's (StepRec.name). */
+export const handoverSteps: Record<string, Info> = {
+  checks: { title: "EasyDNS Checks", explain: "EasyDNS is verified: this core is its source with every record accepted, its DNS is deployed, the pair is in step, and its lookups answer." },
+  resolve: { title: "Lookups From This Core Node", explain: "This core node gets the core's names right from ns1 and from ns2." },
+  peer: { title: "Lookups From The Other Core Node", explain: "The other core node gets them right too (a request signed with the pair key; it answers signed)." },
+  core: {
+    title: "Core Deployment",
+    explain:
+      "The core plan in force is deployed in DNS mode easydns: the resolver and the UEs move to ns1 and ns2, BIND on both core nodes becomes a forward-only cache of ns1 and ns2 (127.0.0.1, no zones), the names must resolve through it, and the core's DNS /32 leaves the host.",
+  },
+  withdrawn: { title: "Route Withdrawn", explain: "No router announces the core's DNS /32 into OSPF any more (EasyDNS's OSPF routes say so)." },
+  adopt: {
+    title: "EasyDNS Takes The Address",
+    explain:
+      "EasyDNS holds the core's DNS /32 on its own dummy, announced into OSPF (network apply and confirm), with a floating listener in its DNS plan; on a pair the standby is brought up to date.",
+  },
+  verify: { title: "Verify", explain: "Lookups at ns1, ns2 and the adopted address, and EasyDNS's checks again." },
+  unadopt: { title: "EasyDNS Drops The Address", explain: "Rollback: EasyDNS takes the listener and the /32 off again." },
+  restore: { title: "Core Back To BIND", explain: "Rollback: the core plan is deployed in DNS mode local again: BIND starts, the /32 comes back on the core." },
+  bind: { title: "BIND Answers", explain: "Rollback: the core's BIND answers the core's names again." },
+};
+
+export function handoverStep(n: string): Info {
+  return handoverSteps[n] ?? { title: n, explain: "" };
+}
+
+/** The step states (StepRec.state). */
+export const stepStates: Record<string, Info & { tone: Tone }> = {
+  pending: { title: "Pending", tone: "neutral", explain: "Not started yet." },
+  running: { title: "Running", tone: "info", explain: "Runs now." },
+  done: { title: "Done", tone: "ok", explain: "Finished." },
+  failed: { title: "Failed", tone: "err", explain: "Failed: its detail says why." },
+  skipped: { title: "Skipped", tone: "neutral", explain: "Not needed here." },
+  waiting: { title: "Waiting", tone: "warn", explain: "Waits for something outside the core." },
+};
+
+export function stepState(s?: string) {
+  return stepStates[s ?? ""] ?? { title: s ?? "", tone: "neutral" as Tone, explain: "" };
+}
+
+/** The two-slot warning: what the SMF drops after the handover (null when nothing). */
+export function smfWarning(dropped: string[] | null | undefined): string | null {
+  const d = dropped ?? [];
+  if (d.length === 0) return null;
+  return `Open5GS's SMF hands UEs the first 2 IPv4 DNS servers of all data networks combined: ${d.join(", ")} ${d.length === 1 ? "is" : "are"} dropped.`;
+}
+
+/** A list now and after, as one line: "a, b → c, d" ("No Change: a, b" when equal). */
+export function changeText(now: string[] | null | undefined, after: string[] | null | undefined): string {
+  const a = (now ?? []).join(", ") || "None";
+  const b = (after ?? []).join(", ") || "None";
+  return a === b ? `No Change: ${a}` : `${a} → ${b}`;
+}
+
+/** The DNS mode's words (dns.mode). */
+export const dnsModes: Record<string, Info> = {
+  local: { title: "Local (Core BIND)", explain: "The core's own BIND answers the core's names, its resolver and its UEs." },
+  easydns: { title: "EasyDNS", explain: "The EasyDNS servers this core owns are the only authoritative servers of the core's names; the core's BIND is a forward-only cache of them for its own host." },
+};
+
+export function dnsMode(m?: string): Info {
+  return dnsModes[m || "local"] ?? { title: m ?? "", explain: "" };
 }

@@ -231,6 +231,7 @@ type HandoverRec struct {
 	PlanAfter  uint64     `json:"plan_after,omitempty"`
 	Checks     []Check    `json:"checks,omitempty"`
 	JobID      uint64     `json:"job_id,omitempty"`
+	DeployJob  uint64     `json:"deploy_job,omitempty"`
 	By         string     `json:"by,omitempty"`
 	StartedAt  *time.Time `json:"started_at,omitempty"`
 	DoneAt     *time.Time `json:"done_at,omitempty"`

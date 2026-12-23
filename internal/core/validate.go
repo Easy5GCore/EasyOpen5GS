@@ -134,6 +134,7 @@ func Validate(s Site, h HostFacts) []Problem {
 	validateUPF(&p, s, h)
 	validateSGWU(&p, s, h)
 	validateDNS(&p, s)
+	validateDNSMode(&p, s)
 	validateSpeedTest(&p, s)
 	validateIPerf(&p, s)
 	return p

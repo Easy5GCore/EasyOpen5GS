@@ -1920,6 +1920,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/easydns/handover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What handing the core's DNS over to EasyDNS changes, and its checks now
+         * @description The core plan's DNS mode; the EasyDNS name servers (ns1, and ns2 on a pair); what changes on the core (resolver drop-in, each data network's UE DNS, the SMF's two DNS slots and what they drop, the DNS /32 EasyDNS takes over, the core nodes whose BIND becomes a forward-only cache); EasyDNS's checks and the lookups of the core's names at ns1 and ns2 from both core nodes, run now; the steps; and the last handover with its rollback. 404 easydns.not_adopted. Needs easydns.read.
+         */
+        get: operations["getEasyDNSHandover"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/easydns/handover/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Hand the core's DNS over to EasyDNS
+         * @description A background job (GET /jobs/{id}): EasyDNS's checks; the core's names resolved at ns1 and ns2 from this core node and the other one; the core plan deployed in DNS mode easydns (UE DNS to ns1/ns2, BIND on both core nodes a forward-only cache of ns1/ns2 on 127.0.0.1 holding no zone); on L3, OSPF withdrawing the core's DNS /32, then EasyDNS taking it over (its own dummy announced into OSPF, a floating listener, the standby brought up to date); then lookups at ns1, ns2 and the /32. Any failure rolls back in reverse until BIND answers again. 409 easydns.handover_blocked with the reasons when it cannot run. Needs easydns.manage.
+         */
+        post: operations["applyEasyDNSHandover"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/easydns/handover/rollback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take the core's DNS back to its BIND
+         * @description A background job (GET /jobs/{id}), the handover's rollback: EasyDNS drops the core's DNS /32 (listener and network), the core plan goes back to DNS mode local (BIND started, the /32 back on the core), then BIND must answer. EasyDNS keeps serving the zones. 409 easydns.handover_not_done when BIND already answers. Needs easydns.manage.
+         */
+        post: operations["rollbackEasyDNSHandover"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/easydns/lookup": {
         parameters: {
             query?: never;
@@ -6595,8 +6655,15 @@ export interface components {
         CoreDNS: {
             /** @description IPv4 networks (CIDR) or addresses that may ask BIND and have it resolve any name (Wi-Fi networks that hand out only the core's DNS, a management network). The UE pools of the DNNs that hand out the core's DNS address are added automatically */
             clients?: string[] | null;
+            /**
+             * @description Who answers the core's names: local (this core's BIND; also when empty) or easydns (the EasyDNS servers this core owns, after the DNS page's handover: BIND is stopped and kept installed, the core's resolver and its UEs ask the servers below)
+             * @enum {string}
+             */
+            mode?: "local" | "easydns";
             /** @description Local DNS records: names BIND answers itself, outside or inside the core's zones (a carrier's Wi-Fi calling name, for example) */
             records?: components["schemas"]["CoreDNSRecord"][] | null;
+            /** @description In easydns mode, the EasyDNS name servers, ns1 then ns2 (their node loopbacks): the core's resolver asks them, and they take the place of the core's DNS address in every data network's DNS servers */
+            servers?: string[] | null;
         };
         CoreDNSRecord: {
             /**
@@ -7866,6 +7933,10 @@ export interface components {
             upstream_rid: string;
             zone: string;
         };
+        EasyDNSChange: {
+            after: string[];
+            now: string[];
+        };
         EasyDNSCheck: {
             detail?: string;
             /** @description source, dns_status, pair, lookup <server> */
@@ -7923,6 +7994,83 @@ export interface components {
             readonly $schema?: string;
             accepted: boolean;
             reason: string;
+        };
+        EasyDNSHandoverApplyInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/EasyDNSHandoverApplyInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description Must be true: the core's names move to EasyDNS and BIND on the core nodes only forwards to it */
+            confirm: boolean;
+        };
+        EasyDNSHandoverPreview: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/EasyDNSHandoverPreview.json
+             */
+            readonly $schema?: string;
+            /** @description EasyDNS takes over the core's DNS /32 (L3) */
+            adopt: boolean;
+            /** @description What stops the handover now */
+            blockers: string[];
+            /** @description Take DNS Back can run (easydns mode, nothing running) */
+            can_back: boolean;
+            /** @description EasyDNS's checks and the lookups from the core nodes, now */
+            checks: components["schemas"]["EasyDNSCheck"][];
+            /**
+             * @description The core plan's DNS mode now
+             * @enum {string}
+             */
+            mode: "local" | "easydns";
+            /** @description The core nodes whose BIND becomes a forward-only cache of ns1/ns2 for its own host (127.0.0.1, no zones) */
+            named: string[];
+            /** @description What changes on the core */
+            plan: components["schemas"]["EasyDNSPlanDNS"];
+            /** @description Hand Over can run: nothing blocks and every check passes */
+            ready: boolean;
+            record: components["schemas"]["EasyDNSHandoverRec"];
+            /** @description The EasyDNS name servers the core moves to */
+            servers: components["schemas"]["EasyDNSNameServer"][];
+            /** @description The steps Hand Over runs, in order */
+            steps: string[];
+        };
+        EasyDNSHandoverRec: {
+            address?: string;
+            adopt_interface?: string;
+            adopted?: string;
+            by?: string;
+            checks?: components["schemas"]["EasyDNSCheck"][];
+            /** Format: int64 */
+            deploy_job?: number;
+            /** Format: date-time */
+            done_at?: string;
+            /** Format: int64 */
+            job_id?: number;
+            last_error?: components["schemas"]["EasyDNSStepError"];
+            /** Format: int64 */
+            plan_after?: number;
+            /** Format: int64 */
+            plan_before?: number;
+            rollback?: components["schemas"]["EasyDNSRollbackRec"];
+            servers?: string[];
+            /** Format: date-time */
+            started_at?: string;
+            state?: string;
+            steps?: components["schemas"]["EasyDNSStepRec"][];
+        };
+        EasyDNSHandoverView: {
+            /** @description The core's DNS /32 EasyDNS serves */
+            adopted?: string;
+            /** Format: int64 */
+            job_id?: number;
+            /**
+             * @description empty: never run; running; done: the EasyDNS servers answer the core's names; rolled_back: a step failed and the rollback worked; failed: the rollback failed too; reverting; reverted: taken back to BIND
+             * @enum {string}
+             */
+            state: "" | "running" | "done" | "rolled_back" | "failed" | "reverting" | "reverted";
         };
         EasyDNSInspectBody: {
             /**
@@ -8028,6 +8176,14 @@ export interface components {
             server: string;
             /** @description The DNS response code: NOERROR, NXDOMAIN, SERVFAIL, REFUSED...; empty when nothing answered */
             status: string;
+        };
+        EasyDNSNameServer: {
+            /** @description The node's loopback */
+            address: string;
+            /** @description ns1 or ns2 (the name server of a standalone EasyDNS is ns1) */
+            name: string;
+            /** @enum {string} */
+            node: "a" | "b";
         };
         EasyDNSNetAdvert: {
             description?: string;
@@ -8318,6 +8474,34 @@ export interface components {
              */
             version?: number;
         };
+        EasyDNSPlanDNS: {
+            /** @description The core's DNS /32 (network.l3.dns_address) that EasyDNS takes over; empty in L2 (BIND answers on an interface address that stays) */
+            address: string;
+            /** @description Where the core's BIND answers phones and EasyIMS now */
+            bind: string;
+            /** @description Why the core cannot deploy now: a deployment runs, or a network change waits */
+            busy?: string;
+            /** @description The core plan has been deployed */
+            deployed: boolean;
+            /**
+             * @description The plan in force's DNS mode
+             * @enum {string}
+             */
+            mode: "local" | "easydns";
+            /** @description The core resolver's DNS servers for the core's zones (the drop-in) */
+            resolver: components["schemas"]["EasyDNSChange"];
+            /** @description The EasyDNS servers of the plan in force (easydns mode) */
+            servers: string[];
+            /** @description The SMF's one DNS list (all data networks combined): it hands UEs the first two IPv4 servers */
+            smf: components["schemas"]["EasyDNSSMFChange"];
+            /** @description Each data network's DNS servers, now and after */
+            ue: components["schemas"]["EasyDNSUEDNS"][];
+            /**
+             * Format: int64
+             * @description The core plan version in force
+             */
+            version?: number;
+        };
         EasyDNSPrefill: {
             /** @description This core is an HA pair: paste codes for EasyDNS A and B (the core forms the EasyDNS pair) */
             core_paired: boolean;
@@ -8353,6 +8537,19 @@ export interface components {
             addresses?: components["schemas"]["EasyDNSAddresses"];
             /** @description New owner codes, for a node that must be claimed again (code_needed) */
             codes?: components["schemas"]["EasyDNSCodes"];
+        };
+        EasyDNSRollbackRec: {
+            /** Format: date-time */
+            at?: string;
+            ok: boolean;
+            reason: string;
+            steps: components["schemas"]["EasyDNSStepRec"][];
+        };
+        EasyDNSSMFChange: {
+            after: string[];
+            /** @description IPv4 servers past the SMF's two slots after the handover: Open5GS ignores them */
+            dropped: string[];
+            now: string[];
         };
         EasyDNSSourceNode: {
             answering: boolean;
@@ -8433,6 +8630,8 @@ export interface components {
             done_at?: string;
             /** @description The floating DNS addresses (the active node holds them) */
             floating: components["schemas"]["EasyDNSFloating"];
+            /** @description The handover of the core's DNS to these servers (GET /easydns/handover has the whole of it) */
+            handover?: components["schemas"]["EasyDNSHandoverView"];
             /**
              * Format: int64
              * @description The core job of the current or last run
@@ -8491,6 +8690,11 @@ export interface components {
             /** Format: date-time */
             started?: string;
             state: string;
+        };
+        EasyDNSUEDNS: {
+            after: string[];
+            dnn: string;
+            now: string[];
         };
         EasyDNSVerifyRec: {
             /** Format: date-time */
@@ -11405,19 +11609,21 @@ export interface components {
             /** @description NS delegations of the IMS zones to EasyIMS's DNS (as in the core manifest) */
             delegations: components["schemas"]["LinkDelegation"][];
             /**
-             * @description Addresses BIND listens on besides the loopback (127.0.0.1, ::1)
+             * @description Addresses BIND listens on besides the loopback (127.0.0.1, ::1); none in easydns mode
              * @example [
              *       "203.0.113.13"
              *     ]
              */
             listen: string[];
             /**
-             * @description local: this core's BIND serves the zones (always, for now); easydns: EasyDNS serves them (later)
+             * @description The plan's DNS mode (dns.mode): local, this core's BIND serves the zones; easydns, after the DNS page's handover, EasyDNS alone serves them and BIND is a forward-only cache for the core's own host (127.0.0.1, no zones)
              * @example local
              * @enum {string}
              */
             mode: "local" | "easydns";
             recursion: components["schemas"]["LinkDNSRecursion"];
+            /** @description easydns mode: the EasyDNS name servers (ns1, ns2) the UEs get and BIND forwards to */
+            servers?: string[];
         };
         LinkDNSZone: {
             /**
@@ -20226,6 +20432,97 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EasyDNSInspectBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getEasyDNSHandover: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EasyDNSHandoverPreview"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    applyEasyDNSHandover: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EasyDNSHandoverApplyInputBody"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EasyDNSStartResult"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    rollbackEasyDNSHandover: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EasyDNSStartResult"];
                 };
             };
             /** @description Error */

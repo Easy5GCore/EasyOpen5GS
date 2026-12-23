@@ -139,6 +139,16 @@ type Deps struct {
 	// 10 s after a burst of 6).
 	ClaimEvery time.Duration
 	ClaimBurst int
+	// Plan is the core plan the handover changes (nil: no handover).
+	Plan CorePlan
+	// Resolve resolves a name at a name server from this core node (nil:
+	// NetResolver); PeerResolve asks the other core node (nil: a single
+	// core, or none can be asked).
+	Resolve     Resolver
+	PeerResolve func(ctx context.Context, req ResolveRequest) (*ResolveReport, error)
+	// RouteWait is how long the handover waits for OSPF to withdraw the
+	// core's DNS /32 (default 2 min).
+	RouteWait time.Duration
 }
 
 // Service is the core's EasyDNS ownership.
@@ -174,6 +184,9 @@ func New(d Deps) *Service {
 	}
 	if d.VerifyWait == 0 {
 		d.VerifyWait = 4 * time.Minute
+	}
+	if d.RouteWait == 0 {
+		d.RouteWait = 2 * time.Minute
 	}
 	if d.DeployWait == 0 {
 		d.DeployWait = 10 * time.Minute
@@ -584,6 +597,11 @@ func (s *Service) Release(ctx context.Context, in ReleaseRequest, actor string) 
 	}
 	if rec == nil || rec.State == StateReleased {
 		return nil, errf(404, "easydns.not_adopted", "this core owns no EasyDNS server")
+	}
+	// The core's names depend on EasyDNS after the handover: take the DNS
+	// back to BIND first.
+	if hs := rec.Handover.State; hs == HStateDone || hs == HStateRunning || hs == HStateReverting || hs == HStateFailed {
+		return nil, errf(409, "easydns.handover_active", "the EasyDNS servers answer the core's names (handover %s): take the DNS back on the DNS page first", hs)
 	}
 	if !s.tryLock() {
 		return nil, errf(409, "easydns.busy", "an EasyDNS run is in progress: wait for it to stop")
