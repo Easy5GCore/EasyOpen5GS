@@ -584,13 +584,15 @@ func (s *Server) registerCluster() {
 	if s.d.Link != nil {
 		s.d.Link.SetCluster(s.clusterModel)
 	}
+	s.registerClusterReport()
 	huma.Register(s.api, huma.Operation{OperationID: "getHACluster", Method: http.MethodGet, Path: "/ha/cluster", Tags: []string{"high-availability"},
 		Summary: "The whole EasyCore cluster: the core, EasyIMS, ePDG and EasyDNS pairs",
 		Description: "Every pair of the stack in one shape (schema easycore.cluster/v1), always in the order core, ims, epdg, dns: per node its " +
 			"addresses (management, transit, loopback, pair link), role and whether it answers; per pair the active node, the floating addresses, " +
 			"health and state (ok, degraded, down, unknown, absent). The core reads itself from its HA controller, EasyIMS from its link, EasyDNS " +
 			"from the EasyDNS API and the ePDG from its nodes' public role (PUT /ha/cluster/epdg). EasyIMS and EasyDNS get the same model in their " +
-			"link manifests. Needs ha.read."},
+			"link manifests. Needs ha.read. The standby serves it without a sign-in (like its /ha/status): the active node's model from its signed " +
+			"GET /ha/cluster-report, or, when that cannot be read, the core pair from its own HA controller and every other pair unknown."},
 		func(ctx context.Context, _ *struct{}) (*struct{ Body cluster.Model }, error) {
 			if _, err := require(ctx, auth.PermHARead); err != nil {
 				return nil, err

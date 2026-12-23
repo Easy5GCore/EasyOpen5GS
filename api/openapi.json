@@ -8691,6 +8691,32 @@
         ],
         "type": "object"
       },
+      "HAClusterReportSigned": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/HAClusterReportSigned.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "mac": {
+            "description": "HMAC-SHA256 over the report's bytes with a key derived from the pair key (hex)",
+            "type": "string"
+          },
+          "report": {
+            "description": "The node's report (JSON)"
+          }
+        },
+        "required": [
+          "report",
+          "mac"
+        ],
+        "type": "object"
+      },
       "HADiagramBody": {
         "additionalProperties": false,
         "properties": {
@@ -33780,7 +33806,7 @@
     },
     "/ha/cluster": {
       "get": {
-        "description": "Every pair of the stack in one shape (schema easycore.cluster/v1), always in the order core, ims, epdg, dns: per node its addresses (management, transit, loopback, pair link), role and whether it answers; per pair the active node, the floating addresses, health and state (ok, degraded, down, unknown, absent). The core reads itself from its HA controller, EasyIMS from its link, EasyDNS from the EasyDNS API and the ePDG from its nodes' public role (PUT /ha/cluster/epdg). EasyIMS and EasyDNS get the same model in their link manifests. Needs ha.read.",
+        "description": "Every pair of the stack in one shape (schema easycore.cluster/v1), always in the order core, ims, epdg, dns: per node its addresses (management, transit, loopback, pair link), role and whether it answers; per pair the active node, the floating addresses, health and state (ok, degraded, down, unknown, absent). The core reads itself from its HA controller, EasyIMS from its link, EasyDNS from the EasyDNS API and the ePDG from its nodes' public role (PUT /ha/cluster/epdg). EasyIMS and EasyDNS get the same model in their link manifests. Needs ha.read. The standby serves it without a sign-in (like its /ha/status): the active node's model from its signed GET /ha/cluster-report, or, when that cannot be read, the core pair from its own HA controller and every other pair unknown.",
         "operationId": "getHACluster",
         "responses": {
           "200": {
@@ -33809,6 +33835,39 @@
           "high-availability"
         ],
         "x-permission": "ha.read"
+      }
+    },
+    "/ha/cluster-report": {
+      "get": {
+        "description": "Needs no sign-in; only the active node serves it (the standby's link and poll loops do not run). GET /ha/cluster's answer with a MAC under a key both nodes derive from the pair key: the standby serves it at its own GET /ha/cluster (without a sign-in, like its /ha/status) so its HA page draws the same diagram. Kept 3 s. A single node answers 404 ha.not_paired.",
+        "operationId": "getHAClusterReport",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HAClusterReportSigned"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The active node's cluster view, signed for its standby (public)",
+        "tags": [
+          "high-availability"
+        ],
+        "x-public": true
       }
     },
     "/ha/cluster/epdg": {

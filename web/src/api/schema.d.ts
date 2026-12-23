@@ -2009,9 +2009,29 @@ export interface paths {
         };
         /**
          * The whole EasyCore cluster: the core, EasyIMS, ePDG and EasyDNS pairs
-         * @description Every pair of the stack in one shape (schema easycore.cluster/v1), always in the order core, ims, epdg, dns: per node its addresses (management, transit, loopback, pair link), role and whether it answers; per pair the active node, the floating addresses, health and state (ok, degraded, down, unknown, absent). The core reads itself from its HA controller, EasyIMS from its link, EasyDNS from the EasyDNS API and the ePDG from its nodes' public role (PUT /ha/cluster/epdg). EasyIMS and EasyDNS get the same model in their link manifests. Needs ha.read.
+         * @description Every pair of the stack in one shape (schema easycore.cluster/v1), always in the order core, ims, epdg, dns: per node its addresses (management, transit, loopback, pair link), role and whether it answers; per pair the active node, the floating addresses, health and state (ok, degraded, down, unknown, absent). The core reads itself from its HA controller, EasyIMS from its link, EasyDNS from the EasyDNS API and the ePDG from its nodes' public role (PUT /ha/cluster/epdg). EasyIMS and EasyDNS get the same model in their link manifests. Needs ha.read. The standby serves it without a sign-in (like its /ha/status): the active node's model from its signed GET /ha/cluster-report, or, when that cannot be read, the core pair from its own HA controller and every other pair unknown.
          */
         get: operations["getHACluster"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ha/cluster-report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The active node's cluster view, signed for its standby (public)
+         * @description Needs no sign-in; only the active node serves it (the standby's link and poll loops do not run). GET /ha/cluster's answer with a MAC under a key both nodes derive from the pair key: the standby serves it at its own GET /ha/cluster (without a sign-in, like its /ha/status) so its HA page draws the same diagram. Kept 3 s. A single node answers 404 ha.not_paired.
+         */
+        get: operations["getHAClusterReport"];
         put?: never;
         post?: never;
         delete?: never;
@@ -8416,6 +8436,18 @@ export interface components {
             name: string;
             ok: boolean;
             warning?: boolean;
+        };
+        HAClusterReportSigned: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/HAClusterReportSigned.json
+             */
+            readonly $schema?: string;
+            /** @description HMAC-SHA256 over the report's bytes with a key derived from the pair key (hex) */
+            mac: string;
+            /** @description The node's report (JSON) */
+            report: unknown;
         };
         HADiagramBody: {
             /**
@@ -20010,6 +20042,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ClusterModel"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getHAClusterReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HAClusterReportSigned"];
                 };
             };
             /** @description Error */
