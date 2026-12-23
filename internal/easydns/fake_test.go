@@ -161,6 +161,12 @@ func problem(w http.ResponseWriter, status int, code, detail string) {
 	_ = json.NewEncoder(w).Encode(map[string]any{"type": "urn:easydns:problem:" + code, "code": code, "status": status, "detail": detail})
 }
 
+func problemFull(w http.ResponseWriter, p *Problem) {
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(p.Status)
+	_ = json.NewEncoder(w).Encode(map[string]any{"type": "urn:easydns:problem:" + p.Code, "code": p.Code, "status": p.Status, "title": p.Title, "detail": p.Detail, "errors": p.Errors})
+}
+
 func etag(b []byte) string {
 	s := sha256.Sum256(b)
 	return `"` + hex.EncodeToString(s[:6]) + `"`
@@ -189,7 +195,7 @@ func (n *fakeNode) serve(w http.ResponseWriter, r *http.Request) {
 	n.calls = append(n.calls, key)
 	if p := n.w.fail[n.id+" "+key]; p != nil {
 		delete(n.w.fail, n.id+" "+key)
-		problem(w, p.Status, p.Code, p.Detail)
+		problemFull(w, p)
 		return
 	}
 	var body map[string]any

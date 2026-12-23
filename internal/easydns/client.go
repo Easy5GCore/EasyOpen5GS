@@ -19,20 +19,55 @@ import (
 	"github.com/Easy5GCore/EasyOpen5GS/internal/ownerclaim"
 )
 
+// ProblemError is one entry of an EasyDNS problem's errors[] (a field and
+// what is wrong with it).
+type ProblemError struct {
+	Location string `json:"location,omitempty"`
+	Message  string `json:"message"`
+}
+
 // Problem is an EasyDNS error answer (application/problem+json). Match on
 // Code, never on Detail.
 type Problem struct {
 	Status     int
 	Code       string
+	Title      string
 	Detail     string
+	Errors     []ProblemError
 	RetryAfter int
 }
 
+// Error names the status, the code, the title and detail, and every
+// errors[] location and message, so a validation failure is readable.
 func (p *Problem) Error() string {
-	if p.Detail != "" {
-		return fmt.Sprintf("EasyDNS answered %d %s: %s", p.Status, p.Code, p.Detail)
+	head := fmt.Sprintf("EasyDNS answered %d %s", p.Status, p.Code)
+	var parts []string
+	if p.Title != "" {
+		parts = append(parts, p.Title)
 	}
-	return fmt.Sprintf("EasyDNS answered %d %s", p.Status, p.Code)
+	if p.Detail != "" && p.Detail != p.Title {
+		parts = append(parts, p.Detail)
+	}
+	if len(parts) > 0 {
+		head += ": " + strings.Join(parts, ": ")
+	}
+	if len(p.Errors) > 0 {
+		var es []string
+		for _, e := range p.Errors {
+			switch {
+			case e.Location != "" && e.Message != "":
+				es = append(es, e.Location+": "+e.Message)
+			case e.Message != "":
+				es = append(es, e.Message)
+			case e.Location != "":
+				es = append(es, e.Location)
+			}
+		}
+		if len(es) > 0 {
+			head += " (" + strings.Join(es, "; ") + ")"
+		}
+	}
+	return head
 }
 
 // IsProblem reports whether err is an EasyDNS problem with that status
@@ -176,16 +211,14 @@ func (c *Client) Do(ctx context.Context, call Call) error {
 	}
 	if resp.StatusCode/100 != 2 {
 		var p struct {
-			Code       string `json:"code"`
-			Detail     string `json:"detail"`
-			Title      string `json:"title"`
-			RetryAfter int    `json:"retry_after"`
+			Code       string         `json:"code"`
+			Detail     string         `json:"detail"`
+			Title      string         `json:"title"`
+			RetryAfter int            `json:"retry_after"`
+			Errors     []ProblemError `json:"errors"`
 		}
 		_ = json.Unmarshal(rb, &p)
-		pr := &Problem{Status: resp.StatusCode, Code: p.Code, Detail: p.Detail, RetryAfter: p.RetryAfter}
-		if pr.Detail == "" {
-			pr.Detail = p.Title
-		}
+		pr := &Problem{Status: resp.StatusCode, Code: p.Code, Title: p.Title, Detail: p.Detail, Errors: p.Errors, RetryAfter: p.RetryAfter}
 		if pr.RetryAfter == 0 {
 			pr.RetryAfter, _ = strconv.Atoi(resp.Header.Get("Retry-After"))
 		}

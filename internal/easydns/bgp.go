@@ -97,12 +97,18 @@ func samePeers(a, b []BGPPeer) bool {
 // the pools alone. The neighbors the core added before are replaced; BGP is
 // turned on as defaultASN when off. It returns the model and EasyDNS's AS.
 func PeerCore(raw json.RawMessage, c CoreBGP, src string, defaultASN uint32) (json.RawMessage, uint32, error) {
-	if !validIPv4(src) {
-		return nil, 0, fmt.Errorf("EasyDNS's loopback %q: an IPv4 address", src)
-	}
 	m, err := decode(raw)
 	if err != nil {
 		return nil, 0, err
+	}
+	// The model is the active node's: the update source must be an address
+	// of that node (EasyDNS rewrites it to each node's own loopback), so it
+	// is the loopback the model carries, not necessarily node a's.
+	if own := modelLoopback(m); own != "" {
+		src = own
+	}
+	if !validIPv4(src) {
+		return nil, 0, fmt.Errorf("EasyDNS's loopback %q: an IPv4 address", src)
 	}
 	r := child(m, "routing")
 	if r == nil {
@@ -147,7 +153,7 @@ func PeerCore(raw json.RawMessage, c CoreBGP, src string, defaultASN uint32) (js
 		}
 		nbs = append(nbs, obj{
 			"address": sp.Address, "remote_asn": c.ASN, "description": desc + ": announces its UE pools",
-			"auth": "none", "keepalive": 0, "hold": 0, "bfd": true, "bfd_strict": false,
+			"auth": "none", "password_set": false, "keepalive": 0, "hold": 0, "bfd": true, "bfd_strict": false,
 			"multihop": 2, "update_source": src,
 			"max_prefix": 100, "max_prefix_mode": "restart", "max_prefix_retry": 15, "shutdown": false,
 			"import": obj{"preset": "custom", "accept": accept, "prefer_learned_default": false},
@@ -156,6 +162,24 @@ func PeerCore(raw json.RawMessage, c CoreBGP, src string, defaultASN uint32) (js
 	b["neighbors"] = nbs
 	out, err := json.Marshal(m)
 	return out, asn, err
+}
+
+// modelLoopback is the IPv4 /32 on the model's dummy-loopback ("" without).
+func modelLoopback(m obj) string {
+	for _, e := range list(m, "interfaces") {
+		f, ok := e.(obj)
+		if !ok || str(f, "name") != loopbackLink {
+			continue
+		}
+		for _, a := range list(f, "addresses") {
+			if s, ok := a.(string); ok {
+				if p, err := netip.ParsePrefix(s); err == nil && p.Addr().Is4() {
+					return p.Addr().String()
+				}
+			}
+		}
+	}
+	return ""
 }
 
 // UnpeerCore takes the core's neighbors off EasyDNS's model.

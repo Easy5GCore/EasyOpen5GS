@@ -499,3 +499,67 @@ func mustDecode(t *testing.T, raw json.RawMessage) obj {
 	}
 	return m
 }
+
+// The model EasyDNS (a pair's active node b) holds, in the shape the live
+// one has: routing with OSPF only, the node's own loopback on
+// dummy-loopback. The core's BGP neighbor must carry every field EasyDNS's
+// schema requires (password_set) and a source that is an address of the
+// node whose model it is, not node a's.
+const liveShapedModel = `{"interfaces":[
+ {"name":"eth0","kind":"ethernet","enabled":true,"addresses":["198.51.100.18/24"]},
+ {"name":"ens19","kind":"ethernet","enabled":true,"addresses":["203.0.113.18/24"]},
+ {"name":"dummy-loopback","kind":"dummy","enabled":true,"addresses":["192.0.2.31/32"]}],
+ "routes":[],
+ "routing":{"advanced":"","advertise":[],"bfd":{"multiplier":3,"rx_ms":300,"tx_ms":300},
+  "import":{"accept":[],"preset":"all","prefer_learned_default":false},"ospf":{"graceful_restart":false,"ipv6":false},
+  "router_id":"203.0.113.18","transits":[{"interface":"ens19"}]}}`
+
+func TestPeerCoreLiveShape(t *testing.T) {
+	c := CoreBGP{ASN: 65030, Speakers: []BGPSpeaker{{Node: "a", Address: "198.51.100.71"}, {Node: "b", Address: "198.51.100.72"}}, Pools: []string{"10.45.0.0/24"}}
+	out, asn, err := PeerCore(json.RawMessage(liveShapedModel), c, "192.0.2.30", DefaultEasyDNSASN)
+	if err != nil || asn != DefaultEasyDNSASN {
+		t.Fatalf("%v %d", err, asn)
+	}
+	m, _ := decode(out)
+	nbs := list(child(child(m, "routing"), "bgp"), "neighbors")
+	if len(nbs) != 2 {
+		t.Fatalf("neighbors %v", nbs)
+	}
+	for _, e := range nbs {
+		n := e.(obj)
+		// Every property EasyDNS's schema requires of a neighbor.
+		for _, k := range []string{"address", "remote_asn", "auth", "password_set", "keepalive", "hold", "bfd", "bfd_strict", "multihop",
+			"max_prefix", "max_prefix_mode", "max_prefix_retry", "shutdown"} {
+			if _, ok := n[k]; !ok {
+				t.Errorf("neighbor lacks %q: %v", k, n)
+			}
+		}
+		if str(n, "update_source") != "192.0.2.31" {
+			t.Errorf("update source %q, want the model's own loopback", str(n, "update_source"))
+		}
+	}
+}
+
+// EasyDNS's problem details (title, detail, every errors[] entry) reach the
+// adoption step's error and the job's.
+func TestProblemDetailsSurface(t *testing.T) {
+	p := &Problem{Status: 422, Code: "invalid", Title: "Unprocessable Entity", Detail: "validation failed",
+		Errors: []ProblemError{{Location: "body.routing.bgp.neighbors[0]", Message: "expected required property password_set to be present"}}}
+	for _, want := range []string{"422", "invalid", "Unprocessable Entity", "validation failed", "body.routing.bgp.neighbors[0]", "password_set"} {
+		if !strings.Contains(p.Error(), want) {
+			t.Errorf("Error() lacks %q: %s", want, p.Error())
+		}
+	}
+	h := adoptStandalone(t)
+	withHandover(h, false)
+	h.w.fail["a POST /network/preview"] = p
+	if _, err := h.s.Retry(context.Background(), RetryRequest{}, "admin"); err != nil {
+		t.Fatal(err)
+	}
+	_ = h.jobs.wait(t)
+	r := h.rec(t)
+	if r.State != StateFailed || r.LastError == nil || r.LastError.Code == "" ||
+		!strings.Contains(r.LastError.Detail, "password_set") || !strings.Contains(r.LastError.Detail, "neighbors[0]") {
+		t.Fatalf("%s %+v", r.State, r.LastError)
+	}
+}

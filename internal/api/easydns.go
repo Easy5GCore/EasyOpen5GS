@@ -410,6 +410,18 @@ func (s *Server) easydnsErr(err error) error {
 		}
 		return p
 	}
+	var ep *easydns.Problem
+	if errors.As(err, &ep) {
+		st := ep.Status
+		if st < 400 || st > 599 {
+			st = http.StatusBadGateway
+		}
+		p := problem(st, ep.Code, ep.Error())
+		for _, d := range ep.Errors {
+			p.Errors = append(p.Errors, &huma.ErrorDetail{Location: d.Location, Message: d.Message})
+		}
+		return p
+	}
 	var le *link.Error
 	if errors.As(err, &le) {
 		return s.linkErr(err)
