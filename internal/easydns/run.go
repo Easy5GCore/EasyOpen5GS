@@ -699,44 +699,57 @@ func (r *run) network() error {
 
 // confirmNetwork keeps a pending network change before its deadline.
 func (r *run) confirmNetwork(c *Client, id, deadline string) error {
-	end := r.s.now().Add(170 * time.Second)
+	if err := r.s.confirmTx(r.ctx(), c, id, deadline, "a"); err != nil {
+		return err
+	}
+	r.rec.Network.Outcome = "applied"
+	r.note("EasyDNS A: network change %s confirmed", id)
+	return nil
+}
+
+// confirmTx confirms a pending network change on node before its
+// deadline, and reads the transactions when a confirm is refused (it may
+// have been kept already, or reverted).
+func (s *Service) confirmTx(ctx context.Context, c *Client, id, deadline, node string) error {
+	end := s.now().Add(170 * time.Second)
 	if d, err := time.Parse(time.RFC3339, deadline); err == nil {
 		end = d.Add(-10 * time.Second)
 	}
+	who := title(node)
 	var last error
 	for {
 		var tx NetworkTx
-		err := c.Do(r.ctx(), Call{Method: http.MethodPost, Path: "/network/transactions/" + url.PathEscape(id) + "/confirm", Out: &tx})
+		err := c.Do(ctx, Call{Method: http.MethodPost, Path: "/network/transactions/" + url.PathEscape(id) + "/confirm", Out: &tx})
 		if err == nil {
-			r.rec.Network.Outcome = "applied"
-			r.note("EasyDNS A: network change %s confirmed", id)
 			return nil
 		}
 		last = err
 		if !IsTransport(err) {
 			var list []NetworkTx
-			if lerr := c.Do(r.ctx(), Call{Method: http.MethodGet, Path: "/network/transactions", Out: &list}); lerr == nil {
+			if lerr := c.Do(ctx, Call{Method: http.MethodGet, Path: "/network/transactions", Out: &list}); lerr == nil {
 				for _, t := range list {
 					if t.ID != id {
 						continue
 					}
 					switch t.Status {
 					case "committed":
-						r.rec.Network.Outcome = "applied"
-						r.note("EasyDNS A: network change %s is kept", id)
 						return nil
 					case "pending":
 					default:
-						return stepErr("easydns.network_reverted", "a", "EasyDNS A reverted the network change %s (%s): %s", id, t.Status, strings.Join(append(t.Errors, t.Reason), " "))
+						return stepErr("easydns.network_reverted", node, "%s reverted the network change %s (%s): %s", who, id, t.Status, strings.Join(append(t.Errors, t.Reason), " "))
 					}
 				}
 			}
 		}
-		if r.s.now().After(end) {
-			return stepErr("easydns.network_unconfirmed", "a", "EasyDNS A: the network change %s could not be confirmed before its deadline: %v", id, last)
+		if s.now().After(end) {
+			return stepErr("easydns.network_unconfirmed", node, "%s: the network change %s could not be confirmed before its deadline: %v", who, id, last)
 		}
-		if err := r.sleep(r.s.d.Poll); err != nil {
-			return err
+		t := time.NewTimer(s.d.Poll)
+		select {
+		case <-ctx.Done():
+			t.Stop()
+			return ctx.Err()
+		case <-t.C:
 		}
 	}
 }

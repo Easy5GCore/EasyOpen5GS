@@ -1,0 +1,76 @@
+---
+title: DNS
+summary: The DNS page: the EasyDNS servers this core owns and their link, every record the core publishes to them and why, their network (OSPF, announced addresses) changed from the core, lookups at ns1, ns2 and the floating addresses, and this core's own BIND until the handover retires it.
+order: 7
+routes: [/dns]
+tags: [DNS, EasyDNS, BIND, named, ns1, ns2, records, zones, DNS manifest, dns-link, owner code, lookup, dig, OSPF, transit, floating address, handover, resolver, UE DNS]
+---
+
+The **DNS** page holds everything about this core's DNS. Once the core owns EasyDNS servers, EasyDNS's own UI leaves their network and records to this page: EasyDNS shows "Managed by EasyOpen5GS" and points here.
+
+## Concepts
+
+- **EasyDNS servers.** One EasyDNS node, or a pair (Node A and Node B), that this core owns with their owner codes. ns1 is Node A's loopback and ns2 Node B's: each always answers on its own. The floating authoritative and recursive addresses move with the active node.
+- **The DNS manifest.** Every zone and record this core's plan makes (`GET /link/dns`), with the rule that made each record and the plan field behind it. EasyDNS follows it and serves the records; nothing in it is secret.
+- **One network model.** A pair keeps one network model on its active node, and each node renders it with its own transit address, router ID and loopback. The core changes the model on the active node only, then brings the standby up to date; it never pushes Node B's network on its own.
+- **Core BIND (Local).** Until the handover, this core's own BIND (named) answers the core's network functions and UEs on the core's DNS address.
+
+## Tabs
+
+The tabs sit centred above the page; **History** at the top right lists the core plan's versions.
+
+### EasyDNS Servers
+
+The EasyDNS servers this core owns and the EasyDNS link (see [Pairing with EasyDNS](/docs/packet-core/ims-and-voice#pairing-with-easydns)). **Pair with EasyDNS** starts with the owner codes; the card then follows the setup step by step (claim, addresses, network, pair, token, source, DNS, verify), shows each node's role (Active green, Standby blue), and offers **Retry**, **Switchover** and **Release**.
+
+### Records
+
+Every zone the core publishes, its purpose and its records grouped by rule. Open a zone to see each record's name, type, TTL and data, **Generated From** (the rule and the plan field) and its **Scope**:
+
+| Scope | Meaning |
+| --- | --- |
+| Global | Answered to every client EasyDNS serves. |
+| Host Local | A loopback address that means something on this core only: EasyDNS answers it only to this core's own addresses. |
+
+The **Source Link** card shows EasyDNS's own view of this core: its state, the revision it accepted against the one published, its zone and record counts, conflicts, and a hold with its reason. The tab is read-only: change the core plan and the records follow its next deployment.
+
+### Network
+
+Each node's identity (role, management, transit, name server, pair link), then the shared model: interfaces with what the active node runs live, OSPF on each transit, the announced prefixes, BGP neighbors and static routes. Cost, priority, hello, dead and BFD are edited in place on each transit; **Advanced: Whole Model** opens the whole model as JSON for every other field.
+
+**Review & Apply** in the bottom bar runs EasyDNS's own preview on the active node: whether anything changes, its problems and warnings, and the files it rewrites, as diffs. The core adds a problem when the model drops the management address it reaches the node at. **Apply** starts a job: the active node applies the change, the core confirms it before EasyDNS's deadline (unconfirmed, EasyDNS reverts it by itself), then the standby is brought up to date. **Last Change** shows the outcome:
+
+| Outcome | Meaning |
+| --- | --- |
+| Running | The core is applying the change and will confirm it. |
+| Unchanged | The node already ran the model. |
+| Applied | Applied and confirmed in time: it is kept. |
+| Failed | EasyDNS refused or reverted it; the error says why. |
+
+### Lookup
+
+Asks an EasyDNS name server for a name, as a phone or a network function would: **ns1 (Node A)**, **ns2 (Node B)** on a pair, the **Authoritative Floating** or **Recursive Floating** address, or **Another Address**. EasyDNS's active node sends the query. **No Recursion** asks without the RD flag (the server answers from its own zones only), **TCP** asks over TCP, **DNSSEC** asks for signatures. The answer shows its response code (NOERROR, NXDOMAIN, SERVFAIL, REFUSED...), the header flags in words, the time taken, and the answer, authority and additional sections. The last ten lookups stay listed.
+
+### Core BIND (Local)
+
+This core's own BIND while it serves: the state of `named.service`, the addresses it listens on, recursion, the DNS servers handed to UEs and its zones. **Edit the BIND Files** opens the BIND component (`/config/dns`), whose files are rendered from the core plan (hand edits are kept). Once EasyDNS is owned the tab says "EasyDNS is linked: hand over to retire this".
+
+## API
+
+| Operation | Permission |
+| --- | --- |
+| `GET /easydns/network` | easydns.read |
+| `POST /easydns/network/preview` | easydns.manage |
+| `POST /easydns/network/apply` (a job) | easydns.manage |
+| `POST /easydns/lookup` | easydns.read |
+| `GET /link/dns` | config.read |
+
+## Troubleshooting
+
+| Symptom | Cause | Fix |
+| --- | --- | --- |
+| `easydns.not_adopted` on Network or Lookup | The core owns no EasyDNS server | Claim them on the EasyDNS Servers tab |
+| `easydns.busy` on Apply | The setup, a release or another network change is running | Wait for it to finish |
+| Review shows "drops the management address" | The model no longer has the address the core reaches the node at | Keep that address, or change it on EasyDNS's console |
+| Last Change: Failed, reverted | The change cut the core off from EasyDNS before it confirmed | EasyDNS rolled it back by itself; fix the model and apply again |
+| Lookup: REFUSED | The name is outside EasyDNS's zones and recursion is not allowed for that server | Ask the recursive floating address, or check the zone on Records |

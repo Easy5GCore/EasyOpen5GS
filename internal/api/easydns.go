@@ -427,6 +427,7 @@ type EasyDNSReleaseInput struct {
 }
 
 func (s *Server) registerEasyDNS() {
+	s.registerEasyDNSOps()
 	huma.Register(s.api, huma.Operation{OperationID: "inspectEasyDNSCodes", Method: http.MethodPost, Path: "/easydns/codes/inspect", Tags: easydnsTags,
 		Summary: "What EasyDNS owner codes name (parsed only)",
 		Description: "Parses the pasted owner codes (edns-owner1:...) and answers each node's management address, port and certificate fingerprint, " +

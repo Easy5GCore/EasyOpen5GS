@@ -18,7 +18,7 @@ func TestUIExplainsEveryCode(t *testing.T) {
 	}
 	ui := string(ts)
 	files, _ := filepath.Glob("*.go")
-	files = append(files, filepath.Join("..", "api", "easydns.go"))
+	files = append(files, filepath.Join("..", "api", "easydns.go"), filepath.Join("..", "api", "easydns_dns.go"))
 	code := regexp.MustCompile(`"(easydns\.[a-z_]+)"`)
 	audit := regexp.MustCompile(`s\.audit\(ctx, "(easydns\.[a-z_]+)"`)
 	seen := map[string]bool{}

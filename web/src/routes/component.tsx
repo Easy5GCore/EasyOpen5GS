@@ -28,6 +28,7 @@ import { StaleDraftBanner } from '@/components/config/StaleDraft'
 import { MERGED_NOTE } from '@/lib/staledraft'
 import { HistoryDialog, type HistoryTab } from '@/components/config/HistoryDialog'
 import { serviceLabel, serviceTone, useServices } from './services'
+import { BindBanner } from '@/components/dns/BindBanner'
 import { ChronyTimePanel, ChronyViewSwitch, type ChronyView } from '@/components/chrony/TimePanel'
 import { ChronyStatusPanel } from '@/components/chrony/ChronyStatus'
 import { ChronySettingsPanel } from '@/components/chrony/ChronySettings'
@@ -323,6 +324,7 @@ export function ComponentPage() {
       </div>
 
       {c.error && <ErrorBox error={c.error} className="mx-5 mt-3" />}
+      {component === 'dns' && <BindBanner />}
       {component === 'chrony' && <ChronyViewSwitch value={chronyView} onChange={setChronyView} />}
 
       {component === 'chrony' && chronyView === 'time' ? (

@@ -67,6 +67,10 @@ type Record struct {
 	Source    SourceRec `json:"source"`
 	DNS       DNSRec    `json:"dns"`
 	Verify    VerifyRec `json:"verify"`
+	// NetChange is the last network change made after the adoption.
+	NetChange *NetChangeRec `json:"net_change,omitempty"`
+	// Handover is the core's DNS handed over to EasyDNS (§6).
+	Handover HandoverRec `json:"handover"`
 	// JobID is the core job working on it now (or last).
 	JobID uint64 `json:"job_id,omitempty"`
 	// Runner holds the lease of the core node running it.
@@ -206,6 +210,41 @@ type Check struct {
 	Name   string `json:"name" doc:"source, dns_status, pair, lookup <server>"`
 	OK     bool   `json:"ok"`
 	Detail string `json:"detail,omitempty"`
+}
+
+// HandoverRec is the handover of the core's DNS to EasyDNS: the core's
+// BIND retired, its resolver and UEs on ns1/ns2, its DNS /32 taken over
+// by EasyDNS (handover.go).
+type HandoverRec struct {
+	State string    `json:"state,omitempty"`
+	Steps []StepRec `json:"steps,omitempty"`
+	// Servers are the name servers the core's resolver and UEs use.
+	Servers []string `json:"servers,omitempty"`
+	// Address is the core's DNS /32 EasyDNS takes over; Adopted is set
+	// once EasyDNS serves it (on the dummy AdoptInterface).
+	Address        string `json:"address,omitempty"`
+	Adopted        string `json:"adopted,omitempty"`
+	AdoptInterface string `json:"adopt_interface,omitempty"`
+	// PlanBefore is the core plan version in force before the handover
+	// (the rollback restores it); PlanAfter the one it deployed.
+	PlanBefore uint64     `json:"plan_before,omitempty"`
+	PlanAfter  uint64     `json:"plan_after,omitempty"`
+	Checks     []Check    `json:"checks,omitempty"`
+	JobID      uint64     `json:"job_id,omitempty"`
+	By         string     `json:"by,omitempty"`
+	StartedAt  *time.Time `json:"started_at,omitempty"`
+	DoneAt     *time.Time `json:"done_at,omitempty"`
+	LastError  *StepError `json:"last_error,omitempty"`
+	// Rollback is the automatic (or asked) rollback's outcome.
+	Rollback *RollbackRec `json:"rollback,omitempty"`
+}
+
+// RollbackRec is a handover rollback.
+type RollbackRec struct {
+	Reason string     `json:"reason"`
+	Steps  []StepRec  `json:"steps"`
+	OK     bool       `json:"ok"`
+	At     *time.Time `json:"at,omitempty"`
 }
 
 // Lease says which core node runs the record and until when.

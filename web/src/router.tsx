@@ -18,6 +18,7 @@ import { validateSpeedSearch } from "@/lib/speedtests";
 import { validateIPerfSearch } from "@/lib/iperf";
 import { validateHASearch } from "@/lib/hapage";
 import { validateNetworkSearch } from "@/lib/networktabs";
+import { validateDNSSearch } from "@/lib/dnspage";
 import { validateDashboardsSearch, validateLogsSearch, validateSystemSearch } from "@/lib/routesearch";
 import { RestorePage } from "@/components/backup/RestoreProgress";
 
@@ -53,6 +54,7 @@ const DataNetworksPage = page(() => import("@/routes/dnn"), (m) => m.DataNetwork
 const IPerfPage = page(() => import("@/routes/iperf"), (m) => m.IPerfPage);
 const SpeedTestsPage = page(() => import("@/routes/speedtests"), (m) => m.SpeedTestsPage);
 const IMSVoicePage = page(() => import("@/routes/ims"), (m) => m.IMSVoicePage);
+const DNSPage = page(() => import("@/routes/dns"), (m) => m.DNSPage);
 
 // The component workspace pulls in Monaco; load it on demand.
 const ComponentPage = lazy(() =>
@@ -194,6 +196,12 @@ export function makeRouter(qc: QueryClient) {
         path: "/network",
         component: () => <NetworkPage />,
         validateSearch: validateNetworkSearch,
+      }),
+      createRoute({
+        getParentRoute: () => app,
+        path: "/dns",
+        component: () => <DNSPage />,
+        validateSearch: validateDNSSearch,
       }),
       createRoute({
         getParentRoute: () => app,

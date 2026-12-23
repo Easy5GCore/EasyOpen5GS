@@ -1,5 +1,5 @@
 // The EasyDNS servers this core owns (GET /easydns), above the EasyDNS link
-// card on the IMS & voice page: the setup's progress step by step, each
+// card on the DNS page (EasyDNS Servers tab): the setup's progress step by step, each
 // node's role (active green, standby blue) and addresses, the pair, this
 // core as EasyDNS's source, the verification, and Retry, Switchover and
 // Release. Hidden while the core owns no EasyDNS server (Pair with EasyDNS

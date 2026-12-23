@@ -1,4 +1,4 @@
-// The EasyDNS link on the IMS & voice page, beside the EasyIMS link: its
+// The EasyDNS link on the DNS page (EasyDNS Servers tab): its
 // state, pairing, peer, heartbeat, the DNS manifest revision EasyDNS
 // follows (GET /link/dns), the checks, link settings and unlink
 // (GET/DELETE /link?kind=easydns). EasyDNS only reads: there is nothing to

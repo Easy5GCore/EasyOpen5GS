@@ -1920,6 +1920,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/easydns/lookup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Look a name up at an EasyDNS name server
+         * @description The active EasyDNS node runs the query (its lookup tool) at ns1, ns2, the floating authoritative or recursive address, the core's DNS address it took over, or an address given. A server that does not answer is a 200 with error set. Needs easydns.read.
+         */
+        post: operations["lookupEasyDNS"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/easydns/network": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The network of the EasyDNS servers this core owns
+         * @description Every node's identity (role, management, transit, loopback name server, pair link) from its public role endpoint, and the network model from the active node with the owner token: every field as EasyDNS keeps it, a summary (interfaces, OSPF on the transits, announced prefixes, BGP, static routes), the live interfaces, a change waiting for confirmation, EasyDNS's warnings and the last change the core made. A pair has one model: each node renders it with its own transit address and loopback. 404 easydns.not_adopted. Needs easydns.read.
+         */
+        get: operations["getEasyDNSNetwork"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/easydns/network/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Apply a network model on the EasyDNS servers
+         * @description A background job (GET /jobs/{id}) on the active node with the owner token: preview, apply with the warnings acknowledged (EasyDNS reverts it unless confirmed), confirm before EasyDNS's deadline, then on a pair bring the standby up to date (POST /ha/standby/sync). Node b's network is never pushed: a pair keeps one model. 409 easydns.busy while another EasyDNS run works. Needs easydns.manage.
+         */
+        post: operations["applyEasyDNSNetwork"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/easydns/network/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview a network model on the EasyDNS servers
+         * @description EasyDNS's own preview on the active node (POST /network/preview, with ?pair=true on a pair): whether anything changes, its problems and warnings, and the files it rewrites. Nothing changes. The core adds a problem when the model drops the management address it reaches the node at. Needs easydns.manage.
+         */
+        post: operations["previewEasyDNSNetwork"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/easydns/release": {
         parameters: {
             query?: never;
@@ -7866,11 +7946,300 @@ export interface components {
             readonly $schema?: string;
             codes: components["schemas"]["EasyDNSCodes"];
         };
+        EasyDNSLiveAddr: {
+            cidr: string;
+            /** Format: int64 */
+            family: number;
+            scope: string;
+        };
+        EasyDNSLiveLink: {
+            addresses: components["schemas"]["EasyDNSLiveAddr"][];
+            kind: string;
+            name: string;
+            oper_state?: string;
+            up?: boolean;
+        };
+        EasyDNSLookupRR: {
+            class?: string;
+            data: string;
+            name: string;
+            /** Format: int64 */
+            ttl: number;
+            type: string;
+        };
+        EasyDNSLookupRequest: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/EasyDNSLookupRequest.json
+             */
+            readonly $schema?: string;
+            /** @description The server's IP address, with server address */
+            address?: string;
+            /** @description Ask for DNSSEC records (the DO bit) */
+            dnssec?: boolean;
+            /**
+             * @description The name to look up
+             * @example amf.5gc.mnc001.mcc001.3gppnetwork.org
+             */
+            name: string;
+            /** @description Ask without recursion (what the server holds itself) */
+            norec?: boolean;
+            /**
+             * @description Where to ask: ns1 (node a's loopback), ns2 (node b's), auth (the floating authoritative address), recursive (the floating recursive address), dns (the core's DNS address EasyDNS took over), address (the address given); default ns1
+             * @enum {string}
+             */
+            server?: "" | "ns1" | "ns2" | "auth" | "recursive" | "dns" | "address";
+            /** @description Over TCP instead of UDP */
+            tcp?: boolean;
+            /**
+             * @description The record type (A, AAAA, NS, SOA, SRV, NAPTR, CNAME, TXT, PTR, ANY); default A
+             * @example A
+             */
+            type?: string;
+        };
+        EasyDNSLookupResponse: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/EasyDNSLookupResponse.json
+             */
+            readonly $schema?: string;
+            additional: components["schemas"]["EasyDNSLookupRR"][];
+            /** @description Its address */
+            address: string;
+            answer: components["schemas"]["EasyDNSLookupRR"][];
+            authority: components["schemas"]["EasyDNSLookupRR"][];
+            /** @description Why nothing answered (time-out, refused connection) */
+            error?: string;
+            /** @description The header flags: qr (a response), aa (authoritative), rd (recursion asked), ra (recursion available), ad (DNSSEC verified), tc (truncated) */
+            flags: string[];
+            /**
+             * @description The EasyDNS node that sent the query (the active node of a pair)
+             * @enum {string}
+             */
+            node: "a" | "b";
+            /**
+             * Format: int64
+             * @description Round-trip time in milliseconds
+             */
+            rtt_ms: number;
+            /** @description Which server was asked (ns1, ns2, auth, recursive, dns or address) */
+            server: string;
+            /** @description The DNS response code: NOERROR, NXDOMAIN, SERVFAIL, REFUSED...; empty when nothing answered */
+            status: string;
+        };
+        EasyDNSNetAdvert: {
+            description?: string;
+            interface?: string;
+            kind?: string;
+            prefix: string;
+            /** @description ospf, bgp or both */
+            via: string[];
+        };
+        EasyDNSNetChangeRec: {
+            /** Format: date-time */
+            at?: string;
+            by?: string;
+            error?: string;
+            /** Format: int64 */
+            job_id?: number;
+            /** @description The node that applied it (the active node) */
+            node?: string;
+            /**
+             * @description running; unchanged (nothing to apply); applied (confirmed and kept); failed (EasyDNS reverted it or refused it: error says why)
+             * @enum {string}
+             */
+            outcome?: "" | "running" | "unchanged" | "applied" | "failed";
+            /** @description On a pair: the standby's render after the change (done, or why not) */
+            standby?: string;
+            /** @description EasyDNS's network transaction */
+            tx_id?: string;
+        };
+        EasyDNSNetFile: {
+            after?: string;
+            before?: string;
+            path: string;
+            /** @description new, changed, deleted or unchanged */
+            status: string;
+        };
+        EasyDNSNetIface: {
+            /** @description Static addresses with their prefix length */
+            addresses: string[];
+            description?: string;
+            dhcp4: boolean;
+            enabled: boolean;
+            gateway4?: string;
+            /** @description ethernet, dummy, vlan, bond or bridge */
+            kind: string;
+            /** Format: int64 */
+            mtu?: number;
+            name: string;
+        };
+        EasyDNSNetNeighbor: {
+            address: string;
+            bfd: boolean;
+            description?: string;
+            /** Format: int64 */
+            remote_asn: number;
+            shutdown: boolean;
+            update_source?: string;
+        };
+        EasyDNSNetNode: {
+            /** @description Its public role endpoint answered just now */
+            answering: boolean;
+            /** @description Its pair-link (ha0) address; never announced */
+            link?: string;
+            /** @description Its node loopback /32: the name server it answers on */
+            loopback?: string;
+            /** @description Its management address (web UI and API) */
+            management: string;
+            /** @enum {string} */
+            node: "a" | "b";
+            /** @description The name server it serves (ns1 on node a, ns2 on node b) */
+            ns_name?: string;
+            /** @description active, standby, single, promoting, demoting, fault or unknown */
+            role: string;
+            /** @description Its transit address with the prefix length (its OSPF router ID) */
+            transit?: string;
+        };
+        EasyDNSNetPreview: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/EasyDNSNetPreview.json
+             */
+            readonly $schema?: string;
+            /** @description The model differs from what the node runs: an apply changes something */
+            changed: boolean;
+            /** @description The files the change rewrites on the node */
+            files: components["schemas"]["EasyDNSNetFile"][];
+            /**
+             * @description The node that previewed it (the active node of a pair)
+             * @enum {string}
+             */
+            node: "a" | "b";
+            /** @description What EasyDNS refuses (and what the core refuses: a model that moves the address the core reaches the node at) */
+            problems: string[];
+            /** @description EasyDNS takes over files it did not write before (netplan) */
+            takeover: boolean;
+            /** @description What EasyDNS warns about; the apply acknowledges them */
+            warnings: string[];
+        };
         EasyDNSNetRec: {
             auth_interface?: string;
             outcome?: string;
             recursive_interface?: string;
             tx_id?: string;
+        };
+        EasyDNSNetRoute: {
+            description?: string;
+            destination: string;
+            gateway?: string;
+            interface?: string;
+            /** Format: int64 */
+            metric?: number;
+        };
+        EasyDNSNetSummary: {
+            advertise: components["schemas"]["EasyDNSNetAdvert"][];
+            /**
+             * Format: int64
+             * @description The BGP AS number; 0: no BGP
+             */
+            asn?: number;
+            /** @description The routes accepted from the network: all, default-only or none (and the accept/reject lists) */
+            import?: string;
+            interfaces: components["schemas"]["EasyDNSNetIface"][];
+            neighbors: components["schemas"]["EasyDNSNetNeighbor"][];
+            /** @description The OSPF/BGP router ID; on a pair each node uses its own transit address */
+            router_id?: string;
+            routes: components["schemas"]["EasyDNSNetRoute"][];
+            transits: components["schemas"]["EasyDNSNetTransit"][];
+        };
+        EasyDNSNetTransit: {
+            area?: string;
+            /** @description none, md5 or hmac-sha256 */
+            auth?: string;
+            bfd: boolean;
+            /**
+             * Format: int64
+             * @description 0: FRR's default
+             */
+            cost: number;
+            /**
+             * Format: int64
+             * @description Seconds; 0: the default
+             */
+            dead: number;
+            /**
+             * Format: int64
+             * @description Seconds; 0: the default
+             */
+            hello: number;
+            interface: string;
+            mtu_ignore: boolean;
+            /** @description broadcast or point-to-point */
+            network?: string;
+            /** @description OSPF runs on the link */
+            ospf: boolean;
+            /**
+             * Format: int64
+             * @description The DR election priority (0: never DR, as a pair needs)
+             */
+            priority: number;
+        };
+        EasyDNSNetworkInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/EasyDNSNetworkInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description The whole network model as GET /easydns/network gives it (every field: what is left out is removed on EasyDNS) */
+            model: {
+                [key: string]: unknown;
+            };
+        };
+        EasyDNSNetworkTx: {
+            deadline: string;
+            errors?: string[];
+            id: string;
+            reason?: string;
+            status: string;
+        };
+        EasyDNSNetworkView: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/EasyDNSNetworkView.json
+             */
+            readonly $schema?: string;
+            /** @description This core owns EasyDNS servers */
+            adopted: boolean;
+            /** @description Why the model could not be read */
+            error?: string;
+            /**
+             * @description The node that answered (the active node of a pair)
+             * @enum {string}
+             */
+            from?: "" | "a" | "b";
+            /** @description The last network change the core made */
+            last?: components["schemas"]["EasyDNSNetChangeRec"];
+            /** @description The answering node's interfaces as they are now */
+            live: components["schemas"]["EasyDNSLiveLink"][];
+            /** @description The network model exactly as EasyDNS keeps it (every field; POST /easydns/network/preview and /apply take it back) */
+            model?: {
+                [key: string]: unknown;
+            };
+            /** @description Each node's identity: role, management, transit, loopback (its name server) and pair link */
+            nodes: components["schemas"]["EasyDNSNetNode"][];
+            /** @description The EasyDNS servers are a formed pair: one network model, kept on the active node and rendered by each node with its own identity */
+            pair: boolean;
+            /** @description A change on EasyDNS waiting for its confirmation */
+            pending?: components["schemas"]["EasyDNSNetworkTx"];
+            summary: components["schemas"]["EasyDNSNetSummary"];
+            /** @description EasyDNS's own warnings about its network */
+            warnings: string[];
         };
         EasyDNSNodeAddress: {
             link: string;
@@ -19857,6 +20226,134 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EasyDNSInspectBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    lookupEasyDNS: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EasyDNSLookupRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EasyDNSLookupResponse"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getEasyDNSNetwork: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EasyDNSNetworkView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    applyEasyDNSNetwork: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EasyDNSNetworkInputBody"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EasyDNSStartResult"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    previewEasyDNSNetwork: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EasyDNSNetworkInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EasyDNSNetPreview"];
                 };
             };
             /** @description Error */

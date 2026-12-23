@@ -71,7 +71,7 @@ The tabs: **Status**, **EasyIMS checklist** (with the number of items to fix), *
 
 ### Status tab
 
-The **EasyIMS link** card comes first, then the **EasyDNS link** card; see [Pairing with EasyIMS](#pairing-with-easyims) and [Pairing with EasyDNS](#pairing-with-easydns). Below them, "EasyIMS settings are off in the core in force" when the core runs without IMS.
+The **EasyIMS link** card comes first; see [Pairing with EasyIMS](#pairing-with-easyims). One line below it points to the [DNS page](/docs/network/dns), where the EasyDNS link and the EasyDNS servers this core owns are (see [Pairing with EasyDNS](#pairing-with-easydns)). Below them, "EasyIMS settings are off in the core in force" when the core runs without IMS.
 
 **Core status for IMS**, with a badge "N met · N to fix · N outside the core" that opens the checklist:
 
@@ -305,7 +305,7 @@ The link token is revoked (EasyIMS gets `401 link.token_revoked`): at once with 
 
 EasyDNS, the DNS appliance, can serve this core's DNS centrally. It pairs with the same kind of one-time pairing link, on its own link beside EasyIMS's: a core has at most one EasyIMS link and one EasyDNS link at a time (a second of the same kind gets `409 link.already_linked`), and each has its own token, status and unlink.
 
-1. **Make the pairing link.** The **EasyDNS link** card on the **Status** tab (below the EasyIMS link) reads `not linked`; **Pair with EasyDNS** opens the pairing dialog with EasyDNS chosen (the dialog's **Pair with** switch picks EasyIMS or EasyDNS). There is nothing to choose for EasyDNS: it only reads, so its one grant, **Read the DNS manifest** (`dns.read`), is always given and there is no policy. **Valid for** and **Address EasyDNS reaches this core at** work as for EasyIMS.
+1. **Make the pairing link.** The **EasyDNS link** card on the **DNS** page's **EasyDNS Servers** tab reads `not linked`; **Pair with EasyDNS** opens the pairing dialog with EasyDNS chosen (the dialog's **Pair with** switch picks EasyIMS or EasyDNS). There is nothing to choose for EasyDNS: it only reads, so its one grant, **Read the DNS manifest** (`dns.read`), is always given and there is no policy. **Valid for** and **Address EasyDNS reaches this core at** work as for EasyIMS.
 2. **Paste it on EasyDNS** (add this core as a source). EasyDNS checks the pin, pairs, and gets a link token held by a service account named `link:dns-<EasyDNS name>` with the `dns-link` role. The token works only from the address EasyDNS paired from, and only for the heartbeat, status, token rotation, unpairing, this core's manifest and the DNS manifest; every EasyIMS operation answers `403 link.scope_missing`. A pairing link made for EasyIMS doesn't pair EasyDNS, nor the other way round (`401 link.code_invalid`).
 3. **Linked.** The card shows the EasyDNS name and version, the **Last heartbeat**, the **DNS manifest** revision and ETag, the **Grants**, where the token works from, and the link checks (the core is deployed, the DNS manifest, the clocks agree, and EasyDNS's own checks from its heartbeat). **Link settings** changes only where the token works from.
 

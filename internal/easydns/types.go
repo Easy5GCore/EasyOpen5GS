@@ -51,13 +51,18 @@ type NetworkState struct {
 
 // LiveLink is one interface of GET /network's live state.
 type LiveLink struct {
-	Name      string `json:"name"`
-	Kind      string `json:"kind"`
-	Addresses []struct {
-		CIDR   string `json:"cidr"`
-		Family int    `json:"family"`
-		Scope  string `json:"scope"`
-	} `json:"addresses"`
+	Name      string     `json:"name"`
+	Kind      string     `json:"kind"`
+	Addresses []LiveAddr `json:"addresses"`
+	Up        bool       `json:"up,omitempty" required:"false"`
+	OperState string     `json:"oper_state,omitempty" required:"false"`
+}
+
+// LiveAddr is one address of a live interface.
+type LiveAddr struct {
+	CIDR   string `json:"cidr"`
+	Family int    `json:"family"`
+	Scope  string `json:"scope"`
 }
 
 // NetworkPreview is POST /network/preview.

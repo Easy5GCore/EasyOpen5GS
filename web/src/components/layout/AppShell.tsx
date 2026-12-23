@@ -35,6 +35,7 @@ import {
   UserRound,
   Waypoints,
   Bot,
+  Signpost,
 } from "lucide-react";
 import { api, unwrap } from "@/lib/api";
 import { useCan, useLogout, useMe } from "@/lib/auth";
@@ -172,7 +173,7 @@ const navSections: { key: string; title?: string; items: string[] }[] = [
   {
     key: "system",
     title: "System",
-    items: ["/network", "/services", "/jobs", "/system", "/ha"],
+    items: ["/network", "/dns", "/services", "/jobs", "/system", "/ha"],
   },
   {
     key: "admin",
@@ -480,6 +481,12 @@ export function AppShell({ children }: { children: ReactNode }) {
       label: "Network",
       icon: <Network className="size-4" />,
       perm: "network.read",
+    },
+    {
+      to: "/dns",
+      label: "DNS",
+      icon: <Signpost className="size-4" />,
+      perm: "config.read",
     },
     {
       to: "/system",
