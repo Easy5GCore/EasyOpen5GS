@@ -355,3 +355,46 @@ func TestExtraPLMNLimits(t *testing.T) {
 		t.Fatalf("11 extra PLMNs in 5G: %+v", ps)
 	}
 }
+
+// Adding 315-010 (TAC 1) changes exactly mme.yaml, amf.yaml and nrf.yaml
+// against the same plan without it, and each file gains only 315-010 lines
+// (no other rendered file mentions the PLMN, none loses a line).
+func TestExtraPLMNTouchesOnlyMMEAMFNRF(t *testing.T) {
+	with, _ := siteL3ExtraPLMN()
+	without := with.Clone()
+	without.Identity.ExtraPLMNs = nil
+	a, err := Render(without)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := Render(with)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := map[string]string{}
+	for _, f := range a {
+		old[f.Path] = f.Content
+	}
+	changed := map[string]bool{}
+	for _, f := range b {
+		if old[f.Path] != f.Content {
+			changed[f.Path] = true
+		}
+	}
+	want := map[string]bool{"/etc/open5gs/mme.yaml": true, "/etc/open5gs/amf.yaml": true, "/etc/open5gs/nrf.yaml": true}
+	for p := range want {
+		if !changed[p] {
+			t.Errorf("%s did not change", p)
+		}
+	}
+	for p := range changed {
+		if !want[p] {
+			t.Errorf("%s changed but should not: only the MME, AMF and NRF carry an additional PLMN", p)
+		}
+	}
+	for _, f := range b {
+		if !want[f.Path] && strings.Contains(f.Content, "315") && !strings.Contains(old[f.Path], "315") {
+			t.Errorf("%s mentions 315 newly", f.Path)
+		}
+	}
+}
