@@ -26,6 +26,27 @@
 # upgrades from rebooting. The operator restarts services (System > Host).
 set -euo pipefail
 
+# apt_update [apt-get update args]: DPkg::Lock::Timeout covers only the dpkg
+# lock, not the apt lists lock, so another apt (the apt-daily timer) updating
+# at the same moment fails "apt-get update" at once. Wait for it (10 s steps,
+# up to 15 minutes); any other failure fails at once.
+# shellcheck disable=SC2120
+apt_update() {
+	local out rc=0 waited=0 step="${APT_LOCK_WAIT:-10}" pid
+	while :; do
+		rc=0
+		out=$(apt-get -q -o DPkg::Lock::Timeout=900 update "$@" 2>&1) || rc=$?
+		[ -z "$out" ] || printf '%s\n' "$out"
+		[ "$rc" -ne 0 ] || return 0
+		printf '%s' "$out" | grep -Eq 'Could not get lock|Unable to lock' || return "$rc"
+		[ "$waited" -lt 900 ] || return "$rc"
+		pid=$(printf '%s' "$out" | sed -n 's/.*held by process \([0-9][0-9]*\).*/\1/p' | head -n 1)
+		echo "waiting for another apt process (${pid:+pid $pid: $(ps -o args= -p "$pid" 2>/dev/null || true)})" >&2
+		sleep "$step"
+		waited=$((waited + step))
+	done
+}
+
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 LOG=/var/log/easyopen5gs-install.log
 PORT=8443
@@ -224,7 +245,7 @@ HOST_PKGS=(mariadb-server chrony nftables iproute2 ca-certificates curl gnupg tc
 installed() { dpkg-query -W -f='${Status}' "$1" 2>/dev/null | grep -Eq '^(install|hold) ok installed$'; }
 
 step "Installing host services (MariaDB, chrony, nftables)"
-run apt-get -q -o DPkg::Lock::Timeout=900 update
+run apt_update
 # The iperf3 package asks whether to start its own daemon: no. EasyOpen5GS runs
 # its iperf3 servers itself (easyopen5gs-iperf3.service), only on the UE pools'
 # gateway addresses, when the iperf3 server is turned on in the core plan.
@@ -259,7 +280,7 @@ mongo_src='deb [arch=amd64 signed-by=/etc/apt/keyrings/mongodb-server-8.0.gpg] h
 if [ "$(cat "$mongo_list" 2>/dev/null || true)" != "$mongo_src" ]; then
 	printf '%s\n' "$mongo_src" >"$mongo_list"
 fi
-run apt-get -q -o DPkg::Lock::Timeout=900 update
+run apt_update
 run "${APT[@]}" install mongodb-org
 # EasyOpen5GS needs MongoDB from the start (subscribers live there).
 run systemctl enable --now mongod.service

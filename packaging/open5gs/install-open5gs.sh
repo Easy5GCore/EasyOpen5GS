@@ -27,6 +27,27 @@
 # configuration kept, then each NF that was running is restarted once.
 set -euo pipefail
 
+# apt_update [apt-get update args]: DPkg::Lock::Timeout covers only the dpkg
+# lock, not the apt lists lock, so another apt (the apt-daily timer) updating
+# at the same moment fails "apt-get update" at once. Wait for it (10 s steps,
+# up to 15 minutes); any other failure fails at once.
+# shellcheck disable=SC2120
+apt_update() {
+	local out rc=0 waited=0 step="${APT_LOCK_WAIT:-10}" pid
+	while :; do
+		rc=0
+		out=$(apt-get -q -o DPkg::Lock::Timeout=900 update "$@" 2>&1) || rc=$?
+		[ -z "$out" ] || printf '%s\n' "$out"
+		[ "$rc" -ne 0 ] || return 0
+		printf '%s' "$out" | grep -Eq 'Could not get lock|Unable to lock' || return "$rc"
+		[ "$waited" -lt 900 ] || return "$rc"
+		pid=$(printf '%s' "$out" | sed -n 's/.*held by process \([0-9][0-9]*\).*/\1/p' | head -n 1)
+		echo "waiting for another apt process (${pid:+pid $pid: $(ps -o args= -p "$pid" 2>/dev/null || true)})" >&2
+		sleep "$step"
+		waited=$((waited + step))
+	done
+}
+
 here=$(cd "$(dirname "$0")" && pwd)
 # Bump when the build steps change in a way that needs a rebuild.
 BUILD_SCHEMA=1
@@ -148,7 +169,7 @@ build() {
 	before_pkgs=$(dpkg-query -W -f='${db:Status-Abbrev} ${Package}\n' | awk '$1 ~ /^.i/ {print $2}' | LC_ALL=C sort)
 	trap purge_build_deps EXIT
 	"${APT[@]}" install "${BUILD_DEPS[@]}" >>"$LOG" 2>&1 ||
-		{ apt-get -q -o DPkg::Lock::Timeout=900 update >>"$LOG" 2>&1 && "${APT[@]}" install "${BUILD_DEPS[@]}" >>"$LOG" 2>&1; } ||
+		{ apt_update >>"$LOG" 2>&1 && "${APT[@]}" install "${BUILD_DEPS[@]}" >>"$LOG" 2>&1; } ||
 		die "installing the build dependencies failed (see $LOG)"
 
 	# Exactly the pinned commit, checked after the fetch.
