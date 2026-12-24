@@ -1,0 +1,20 @@
+# Managed by EasyOpen5GS.
+[Unit]
+Description=EasyOpen5GS UE NAT (nftables table ip easyopen5gs_nat)
+Wants=network-pre.target
+Before=network-pre.target
+# After nftables.service: its "flush ruleset" would drop this table.
+After=nftables.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /etc/easyopen5gs/ue-nat.nft
+# The file declares, deletes and defines its table in one nftables
+# transaction: a reload replaces the NAT with no gap (a restart deletes the
+# table first).
+ExecReload=/usr/sbin/nft -f /etc/easyopen5gs/ue-nat.nft
+ExecStop=-/usr/sbin/nft delete table ip easyopen5gs_nat
+
+[Install]
+WantedBy=multi-user.target

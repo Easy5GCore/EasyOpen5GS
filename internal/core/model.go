@@ -248,6 +248,22 @@ type Identity struct {
 	AMFSet       int     `json:"amf_set"`
 	AMFPointer   int     `json:"amf_pointer"`
 	Slices       []Slice `json:"slices"`
+	// ExtraPLMNs are the PLMNs this core serves next to the primary one
+	// (MCC/MNC above), on the same network functions, user plane, UE pools
+	// and slices (see plmn.go). Only the primary PLMN carries IMS.
+	ExtraPLMNs []ExtraPLMN `json:"extra_plmns,omitempty" required:"false" nullable:"true" maxItems:"31" doc:"Additional PLMNs served next to the primary one (mcc/mnc), on the same network functions, user plane, UE pools and slices: the MME and AMF announce them to the base stations and accept their SIMs. Only the primary PLMN carries IMS. At most 31 with the 4G core only (the MME's one GUMMEI lists 32 PLMNs), 11 once 5G is on (the AMF's and NRF's 12 PLMNs). Empty: the primary PLMN only"`
+}
+
+// ExtraPLMN is one additional PLMN of the core.
+type ExtraPLMN struct {
+	MCC string `json:"mcc" example:"315" doc:"Mobile Country Code, 3 digits"`
+	MNC string `json:"mnc" example:"010" doc:"Mobile Network Code, 2 or 3 digits (leading zeros count: 01 and 001 differ)"`
+	// TACs empty: the primary PLMN's tracking areas (PLMNs then follow it).
+	TACs []int `json:"tacs" required:"false" nullable:"true" maxItems:"16" example:"[1]" doc:"Tracking area codes the base stations broadcast for this PLMN. Empty: the primary PLMN's"`
+	// IMS must stay false: only the primary PLMN carries IMS here.
+	IMS bool `json:"ims" required:"false" doc:"IMS (VoLTE, VoNR, VoWiFi, SMS over IMS) on this PLMN. Must be false: only the primary PLMN carries IMS"`
+	// DNNs name the site's DNNs offered on this PLMN (no IMS or XCAP one).
+	DNNs []string `json:"dnns" nullable:"true" example:"[\"internet\"]" doc:"The data networks (APNs) of this PLMN, by name: each one of the site's DNNs, not the IMS or XCAP one. The subscriber's own profile still decides which of them a SIM may use"`
 }
 
 // Slice is one S-NSSAI.
@@ -477,6 +493,14 @@ func (s Site) Clone() Site {
 	c := s
 	c.Identity.TACs = append([]int(nil), s.Identity.TACs...)
 	c.Identity.Slices = append([]Slice(nil), s.Identity.Slices...)
+	if s.Identity.ExtraPLMNs != nil {
+		c.Identity.ExtraPLMNs = make([]ExtraPLMN, len(s.Identity.ExtraPLMNs))
+		for i, x := range s.Identity.ExtraPLMNs {
+			x.TACs = slices.Clone(x.TACs)
+			x.DNNs = slices.Clone(x.DNNs)
+			c.Identity.ExtraPLMNs[i] = x
+		}
+	}
 	if s.Network.L2 != nil {
 		l2 := *s.Network.L2
 		for _, b := range []**Binding{&l2.S1MME, &l2.S1U, &l2.N2, &l2.N3, &l2.IMSFacing} {
