@@ -497,6 +497,11 @@ export const HA_FIELD_HELP: Record<string, string> = {
   "routing_bfd.effective": "Whether BFD runs on this node now: the routing setting and transit BFD both on.",
   "peer_reported.upstream_rid": "The peer's upstream router, from its heartbeats; it must equal this node's.",
   "peer_reported.transit_bfd": "The peer's transit BFD switch, from its heartbeats.",
+  // The ePDG switchover key (Settings tab).
+  "epdg_key.state": "Whether this core holds the ePDG pair's switchover key. With it the core switches the ePDG pair from any product's HA diagram; without it the ePDG pair can be read but not switched from here.",
+  "epdg_key.key_id": "A short fingerprint of the key (16 hex characters), never the key. The ePDG's role shows the same ID when the key is the pair's, so the two can be compared.",
+  "epdg_key.match": "Whether the key this core holds is the one the ePDG pair uses, from the ePDG pair's switch status in the cluster view. A mismatch means the ePDG refuses the core's signed switchover.",
+  "epdg_key.input": "The 64 hex characters that easycore-ha switchover-key prints on an ePDG node. Kept in the core's secret store and never shown again; only its key ID is.",
   // Heartbeats and the pair link.
   "heartbeat.link": "Heartbeat path 1: inside the encrypted pair link (UDP port shown), over the transit network.",
   "heartbeat.management": "Heartbeat path 2: between the management addresses, so a transit fault alone never looks like a dead peer.",
@@ -1343,4 +1348,67 @@ export function alignRows<V>(a: [string, V, string?][], b: [string, V, string?][
   const find = (rs: [string, V, string?][], k: string) => rs.find((row) => row[0] === k);
   const fill = (rs: [string, V, string?][]): [string, V, string?][] => labels.map((k) => find(rs, k) ?? [k, missing, (find(a, k) ?? find(b, k))?.[2]]);
   return [fill(a), fill(b)];
+}
+
+/* ------------------------------------------------------------ ePDG switchover key */
+
+/** EPDG_KEY_COMMAND is what the operator runs as root on an ePDG node to read the key. */
+export const EPDG_KEY_COMMAND = "easycore-ha switchover-key";
+
+/** The field keys the ePDG key card shows: the coverage test checks each is explained. */
+export const EPDG_KEY_FIELDS = ["epdg_key.state", "epdg_key.key_id", "epdg_key.match", "epdg_key.input"];
+
+/** normEpdgKey trims the pasted key and drops a "Switchover Key:" prefix, spaces and case. */
+export function normEpdgKey(v: string): string {
+  return v.replace(/^\s*switchover key:?/i, "").replace(/\s+/g, "").toLowerCase();
+}
+
+/** epdgKeyValid: exactly 64 hex characters (after normEpdgKey). */
+export function epdgKeyValid(v: string): boolean {
+  return /^[0-9a-f]{64}$/.test(normEpdgKey(v));
+}
+
+/** epdgKeyError is the field's message ("" when empty or valid). */
+export function epdgKeyError(v: string): string {
+  const k = normEpdgKey(v);
+  if (!k) return "";
+  if (!/^[0-9a-f]*$/.test(k)) return "Hex characters only (0-9, a-f).";
+  return k.length === 64 ? "" : `64 hex characters; ${k.length} so far.`;
+}
+
+export interface EpdgKeyState {
+  set: boolean;
+  /** "Set (Key ID: 1ba3…)" or "Not Set". */
+  text: string;
+  tone: Tone;
+  /** "match": the ePDG pair's switch status does not complain; "mismatch" / "unset" from its reason; "unknown" when it cannot be told. */
+  match: "match" | "mismatch" | "unset" | "unknown";
+  matchText: string;
+}
+
+/**
+ * epdgKeyState reads GET /ha/cluster/epdg's switchover_key and the ePDG
+ * pair's switch status (its reason says "ePDG Switchover Key Not Set" or
+ * "... Does Not Match"). The key itself never reaches the page; only its ID.
+ */
+export function epdgKeyState(key: { set: boolean; key_id?: string } | undefined | null, sw?: { available: boolean; reason: string } | null): EpdgKeyState {
+  const set = !!key?.set;
+  const text = set ? `Set (Key ID: ${key?.key_id ? key.key_id.slice(0, 4) + "…" : "Not Reported"})` : "Not Set";
+  const reason = sw?.reason ?? "";
+  let match: EpdgKeyState["match"] = "unknown";
+  let matchText = "Not Known";
+  if (!set) {
+    match = "unset";
+    matchText = "Not Set";
+  } else if (/does not match/i.test(reason)) {
+    match = "mismatch";
+    matchText = "Does Not Match The ePDG";
+  } else if (/key not set/i.test(reason)) {
+    match = "unset";
+    matchText = "The ePDG Pair Has No Key Yet";
+  } else if (sw && sw.available) {
+    match = "match";
+    matchText = "Matches The ePDG";
+  }
+  return { set, text, tone: !set ? "warn" : match === "mismatch" ? "err" : match === "match" ? "ok" : "neutral", match, matchText };
 }

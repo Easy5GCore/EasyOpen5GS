@@ -6,6 +6,12 @@ import assert from "node:assert/strict";
 import type { HAStatusLike } from "./ha.ts";
 import {
   alignRows,
+  EPDG_KEY_FIELDS,
+  EPDG_KEY_COMMAND,
+  epdgKeyError,
+  epdgKeyState,
+  epdgKeyValid,
+  normEpdgKey,
   ALERT_HELP,
   IMS_SILENT_S,
   areaText,
@@ -748,4 +754,43 @@ test("alignRows: both panels get the same rows in the same order", () => {
   assert.deepEqual(a[2], ["Management", "-", "m"]);
   assert.deepEqual(b[3], ["Watchdog", "-", "w"]);
   assert.equal(b[0][1], "1");
+});
+
+test("ePDG switchover key: exactly 64 hex characters, pasted output tolerated", () => {
+  const k = "ab".repeat(32);
+  assert.ok(epdgKeyValid(k));
+  assert.ok(epdgKeyValid(k.toUpperCase()));
+  assert.ok(epdgKeyValid(`Switchover Key: ${k}\n`));
+  assert.ok(!epdgKeyValid(k.slice(1)));
+  assert.ok(!epdgKeyValid(k + "a"));
+  assert.ok(!epdgKeyValid("zz".repeat(32)));
+  assert.ok(!epdgKeyValid(""));
+  assert.equal(normEpdgKey(` ${k.toUpperCase()} `), k);
+  assert.equal(epdgKeyError(""), "");
+  assert.equal(epdgKeyError(k), "");
+  assert.match(epdgKeyError("abc"), /3 so far/);
+  assert.match(epdgKeyError("xyz"), /Hex/);
+  assert.equal(EPDG_KEY_COMMAND, "easycore-ha switchover-key");
+});
+
+test("ePDG switchover key state: not set, set, match, mismatch", () => {
+  assert.deepEqual([epdgKeyState({ set: false }).text, epdgKeyState({ set: false }).tone], ["Not Set", "warn"]);
+  assert.equal(epdgKeyState(undefined).text, "Not Set");
+  const set = { set: true, key_id: "1ba3c0de11223344" };
+  assert.equal(epdgKeyState(set).text, "Set (Key ID: 1ba3…)");
+  assert.equal(epdgKeyState(set).match, "unknown");
+  const ok = epdgKeyState(set, { available: true, reason: "" });
+  assert.deepEqual([ok.match, ok.tone], ["match", "ok"]);
+  const bad = epdgKeyState(set, { available: false, reason: "ePDG Switchover Key Does Not Match" });
+  assert.deepEqual([bad.match, bad.tone, bad.matchText], ["mismatch", "err", "Does Not Match The ePDG"]);
+  assert.equal(epdgKeyState(set, { available: false, reason: "Single Node: Nothing To Switch" }).match, "unknown");
+  assert.equal(epdgKeyState({ set: false }, { available: false, reason: "ePDG Switchover Key Not Set" }).match, "unset");
+});
+
+test("ePDG switchover key: every field is explained and no state text can carry the key", () => {
+  for (const k of EPDG_KEY_FIELDS) assert.ok(fieldHelp(k).length >= 20, `${k} is not explained`);
+  const key = "cd".repeat(32);
+  const st = epdgKeyState({ set: true, key_id: "1ba3c0de11223344" }, { available: true, reason: "" });
+  assert.ok(!JSON.stringify(st).includes(key));
+  assert.ok(!JSON.stringify(st).includes("1ba3c0de11223344"), "only the short ID prefix is shown");
 });
