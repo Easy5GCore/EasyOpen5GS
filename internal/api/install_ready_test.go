@@ -78,8 +78,17 @@ func TestInstallKeepsTheOperatorsMaintenance(t *testing.T) {
 	}
 	// Maintenance goes on, and is lifted at the end (HA_MAINT=1), only when
 	// the pair was not in maintenance already.
-	if !regexp.MustCompile(`(?m)^\tif ha_in_maintenance; then\n\t\tstep .*\n\telse\n\t\tstep .*\n\t\tha_maintenance true .*\n\t\tHA_MAINT=1\n\tfi\n`).Match(b) {
-		t.Error("install.sh: maintenance is not set (and lifted) only when the pair was out of it")
+	// A marker file (written when the installer sets the mode, removed when it
+	// lifts it) lets a rerun after an unfinished upgrade lift its own mode;
+	// without a marker the operator's mode stays on.
+	for _, re := range []string{
+		`(?m)^\tif ha_in_maintenance; then\n\t\tif \[ -f "\$HA_MARK" \]; then\n\t\t\tstep .*\n\t\t\tHA_MAINT=1\n\t\telse\n\t\t\tstep .*\n\t\tfi\n\telse\n`,
+		`(?m)^\t\trm -f "\$HA_MARK"\n\t\tstep .*\n\t\tha_maintenance true .*\n\t\tHA_MAINT=1\n\t\tmkdir -p .*\n\t\techo .*>"\$HA_MARK"\n\tfi\nfi\n`,
+		`HA_MAINT=0; rm -f "\$HA_MARK"`,
+	} {
+		if !regexp.MustCompile(re).Match(b) {
+			t.Errorf("install.sh: maintenance/marker logic does not match %s", re)
+		}
 	}
 }
 
