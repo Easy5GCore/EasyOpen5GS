@@ -436,6 +436,9 @@ export function eventTone(e: EventLike): Tone {
 /** ACTION_TEXT words the audit log's HA actions. */
 export const ACTION_TEXT: Record<string, string> = {
   "ha.switchover": "Switchover",
+  "ha.cluster_switchover": "Cluster switchover (a node of a pair made active)",
+  "ha.cluster.epdg": "ePDG nodes for the cluster view set",
+  "ha.cluster.epdg_key": "ePDG switchover key set or removed",
   "ha.maintenance": "Maintenance mode",
   "ha.reseed": "Re-seed of the standby",
   "ha.force_release": "Forced release",

@@ -132,11 +132,13 @@ func (s *Server) peerCluster(ctx context.Context) (*cluster.Model, error) {
 // standbyClusterModel is the standby's GET /ha/cluster: the active node's
 // model, or, when it cannot be read, the core pair from this node's HA
 // controller and every other pair unknown with the reason.
+// The standby serves no signed-in API: no pair can be switched from it.
 func (s *Server) standbyClusterModel(ctx context.Context) *cluster.Model {
 	m, err := s.peerCluster(ctx)
 	if err != nil {
-		return s.localOnlyCluster(ctx, "the active core node's cluster view could not be read: "+err.Error())
+		m = s.localOnlyCluster(ctx, "the active core node's cluster view could not be read: "+err.Error())
 	}
+	noSwitchHere(m, cluster.SwitchStandby)
 	return m
 }
 

@@ -2753,6 +2753,43 @@
         ],
         "type": "object"
       },
+      "ClusterEPDGView": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/ClusterEPDGView.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "nodes": {
+            "description": "The ePDG nodes' management addresses (address, or address:port when the role listens elsewhere than TCP 7846): the core reads each node's public role at http://\u003caddress\u003e:7846/ha/role. Empty: the ePDG pair is not read (shown unknown when the core has an ePDG address, absent otherwise)",
+            "examples": [
+              [
+                "198.51.100.60",
+                "198.51.100.61"
+              ]
+            ],
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 2,
+            "type": "array"
+          },
+          "switchover_key": {
+            "$ref": "#/components/schemas/EPDGKeyInfo",
+            "description": "The ePDG switchover key (never the key itself)"
+          }
+        },
+        "required": [
+          "switchover_key",
+          "nodes"
+        ],
+        "type": "object"
+      },
       "ClusterHealth": {
         "additionalProperties": false,
         "properties": {
@@ -2987,6 +3024,10 @@
               "absent"
             ],
             "type": "string"
+          },
+          "switch": {
+            "$ref": "#/components/schemas/ClusterSwitch",
+            "description": "Whether the host serving this model can switch the pair over now (POST /ha/cluster/switchover with this pair's kind); each product sets it for its own path"
           }
         },
         "required": [
@@ -2997,7 +3038,66 @@
           "degraded",
           "floating",
           "nodes",
-          "source"
+          "source",
+          "switch"
+        ],
+        "type": "object"
+      },
+      "ClusterSwitch": {
+        "additionalProperties": false,
+        "properties": {
+          "available": {
+            "description": "True when this host has a working path to switch the pair over; the pair's active node still checks the target (standby, heard, eligible, caught up) when asked",
+            "type": "boolean"
+          },
+          "reason": {
+            "description": "Why not, in Title Case words; empty when available",
+            "examples": [
+              "Single Node: Nothing To Switch"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "available",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "ClusterSwitchoverInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/ClusterSwitchoverInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "node": {
+            "description": "The node to make active: it must be the pair's standby, heard, eligible and caught up",
+            "enum": [
+              "a",
+              "b"
+            ],
+            "type": "string"
+          },
+          "pair": {
+            "description": "The pair to switch over: core, ims (EasyIMS), epdg or dns (EasyDNS)",
+            "enum": [
+              "core",
+              "ims",
+              "epdg",
+              "dns"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "pair",
+          "node"
         ],
         "type": "object"
       },
@@ -7044,6 +7144,49 @@
         "required": [
           "name",
           "param"
+        ],
+        "type": "object"
+      },
+      "EPDGKeyInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "key_id": {
+            "description": "The key's ID: the ePDG's GET /ha/role shows the same switchover.key_id when the key is the pair's",
+            "examples": [
+              "3f9a0c51d2e4b876"
+            ],
+            "type": "string"
+          },
+          "set": {
+            "description": "The core holds the ePDG pair's switchover key (it can switch the ePDG pair)",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "set"
+        ],
+        "type": "object"
+      },
+      "EPDGSwitchoverKeyInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/EPDGSwitchoverKeyInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "key": {
+            "description": "The ePDG pair's switchover key, 64 hex characters, as easycore-ha switchover-key prints it on an ePDG node (never the pair key)",
+            "pattern": "^[0-9a-fA-F]{64}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key"
         ],
         "type": "object"
       },
@@ -13297,6 +13440,52 @@
         ],
         "type": "object"
       },
+      "IMSSwitchCommand": {
+        "additionalProperties": false,
+        "properties": {
+          "expires_in_s": {
+            "description": "Seconds left to run it; a command taken later is dropped",
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "description": "The command's ID (hex): EasyIMS posts its result with it and runs it once",
+            "type": "string"
+          },
+          "node": {
+            "description": "The EasyIMS node to make active",
+            "enum": [
+              "a",
+              "b"
+            ],
+            "type": "string"
+          },
+          "origin": {
+            "description": "The product and host the request started on",
+            "type": "string"
+          },
+          "pair": {
+            "description": "Always ims",
+            "enum": [
+              "ims"
+            ],
+            "type": "string"
+          },
+          "user": {
+            "description": "Who asked",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "pair",
+          "node",
+          "user",
+          "origin",
+          "expires_in_s"
+        ],
+        "type": "object"
+      },
       "IPInfoBody": {
         "additionalProperties": false,
         "properties": {
@@ -15779,6 +15968,68 @@
           "result",
           "side",
           "detail"
+        ],
+        "type": "object"
+      },
+      "LinkClusterSwitchoverInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/LinkClusterSwitchoverInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "host": {
+            "description": "The peer node's host name, for the audit log",
+            "maxLength": 128,
+            "type": "string"
+          },
+          "issued_at": {
+            "description": "When the peer sent it: refused when more than 2 minutes from the core's clock",
+            "format": "date-time",
+            "type": "string"
+          },
+          "node": {
+            "description": "The node to make active",
+            "enum": [
+              "a",
+              "b"
+            ],
+            "type": "string"
+          },
+          "nonce": {
+            "description": "16 to 32 random bytes, hex: a request is taken once",
+            "pattern": "^[0-9a-f]{32,64}$",
+            "type": "string"
+          },
+          "pair": {
+            "description": "The pair to switch over",
+            "enum": [
+              "core",
+              "ims",
+              "epdg",
+              "dns"
+            ],
+            "type": "string"
+          },
+          "user": {
+            "description": "The user signed in on the peer who asked (the peer checked their ha.write)",
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "pair",
+          "node",
+          "user",
+          "host",
+          "nonce",
+          "issued_at"
         ],
         "type": "object"
       },
@@ -19575,6 +19826,25 @@
         ],
         "type": "object"
       },
+      "LinkPairStateAnswer": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/LinkPairStateAnswer.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "switchover": {
+            "$ref": "#/components/schemas/IMSSwitchCommand",
+            "description": "A switchover of the EasyIMS pair the core holds for this node (EasyIMS that sent X-EasyCore-Features: switchover only)"
+          }
+        },
+        "type": "object"
+      },
       "LinkPeer": {
         "additionalProperties": false,
         "properties": {
@@ -20455,6 +20725,52 @@
           "items",
           "next_cursor",
           "total"
+        ],
+        "type": "object"
+      },
+      "LinkSwitchoverResultInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/LinkSwitchoverResultInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "accepted": {
+            "description": "The switchover started",
+            "type": "boolean"
+          },
+          "code": {
+            "description": "started; already_active (the target was active); not_active (this EasyIMS node is not active); refused (the target cannot take over: the reason says why); error (the controller did not answer)",
+            "enum": [
+              "started",
+              "already_active",
+              "not_active",
+              "refused",
+              "error"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "description": "The command's ID",
+            "pattern": "^[0-9a-f]{32}$",
+            "type": "string"
+          },
+          "reason": {
+            "description": "Why, in words",
+            "maxLength": 512,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "accepted",
+          "code",
+          "reason"
         ],
         "type": "object"
       },
@@ -36304,7 +36620,7 @@
     },
     "/ha/cluster": {
       "get": {
-        "description": "Every pair of the stack in one shape (schema easycore.cluster/v1), always in the order core, ims, epdg, dns: per node its addresses (management, transit, loopback, pair link), role and whether it answers; per pair the active node, the floating addresses, health and state (ok, degraded, down, unknown, absent). The core reads itself from its HA controller, EasyIMS from its link, EasyDNS from the EasyDNS API and the ePDG from its nodes' public role (PUT /ha/cluster/epdg). EasyIMS and EasyDNS get the same model in their link manifests. Needs ha.read. The standby serves it without a sign-in (like its /ha/status): the active node's model from its signed GET /ha/cluster-report, or, when that cannot be read, the core pair from its own HA controller and every other pair unknown.",
+        "description": "Every pair of the stack in one shape (schema easycore.cluster/v1), always in the order core, ims, epdg, dns: per node its addresses (management, transit, loopback, pair link), role and whether it answers; per pair the active node, the floating addresses, health and state (ok, degraded, down, unknown, absent). The core reads itself from its HA controller, EasyIMS from its link, EasyDNS from the EasyDNS API and the ePDG from its nodes' public role (PUT /ha/cluster/epdg). Per pair, switch says whether this core can switch it over now (POST /ha/cluster/switchover) and, when not, why. EasyIMS and EasyDNS get the same model in their link manifests (each sets switch for its own path). Needs ha.read. The standby serves it without a sign-in (like its /ha/status): the active node's model from its signed GET /ha/cluster-report, or, when that cannot be read, the core pair from its own HA controller and every other pair unknown.",
         "operationId": "getHACluster",
         "responses": {
           "200": {
@@ -36370,14 +36686,14 @@
     },
     "/ha/cluster/epdg": {
       "get": {
-        "description": "The ePDG nodes' management addresses the cluster view polls (GET http://\u003caddress\u003e:7846/ha/role, 2 s timeout). Needs ha.read.",
+        "description": "The ePDG nodes' management addresses the cluster view polls (GET http://\u003caddress\u003e:7846/ha/role, 2 s timeout), and whether the core holds the ePDG pair's switchover key (its key ID, never the key; PUT /ha/cluster/epdg/switchover-key). Needs ha.read.",
         "operationId": "getHAClusterEPDG",
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ClusterEPDGSettings"
+                  "$ref": "#/components/schemas/ClusterEPDGView"
                 }
               }
             },
@@ -36401,7 +36717,7 @@
         "x-permission": "ha.read"
       },
       "put": {
-        "description": "One or two addresses (address, or address:port); empty turns the poll off. Nothing is sent to the ePDG: its role is public and read-only. Needs ha.write.",
+        "description": "One or two addresses (address, or address:port); empty turns the poll off. Nothing is sent to the ePDG: its role is public and read-only (a switchover is the one signed call, under the switchover key). Needs ha.write.",
         "operationId": "putHAClusterEPDG",
         "requestBody": {
           "content": {
@@ -36436,6 +36752,123 @@
           }
         },
         "summary": "Set the ePDG nodes' management addresses for the cluster view",
+        "tags": [
+          "high-availability"
+        ],
+        "x-permission": "ha.write"
+      }
+    },
+    "/ha/cluster/epdg/switchover-key": {
+      "delete": {
+        "description": "The core no longer signs ePDG switchovers (the ePDG pair is then switched on its nodes only). Audited as ha.cluster.epdg_key. Needs ha.write.",
+        "operationId": "deleteHAEPDGSwitchoverKey",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClusterEPDGView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Forget the ePDG pair's switchover key",
+        "tags": [
+          "high-availability"
+        ],
+        "x-permission": "ha.write"
+      },
+      "put": {
+        "description": "The key the core signs the ePDG's POST /ha/switchover with, so the ePDG pair can be switched from any product's HA diagram. Run `easycore-ha switchover-key` as root on either ePDG node (both derive the same key from their pair key) and paste the 64 hex characters. It is kept in the core's secret store and never shown again: GET /ha/cluster/epdg shows its key ID, which the ePDG's role shows too when it is the pair's key. Audited as ha.cluster.epdg_key. Needs ha.write.",
+        "operationId": "setHAEPDGSwitchoverKey",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EPDGSwitchoverKeyInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClusterEPDGView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Give the core the ePDG pair's switchover key",
+        "tags": [
+          "high-availability"
+        ],
+        "x-permission": "ha.write"
+      }
+    },
+    "/ha/cluster/switchover": {
+      "post": {
+        "description": "Switches the named pair (core, ims, epdg or dns) over so that the named node becomes active: the pair's active node checks that the node is its standby, heard, eligible and caught up, and releases; the standby promotes. The core reaches each pair itself: its own HA controller, the EasyDNS pair it owns (owner token), the linked EasyIMS pair (its active node takes the switchover with its next pair-state post) and the ePDG pair (a signed call under the switchover key, PUT /ha/cluster/epdg/switchover-key). GET /ha/cluster says per pair whether this core can (switch.available). The node already active answers 200 with accepted false and the reason \"already active\"; any other refusal is a problem with the code ha.cluster_switchover that says why. Audited as ha.cluster_switchover. Needs ha.write (admin role only).",
+        "operationId": "switchoverHACluster",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClusterSwitchoverInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HASwitchoverResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Make a node of any pair of the cluster active",
         "tags": [
           "high-availability"
         ],
@@ -39581,6 +40014,49 @@
         "x-permission-conditional": "config.read link.peer"
       }
     },
+    "/link/cluster-switchover": {
+      "post": {
+        "description": "Link token (EasyIMS or EasyDNS). The peer's user asked to make a node of a pair active on the peer's HA diagram and the peer checked their ha.write; the core runs it as POST /ha/cluster/switchover does and answers the same way. Each request is taken once: its nonce is kept 10 minutes and issued_at must be within 2 minutes of the core's clock. Audited as ha.cluster_switchover with the peer's user and host.",
+        "operationId": "postLinkClusterSwitchover",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkClusterSwitchoverInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HASwitchoverResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "A linked EasyIMS or EasyDNS passes on a cluster switchover",
+        "tags": [
+          "link"
+        ],
+        "x-permission": "link.peer"
+      }
+    },
     "/link/core/restart-mobility": {
       "post": {
         "description": "Link token with core.restart_mobility; acknowledge_impact=disruptive is required (409 link.impact_not_acknowledged): every attached phone is detached for seconds and re-attaches, calls in progress drop. 202 with the job (core.restart_mobility, the core UI's job). 200 job_id null when nothing waits and force is false. A call within 60 s of a running restart returns it (coalesced). 429 link.restart_throttled within 5 minutes of the last one (Retry-After). 409 link.busy during a deployment.",
@@ -40354,8 +40830,19 @@
     },
     "/link/pair-state": {
       "post": {
-        "description": "Link token. The active EasyIMS node's HA pair as the heartbeat's status.pair carries it, posted every few seconds so the HA page draws the EasyIMS pair's links live. Kept in memory only (30 s), shown as GET /ha/ims link.pair when newer than the heartbeat's.",
+        "description": "Link token. The active EasyIMS node's HA pair as the heartbeat's status.pair carries it, posted every few seconds so the HA page draws the EasyIMS pair's links live. Kept in memory only (30 s), shown as GET /ha/ims link.pair when newer than the heartbeat's. A node that sends X-EasyCore-Features: switchover gets the switchover of its pair the core holds for it, once (POST /ha/cluster/switchover with pair ims, from any product's HA diagram): it runs it with the same checks as its own and posts the result to POST /link/switchover-result.",
         "operationId": "postLinkPairState",
+        "parameters": [
+          {
+            "description": "What the posting EasyIMS node does with the answer, comma-separated: switchover (it takes the core's switchover of its pair). Older nodes send none",
+            "in": "header",
+            "name": "X-EasyCore-Features",
+            "schema": {
+              "description": "What the posting EasyIMS node does with the answer, comma-separated: switchover (it takes the core's switchover of its pair). Older nodes send none",
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -40367,8 +40854,15 @@
           "required": true
         },
         "responses": {
-          "204": {
-            "description": "No Content"
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkPairStateAnswer"
+                }
+              }
+            },
+            "description": "OK"
           },
           "default": {
             "content": {
@@ -40761,6 +41255,42 @@
           "link"
         ],
         "x-permission": "link.peer subscribers.keys"
+      }
+    },
+    "/link/switchover-result": {
+      "post": {
+        "description": "EasyIMS link token. The active EasyIMS node ran the switchover it took from the answer to its POST /link/pair-state (or refused it) and posts the result with the command's ID. 404 for an unknown or finished command.",
+        "operationId": "postLinkSwitchoverResult",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkSwitchoverResultInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "EasyIMS's answer to a switchover the core handed it",
+        "tags": [
+          "link"
+        ],
+        "x-permission": "link.peer"
       }
     },
     "/link/token/rotate": {

@@ -114,6 +114,13 @@ type Server struct {
 	leaveRuns sync.WaitGroup
 	// clusterBGP keeps this node's BGP neighbors a few seconds for the cluster view.
 	clusterBGP localBGP
+	// imsSwitch holds the switchover waiting for the EasyIMS pair's active
+	// node, linkNonces the nonces of the peers' switchover requests
+	// (ha_cluster_switchover.go).
+	imsSwitch  imsMailbox
+	linkNonces nonceSet
+	// secrets overrides Deps.Secrets for the ePDG switchover key (tests).
+	secrets secretKV
 }
 
 func init() {
@@ -351,6 +358,7 @@ func (s *Server) handler() http.Handler {
 		s.registerLinkPair()
 		s.registerEasyDNS()
 		s.registerCluster()
+		s.registerClusterSwitchover()
 	})
 
 	// Grafana: the EasyOpen5GS session, no CSRF token (Grafana's frontend

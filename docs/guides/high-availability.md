@@ -19,6 +19,48 @@ from the same OSPF view. The ePDG pair is run by `easycore-ha` from
 for their own pairs: the ePDG and its AAA run only on the active node, on floating addresses. A single host
 of any of the three still works.
 
+### Switching any pair from any product
+
+Every product's HA page draws the same cluster diagram, and each node card of a pair offers **Make Active**: from
+EasyOpen5GS, EasyIMS or EasyDNS, any pair can be switched so that the chosen node becomes active
+(`POST /api/v1/ha/cluster/switchover` with `{"pair": "core"|"ims"|"epdg"|"dns", "node": "a"|"b"}`, `ha.write`).
+The request names the node to make active, never "the other one": the pair's active node checks that it is its
+standby, heard, eligible and caught up, and refuses with the reason otherwise. The node already active answers 200
+with `accepted: false` and `already active`; every refusal is a problem with the code `ha.cluster_switchover`.
+`GET /api/v1/ha/cluster` says per pair whether this host can switch it now (`switch.available`, and
+`switch.reason` when not, for example `Single Node: Nothing To Switch` or `ePDG Switchover Key Not Set`).
+
+The core owns the cluster, so every path goes through it:
+
+| Pair | How the core switches it | Credential |
+|---|---|---|
+| core | its own HA controller (the control socket) | none: local |
+| dns | EasyDNS's `POST /ha/cluster/switchover` on the active EasyDNS node | the owner token the core got when it adopted EasyDNS (pinned TLS) |
+| ims | the active EasyIMS node posts its pair state every 3 s over the link (`POST /link/pair-state`, link token, pinned TLS); the answer carries the switchover, once; EasyIMS runs it with its own checks and posts the result (`POST /link/switchover-result`). The core waits up to 15 s. | the existing link: nothing new |
+| epdg | a signed `POST /ha/switchover` on the ePDG's public role port (TCP 7846), HMAC-SHA256 with a time (60 s window) and a nonce; the answer is signed back | the ePDG pair's switchover key, which both ePDG nodes derive from their pair key; give it to the core once (below) |
+
+EasyIMS switches its own pair itself and sends every other pair to the core; EasyDNS sends every pair to the core
+(the core owns its pair). Both use their link to the core (`POST /link/cluster-switchover`, link token, pinned TLS,
+a nonce and a time within 2 minutes), after checking their user's `ha.write`. A standby node of any product serves
+no signed-in API: its diagram shows every pair as `Standby Node: Use The Active Node`. Every hop writes its audit
+log: `ha.cluster_switchover` (pair, node, the user, the product and host it started on, the hop, the result) on the
+core, EasyIMS and EasyDNS; a `remote-switchover` line in the ePDG controller's audit file.
+
+The ePDG switchover key, once per ePDG pair (as root on either ePDG node):
+
+```
+easycore-ha switchover-key
+# Switchover Key: <64 hex characters>
+# Key ID: <16 hex characters>
+curl -X PUT https://<core>/api/v1/ha/cluster/epdg/switchover-key -H 'Content-Type: application/json' \
+     -d '{"key": "<64 hex characters>"}'    # signed in as an admin
+```
+
+The core keeps it in its secret store (replicated to its standby) and shows only its key ID
+(`GET /api/v1/ha/cluster/epdg`); the ePDG's role shows the same `switchover.key_id` when the key is the pair's.
+`DELETE /api/v1/ha/cluster/epdg/switchover-key` forgets it. The key opens the switchover and nothing else; the
+pair key cannot be recovered from it, and a new pair key makes a new switchover key.
+
 ## Concepts
 
 | Term | Meaning |

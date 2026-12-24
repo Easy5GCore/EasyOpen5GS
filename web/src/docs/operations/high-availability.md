@@ -67,6 +67,12 @@ right) lists the audit log's HA actions.
 | Pairing | On a single node: **Make a pair** (this node becomes node a) or **Join a pair as standby** (a fresh node becomes node b). On the active node: replace the failed peer. |
 | History | Role changes with their reasons and alerts raised and cleared (the controller's journal), and the HA actions of the audit log; filter by kind, text and period. |
 
+The cluster diagram's node cards offer **Make Active** for every pair of the stack (core, EasyIMS, ePDG,
+EasyDNS): the core switches its own pair, the EasyDNS pair it owns, the linked EasyIMS pair (through the link) and
+the ePDG pair (a signed call under the ePDG's switchover key: run `easycore-ha switchover-key` as root on an ePDG
+node and give the key to the core once with `PUT /api/v1/ha/cluster/epdg/switchover-key`). The chosen node must be
+its pair's standby, heard, eligible and caught up; when a pair cannot be switched from here the card says why.
+
 `ha.read` (viewer and up) shows the page; every action needs `ha.write` (admin). A forced
 promotion is never offered on the page: run `easyopen5gs-agent ha promote --force` as root on the
 node to promote. An **isolated** active node (not attached to the upstream router) refuses API

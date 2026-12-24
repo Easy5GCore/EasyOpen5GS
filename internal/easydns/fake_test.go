@@ -89,6 +89,10 @@ type fakeWorld struct {
 	routeHolds int
 	// bgpDown keeps the BGP sessions Active; noPoolRoutes leaves the RIB empty.
 	bgpDown, noPoolRoutes bool
+	// clusterSwitch serves POST /ha/cluster/switchover (a newer EasyDNS);
+	// switchIns are its bodies. peerIneligible says the peer is not eligible.
+	clusterSwitch, peerIneligible bool
+	switchIns                     []json.RawMessage
 }
 
 func selfSigned(t *testing.T, ip string) (tls.Certificate, string) {
@@ -366,7 +370,7 @@ func (n *fakeNode) serve(w http.ResponseWriter, r *http.Request) {
 			peer = "a"
 		}
 		zones := []HAZoneSerial{{Zone: "5gc.example", Serial: n.db.version}}
-		writeJSON(w, 200, HAStatusBody{Paired: n.w.paired, Status: HAStatus{Node: n.id, Role: "active", Updated: now, Peer: HAPeerView{Node: peer, Role: "standby", CaughtUp: true, IdentityOK: true, SeenLink: now}},
+		writeJSON(w, 200, HAStatusBody{Paired: n.w.paired, Status: HAStatus{Node: n.id, Role: "active", Updated: now, Peer: HAPeerView{Node: peer, Role: "standby", Eligible: !n.w.peerIneligible, CaughtUp: true, IdentityOK: true, SeenLink: now}},
 			Pair: &HAPairState{Version: n.db.version, Zones: zones, Standby: &HARenderStatus{State: "done", Version: n.db.version, Zones: zones}}})
 	case key == "GET /network/routing/status":
 		m, _ := decode(n.db.model)
@@ -413,6 +417,10 @@ func (n *fakeNode) serve(w http.ResponseWriter, r *http.Request) {
 	case key == "POST /ha/switchover":
 		n.w.active = n.other().id
 		writeJSON(w, 200, HASwitchoverResult{Accepted: true, Reason: "switching"})
+	case key == "POST /ha/cluster/switchover" && n.w.clusterSwitch:
+		n.w.switchIns = append(n.w.switchIns, raw)
+		n.w.active = n.other().id
+		writeJSON(w, 200, HASwitchoverResult{Accepted: true, Reason: "switching to node " + n.other().id})
 	case key == "GET /sources":
 		writeJSON(w, 200, SourceList{Sources: append([]Source{}, n.db.sources...)})
 	case key == "POST /sources/pair":
