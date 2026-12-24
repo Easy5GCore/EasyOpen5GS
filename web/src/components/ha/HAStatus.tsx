@@ -8,8 +8,7 @@ import { Badge, Callout, Card, CardHeader, Tip } from "@/components/ui";
 import { SystemTabStack } from "@/components/system/SystemTabStack";
 import { useHASettings } from "@/components/ha/shared";
 import { ClusterDiagram } from "@/components/ha/ClusterDiagram";
-import { useEasyDNS } from "@/components/link/EasyDNSAdoptDialog";
-import type { ClusterActions, ClusterHAStatusLike, ClusterHere, ClusterModel } from "@/lib/cluster";
+import type { ClusterActions, ClusterHAStatusLike, ClusterHere, ClusterModel, ClusterSwitchBody, ClusterSwitchResult } from "@/lib/cluster";
 import { coreSwitchCall, coreSwitchCaps } from "@/lib/clusteractions";
 import {
   ageText,
@@ -186,20 +185,28 @@ export function useCluster() {
 }
 
 /**
- * useClusterActions is this core's Make Active wiring for the diagram: the
- * core pair through this node's controller, the EasyDNS pair through the
- * core that owns it (lib/clusteractions.ts says what and why not); after a
- * call the cluster view, the HA status and the EasyDNS record are read again.
+ * postClusterSwitch is POST /ha/cluster/switchover through the API client
+ * (its CSRF token, and unwrap's problem message on an error). The path is
+ * not in the generated client yet: the call is typed here until it is.
+ */
+const postClusterSwitch = (path: string, body: ClusterSwitchBody): Promise<ClusterSwitchResult> =>
+  unwrap((api.POST as unknown as (p: string, init: { body: ClusterSwitchBody }) => Promise<{ data?: ClusterSwitchResult; error?: unknown; response: Response }>)(path, { body }));
+
+/**
+ * useClusterActions is this core's Make Active wiring for the diagram: every
+ * pair through this core's POST /ha/cluster/switchover (lib/clusteractions.ts
+ * says what stands against it); after a call the cluster view, the HA status
+ * and the EasyDNS record are read again.
  */
 function useClusterActions(status: ClusterHAStatusLike | null): ClusterActions {
   const can = useCan();
   const qc = useQueryClient();
-  const dns = useEasyDNS(can("easydns.read"));
+  const call = coreSwitchCall(postClusterSwitch);
   return {
-    caps: coreSwitchCaps({ status, canHA: can("ha.write"), canDNS: can("easydns.manage"), dns: dns.error ? null : dns.data }),
-    onMakeActive: async (kind) => {
+    caps: coreSwitchCaps(status, can("ha.write")),
+    onMakeActive: async (kind, node) => {
       try {
-        return await coreSwitchCall(kind, { ha: () => unwrap(api.POST("/ha/switchover")), easydns: () => unwrap(api.POST("/easydns/switchover")) });
+        return await call(kind, node);
       } finally {
         for (const k of ["ha-cluster", "ha-status", "easydns"]) void qc.invalidateQueries({ queryKey: [k] });
       }
@@ -211,8 +218,8 @@ function useClusterActions(status: ClusterHAStatusLike | null): ClusterActions {
  * ClusterCard is the EasyCore cluster at a glance: the same diagram on the
  * HA page of every product (the core, EasyIMS, EasyDNS), drawn live for the
  * node this page is served from (here gets the This Host pill), with each
- * card's Make Active button wired to what this core can switch (status: this
- * node's HA status; none on a single node).
+ * card's Make Active button wired to switch any pair (status: this node's
+ * HA status; none on a single node).
  */
 export function ClusterCard({ here, status = null }: { here: ClusterHere; status?: ClusterHAStatusLike | null }) {
   const cluster = useCluster();

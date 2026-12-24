@@ -68,14 +68,15 @@ right) lists the audit log's HA actions.
 | History | Role changes with their reasons and alerts raised and cleared (the controller's journal), and the HA actions of the audit log; filter by kind, text and period. |
 
 **Make Active** is on every node card of the cluster diagram (Overview), between the node's rows
-and its floating addresses. On a standby it switches its pair over to that node: it asks first
-(what the switchover does to the pair's users), then follows the pair until the node reports
-active. From this core it switches the core pair (POST `/ha/switchover`, the admin role) and the
-EasyDNS pair the core owns (POST `/easydns/switchover`); it works from the active node's page.
-On the active node it reads **Active Now**; otherwise it is disabled with the reason beside it
-(hover for what it means): another product's pair (switch EasyIMS in EasyIMS; the ePDG pair with
-`easycore-ha switchover` on its active node), the admin role missing, the node down or not a
-standby, its copy behind, or the standby not healthy, attached or eligible.
+and its floating addresses, for every pair (the core, EasyIMS, the ePDG and EasyDNS) and on every
+host. On a standby it switches that pair over to the node: it asks first (what the switchover does
+to the pair's users), then follows the pair until the node reports active (it says so after 90 s
+if the node has not). The button asks this node's own API (POST `/ha/cluster/switchover` with the
+pair and the node, the admin role), which forwards it to the pair. On the active node it reads
+**Active Now**; otherwise it is disabled with the reason beside it (hover for what it means): this
+host cannot reach the pair now (the reason its API gives; **Not Known** from an older version),
+the admin role missing, the node down or not a standby, its copy behind, or, on this product's own
+pair, the standby not healthy, attached or eligible.
 
 `ha.read` (viewer and up) shows the page; every action needs `ha.write` (admin). A forced
 promotion is never offered on the page: run `easyopen5gs-agent ha promote --force` as root on the

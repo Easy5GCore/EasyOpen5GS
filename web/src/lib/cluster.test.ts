@@ -10,10 +10,13 @@ import {
   ageWords,
   CLUSTER_KINDS,
   clusterView,
-  fromActive,
   makeActiveConfirm,
   makeActiveProgress,
   makeActiveState,
+  clusterSwitchCall,
+  clusterSwitchCaps,
+  CLUSTER_SWITCHOVER,
+  switchNo,
   nodeHealth,
   pairLines,
   pairsOf,
@@ -56,6 +59,7 @@ function fixture(): ClusterModel {
         health: { link_up: true, heartbeat_up: true, replication_ok: true, replication_lag_seconds: 0, last_pulse: AT },
         source: "local",
         at: AT,
+        switch: { available: true, reason: "" },
       },
       {
         kind: "ims",
@@ -73,6 +77,7 @@ function fixture(): ClusterModel {
         health: { link_up: true, heartbeat_up: true, replication_ok: true, last_pulse: AT },
         source: "link",
         at: AT,
+        switch: { available: true, reason: "" },
       },
       {
         kind: "epdg",
@@ -104,6 +109,7 @@ function fixture(): ClusterModel {
         health: { heartbeat_up: true, last_pulse: AT },
         source: "owner",
         at: AT,
+        switch: { available: true, reason: "" },
       },
     ],
   };
@@ -450,9 +456,9 @@ test("the words around the picture", () => {
   assert.equal(words.includes(" · "), false);
 });
 
-const OPEN: ClusterSwitch = { elsewhere: null, denied: null, block: null };
+const OPEN: ClusterSwitch = { denied: null, block: null };
 
-test("Make Active: Active Now on the active node, enabled on a healthy standby this page can switch, none on an empty slot", () => {
+test("Make Active: Active Now on the active node, enabled on a healthy standby this host can switch, none on an empty slot", () => {
   const v = clusterView(fixture(), NOW);
   const core = v.pairs.find((p) => p.kind === "core")!;
   const [a, b] = core.nodes;
@@ -466,7 +472,7 @@ test("Make Active: Active Now on the active node, enabled on a healthy standby t
   assert.equal(makeActiveState(ims, ims.nodes[1], OPEN).show, false);
 });
 
-test("Make Active is disabled, with its reason, when this page cannot switch the pair, the user may not, the node cannot take over, or the product's own rule says not now", () => {
+test("Make Active is disabled, with its reason, when this host has no path to the pair, the user may not, the node cannot take over, or the product's own rule says not now", () => {
   const word = (m: ClusterModel, kind: string, id: "a" | "b", cap: ClusterSwitch | null) => {
     const p = clusterView(m, NOW).pairs.find((x) => x.kind === kind)!;
     const r = makeActiveState(p, p.nodes.find((n) => n.id === id)!, cap);
@@ -475,19 +481,25 @@ test("Make Active is disabled, with its reason, when this page cannot switch the
   };
   const no = (w: string) => ({ word: w, why: `${w}: the reason.` });
   const f = fixture();
-  // No wiring; another product owns the pair; no permission; the product's own rule.
-  assert.equal(word(f, "core", "a", null), "Not Switchable Here");
-  assert.equal(word(f, "core", "a", { ...OPEN, elsewhere: no("Switch in EasyOpen5GS") }), "Switch in EasyOpen5GS");
-  assert.equal(word(f, "core", "a", { ...OPEN, denied: no("Needs the Admin Role") }), "Needs the Admin Role");
-  assert.equal(word(f, "core", "a", { ...OPEN, block: no("Standby Not Eligible") }), "Standby Not Eligible");
-  // Elsewhere before denied before the node's own state before the block.
-  assert.equal(word(f, "core", "a", { elsewhere: no("E"), denied: no("D"), block: no("B") }), "E");
-  assert.equal(word(f, "core", "a", { elsewhere: null, denied: no("D"), block: no("B") }), "D");
   const with_ = (kind: string, change: (p: ClusterPair) => ClusterPair) => {
     const m = fixture();
     m.pairs = m.pairs!.map((p) => (p.kind === kind ? change(p) : p));
     return m;
   };
+  // No wiring; no permission; the product's own rule.
+  assert.equal(word(f, "core", "a", null), "Not Switchable Here");
+  assert.equal(word(f, "core", "a", { ...OPEN, denied: no("Needs the Admin Role") }), "Needs the Admin Role");
+  assert.equal(word(f, "core", "a", { ...OPEN, block: no("Standby Not Eligible") }), "Standby Not Eligible");
+  // This host's switch path, as the model says: none (an older backend) is Not Known; not available, its reason.
+  assert.equal(word(with_("core", (p) => ({ ...p, switch: undefined })), "core", "a", OPEN), "Not Known");
+  assert.equal(word(with_("ims", (p) => ({ ...p, switch: { available: false, reason: "the link to EasyIMS is down." } })), "ims", "b", OPEN), "The link to EasyIMS is down");
+  assert.equal(word(with_("ims", (p) => ({ ...p, switch: { available: false, reason: "" } })), "ims", "b", OPEN), "Not Available");
+  const down = clusterView(with_("ims", (p) => ({ ...p, switch: { available: false, reason: "the link to EasyIMS is down" } })), NOW).pairs[1];
+  assert.deepEqual(down.switchNo, { word: "The link to EasyIMS is down", why: "This host cannot switch this pair over now: The link to EasyIMS is down." });
+  assert.equal(makeActiveState(down, down.nodes[1], OPEN).why, "This host cannot switch this pair over now: The link to EasyIMS is down.");
+  // The path before denied before the node's own state before the block.
+  assert.equal(word(with_("core", (p) => ({ ...p, switch: { available: false, reason: "P" } })), "core", "a", { denied: no("D"), block: no("B") }), "P");
+  assert.equal(word(f, "core", "a", { denied: no("D"), block: no("B") }), "D");
   const node = (id: string, n: object) => (p: ClusterPair) => ({ ...p, nodes: p.nodes!.map((x) => (x.id === id ? { ...x, ...n } : x)) });
   assert.equal(word(with_("core", node("a", { answering: false })), "core", "a", { ...OPEN, block: no("B") }), "Node Not Answering");
   assert.equal(word(with_("core", node("a", { role: "fault" })), "core", "a", OPEN), "Node in Fault");
@@ -522,7 +534,7 @@ test("Make Active asks first: the pair and node, what happens to its users, what
   for (const k of CLUSTER_KINDS) assert.ok(SWITCH_NAMES[k] && SWITCH_EFFECT[k].endsWith("."), k);
 });
 
-test("Make Active's progress: asked, refused with the pair's reason, failed, waiting for the node to report active, done, slow", () => {
+test("Make Active's progress: asked, refused with the pair's reason, failed, waiting for the node to report active, done, timed out", () => {
   const v = clusterView(fixture(), NOW);
   const core = v.pairs[0];
   const said = (ph: ClusterSwitchPhase, reason = "", waited = 0) => makeActiveProgress(ph, core, core.nodes[0], reason, waited);
@@ -533,15 +545,12 @@ test("Make Active's progress: asked, refused with the pair's reason, failed, wai
   assert.deepEqual(said("waiting", "", 7), { text: "Switching: Waiting for Core Node A to Report Active (7 s)", tone: "info" });
   assert.deepEqual(said("done"), { text: "Core Node A Is Active: the Radios Reconnect Now (a 5G gNB Can Take About 4 Minutes)", tone: "ok" });
   assert.equal(makeActiveProgress("done", v.pairs[3], v.pairs[3].nodes[1]).text, "EasyDNS Node B Is Active");
-  assert.equal(said("slow").tone, "warn");
+  assert.deepEqual(said("timeout"), { text: "Timed Out: Core Node A Has Not Reported Active in 90 s (the Pair May Still Be Switching: Watch It in the Diagram)", tone: "err" });
 });
 
-test("the HA status rules every product shares: a pair switches from its active node's page, and only to a standby that is healthy, attached and eligible", () => {
+test("the HA status rule every product shares on its own pair: only to a standby that is healthy, attached and eligible (as the active node reads it)", () => {
   const s = (role: string, peer: Partial<ClusterHAStatusLike["peer"]> = {}): ClusterHAStatusLike => ({ role, node: "b", peer: { role: "standby", node: "a", health: { ok: true }, attached: true, eligible: true, ...peer } });
-  assert.equal(fromActive(null), null);
-  assert.equal(fromActive(s("active")), null);
-  assert.equal(fromActive(s("single")), null);
-  assert.deepEqual(fromActive(s("standby")), { word: "From the Active Node", why: "This page is on Node B (Standby): open the active node's page (Node A) to switch the pair over." });
+  assert.equal(peerBlock(null), null);
   assert.equal(peerBlock(s("active")), null);
   assert.equal(peerBlock(s("standby")), null);
   assert.equal(peerBlock(s("active", { role: "fault" }))!.word, "Not a Standby");
@@ -551,7 +560,7 @@ test("the HA status rules every product shares: a pair switches from its active 
 });
 
 test("every reason the Make Active button can give is explained: a short word on the card, a sentence in its tooltip", () => {
-  const all = [...Object.values(SWITCH_NO), fromActive({ role: "standby", node: "a", peer: { role: "active", health: { ok: true }, attached: true, eligible: true } })!];
+  const all = [...Object.values(SWITCH_NO), switchNo({ available: false })!];
   for (const peer of [{ role: "fault" }, { health: { ok: false } }, { attached: false }, { eligible: false }])
     all.push(peerBlock({ role: "active", peer: { role: "standby", health: { ok: true }, attached: true, eligible: true, ...peer } })!);
   for (const r of all) {
@@ -559,4 +568,43 @@ test("every reason the Make Active button can give is explained: a short word on
     assert.ok(r.why.endsWith(".") && r.why.length > r.word.length + 10, r.word);
     assert.ok(r.word.length <= 24, `${r.word} fits beside the button`);
   }
+});
+
+test("every pair switches from every host: the same call (POST /ha/cluster/switchover with the pair and the node), ha.write, and the own pair's standby rule", async () => {
+  const st = (eligible: boolean): ClusterHAStatusLike => ({ role: "active", node: "b", peer: { role: "standby", node: "a", health: { ok: true }, attached: true, eligible } });
+  for (const own of CLUSTER_KINDS) {
+    const c = clusterSwitchCaps(own, st(true), true);
+    assert.deepEqual(Object.keys(c), [...CLUSTER_KINDS]);
+    for (const k of CLUSTER_KINDS) assert.deepEqual(c[k], { denied: null, block: null }, `${own}: ${k}`);
+    const ne = clusterSwitchCaps(own, st(false), true);
+    for (const k of CLUSTER_KINDS) assert.equal(ne[k].block?.word ?? "", k === own ? "Standby Not Eligible" : "", `${own}: ${k}`);
+    const viewer = clusterSwitchCaps(own, null, false);
+    for (const k of CLUSTER_KINDS) assert.deepEqual(viewer[k], { denied: SWITCH_NO.admin, block: null });
+  }
+  const sent: unknown[] = [];
+  const call = clusterSwitchCall(async (path, body) => (sent.push([path, body]), { accepted: true, reason: "" }));
+  assert.deepEqual(await call("ims", "b"), { accepted: true, reason: "" });
+  await call("epdg", "a");
+  assert.equal(CLUSTER_SWITCHOVER, "/ha/cluster/switchover");
+  assert.deepEqual(sent, [
+    ["/ha/cluster/switchover", { pair: "ims", node: "b" }],
+    ["/ha/cluster/switchover", { pair: "epdg", node: "a" }],
+  ]);
+  // On the diagram: every standby enabled, from any host; the unknown ePDG pair's nodes not (nothing known to switch to).
+  const v = clusterView(fixture(), NOW, { kind: "dns", node: "b" });
+  const caps = clusterSwitchCaps("dns", null, true);
+  const at = (kind: string, id: "a" | "b") => {
+    const p = v.pairs.find((x) => x.kind === kind)!;
+    const r = makeActiveState(p, p.nodes.find((n) => n.id === id)!, caps[p.kind]);
+    return r.enabled ? "enabled" : r.show ? `${r.label}${r.word ? `: ${r.word}` : ""}` : "none";
+  };
+  assert.deepEqual(
+    CLUSTER_KINDS.map((k) => [k, at(k, "a"), at(k, "b")]),
+    [
+      ["core", "enabled", "Active Now"],
+      ["ims", "Active Now", "enabled"],
+      ["epdg", "Make Active: Node Not Known", "Make Active: Node Not Known"],
+      ["dns", "Active Now", "enabled"],
+    ],
+  );
 });

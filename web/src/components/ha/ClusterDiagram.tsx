@@ -39,8 +39,8 @@ import { ACT_NOTE_W, cardParts, CW, DEFAULT_DESIGN, DESIGNS, HOST_W, JUMP_R, LAN
  * core as its own line between its two nodes, the two gaps beside the core
  * mirror images. Every pair line and BGP line is labelled at both ends; each
  * node card carries the node's own health beside its role, and under its
- * rows a Make Active button (the product says what it can switch; the
- * button asks first, then follows the switchover). Where two
+ * rows a Make Active button (any pair, from any host: the button asks
+ * first, then follows the switchover). Where two
  * lines cross, one hops over the other in a small semicircle (a line jump):
  * they cross, they are not connected. The reader picks how the BGP
  * diagonals run (the Design switch: Straight, Curves, Metro), kept in the
@@ -477,8 +477,8 @@ function NodeCard({ n, p, b, head, rowsN, act, ma, onAct }: { n: ClusterNodeView
 
 /**
  * MakeActiveButton is a node card's Make Active button (b: its box), under
- * its rows and over its Floating Addresses: on a standby this page can
- * switch, it asks first (onAct opens the question); on the active node it
+ * its rows and over its Floating Addresses: on a standby this host can
+ * switch now, it asks first (onAct opens the question); on the active node it
  * says Active Now; otherwise it is disabled, the reason beside it and, in
  * its tooltip, what the reason means. A press does not pan the canvas.
  */
@@ -1011,7 +1011,9 @@ function DesignSwitch({ value, onChange }: { value: DesignId; onChange: (d: Desi
  * MakeActiveDialog asks before a Make Active (what it does to the pair's
  * users, what the pair does), then follows it: the call is asked, refused
  * (the pair's reason) or failed (its error); once accepted it waits until
- * the node reports active in the cluster view (slow after SWITCH_WAIT_S).
+ * the node reports active in the cluster view, which its page keeps reading
+ * (timed out after SWITCH_WAIT_S; it still turns done if the node reports
+ * active later).
  * Above the expanded canvas too.
  */
 function MakeActiveDialog({ v, ask, onClose, onMakeActive }: { v: ClusterView; ask: { kind: ClusterKind; id: "a" | "b" }; onClose: () => void; onMakeActive: ClusterActions["onMakeActive"] }) {
@@ -1023,7 +1025,7 @@ function MakeActiveDialog({ v, ask, onClose, onMakeActive }: { v: ClusterView; a
   const [since, setSince] = useState(0);
   const [tick, setTick] = useState(0);
   const active = n?.role === "active";
-  const following = phase === "waiting" || phase === "slow";
+  const following = phase === "waiting" || phase === "timeout";
   useEffect(() => {
     if (!following) return;
     if (active) {
@@ -1035,7 +1037,7 @@ function MakeActiveDialog({ v, ask, onClose, onMakeActive }: { v: ClusterView; a
   }, [following, active]);
   const waited = since ? Math.max(0, Math.round((tick - since) / 1000)) : 0;
   useEffect(() => {
-    if (phase === "waiting" && waited >= SWITCH_WAIT_S) setPhase("slow");
+    if (phase === "waiting" && waited >= SWITCH_WAIT_S) setPhase("timeout");
   }, [phase, waited]);
   if (!p || !n) return null;
   const q = makeActiveConfirm(p, n);
@@ -1111,9 +1113,11 @@ function MakeActiveDialog({ v, ask, onClose, onMakeActive }: { v: ClusterView; a
  * /ha/cluster of the product serving the page, polled), live: roles, the
  * floating addresses' holder, the pairs' lines, every BGP session and the
  * glow on each new heartbeat follow every poll. here is the node the page is
- * served from. actions is the product's Make Active wiring: what it can
- * switch, per pair, and its call (without it every Make Active button is
- * disabled: Not Switchable Here). The reader's design (the Design switch) is
+ * served from. actions is the product's Make Active wiring: what stands
+ * against each pair's switchover there (the permission, its own pair's HA
+ * status) and its call; each pair's switch path is in the model (without
+ * actions every Make Active button is disabled: Not Switchable Here). The
+ * reader's design (the Design switch) is
  * kept in the browser.
  */
 export function ClusterDiagram({ model, now, here, actions }: { model: ClusterModel | null | undefined; now?: number; here?: ClusterHere | null; actions?: ClusterActions | null }) {

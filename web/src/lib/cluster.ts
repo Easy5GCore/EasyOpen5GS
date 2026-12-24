@@ -10,8 +10,9 @@
  * and update the hashes there (clustershared.test.ts fails on any drift).
  * Nothing here may depend on one product: the only per-product inputs are
  * which node the page is served from (ClusterHere) and, for each card's Make
- * Active button, what the product can switch (ClusterSwitch per pair, with
- * its own call: ClusterActions).
+ * Active button, the product's wiring (ClusterActions: the user's
+ * permission, its own pair's HA status, and its call to its own backend's
+ * POST /ha/cluster/switchover, which switches any pair).
  */
 
 export type ClusterKind = "core" | "ims" | "epdg" | "dns";
@@ -66,6 +67,14 @@ export interface ClusterPair {
   health?: ClusterHealth | null;
   source: string;
   at?: string | null;
+  /** Whether the host serving this view can switch the pair over now (POST /ha/cluster/switchover); absent from an older backend: Not Known, so nothing switches. */
+  switch?: ClusterSwitchPath | null;
+}
+
+/** ClusterSwitchPath is whether this host has a working path to switch a pair over now: available, or the reason it has none (the link down, the pair not set up; empty when available). */
+export interface ClusterSwitchPath {
+  available: boolean;
+  reason?: string;
 }
 
 /** One end of a BGP session: the pair's kind and its node. */
@@ -293,6 +302,8 @@ export interface ClusterPairView {
   notes: ClusterNote[];
   nodes: [ClusterNodeView, ClusterNodeView];
   lines: ClusterLineView[];
+  /** Why this host cannot switch the pair over now (the model's switch; Not Known when it lacks one); null: it can. */
+  switchNo: ClusterNo | null;
 }
 
 /** ClusterNote is one line under a pair's header, in its tone ("BGP: 4 of 4 Established", green). */
@@ -557,6 +568,7 @@ export function pairView(p: ClusterPair, nowMs: number, here: ClusterHere | null
     notes: [],
     nodes: [nodeView(kind, p, "a", known, holder, twoCol, here), nodeView(kind, p, "b", known, holder, twoCol, here)],
     lines: pairLines(p, kind, known, nowMs),
+    switchNo: switchNo(p.switch),
   };
 }
 
@@ -727,37 +739,51 @@ export function clusterView(m: ClusterModel | null | undefined, nowMs: number, h
 
 // ------------------------------------------------------------ Make Active
 
-/** ClusterNo is why a node cannot be made active from this page: a few Title Case words on the card, and a sentence that explains them (its tooltip). */
+/** ClusterNo is why a node cannot be made active from this page: a few words on the card, and a sentence that explains them (its tooltip). */
 export interface ClusterNo {
   word: string;
   why: string;
 }
 
 /**
- * ClusterSwitch is what this product can do about one pair's switchover:
- * elsewhere, why this page cannot switch the pair at all (another product
- * owns it, or this page is on the standby: the pair switches from its active
- * node); denied, the permission the call needs and the user lacks; block,
- * the product's own rule against it now (its HA status: the standby not
- * healthy, attached or eligible). null: nothing against; the pair decides in
- * the end (the API answers accepted or refused).
+ * ClusterSwitch is what stands against one pair's switchover in this
+ * product, besides the pair's own switch path (the model's switch): denied,
+ * the permission the call needs and the user lacks; block, the product's own
+ * rule against it now (its own pair's HA status: the standby not healthy,
+ * attached or eligible). null: nothing against; the pair decides in the end
+ * (the call answers accepted or refused).
  */
 export interface ClusterSwitch {
-  elsewhere: ClusterNo | null;
   denied: ClusterNo | null;
   block: ClusterNo | null;
 }
 
-/** ClusterSwitchResult is what a switchover call answers (POST /ha/switchover and POST /easydns/switchover alike). */
+/** ClusterSwitchResult is what the switchover call answers: accepted, or refused with the pair's reason. */
 export interface ClusterSwitchResult {
   accepted: boolean;
   reason?: string;
 }
 
-/** ClusterActions are a product's Make Active wiring: what it can switch, per pair, and the call that asks a pair to make a node active. */
+/** ClusterActions are a product's Make Active wiring: what stands against each pair's switchover, and the call that asks a pair to make a node active. */
 export interface ClusterActions {
   caps: Partial<Record<ClusterKind, ClusterSwitch>>;
   onMakeActive: (kind: ClusterKind, node: "a" | "b") => Promise<ClusterSwitchResult>;
+}
+
+/**
+ * CLUSTER_SWITCHOVER is the call every product's backend serves for Make
+ * Active (under /api/v1), whatever the pair: the body names the pair and the
+ * node to make active; it needs ha.write; the backend forwards it to the
+ * pair (its own controller, or the pair's product over the link) and answers
+ * accepted or refused with the pair's reason; an error is a problem with
+ * the code ha.cluster_switchover.
+ */
+export const CLUSTER_SWITCHOVER = "/ha/cluster/switchover";
+
+/** ClusterSwitchBody is CLUSTER_SWITCHOVER's body: the pair, and the node to make active. */
+export interface ClusterSwitchBody {
+  pair: ClusterKind;
+  node: "a" | "b";
 }
 
 /** The pairs' names in a Make Active question ("Make Core Node B Active?"). */
@@ -771,9 +797,11 @@ export const SWITCH_EFFECT: Record<ClusterKind, string> = {
   dns: "DNS queries move to the other node: the floating DNS addresses pause for some seconds; ns1 and ns2 keep answering.",
 };
 
-/** The reasons the shared rule itself gives (each product adds its own: ClusterSwitch), each explained. */
-export const SWITCH_NO: Record<"here" | "known" | "answer" | "fault" | "failing" | "moving" | "standby" | "behind", ClusterNo> = {
+/** The reasons the shared rule itself gives, each explained. */
+export const SWITCH_NO: Record<"here" | "path" | "admin" | "known" | "answer" | "fault" | "failing" | "moving" | "standby" | "behind", ClusterNo> = {
   here: { word: "Not Switchable Here", why: "This page has no way to switch this pair." },
+  path: { word: "Not Known", why: "This host does not say whether it can switch this pair over (its backend may be older): Make Active stays off until it does." },
+  admin: { word: "Needs the Admin Role", why: "Make Active needs the admin role (the ha.write permission)." },
   known: { word: "Node Not Known", why: "The pair or this node is not known now: nothing to switch to." },
   answer: { word: "Node Not Answering", why: "This node does not answer: it cannot take over." },
   fault: { word: "Node in Fault", why: "This node is in fault: it cannot take over." },
@@ -783,6 +811,14 @@ export const SWITCH_NO: Record<"here" | "known" | "answer" | "fault" | "failing"
   behind: { word: "Not Caught Up", why: "The standby's copy of the data is behind: the pair refuses a switchover until it is in step." },
 };
 
+/** switchNo is why this host cannot switch a pair over now, from the model's switch (null: it can; absent: Not Known). */
+export function switchNo(sw: ClusterSwitchPath | null | undefined): ClusterNo | null {
+  if (!sw) return SWITCH_NO.path;
+  if (sw.available) return null;
+  const reason = capFirst((sw.reason ?? "").trim().replace(/\.$/, ""));
+  return reason ? { word: reason, why: `This host cannot switch this pair over now: ${reason}.` } : { word: "Not Available", why: "This host cannot switch this pair over now (its backend gives no reason)." };
+}
+
 /** The minimum of a product's HA status (GET /ha/status) the Make Active rule reads: this node's role, and its peer's as it last heard it. */
 export interface ClusterHAStatusLike {
   role: string;
@@ -790,18 +826,7 @@ export interface ClusterHAStatusLike {
   peer: { role: string; node?: string; health: { ok: boolean }; attached: boolean; eligible: boolean };
 }
 
-/**
- * fromActive is why a pair cannot be switched from this page when this page
- * is on its standby: a switchover asks this node's own controller, and only
- * the active node hands over (null: this node is active, or single).
- */
-export function fromActive(s: ClusterHAStatusLike | null | undefined): ClusterNo | null {
-  if (!s || s.role === "active" || s.role === "single") return null;
-  const peer = nodeTitle(s.peer.node || (s.node === "a" ? "b" : "a"));
-  return { word: "From the Active Node", why: `This page is on ${s.node ? nodeTitle(s.node) : "this node"} (${roleView(s.role).word}): open the active node's page (${peer}) to switch the pair over.` };
-}
-
-/** peerBlock is the API's own rule on the standby, as this active node reads it: healthy, attached to the upstream router, eligible (null: allowed; the controller checks again). */
+/** peerBlock is the API's own rule on the standby, as the pair's active node reads it: healthy, attached to the upstream router, eligible (null: allowed, or this node is not the active one; the controller checks again). */
 export function peerBlock(s: ClusterHAStatusLike | null | undefined): ClusterNo | null {
   if (!s || s.role !== "active") return null;
   const p = s.peer;
@@ -810,6 +835,23 @@ export function peerBlock(s: ClusterHAStatusLike | null | undefined): ClusterNo 
   if (!p.attached) return { word: "Standby Not Attached", why: "The standby is not attached to the upstream router (OSPF): it could not announce the floating addresses." };
   if (!p.eligible) return { word: "Standby Not Eligible", why: "The standby cannot take over yet (not eligible: data, identity or routing)." };
   return null;
+}
+
+/**
+ * clusterSwitchCaps is what stands against each pair's switchover on a
+ * product's page: every pair switches from every host (through
+ * CLUSTER_SWITCHOVER), the user needs ha.write, and on the product's own
+ * pair its HA status adds the standby's rule (peerBlock: status is this
+ * node's HA status, null on a single node).
+ */
+export function clusterSwitchCaps(own: ClusterKind, status: ClusterHAStatusLike | null | undefined, canHA: boolean): Record<ClusterKind, ClusterSwitch> {
+  const denied = canHA ? null : SWITCH_NO.admin;
+  return Object.fromEntries(CLUSTER_KINDS.map((k) => [k, { denied, block: k === own ? peerBlock(status) : null }])) as Record<ClusterKind, ClusterSwitch>;
+}
+
+/** clusterSwitchCall is Make Active's call, through a product's own POST (its API client: CLUSTER_SWITCHOVER with the pair and the node). */
+export function clusterSwitchCall(post: (path: string, body: ClusterSwitchBody) => Promise<ClusterSwitchResult>): ClusterActions["onMakeActive"] {
+  return (pair, node) => post(CLUSTER_SWITCHOVER, { pair, node });
 }
 
 /** ClusterMakeActive is a card's Make Active button: drawn or not, enabled or not, its label, and why (word on the card, why in its tooltip). */
@@ -824,11 +866,11 @@ export interface ClusterMakeActive {
 /**
  * makeActiveState is a node card's Make Active button, in this order: none
  * on an empty slot; Active Now (disabled) on the active node or a single
- * node; then disabled when this page cannot switch the pair (elsewhere), the
- * user may not (denied), the node is not known, not answering, in fault or
- * failing, the pair is switching now, the node is not a standby, its copy of
- * the data is behind, or the product's own rule says not now (block);
- * otherwise enabled.
+ * node; then disabled when the page has no wiring, the pair is not known,
+ * this host cannot switch the pair now (its switch path), the user may not
+ * (denied), the node is not known, not answering, in fault or failing, the pair is switching now, the
+ * node is not a standby, its copy of the data is behind, or the product's
+ * own rule says not now (block); otherwise enabled.
  */
 export function makeActiveState(p: ClusterPairView, n: ClusterNodeView, cap: ClusterSwitch | null | undefined): ClusterMakeActive {
   const name = `${SWITCH_NAMES[p.kind]} ${n.title}`;
@@ -837,9 +879,10 @@ export function makeActiveState(p: ClusterPairView, n: ClusterNodeView, cap: Clu
   if (n.role === "active" || n.role === "single")
     return { show: true, enabled: false, label: "Active Now", word: n.role === "single" ? "Single Node" : "", why: n.role === "single" ? `${name} is a single node: it is always the active one.` : `${name} is the active node now.` };
   if (!cap) return no(SWITCH_NO.here);
-  if (cap.elsewhere) return no(cap.elsewhere);
+  if (n.greyed) return no(SWITCH_NO.known);
+  if (p.switchNo) return no(p.switchNo);
   if (cap.denied) return no(cap.denied);
-  if (n.greyed || n.health.word === "Not Known") return no(SWITCH_NO.known);
+  if (n.health.word === "Not Known") return no(SWITCH_NO.known);
   if (n.health.word === "Failing") {
     const base = n.attach === "down" ? SWITCH_NO.answer : n.role === "fault" ? SWITCH_NO.fault : SWITCH_NO.failing;
     return no({ word: base.word, why: `${base.why} (${n.health.why})` });
@@ -864,11 +907,11 @@ export function makeActiveConfirm(p: ClusterPairView, n: ClusterNodeView): { tit
   };
 }
 
-/** How long Make Active waits for the node to report active before it says so (the switchover itself takes some seconds). */
+/** How long Make Active waits for the node to report active before it calls it timed out (the switchover itself takes some seconds). */
 export const SWITCH_WAIT_S = 90;
 
-/** ClusterSwitchPhase is where a Make Active stands: asked, refused, failed (the call's error), waiting for the node to report active, done, or slow (not active after SWITCH_WAIT_S). */
-export type ClusterSwitchPhase = "sending" | "refused" | "failed" | "waiting" | "done" | "slow";
+/** ClusterSwitchPhase is where a Make Active stands: asked, refused, failed (the call's error), waiting for the node to report active, done, or timed out (not active after SWITCH_WAIT_S). */
+export type ClusterSwitchPhase = "sending" | "refused" | "failed" | "waiting" | "done" | "timeout";
 
 /** makeActiveProgress words a Make Active's phase for its dialog (reason: the pair's answer; waited: seconds since it was accepted). */
 export function makeActiveProgress(phase: ClusterSwitchPhase, p: ClusterPairView, n: ClusterNodeView, reason = "", waited = 0): { text: string; tone: ClusterTone } {
@@ -884,7 +927,7 @@ export function makeActiveProgress(phase: ClusterSwitchPhase, p: ClusterPairView
       return { text: `Switching: Waiting for ${name} to Report Active${waited > 0 ? ` (${waited} s)` : ""}`, tone: "info" };
     case "done":
       return { text: `${name} Is Active${p.kind === "core" ? ": the Radios Reconnect Now (a 5G gNB Can Take About 4 Minutes)" : ""}`, tone: "ok" };
-    case "slow":
-      return { text: `${name} Has Not Reported Active Yet: Watch the Pair in the Diagram`, tone: "warn" };
+    case "timeout":
+      return { text: `Timed Out: ${name} Has Not Reported Active in ${SWITCH_WAIT_S} s (the Pair May Still Be Switching: Watch It in the Diagram)`, tone: "err" };
   }
 }
