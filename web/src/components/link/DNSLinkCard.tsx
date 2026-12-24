@@ -42,11 +42,20 @@ import { Cell, N, Split, SplitCard } from "@/components/overview/parts";
 import { LinkSettingsDialog } from "./LinkSettingsDialog";
 import { PairDialog } from "./PairDialog";
 import { CheckRows, StateBadge, useLink } from "./parts";
-import { EasyDNSCard } from "./EasyDNSCard";
 
 const kind = "easydns";
 
-export function DNSLinkCard() {
+/** DNSLinkCard is the EasyDNS link on the DNS page, first under the header on
+ * every tab. section "link" (default) is the link card itself (compact: one
+ * line, for the tabs that are not about the link); section "checks" is the
+ * link's checks card, which sits below the EasyDNS servers on their tab. */
+export function DNSLinkCard({
+  section = "link",
+  compact = false,
+}: {
+  section?: "link" | "checks";
+  compact?: boolean;
+}) {
   const can = useCan();
   const manage = can("link.manage");
   const qc = useQueryClient();
@@ -137,15 +146,16 @@ export function DNSLinkCard() {
 
   // ------------------------------------------------------------ not linked
   if (!linked) {
+    if (section === "checks") return null;
     const left = remaining(v.pairing_expires_at, now);
     return (
       <>
-        <EasyDNSCard />
         <Card>
           <CardHeader
             title={
               <span className="flex items-center gap-2">
-                EasyDNS link <StateBadge state={state} kind={kind} />
+                <Globe className="size-4" /> EasyDNS Link{" "}
+                <StateBadge state={state} kind={kind} />
               </span>
             }
             description="Pair this core with EasyDNS and EasyDNS serves this core's DNS centrally: it reads the zones, records and DNS clients this core's BIND has (the DNS manifest) and follows every deployment. EasyDNS only reads; nothing on this core changes. It links beside EasyIMS: each has its own link."
@@ -216,10 +226,89 @@ export function DNSLinkCard() {
   const shown = showAll
     ? checks
     : checks.filter((c) => c.result === "fail" || c.result === "warn");
+  const checksCard = (
+    <Card>
+      <CardHeader
+        title="EasyDNS Link Checks"
+        description="This core's checks of its side of the EasyDNS link (deployed core, DNS manifest, clock), and EasyDNS's checks of its side from its last heartbeat."
+        actions={
+          <>
+            <Tip content="Passing, needing attention, failing">
+              <span className="flex gap-1">
+                <Badge tone="ok">{tally.pass} pass</Badge>
+                {tally.warn > 0 && <Badge tone="warn">{tally.warn} warn</Badge>}
+                {tally.fail > 0 && <Badge tone="err">{tally.fail} fail</Badge>}
+              </span>
+            </Tip>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => setShowAll(!showAll)}
+            >
+              {showAll ? "Show problems only" : `Show all ${checks.length}`}
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => runChecks.mutate()}
+              loading={runChecks.isPending}
+            >
+              <RefreshCw className="size-3.5" /> Run now
+            </Button>
+          </>
+        }
+      />
+      {shown.length ? (
+        <CheckRows checks={shown} />
+      ) : (
+        <p className="px-4 py-3 text-[13px] text-fg-muted">
+          {checks.length
+            ? "Every check passes."
+            : "No checks yet: they run with each heartbeat."}
+        </p>
+      )}
+      <ErrorBox error={runChecks.error} className="m-3" />
+    </Card>
+  );
+  const open = peer?.ui_url ? (
+    <a
+      href={peer.ui_url}
+      target="_blank"
+      rel="noreferrer"
+      className="inline-flex items-center gap-1 text-[12px] text-accent hover:underline"
+    >
+      Open EasyDNS <ExternalLink className="size-3" />
+    </a>
+  ) : undefined;
+  if (section === "checks")
+    return <div className="space-y-4">{checksCard}</div>;
+  if (compact)
+    return (
+      <>
+        <Card>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5 text-[13px]">
+            <span className="flex items-center gap-2 font-semibold">
+              <Globe className="size-4" /> EasyDNS Link
+              <StateBadge state={state} kind={kind} />
+            </span>
+            <span className="text-fg-muted">
+              EasyDNS: <span className="text-fg">{peer?.name ?? "—"}</span>
+            </span>
+            <span className="text-fg-muted">
+              Last Heartbeat:{" "}
+              <span className={hb?.late ? "text-warn" : "text-fg"}>
+                {hb ? fmtRelative(sent) : "None Yet"}
+              </span>
+            </span>
+            <span className="ml-auto">{open}</span>
+          </div>
+        </Card>
+        {dialogs}
+      </>
+    );
   return (
     <>
       <div className="space-y-4">
-        <EasyDNSCard />
         {state === "unreachable" && (
           <Callout tone="warn" title="EasyDNS not heard from">
             {info.explain}
@@ -227,27 +316,39 @@ export function DNSLinkCard() {
         )}
         <SplitCard
           icon={<Globe />}
-          title="EasyDNS link"
+          title="EasyDNS Link"
           badge={<StateBadge state={state} kind={kind} />}
           link={
-            manage ? (
-              <span className="flex items-center gap-1.5">
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => setSettings(true)}
+            <span className="flex items-center gap-1.5">
+              {open && (
+                <a
+                  href={peer?.ui_url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex h-8 items-center gap-1.5 rounded-md border border-line px-3 text-[13px] font-medium text-accent hover:bg-surface-2"
                 >
-                  <Settings2 className="size-3.5" /> Link settings
-                </Button>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => setUnlinking(true)}
-                >
-                  <Unlink className="size-3.5" /> Unlink
-                </Button>
-              </span>
-            ) : undefined
+                  Open EasyDNS <ExternalLink className="size-3.5" />
+                </a>
+              )}
+              {manage && (
+                <>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => setSettings(true)}
+                  >
+                    <Settings2 className="size-3.5" /> Link settings
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setUnlinking(true)}
+                  >
+                    <Unlink className="size-3.5" /> Unlink
+                  </Button>
+                </>
+              )}
+            </span>
           }
         >
           <Split className="grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
@@ -261,18 +362,6 @@ export function DNSLinkCard() {
                 </>
               }
               tip="The paired EasyDNS: its host name (the link's service account is link:dns-<name>, role dns-link), the software version it reports and the link API versions it speaks."
-              to={
-                peer?.ui_url ? (
-                  <a
-                    href={peer.ui_url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1 text-[12px] text-accent hover:underline"
-                  >
-                    Open EasyDNS <ExternalLink className="size-3" />
-                  </a>
-                ) : undefined
-              }
             />
             <Cell
               label="Last heartbeat"
@@ -320,52 +409,6 @@ export function DNSLinkCard() {
             />
           </Split>
         </SplitCard>
-        <Card>
-          <CardHeader
-            title="EasyDNS link checks"
-            description="This core's checks of its side of the EasyDNS link (deployed core, DNS manifest, clock), and EasyDNS's checks of its side from its last heartbeat."
-            actions={
-              <>
-                <Tip content="Passing, needing attention, failing">
-                  <span className="flex gap-1">
-                    <Badge tone="ok">{tally.pass} pass</Badge>
-                    {tally.warn > 0 && (
-                      <Badge tone="warn">{tally.warn} warn</Badge>
-                    )}
-                    {tally.fail > 0 && (
-                      <Badge tone="err">{tally.fail} fail</Badge>
-                    )}
-                  </span>
-                </Tip>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => setShowAll(!showAll)}
-                >
-                  {showAll ? "Show problems only" : `Show all ${checks.length}`}
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => runChecks.mutate()}
-                  loading={runChecks.isPending}
-                >
-                  <RefreshCw className="size-3.5" /> Run now
-                </Button>
-              </>
-            }
-          />
-          {shown.length ? (
-            <CheckRows checks={shown} />
-          ) : (
-            <p className="px-4 py-3 text-[13px] text-fg-muted">
-              {checks.length
-                ? "Every check passes."
-                : "No checks yet: they run with each heartbeat."}
-            </p>
-          )}
-          <ErrorBox error={runChecks.error} className="m-3" />
-        </Card>
       </div>
       {dialogs}
     </>
