@@ -1,13 +1,16 @@
 import { type CSSProperties, type ReactNode, useEffect, useState } from "react";
 import { Info } from "lucide-react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, unwrap, type Schemas } from "@/lib/api";
+import { useCan } from "@/lib/auth";
 import { fmtTime } from "@/lib/utils";
 import { Badge, Callout, Card, CardHeader, Tip } from "@/components/ui";
 import { SystemTabStack } from "@/components/system/SystemTabStack";
 import { useHASettings } from "@/components/ha/shared";
 import { ClusterDiagram } from "@/components/ha/ClusterDiagram";
-import type { ClusterHere, ClusterModel } from "@/lib/cluster";
+import { useEasyDNS } from "@/components/link/EasyDNSAdoptDialog";
+import type { ClusterActions, ClusterHAStatusLike, ClusterHere, ClusterModel } from "@/lib/cluster";
+import { coreSwitchCall, coreSwitchCaps } from "@/lib/clusteractions";
 import {
   ageText,
   ageTitle,
@@ -183,13 +186,38 @@ export function useCluster() {
 }
 
 /**
+ * useClusterActions is this core's Make Active wiring for the diagram: the
+ * core pair through this node's controller, the EasyDNS pair through the
+ * core that owns it (lib/clusteractions.ts says what and why not); after a
+ * call the cluster view, the HA status and the EasyDNS record are read again.
+ */
+function useClusterActions(status: ClusterHAStatusLike | null): ClusterActions {
+  const can = useCan();
+  const qc = useQueryClient();
+  const dns = useEasyDNS(can("easydns.read"));
+  return {
+    caps: coreSwitchCaps({ status, canHA: can("ha.write"), canDNS: can("easydns.manage"), dns: dns.error ? null : dns.data }),
+    onMakeActive: async (kind) => {
+      try {
+        return await coreSwitchCall(kind, { ha: () => unwrap(api.POST("/ha/switchover")), easydns: () => unwrap(api.POST("/easydns/switchover")) });
+      } finally {
+        for (const k of ["ha-cluster", "ha-status", "easydns"]) void qc.invalidateQueries({ queryKey: [k] });
+      }
+    },
+  };
+}
+
+/**
  * ClusterCard is the EasyCore cluster at a glance: the same diagram on the
  * HA page of every product (the core, EasyIMS, EasyDNS), drawn live for the
- * node this page is served from (here gets the This Host pill).
+ * node this page is served from (here gets the This Host pill), with each
+ * card's Make Active button wired to what this core can switch (status: this
+ * node's HA status; none on a single node).
  */
-export function ClusterCard({ here }: { here: ClusterHere }) {
+export function ClusterCard({ here, status = null }: { here: ClusterHere; status?: ClusterHAStatusLike | null }) {
   const cluster = useCluster();
   const now = useNow();
+  const actions = useClusterActions(status);
   return (
     <Card>
       <CardHeader
@@ -197,7 +225,7 @@ export function ClusterCard({ here }: { here: ClusterHere }) {
         description="Every pair of the stack: the packet core, EasyIMS, the ePDG and EasyDNS. Each node with its role and addresses, the floating addresses on the node that holds them, each pair's link, heartbeat and replication, and the pairs' links to the core, as the core reads them; this node is marked This Host."
       />
       <div className="p-4">
-        <ClusterDiagram model={cluster.data as ClusterModel | undefined} now={now} here={here} />
+        <ClusterDiagram model={cluster.data as ClusterModel | undefined} now={now} here={here} actions={actions} />
         {cluster.error && <p className="mt-2 text-[12px] text-fg-muted">The cluster view could not be read: {String((cluster.error as Error).message ?? cluster.error)}</p>}
       </div>
     </Card>
@@ -270,7 +298,7 @@ export function HAStatusView({ body, maintenanceReason, ims, identities }: { bod
           {alertHelp(a.key) && <div className="mt-1 text-[12px] text-fg-muted">{alertHelp(a.key)}</div>}
         </Callout>
       ))}
-      <ClusterCard here={{ kind: "core", node: s.node || "a" }} />
+      <ClusterCard here={{ kind: "core", node: s.node || "a" }} status={s} />
       {imsM && <ImsCard m={imsM} />}
       <Card>
         <CardHeader title="Nodes" description="Both nodes side by side: this node's own figures, the peer's from its last heartbeat." />
