@@ -546,3 +546,37 @@ func TestValidate(t *testing.T) {
 		t.Fatalf("missing %v", m)
 	}
 }
+
+// The live version of a node wins over the one stored at the claim, and the
+// stored one is the fallback; a changed live version is persisted.
+func TestLiveVersion(t *testing.T) {
+	h := newHarness(t, false)
+	ctx := context.Background()
+	ca := h.w.nodes["a"].code()
+	if _, err := h.s.Start(ctx, StartRequest{Codes: Codes{A: ca}}, "admin"); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.jobs.wait(t); err != nil {
+		t.Fatal(err)
+	}
+	rec, _ := h.s.d.Store.Load(ctx)
+	rec.Nodes[0].Version = "old"
+	_ = h.s.d.Store.Save(ctx, rec)
+	// No live reading of the version: the stored one stands.
+	h.w.nodes["a"].db.sysVersion = ""
+	h.s.refreshLive(ctx)
+	st, _ := h.s.Status(ctx)
+	if st.Nodes[0].Version != "old" || h.s.ClusterPair(ctx).Nodes[0].Version != "old" {
+		t.Fatalf("fallback: %q %q", st.Nodes[0].Version, h.s.ClusterPair(ctx).Nodes[0].Version)
+	}
+	// A live reading (the node was upgraded): both views say it, and it is stored.
+	h.w.nodes["a"].db.sysVersion = "new"
+	h.s.refreshLive(ctx)
+	st, _ = h.s.Status(ctx)
+	if st.Nodes[0].Version != "new" || h.s.ClusterPair(ctx).Nodes[0].Version != "new" {
+		t.Fatalf("live: %q %q", st.Nodes[0].Version, h.s.ClusterPair(ctx).Nodes[0].Version)
+	}
+	if rec, _ := h.s.d.Store.Load(ctx); rec.Nodes[0].Version != "new" {
+		t.Fatalf("stored %q", rec.Nodes[0].Version)
+	}
+}

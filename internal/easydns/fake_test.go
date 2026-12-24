@@ -45,6 +45,7 @@ type fakeDB struct {
 	deployed   bool
 	pending    bool
 	version    int64
+	sysVersion string // GET /system (empty: not served)
 	sources    []Source
 }
 
@@ -279,6 +280,8 @@ func (n *fakeNode) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch {
+	case key == "GET /system" && n.db.sysVersion != "":
+		writeJSON(w, 200, map[string]any{"version": n.db.sysVersion + " (abc1234)", "db_ok": true})
 	case key == "GET /owner":
 		st := OwnerStatus{Owned: n.db.owner != nil, Owner: n.db.owner, InstanceID: n.db.instanceID}
 		writeJSON(w, 200, st)

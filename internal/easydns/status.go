@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/Easy5GCore/EasyOpen5GS/internal/cluster"
@@ -18,6 +19,29 @@ type Live struct {
 	RoleErr map[string]string
 	HA      *HAStatusBody
 	Source  *Source
+	// Versions is the EasyDNS version each node runs now, read from the
+	// active node's GET /system (a standby has no signed-in API; both nodes
+	// of a pair run the same version). Absent: not read.
+	Versions map[string]string
+}
+
+// liveVersion is the version of a node now: the live reading, else the one
+// stored at the claim.
+func liveVersion(lv *Live, n NodeRec) string {
+	if lv != nil {
+		if v := lv.Versions[n.Node]; v != "" {
+			return v
+		}
+	}
+	return n.Version
+}
+
+// versionOnly strips the commit from GET /system's "1.2.3 (abc1234)".
+func versionOnly(v string) string {
+	if i := strings.Index(v, " ("); i > 0 {
+		v = v[:i]
+	}
+	return strings.TrimSpace(v)
 }
 
 func (s *Service) clearLive() {
@@ -68,6 +92,18 @@ func (s *Service) refreshLive(ctx context.Context) {
 			}
 			cancel()
 		}
+		var sys struct {
+			Version string `json:"version"`
+		}
+		cctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		err := p.Do(cctx, Call{Method: http.MethodGet, Path: "/system", Out: &sys})
+		cancel()
+		if v := versionOnly(sys.Version); err == nil && v != "" {
+			lv.Versions = map[string]string{}
+			for id := range lv.Roles {
+				lv.Versions[id] = v
+			}
+		}
 		if rec.Source.ID != "" {
 			var src Source
 			cctx, cancel := context.WithTimeout(ctx, 5*time.Second)
@@ -80,6 +116,22 @@ func (s *Service) refreshLive(ctx context.Context) {
 	s.vmu.Lock()
 	s.live = lv
 	s.vmu.Unlock()
+	s.storeVersions(ctx, rec, lv)
+}
+
+// storeVersions keeps the live version in the record when it differs (so it
+// persists); it writes nothing when nothing changed, nor while a run owns
+// the record.
+func (s *Service) storeVersions(ctx context.Context, rec *Record, lv *Live) {
+	changed := false
+	for i := range rec.Nodes {
+		if v := lv.Versions[rec.Nodes[i].Node]; v != "" && v != rec.Nodes[i].Version {
+			rec.Nodes[i].Version, changed = v, true
+		}
+	}
+	if changed && !s.Running() {
+		_ = s.d.Store.Save(ctx, rec)
+	}
 }
 
 // ------------------------------------------------------------- status
@@ -220,7 +272,7 @@ func (s *Service) Status(ctx context.Context) (*Status, error) {
 	pv := s.pairView(rec, lv)
 	for _, n := range rec.Nodes {
 		na := rec.Addresses.Node(n.Node)
-		ns := NodeStatus{Node: n.Node, Hostname: n.Hostname, Version: n.Version, Management: n.Address, Port: n.Port, Fingerprint: n.Fingerprint,
+		ns := NodeStatus{Node: n.Node, Hostname: n.Hostname, Version: liveVersion(lv, n), Management: n.Address, Port: n.Port, Fingerprint: n.Fingerprint,
 			Claimed: n.Claimed, ClaimedAt: n.ClaimedAt, TokenPrefix: n.TokenPrefix, Merged: n.Merged, Interfaces: n.Interfaces,
 			Loopback: na.Loopback, Transit: na.Transit, Link: na.Link, Role: "unknown"}
 		if ns.Interfaces == nil {
@@ -333,7 +385,7 @@ func (s *Service) pairView(rec *Record, lv *Live) cluster.Pair {
 	for _, n := range rec.Nodes {
 		na := rec.Addresses.Node(n.Node)
 		cn := cluster.Node{ID: n.Node, Hostname: n.Hostname, Management: n.Address, Transit: hostOf(na.Transit), Loopback: na.Loopback, Link: na.Link,
-			Version: n.Version, Role: "unknown"}
+			Version: liveVersion(lv, n), Role: "unknown"}
 		if rec.Mode == "pair" {
 			cn.NSName = ns1
 			if n.Node == "b" {
