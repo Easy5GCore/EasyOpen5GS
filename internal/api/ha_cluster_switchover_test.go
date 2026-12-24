@@ -385,7 +385,7 @@ func TestLinkClusterSwitchover(t *testing.T) {
 	s.registerClusterSwitchover()
 	dns := r.pair(t, link.PeerEasyDNS, "dns.example.net", "192.0.2.53", auth.PermLinkPeer, auth.PermDNSRead)
 	body := func(nonce string, at time.Time) map[string]any {
-		return map[string]any{"pair": "core", "node": "b", "user": "ops", "host": "dns-a", "nonce": nonce, "issued_at": at.UTC().Format(time.RFC3339)}
+		return map[string]any{"pair": "core", "node": "b", "user": "ops", "host": "dns-a", "nonce": nonce, "issued_at": at.UTC().Format(time.RFC3339Nano)}
 	}
 	nonce := randomHex(16)
 
