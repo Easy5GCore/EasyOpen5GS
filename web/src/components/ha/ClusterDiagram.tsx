@@ -1,25 +1,23 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { clusterView, type ClusterHere, type ClusterModel, type ClusterNodeView, type ClusterPairView, type ClusterTone, type ClusterView } from "@/lib/cluster";
-import { ChevronLeft, ChevronRight, Maximize2, Minimize2, ZoomIn, ZoomOut } from "lucide-react";
-import { CW, DEFAULT_DESIGN, DESIGNS, JUMP_R, layoutCluster, pillW, ROW, ROW_Y, textW, bgpLabelLines, type ClusterLayout, type DesignId, type HeadRow, type LBgp, type LBox, type LHead, type LJump, type LPairLine, type LPath, type Pt } from "@/lib/clusterlayout";
+import { Maximize2, Minimize2, ZoomIn, ZoomOut } from "lucide-react";
+import { CW, JUMP_R, layoutCluster, pillW, ROW, ROW_Y, textW, bgpLabelLines, type ClusterLayout, type HeadRow, type LBgp, type LBox, type LHead, type LJump, type LPairLine, type LPath, type Pt } from "@/lib/clusterlayout";
 
 /*
  * The EasyCore cluster as one living picture, the same on every product's
  * HA page (the packet core, EasyIMS and EasyDNS). Where everything goes is
  * clusterlayout.ts's (its checks prove the drawing clean); this draws it: the
- * transit as a line across the top and one across the bottom (one segment;
- * one design folds them into a single line), the upstream router on the top
- * one, every node's own drop (Node A up to the top line, Node B down to the
- * bottom one, its dot where they meet), each pair's lines between its two
- * cards, and every BGP session of the core as its own line between its two
- * nodes. Where two lines cross, one hops over the other in a small
+ * transit as a line across the top and one across the bottom (one segment),
+ * the upstream router on the top one, every node's own drop (Node A up to
+ * the top line, Node B down to the bottom one, its dot where they meet), each
+ * pair's lines between its two cards, and every BGP session of the core as
+ * its own line between its two nodes, the two gaps beside the core mirror
+ * images. Where two lines cross, one hops over the other in a small
  * semicircle (a line jump): they cross, they are not connected.
  *
  * The canvas is drawn large and scaled to fit its panel; zoom in and out,
- * Fit, 100%, drag or Ctrl and the wheel, and Expand to the whole window. A
- * host may offer the design switcher (designSwitch): the BGP gaps drawn in
- * each of clusterlayout.ts's DESIGNS, the choice kept in the browser.
+ * Fit, 100%, drag or Ctrl and the wheel, and Expand to the whole window.
  *
  * In the visual language of the core's former pair diagram: active framed
  * green, standby blue; links green when good, red dashed when bad, grey
@@ -29,8 +27,8 @@ import { CW, DEFAULT_DESIGN, DESIGNS, JUMP_R, layoutCluster, pillW, ROW, ROW_Y, 
  * also written. Every colour is a theme token, so it follows light and dark.
  *
  * SHARED FILE: byte-identical in EasyOpen5GS, EasyIMS and EasyDNS (see
- * src/lib/cluster.ts). The per-product inputs are `here`, the node the page
- * is served from, which gets the This Host pill, and `designSwitch`.
+ * src/lib/cluster.ts). The only per-product input is `here`, the node the
+ * page is served from, which gets the This Host pill.
  */
 
 const tok: Record<ClusterTone, { c: string; s: string }> = {
@@ -58,8 +56,8 @@ const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, Math.max(1,
 const pathD = (pts: Pt[]) => pts.map((p, i) => `${i ? "L" : "M"}${p[0]} ${p[1]}`).join(" ");
 
 /**
- * lineD is a line's path: through its points (a curve's many points drawn as
- * one smooth run), its corners rounded when the design rounds them, and at
+ * lineD is a line's path: through its points, its corners rounded when the
+ * line rounds them, and at
  * each crossing where the line hops (the layout's jumps on it) a semicircle
  * of JUMP_R over the other line, bulging the jump's way. hopsOnly: the hops
  * alone (under them, a band of the panel's colour sets each hop off the line
@@ -102,7 +100,7 @@ function lineD(path: LPath, jumps: LJump[], hopsOnly = false): string {
   const arc = (h: (typeof hops)[number]) => `A${JUMP_R} ${JUMP_R} 0 0 ${h.sweep} ${f(h.q[0])} ${f(h.q[1])}`;
   if (hopsOnly) return hops.map((h) => `M${f(h.p[0])} ${f(h.p[1])} ${arc(h)}`).join(" ");
   const out = [`M${f(pts[0][0])} ${f(pts[0][1])}`];
-  const r = path.smooth ? 0 : (path.round ?? 0);
+  const r = path.round ?? 0;
   let hi = 0;
   const hopsBefore = (d: number) => {
     while (hi < hops.length && hops[hi].from <= d) {
@@ -481,15 +479,11 @@ function ClusterSvg({ L, v }: { L: ClusterLayout; v: ClusterView }) {
   const tr = L.transit;
   const [r0, r1] = L.riser.pts;
   const rx = r0[0];
-  // The active nodes' paths to the router: Node A up its drop and along the top line to the riser; Node B down its drop and along the bottom line towards the router (folded: round the fold and back along the top).
+  // The active nodes' paths to the router: Node A up its drop and along the top line to the riser; Node B down its drop and along the bottom line towards the router.
   const active = L.cards.filter((c) => c.drop && isActive(by[c.kind], nodeOf(c.kind, c.id)));
   const runs = (id: "a" | "b") => {
     const xs = active.filter((c) => c.id === id).map((c) => c.tap![0]);
     const y = id === "a" ? tr.top : tr.bottom;
-    if (id === "b" && tr.fold !== null) {
-      if (xs.length === 0) return [];
-      return [`M${Math.min(...xs)} ${y} H${tr.fold} V${tr.top} H${rx}`];
-    }
     const left = xs.filter((x) => x < rx);
     const right = xs.filter((x) => x > rx);
     return [...(left.length ? [`M${Math.min(...left)} ${y} H${rx}`] : []), ...(right.length ? [`M${Math.max(...right)} ${y} H${rx}`] : [])];
@@ -502,7 +496,7 @@ function ClusterSvg({ L, v }: { L: ClusterLayout; v: ClusterView }) {
       {L.cards.map(({ kind, id, box }) => (
         <NodeCard key={box.id} n={nodeOf(kind, id)} p={by[kind]} b={box} rowsN={L.rowsN} />
       ))}
-      {/* the transit: a line across the top and one across the bottom (or one line folded round the right end), the router's riser onto the top one */}
+      {/* the transit: a line across the top and one across the bottom, the router's riser onto the top one */}
       <g role="group" aria-label={`${tr.labels[0].lines[0]}: ${tr.legend}`}>
         <line x1={r0[0]} y1={r0[1]} x2={r1[0]} y2={r1[1]} stroke={BLUE} strokeWidth={2.5} />
         {tr.paths.map((p) => (
@@ -585,10 +579,9 @@ function ToolButton({ label, onClick, children, disabled }: { label: string; onC
  * (the buttons, or Ctrl and the wheel), dragged to pan when it is larger than
  * the panel; Expand opens it over the whole window (Esc closes it). Zoomed
  * in past the panel's height, it pans up and down too (drag, or the wheel
- * until its end, then the page scrolls on). fitKey changes go back to Fit;
- * extra sits at the toolbar's start.
+ * until its end, then the page scrolls on).
  */
-function Canvas({ w, h, full, onFull, fitKey, extra, children }: { w: number; h: number; full: boolean; onFull: (on: boolean) => void; fitKey: string; extra?: ReactNode; children: ReactNode }) {
+function Canvas({ w, h, full, onFull, children }: { w: number; h: number; full: boolean; onFull: (on: boolean) => void; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState({ w: 0, h: 0 });
   const [zoom, setZoom] = useState<number | null>(null);
@@ -604,10 +597,6 @@ function Canvas({ w, h, full, onFull, fitKey, extra, children }: { w: number; h:
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  useEffect(() => {
-    setZoom(null);
-    setPan(null);
-  }, [fitKey]);
   const fit = box.w > 0 ? (full ? Math.min(box.w / w, box.h / h) : box.w / w) : 0;
   const s = zoom ?? fit;
   const winH = typeof window === "undefined" ? 900 : window.innerHeight;
@@ -660,7 +649,6 @@ function Canvas({ w, h, full, onFull, fitKey, extra, children }: { w: number; h:
     <div className={full ? "flex min-h-0 flex-1 flex-col gap-2" : "flex flex-col gap-2"}>
       <div className="flex flex-wrap items-center justify-end gap-1.5">
         {full && <span className="mr-auto text-[14px] font-semibold text-fg">The EasyCore Cluster</span>}
-        {extra}
         <span className="mr-1 text-[12px] tabular-nums text-fg-muted" aria-live="polite">
           {`Zoom: ${Math.round(s * 100)}%${zoom === null ? " (Fit)" : ""}`}
         </span>
@@ -715,7 +703,7 @@ function Canvas({ w, h, full, onFull, fitKey, extra, children }: { w: number; h:
 }
 
 /** ZoomCanvas is Canvas inline, or over the whole window once expanded. */
-function ZoomCanvas({ w, h, label, fitKey, extra, children }: { w: number; h: number; label: string; fitKey: string; extra?: ReactNode; children: ReactNode }) {
+function ZoomCanvas({ w, h, label, children }: { w: number; h: number; label: string; children: ReactNode }) {
   const [full, setFull] = useState(false);
   useEffect(() => {
     if (!full) return;
@@ -732,7 +720,7 @@ function ZoomCanvas({ w, h, label, fitKey, extra, children }: { w: number; h: nu
   }, [full]);
   if (!full)
     return (
-      <Canvas w={w} h={h} full={false} onFull={setFull} fitKey={fitKey} extra={extra}>
+      <Canvas w={w} h={h} full={false} onFull={setFull}>
         {children}
       </Canvas>
     );
@@ -743,7 +731,7 @@ function ZoomCanvas({ w, h, label, fitKey, extra, children }: { w: number; h: nu
       </div>
       {createPortal(
         <div role="dialog" aria-modal="true" aria-label={label} className="fixed inset-0 z-[1000] flex flex-col bg-bg p-3">
-          <Canvas w={w} h={h} full onFull={setFull} fitKey={fitKey} extra={extra}>
+          <Canvas w={w} h={h} full onFull={setFull}>
             {children}
           </Canvas>
         </div>,
@@ -753,86 +741,29 @@ function ZoomCanvas({ w, h, label, fitKey, extra, children }: { w: number; h: nu
   );
 }
 
-/** The key the former Wide | Tall layout switch kept its choice under in the browser's storage: cleared, there is one layout now. */
-const OLD_LAYOUT_KEY = "easycore.cluster.layout";
-/** The design switcher's choice, kept in the browser's storage. */
-const DESIGN_KEY = "easycore.cluster.design";
-
-function readDesign(): DesignId {
-  try {
-    const d = typeof window !== "undefined" ? window.localStorage.getItem(DESIGN_KEY) : null;
-    return DESIGNS.find((x) => x.id === d)?.id ?? DEFAULT_DESIGN;
-  } catch {
-    return DEFAULT_DESIGN;
-  }
-}
-
-/** DesignSwitch is the toolbar's "Design: 1 | 2 | …", each number's design named in its tooltip, with previous and next arrows and the chosen design's name. */
-function DesignSwitch({ value, onChange }: { value: DesignId; onChange: (d: DesignId) => void }) {
-  const i = DESIGNS.findIndex((d) => d.id === value);
-  const step = (k: number) => onChange(DESIGNS[(i + k + DESIGNS.length) % DESIGNS.length].id);
-  return (
-    <span className="mr-2 inline-flex items-center gap-1.5">
-      <span className="text-[12px] text-fg-muted" aria-hidden>
-        Design:
-      </span>
-      <ToolButton label="Previous Design" onClick={() => step(-1)}>
-        <ChevronLeft size={14} aria-hidden />
-      </ToolButton>
-      <span className="inline-flex gap-0.5 rounded-md border border-line bg-surface-2 p-0.5" role="group" aria-label="Design">
-        {DESIGNS.map((d, k) => (
-          <button
-            key={d.id}
-            type="button"
-            aria-pressed={value === d.id}
-            aria-label={`Design ${k + 1}: ${d.name}`}
-            title={`Design ${k + 1}: ${d.title}`}
-            onClick={() => onChange(d.id)}
-            className={`inline-flex h-6 min-w-6 items-center justify-center rounded px-2 text-[12px] font-medium tabular-nums transition-colors ${value === d.id ? "bg-surface text-fg shadow-xs" : "text-fg-muted hover:text-fg"}`}
-          >
-            {k + 1}
-          </button>
-        ))}
-      </span>
-      <ToolButton label="Next Design" onClick={() => step(1)}>
-        <ChevronRight size={14} aria-hidden />
-      </ToolButton>
-      <span className="min-w-24 text-[12px] font-medium text-fg">{DESIGNS[i].name}</span>
-    </span>
-  );
-}
+/** The keys the former layout and design switches kept their choices under in the browser's storage: cleared, there is one drawing now. */
+const OLD_KEYS = ["easycore.cluster.layout", "easycore.cluster.design"];
 
 /**
  * ClusterDiagram draws the whole cluster from the cluster view (GET
  * /ha/cluster of the product serving the page, polled), live: roles, the
  * floating addresses' holder, the pairs' lines, every BGP session and the
  * glow on each new heartbeat follow every poll. here is the node the page is
- * served from. designSwitch offers the design switcher (its choice kept in
- * the browser); without it the drawing is DEFAULT_DESIGN.
+ * served from.
  */
-export function ClusterDiagram({ model, now, here, designSwitch }: { model: ClusterModel | null | undefined; now?: number; here?: ClusterHere | null; designSwitch?: boolean }) {
+export function ClusterDiagram({ model, now, here }: { model: ClusterModel | null | undefined; now?: number; here?: ClusterHere | null }) {
   useEffect(() => {
     try {
-      window.localStorage.removeItem(OLD_LAYOUT_KEY);
+      for (const k of OLD_KEYS) window.localStorage.removeItem(k);
     } catch {
       // Storage refused (private mode): nothing kept there to clear.
     }
   }, []);
-  const [chosen, setChosen] = useState<DesignId>(readDesign);
-  const design = designSwitch ? chosen : DEFAULT_DESIGN;
-  const choose = (d: DesignId) => {
-    setChosen(d);
-    try {
-      window.localStorage.setItem(DESIGN_KEY, d);
-    } catch {
-      // Storage refused (private mode): the choice holds for this page only.
-    }
-  };
   const v = clusterView(model, now ?? Date.now(), here);
-  const L = layoutCluster(v, design);
+  const L = layoutCluster(v);
   return (
     <figure className="w-full">
-      <ZoomCanvas w={L.W} h={L.H} label="The EasyCore cluster" fitKey={design} extra={designSwitch ? <DesignSwitch value={design} onChange={choose} /> : undefined}>
+      <ZoomCanvas w={L.W} h={L.H} label="The EasyCore cluster">
         <ClusterSvg L={L} v={v} />
       </ZoomCanvas>
       <figcaption className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-[12px] text-fg-muted">
