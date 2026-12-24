@@ -1,0 +1,4 @@
+# Managed by EasyOpen5GS: the UPF's UE-facing TUN device.
+[NetDev]
+Name=ogstun
+Kind=tun

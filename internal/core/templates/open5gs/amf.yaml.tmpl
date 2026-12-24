@@ -9,23 +9,29 @@ amf:
       - address: [[ name "amf" "ngap" ]]
 [[- template "metrics" "amf" ]]
   guami:
+[[- range .PLMNs ]]
     - plmn_id:[[ template "plmn" . ]]
       amf_id:
-        region: [[ .Site.Identity.AMFRegion ]]
-        set: [[ .Site.Identity.AMFSet ]]
-[[- if .Site.Identity.AMFPointer ]]
-        pointer: [[ .Site.Identity.AMFPointer ]]
+        region: [[ $.Site.Identity.AMFRegion ]]
+        set: [[ $.Site.Identity.AMFSet ]]
+[[- if $.Site.Identity.AMFPointer ]]
+        pointer: [[ $.Site.Identity.AMFPointer ]]
+[[- end ]]
 [[- end ]]
   tai:
+[[- range .PLMNs ]]
     - plmn_id:[[ template "plmn" . ]]
       tac: [[ tacs .TACs ]]
+[[- end ]]
   plmn_support:
+[[- range .PLMNs ]]
     - plmn_id:[[ template "plmn" . ]]
       s_nssai:
-[[- range .Slices ]]
+[[- range $.Slices ]]
         - sst: [[ .SST ]]
 [[- if .SD ]]
           sd: [[ .SD ]]
+[[- end ]]
 [[- end ]]
 [[- end ]]
   security:

@@ -68,6 +68,10 @@ type renderData struct {
 	// DBURI is the MongoDB connection string of the NFs that read the
 	// subscribers (db_uri): DefaultDBURI, or RenderOptions.DBURI.
 	DBURI string
+	// PLMNs are the served PLMNs: the primary first, then the additional
+	// ones (the MME's gummei and tai, the AMF's guami, tai and
+	// plmn_support, the NRF's serving list).
+	PLMNs []ServedPLMN
 }
 
 // DefaultDBURI is the NFs' db_uri on a single node.
@@ -204,7 +208,7 @@ func newRenderData(s Site) renderData {
 	d := renderData{
 		Site: s, MCC: s.Identity.MCC, MNC: s.Identity.MNC, Realm: ZoneEPC(s),
 		Has4G: has4G(s.CoreType), Has5G: has5G(s.CoreType),
-		TACs: s.Identity.TACs, Slices: s.Identity.Slices, DNNs: s.DNNs,
+		TACs: s.Identity.TACs, PLMNs: ServedPLMNs(s), Slices: s.Identity.Slices, DNNs: s.DNNs,
 		ExtDir: Build.FDExtDir, NATExempt: natExempt(s), VoNR: imsOn(s) && s.IMS.N5 && has5G(s.CoreType),
 		IMSFacing: IMSFacingAddress(s),
 	}
