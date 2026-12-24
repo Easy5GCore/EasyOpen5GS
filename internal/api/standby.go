@@ -21,7 +21,8 @@ import (
 // GET /api/v1/ha/status and GET /api/v1/ha/endpoint (this node's API
 // endpoint record) and GET /api/v1/ha/ims-report (its own BGP sessions, signed
 // for its peer) and GET /api/v1/ha/cluster (the active node's cluster view, see
-// ha_cluster_report.go), all without a sign-in (none holds a secret),
+// ha_cluster_report.go), all without a sign-in (none holds a secret;
+// POST /api/v1/ha/cluster/switchover answers 503 ha.cluster_switchover),
 // the end of a pairing from the web UI: the join's progress and node a's
 // retry of a failed join (see standbyPairing), and Leave the pair (see
 // standbyLeave).
@@ -49,6 +50,11 @@ func (s *Server) StandbyHandler() http.Handler {
 	r.Post(DNSCheckPath, func(w http.ResponseWriter, req *http.Request) { s.standbyDNSCheck(w, req, writeJSON) })
 	r.Get("/api/v1/ha/diagram", func(w http.ResponseWriter, req *http.Request) { s.standbyDiagram(w, req, writeJSON) })
 	r.Get("/api/v1/ha/cluster", func(w http.ResponseWriter, req *http.Request) { s.standbyCluster(w, req, writeJSON) })
+	// No sign-in here, so no switchover: its diagram says so (switch.available false).
+	r.Post("/api/v1/ha/cluster/switchover", func(w http.ResponseWriter, _ *http.Request) {
+		writeProblem(w, problem(http.StatusServiceUnavailable, switchoverCode,
+			"this core node is the standby of its pair: sign in on the active node to switch a pair over"))
+	})
 	s.standbyPairing(r, writeJSON)
 	s.standbyLeave(r, writeJSON)
 	static := s.staticHandler()

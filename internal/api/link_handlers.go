@@ -70,7 +70,7 @@ func (s *Server) linkPeer(ctx context.Context) (*link.Link, error) {
 
 // imsPeer requires the EasyIMS link's token: an EasyDNS link's gets 403
 // link.scope_missing (it may call hello, heartbeat, status, token rotate,
-// unpair, manifest and dns only).
+// unpair, manifest, dns and cluster-switchover only).
 func (s *Server) imsPeer(ctx context.Context) (*link.Link, error) {
 	l, err := s.linkPeer(ctx)
 	if err != nil {
@@ -83,7 +83,7 @@ func (s *Server) imsPeer(ctx context.Context) (*link.Link, error) {
 }
 
 var errNotForDNS = problem(http.StatusForbidden, "link.scope_missing",
-	"an EasyIMS operation: the EasyDNS link's token may call hello, heartbeat, status, token rotate, unpair, manifest and dns only")
+	"an EasyIMS operation: the EasyDNS link's token may call hello, heartbeat, status, token rotate, unpair, manifest, dns and cluster-switchover only")
 
 // scopeMissing is the 403 for a link token without a scope.
 func scopeMissing(err error, scope auth.Permission) error {

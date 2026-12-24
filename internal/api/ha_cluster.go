@@ -292,6 +292,12 @@ type epdgRole struct {
 		HeartbeatUp bool       `json:"heartbeat_up"`
 		LastPulse   *time.Time `json:"last_pulse"`
 	} `json:"health"`
+	// Switchover says the node serves the signed POST /ha/switchover and
+	// names its key (nil: an older controller).
+	Switchover *struct {
+		Signed int    `json:"signed"`
+		KeyID  string `json:"key_id"`
+	} `json:"switchover"`
 }
 
 type epdgRoleNode struct {
@@ -624,6 +630,7 @@ func (s *Server) clusterModel(ctx context.Context) *cluster.Model {
 	}
 	m.Pairs = []cluster.Pair{s.clusterCore(ctx), s.clusterIMS(ctx), s.clusterEPDG(ctx), s.clusterDNS(ctx)}
 	m.BGP = clusterSessions(s.bgpReadings(ctx), m.Pairs)
+	s.annotateSwitch(ctx, m)
 	return m
 }
 
@@ -637,13 +644,15 @@ func (s *Server) registerCluster() {
 		s.d.Link.SetCluster(s.clusterModel)
 	}
 	s.registerClusterReport()
+	s.registerClusterEPDGKey()
 	huma.Register(s.api, huma.Operation{OperationID: "getHACluster", Method: http.MethodGet, Path: "/ha/cluster", Tags: []string{"high-availability"},
 		Summary: "The whole EasyCore cluster: the core, EasyIMS, ePDG and EasyDNS pairs",
 		Description: "Every pair of the stack in one shape (schema easycore.cluster/v1), always in the order core, ims, epdg, dns: per node its " +
 			"addresses (management, transit, loopback, pair link), role and whether it answers; per pair the active node, the floating addresses, " +
 			"health and state (ok, degraded, down, unknown, absent). The core reads itself from its HA controller, EasyIMS from its link, EasyDNS " +
-			"from the EasyDNS API and the ePDG from its nodes' public role (PUT /ha/cluster/epdg). EasyIMS and EasyDNS get the same model in their " +
-			"link manifests. Needs ha.read. The standby serves it without a sign-in (like its /ha/status): the active node's model from its signed " +
+			"from the EasyDNS API and the ePDG from its nodes' public role (PUT /ha/cluster/epdg). Per pair, switch says whether this core can switch " +
+			"it over now (POST /ha/cluster/switchover) and, when not, why. EasyIMS and EasyDNS get the same model in their " +
+			"link manifests (each sets switch for its own path). Needs ha.read. The standby serves it without a sign-in (like its /ha/status): the active node's model from its signed " +
 			"GET /ha/cluster-report, or, when that cannot be read, the core pair from its own HA controller and every other pair unknown."},
 		func(ctx context.Context, _ *struct{}) (*struct{ Body cluster.Model }, error) {
 			if _, err := require(ctx, auth.PermHARead); err != nil {
@@ -652,18 +661,19 @@ func (s *Server) registerCluster() {
 			return &struct{ Body cluster.Model }{Body: *s.clusterModel(ctx)}, nil
 		})
 	huma.Register(s.api, huma.Operation{OperationID: "getHAClusterEPDG", Method: http.MethodGet, Path: "/ha/cluster/epdg", Tags: []string{"high-availability"},
-		Summary:     "Where the core reads the ePDG pair from",
-		Description: "The ePDG nodes' management addresses the cluster view polls (GET http://<address>:7846/ha/role, 2 s timeout). Needs ha.read."},
-		func(ctx context.Context, _ *struct{}) (*struct{ Body ClusterEPDGSettings }, error) {
+		Summary: "Where the core reads the ePDG pair from",
+		Description: "The ePDG nodes' management addresses the cluster view polls (GET http://<address>:7846/ha/role, 2 s timeout), and whether the core " +
+			"holds the ePDG pair's switchover key (its key ID, never the key; PUT /ha/cluster/epdg/switchover-key). Needs ha.read."},
+		func(ctx context.Context, _ *struct{}) (*struct{ Body ClusterEPDGView }, error) {
 			if _, err := require(ctx, auth.PermHARead); err != nil {
 				return nil, err
 			}
-			return &struct{ Body ClusterEPDGSettings }{Body: s.epdgSettings(ctx)}, nil
+			return &struct{ Body ClusterEPDGView }{Body: s.epdgView(ctx)}, nil
 		})
 	huma.Register(s.api, huma.Operation{OperationID: "putHAClusterEPDG", Method: http.MethodPut, Path: "/ha/cluster/epdg", Tags: []string{"high-availability"},
 		Summary: "Set the ePDG nodes' management addresses for the cluster view",
 		Description: "One or two addresses (address, or address:port); empty turns the poll off. Nothing is sent to the ePDG: its role is public " +
-			"and read-only. Needs ha.write."},
+			"and read-only (a switchover is the one signed call, under the switchover key). Needs ha.write."},
 		func(ctx context.Context, in *ClusterEPDGInput) (*struct{ Body ClusterEPDGSettings }, error) {
 			if _, err := require(ctx, auth.PermHAWrite); err != nil {
 				return nil, err

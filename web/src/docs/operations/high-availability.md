@@ -78,6 +78,12 @@ host cannot reach the pair now (the reason its API gives; **Not Known** from an 
 the admin role missing, the node down or not a standby, its copy behind, or, on this product's own
 pair, the standby not healthy, attached or eligible.
 
+How each pair is reached: the core switches its own pair, the EasyDNS pair it owns, the linked EasyIMS pair (through the link) and
+the ePDG pair (a signed call under the ePDG's switchover key: run `easycore-ha switchover-key` as root on an ePDG
+node and give the key to the core once with `PUT /api/v1/ha/cluster/epdg/switchover-key`). The chosen node must be
+its pair's standby, heard, eligible and caught up. EasyIMS and EasyDNS pass every pair they do not switch themselves to the core over
+their link.
+
 `ha.read` (viewer and up) shows the page; every action needs `ha.write` (admin). A forced
 promotion is never offered on the page: run `easyopen5gs-agent ha promote --force` as root on the
 node to promote. An **isolated** active node (not attached to the upstream router) refuses API
