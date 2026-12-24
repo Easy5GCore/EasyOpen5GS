@@ -497,6 +497,9 @@ export const HA_FIELD_HELP: Record<string, string> = {
   "routing_bfd.effective": "Whether BFD runs on this node now: the routing setting and transit BFD both on.",
   "peer_reported.upstream_rid": "The peer's upstream router, from its heartbeats; it must equal this node's.",
   "peer_reported.transit_bfd": "The peer's transit BFD switch, from its heartbeats.",
+  // The ePDG nodes (Settings tab).
+  "epdg_nodes.address": "A management address of an ePDG node: an IPv4 or IPv6 address, or address:port (IPv6 as [address]:port) when the node's role listens elsewhere than TCP 7846. The core reads http://<address>:7846/ha/role from it every few seconds; nothing is sent to the ePDG.",
+  "epdg_nodes.live": "What the core heard from that address on its last poll: the node's role (active or standby), or that it did not answer. An address that never answers is wrong, or the ePDG's role port is not reachable from the core.",
   // The ePDG switchover key (Settings tab).
   "epdg_key.state": "Whether this core holds the ePDG pair's switchover key. With it the core switches the ePDG pair from any product's HA diagram; without it the ePDG pair can be read but not switched from here.",
   "epdg_key.key_id": "A short fingerprint of the key (16 hex characters), never the key. The ePDG's role shows the same ID when the key is the pair's, so the two can be compared.",
@@ -1411,4 +1414,68 @@ export function epdgKeyState(key: { set: boolean; key_id?: string } | undefined 
     matchText = "Matches The ePDG";
   }
   return { set, text, tone: !set ? "warn" : match === "mismatch" ? "err" : match === "match" ? "ok" : "neutral", match, matchText };
+}
+
+/* ------------------------------------------------------------ ePDG nodes */
+
+/** The field keys the ePDG nodes card shows: the coverage test checks each is explained. */
+export const EPDG_NODE_FIELDS = ["epdg_nodes.address", "epdg_nodes.live"];
+
+const V4 = /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/;
+const V6 = /^[0-9a-f:.]+$/i;
+
+/** epdgHostOf splits an entry into host and port ("" port: the default 7846). Null when malformed. */
+export function epdgSplit(v: string): { host: string; port: string } | null {
+  const t = v.trim();
+  let m = /^\[([^\]]+)\](?::(\d+))?$/.exec(t);
+  if (m) return V6.test(m[1]) && m[1].includes(":") ? { host: m[1].toLowerCase(), port: m[2] ?? "" } : null;
+  if (t.split(":").length > 2) return V6.test(t) ? { host: t.toLowerCase(), port: "" } : null;
+  m = /^([^:]+)(?::(\d+))?$/.exec(t);
+  return m && V4.test(m[1]) ? { host: m[1], port: m[2] ?? "" } : null;
+}
+
+/** epdgNodeError is one entry's message ("" when empty or valid). */
+export function epdgNodeError(v: string): string {
+  if (!v.trim()) return "";
+  const p = epdgSplit(v);
+  if (!p) return "An IPv4 or IPv6 address, or address:port (IPv6 as [address]:port).";
+  if (p.host.includes(":") && !/^[0-9a-f:.]*$/.test(p.host)) return "Not an IPv6 address.";
+  if (p.port !== "") {
+    const n = Number(p.port);
+    if (!Number.isInteger(n) || n < 1 || n > 65535) return "Port 1 to 65535.";
+  }
+  return "";
+}
+
+/** epdgNodesErrors validates the two fields: per index, the entry's error or "listed twice". */
+export function epdgNodesErrors(entries: string[]): string[] {
+  const keys = entries.map((e) => {
+    const p = epdgSplit(e);
+    return p ? `${p.host}|${p.port || "7846"}` : "";
+  });
+  return entries.map((e, i) => {
+    const err = epdgNodeError(e);
+    if (err) return err;
+    return e.trim() && keys.indexOf(keys[i]) !== i ? "Listed twice." : "";
+  });
+}
+
+/** epdgNodesBody is the PUT body: the non-empty entries, trimmed, at most two. */
+export function epdgNodesBody(entries: string[]): string[] {
+  return entries.map((e) => e.trim()).filter(Boolean).slice(0, 2);
+}
+
+export interface EpdgLiveNode {
+  management?: string;
+  role?: string;
+  answering?: boolean;
+}
+
+/** epdgLive says what the cluster model heard from an entry's address (matched on host). */
+export function epdgLive(entry: string, nodes: EpdgLiveNode[] | undefined | null): { text: string; tone: Tone } {
+  const p = epdgSplit(entry);
+  if (!p) return { text: "", tone: "neutral" };
+  const n = (nodes ?? []).find((x) => x.management && x.management.toLowerCase() === p.host);
+  if (!n) return { text: "Not Known", tone: "neutral" };
+  return n.answering ? { text: `Answering: ${n.role || "Unknown Role"}`, tone: "ok" } : { text: "Not Answering", tone: "err" };
 }

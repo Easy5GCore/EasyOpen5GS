@@ -6,6 +6,11 @@ import assert from "node:assert/strict";
 import type { HAStatusLike } from "./ha.ts";
 import {
   alignRows,
+  EPDG_NODE_FIELDS,
+  epdgNodeError,
+  epdgNodesBody,
+  epdgNodesErrors,
+  epdgLive,
   EPDG_KEY_FIELDS,
   EPDG_KEY_COMMAND,
   epdgKeyError,
@@ -793,4 +798,23 @@ test("ePDG switchover key: every field is explained and no state text can carry 
   const st = epdgKeyState({ set: true, key_id: "1ba3c0de11223344" }, { available: true, reason: "" });
   assert.ok(!JSON.stringify(st).includes(key));
   assert.ok(!JSON.stringify(st).includes("1ba3c0de11223344"), "only the short ID prefix is shown");
+});
+
+test("ePDG nodes: address or address:port, port range, no duplicates, at most two", () => {
+  for (const ok of ["198.51.100.60", "198.51.100.60:7846", "2001:db8::60", "[2001:db8::60]:8000", " 203.0.113.5 "]) assert.equal(epdgNodeError(ok), "", ok);
+  for (const bad of ["198.51.100", "256.1.1.1", "host.example", "198.51.100.60:0", "198.51.100.60:65536", "198.51.100.60:x", "[198.51.100.1]:80", "2001:db8::zz"]) assert.notEqual(epdgNodeError(bad), "", bad);
+  assert.deepEqual(epdgNodesErrors(["198.51.100.60", "198.51.100.61"]), ["", ""]);
+  assert.deepEqual(epdgNodesErrors(["198.51.100.60", "198.51.100.60:7846"]), ["", "Listed twice."]);
+  assert.deepEqual(epdgNodesErrors(["198.51.100.60", ""]), ["", ""]);
+  assert.deepEqual(epdgNodesBody([" 198.51.100.60 ", "", "198.51.100.61", "203.0.113.1"]), ["198.51.100.60", "198.51.100.61"]);
+  assert.deepEqual(epdgNodesBody(["", ""]), []);
+});
+
+test("ePDG nodes: live role from the cluster model; fields explained", () => {
+  const nodes = [{ management: "198.51.100.60", role: "active", answering: true }, { management: "198.51.100.61", role: "", answering: false }];
+  assert.deepEqual(epdgLive("198.51.100.60:7846", nodes), { text: "Answering: active", tone: "ok" });
+  assert.deepEqual(epdgLive("198.51.100.61", nodes), { text: "Not Answering", tone: "err" });
+  assert.equal(epdgLive("198.51.100.62", nodes).text, "Not Known");
+  assert.equal(epdgLive("198.51.100.62", undefined).text, "Not Known");
+  for (const k of EPDG_NODE_FIELDS) assert.ok(fieldHelp(k).length >= 20, k);
 });
