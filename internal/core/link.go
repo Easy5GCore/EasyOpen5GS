@@ -1,6 +1,10 @@
 package core
 
-import "slices"
+import (
+	"fmt"
+	"slices"
+	"strings"
+)
 
 // Exported views the EasyIMS link's core manifest is built from
 // (internal/link). Each takes a site as stored and normalizes a copy.
@@ -19,6 +23,28 @@ func ParentZones(s Site) []string {
 	s = s.Clone()
 	Normalize(&s)
 	return parentZones(s)
+}
+
+// ExtraIMSZones are the IMS home domains of the additional PLMNs
+// (identity.extra_plmns): ims.mnc<MNC>.mcc<MCC>.3gppnetwork.org for each
+// (TS 23.003 13.2: a SIM without an ISIM derives its home domain from its
+// IMSI), and with them, when the core delegates the primary's ims
+// subdomains (ParentZones), the public ims.mnc<MNC>.mcc<MCC>.pub zone of
+// each (the XCAP root, TS 23.003 13.9). EasyIMS serves them as additional
+// home domains; the core serves none of them itself.
+func ExtraIMSZones(s Site) []string {
+	s = s.Clone()
+	Normalize(&s)
+	pub := len(parentZones(s)) > 0
+	var out []string
+	for _, p := range ServedPLMNs(s)[1:] {
+		d := fmt.Sprintf("mnc%s.mcc%s.3gppnetwork.org", mnc3(p.MNC), p.MCC)
+		out = append(out, "ims."+d)
+		if pub {
+			out = append(out, "ims."+strings.Replace(d, ".3gppnetwork.org", ".pub.3gppnetwork.org", 1))
+		}
+	}
+	return out
 }
 
 // NFAddress is where nf's role listens ("" when the NF is unknown or has

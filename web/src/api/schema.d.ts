@@ -12663,7 +12663,7 @@ export interface components {
         };
         LinkIMSDNSZone: {
             /**
-             * @description The zone (no trailing dot): the IMS domain, or one under it
+             * @description The zone (no trailing dot): the IMS domain, the IMS home domain of one of the core's Additional PLMNs (ims.mnc<MNC>.mcc<MCC>.3gppnetwork.org), or one under them
              * @example ims.mnc001.mcc001.3gppnetwork.org
              */
             name: string;

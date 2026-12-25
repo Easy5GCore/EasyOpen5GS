@@ -18630,7 +18630,7 @@
         "additionalProperties": false,
         "properties": {
           "name": {
-            "description": "The zone (no trailing dot): the IMS domain, or one under it",
+            "description": "The zone (no trailing dot): the IMS domain, the IMS home domain of one of the core's Additional PLMNs (ims.mnc\u003cMNC\u003e.mcc\u003cMCC\u003e.3gppnetwork.org), or one under them",
             "examples": [
               "ims.mnc001.mcc001.3gppnetwork.org"
             ],
