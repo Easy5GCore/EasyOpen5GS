@@ -551,7 +551,6 @@ from source and installs them (`deploy/install.sh`, `--ha` on a pair node). The 
 |---|---|---|
 | EasyCore-ePDG | 10.0.52.30 | UDP 500 and 4500 (SWu), UDP 2123 and 2152 (S2b), TCP 8080 (API) |
 | VectorCore's AAA | 10.0.52.31 | TCP 3868 (SWm, SWx, S6b), identity `aaa.epc.mnc001.mcc001.3gppnetwork.org` |
-| osmo-epdg and its AAA | 10.0.52.32 | identity `aaa-osmo.epc.mnc001.mcc001.3gppnetwork.org` |
 
 The ePDG's S2b peer is the core's SMF at `10.0.51.37` and its user plane the UPF at `10.0.51.33`; the
 AAA's SWx peer is the core's HSS at `10.0.51.36`. EasyIMS's
