@@ -39,8 +39,10 @@
     Served GUMMEIs (Globally Unique MME Identifiers, TS 23.003 §2.8): PLMN (Public Land Mobile
     Network) + MME Group ID + MME Code. The MME lists them to eNBs in the S1 Setup Response; the
     first entry also builds every UE's GUTI (Globally Unique Temporary Identity) and the MME name
-    used on SGs. Each entry needs plmn_id, mme_gid and mme_code: an incomplete entry is ignored with
-    a warning and the MME refuses to start without one complete entry. Up to 8 entries.
+    used on SGs. The GUTI takes the PLMN of the UE's serving TAI when the first entry lists it, else
+    the entry's first PLMN (Globex5GS; stock Open5GS always the first). Each entry needs plmn_id,
+    mme_gid and mme_code: an incomplete entry is ignored with a warning and the MME refuses to start
+    without one complete entry. Up to 8 entries.
 
 - match: "mme.gummei[].plmn_id"
   group: "MME Identity"
@@ -108,7 +110,11 @@
     Served TAIs (Tracking Area Identities = PLMN + TAC, TS 23.003 §19.4.2.3). Each `tai:` block
     becomes one TAI list that the MME hands to UEs in Attach/TAU (Tracking Area Update) Accept (TS
     24.301 §9.9.3.33): an item with a single TAC joins a type-2 list (which may mix PLMNs), an item
-    with several TACs forms a type-0 list, and each TAC range a type-1 list. A UE in a tracking area
+    with several TACs forms a type-0 list, and each TAC range a type-1 list. Globex5GS hands a UE
+    only the TAIs of the list that belong to the UE's own PLMN (the PLMN of its serving TAI): a UE
+    honours TAIs of other PLMNs only when they are equivalent PLMNs, and the MME sends no equivalent
+    PLMN list. Paging goes to every eNB serving one of the UE's TAIs and to the UE's last eNB while
+    it is connected. A UE in a tracking area
     that no block contains is rejected with EMM (EPS Mobility Management) cause #12 (Tracking area
     not allowed). Required: the MME refuses to start without a TAC. To give different areas
     different lists, repeat the `tai:` key (Open5GS reads duplicate keys in order, up to 256 blocks;

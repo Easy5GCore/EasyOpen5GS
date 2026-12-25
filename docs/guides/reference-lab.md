@@ -159,6 +159,7 @@ the bottom bar stores it.
 | | Tracking area codes (TAC) | `1` |
 | | Network name | `DHI` |
 | | Short network name | `DHI` |
+| Circuit-switched domain (4G) | Combined attach as EPS only | off (turn it on once phones get IMS voice: the core has no SGs link, so CS fallback fails) |
 | Advanced: core identifiers and slices | MME group ID | `2` |
 | | MME code | `1` |
 | | AMF region ID | `2` |
@@ -663,6 +664,7 @@ step so you can reproduce it by hand or compare.
 | `core_type` | `both` | Step 1: Core type |
 | `identity.mcc`, `mnc`, `tacs` | `001`, `01`, `[1]` | Step 1: Network identity |
 | `identity.network_full`, `network_short` | `DHI` | Step 1: Network name |
+| `identity.eps_only_combined_attach` | off (absent) | Step 1: Circuit-switched domain (4G) |
 | `identity.mme_gid`, `mme_code` | `2`, `1` | Step 1: Advanced |
 | `identity.amf_region`, `amf_set`, `amf_pointer` | `2`, `1`, `0` | Step 1: Advanced |
 | `identity.slices` | SST 1 SD `19cde1`; SST 1 | Step 1: Advanced |

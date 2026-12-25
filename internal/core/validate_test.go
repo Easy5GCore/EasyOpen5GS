@@ -14,11 +14,12 @@ func TestValidate(t *testing.T) {
 	l2 := siteL2Both
 	l3 := siteL3Both
 	cases := []struct {
-		name  string
-		base  func() (Site, HostFacts)
-		mut   func(s *Site, h *HostFacts)
-		want  []want // each must be reported
-		clean bool   // no errors at all
+		name   string
+		base   func() (Site, HostFacts)
+		mut    func(s *Site, h *HostFacts)
+		want   []want // each must be reported
+		clean  bool   // no errors at all
+		noWarn string // no problem at all on this field
 	}{
 		// Fixtures are clean.
 		{name: "l2 both ok", base: l2, clean: true},
@@ -58,6 +59,9 @@ func TestValidate(t *testing.T) {
 		{name: "sd short", base: l2, mut: func(s *Site, _ *HostFacts) { s.Identity.Slices = []Slice{{SST: 1, SD: "12345"}} }, want: []want{errAt("identity.slices[0].sd")}},
 		{name: "sd not hex", base: l2, mut: func(s *Site, _ *HostFacts) { s.Identity.Slices = []Slice{{SST: 1, SD: "00000g"}} }, want: []want{errAt("identity.slices[0].sd")}},
 		{name: "sd upper case ok", base: l2, mut: func(s *Site, _ *HostFacts) { s.Identity.Slices = []Slice{{SST: 1, SD: "0xABCDEF"}} }, clean: true},
+		{name: "eps only with a p-cscf ok", base: l3, mut: func(s *Site, _ *HostFacts) { s.Identity.EPSOnlyCombinedAttach = true }, clean: true, noWarn: "identity.eps_only_combined_attach"},
+		{name: "eps only without ims warns", base: l2, mut: func(s *Site, _ *HostFacts) { s.Identity.EPSOnlyCombinedAttach = true }, want: []want{warnAt("identity.eps_only_combined_attach")}},
+		{name: "eps only with easyims ok", base: siteL3EasyIMSFull, mut: func(s *Site, _ *HostFacts) { s.Identity.EPSOnlyCombinedAttach = true }, clean: true, noWarn: "identity.eps_only_combined_attach"},
 		{name: "slice duplicate", base: l2, mut: func(s *Site, _ *HostFacts) { s.Identity.Slices = []Slice{{SST: 1}, {SST: 1}} }, want: []want{errAt("identity.slices[1]")}},
 
 		// L2.
@@ -164,6 +168,11 @@ func TestValidate(t *testing.T) {
 			ps := Validate(s, h)
 			if c.clean && HasErrors(ps) {
 				t.Fatalf("unexpected errors: %+v", ps)
+			}
+			for _, p := range ps {
+				if c.noWarn != "" && p.Field == c.noWarn {
+					t.Errorf("unexpected %s on %s: %s", p.Severity, p.Field, p.Message)
+				}
 			}
 			for _, w := range c.want {
 				found := false

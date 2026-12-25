@@ -101,7 +101,7 @@ export function newExtraPLMN(site: Site): ExtraPLMN {
   return { mcc: '', mnc: '', tacs: [], ims: false, dnns: internet ? [internet] : [] }
 }
 
-/** The TAIs every PLMN lists together (they share one tracking area list). */
+/** The TAIs every PLMN lists together (the core keeps them in one served list, 16 at most). */
 export function taiTotal(site: Site): number {
   return servedPLMNs(site).reduce((n, p) => n + p.tacs.length, 0)
 }
@@ -155,7 +155,7 @@ export const PLMN_TERMS: Record<string, { label: string; help: string }> = {
   },
   tac: {
     label: 'TAC',
-    help: "Tracking area code: the area number a base station broadcasts with this PLMN. Empty: the primary PLMN's TACs. Every PLMN's areas go into the one tracking area list phones get, 16 at most in all.",
+    help: "Tracking area code: the area number a base station broadcasts with this PLMN. Empty: the primary PLMN's TACs. A phone's tracking area list holds only the areas of its own PLMN; the core takes 16 at most for all PLMNs together.",
   },
   dnn: {
     label: 'APN / DNN',
@@ -209,9 +209,10 @@ export const NOT_COVERED =
 
 /**
  * What the GUTI the core gives a phone of an additional PLMN means, from
- * the Globex5GS sources: the MME always uses the first PLMN of its GUMMEI (the primary
- * PLMN); the AMF picks the GUAMI of the SIM's home PLMN when the phone
- * registers with its SUCI, else the first one.
+ * the Globex5GS sources: the MME takes the PLMN of the phone's tracking
+ * area when its GUMMEI lists it (mme_ue_guti_plmn_id), the AMF the GUAMI of
+ * that PLMN (amf_find_served_guami_by_plmn_id); both send the phone only
+ * that PLMN's tracking areas.
  */
 export function gutiNote(site: Site): string[] {
   const primary = plmnID(site.identity.mcc, site.identity.mnc)
@@ -219,12 +220,12 @@ export function gutiNote(site: Site): string[] {
   const ct = site.core_type
   if (has4G(ct)) {
     out.push(
-      `4G: the MME gives every phone a GUTI of the primary PLMN ${primary}, whatever PLMN it attached on (Globex5GS uses the first PLMN of its GUMMEI). Phones then count ${primary} as the PLMN they are registered on: one that also sees a cell broadcasting ${primary} may pick it after a restart and attach as a roamer (data roaming must then be on). Keep a test PLMN on its own cells for now; a core patch (a GUTI of the PLMN the phone attached on) is the lasting fix.`,
+      `4G: the MME gives a phone a GUTI of the PLMN of the cell it attached on (Globex5GS takes the PLMN of its tracking area from the GUMMEI), so a SIM that attached on an additional PLMN stays registered on that PLMN, and its tracking area list holds only that PLMN's areas. A phone that attached on ${primary} gets ${primary}.`,
     )
   }
   if (ct === '5g' || ct === 'both') {
     out.push(
-      `5G: the AMF gives a phone a 5G-GUTI of the SIM's home PLMN when it registers with its SUCI (concealed IMSI), so a SIM of an additional PLMN gets one of its own PLMN. A phone that registers with an older 5G-GUTI the AMF no longer knows gets one of ${primary}.`,
+      `5G: the AMF gives a phone a 5G-GUTI of the PLMN of the cell it registered on, so a SIM that registered on an additional PLMN gets one of that PLMN, and its tracking area list holds only that PLMN's areas. A phone that registered on ${primary} gets ${primary}.`,
     )
   }
   return out

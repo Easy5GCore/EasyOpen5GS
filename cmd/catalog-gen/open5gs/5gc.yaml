@@ -83,7 +83,8 @@
     an AMF ID (region, set, pointer) and is the AMF's network-wide name: it is sent to gNBs in the
     NG Setup Response (Served GUAMI List) and embedded in every 5G-GUTI (5G Globally Unique
     Temporary Identity) the AMF assigns. When a UE registers, the AMF uses the GUAMI whose PLMN
-    matches the UE's home PLMN. Required: the AMF does not start without at least one complete
+    is the PLMN of the UE's serving TAI (Globex5GS), else the one matching the UE's home PLMN, else
+    the first. Required: the AMF does not start without at least one complete
     entry. Up to 256 entries; an entry missing mcc, mnc, region or set is logged and ignored.
 - match: "amf.guami[].plmn_id"
   group: "GUAMI (AMF identity)"
@@ -175,8 +176,11 @@
     with cause "unknown PLMN or SNPN" unless at least one tracking area it reports is listed here,
     and a UE registering from a TAI not listed is rejected with 5GMM cause 12 (Tracking area not
     allowed). The list is also sent to the UE in the Registration Accept as its TAI list (TS 24.501
-    clause 9.11.3.9), which holds at most 16 TAIs. Required: the AMF does not start without at least
-    one valid entry; an entry without mcc, mnc or a valid tac is logged and ignored.
+    clause 9.11.3.9), which holds at most 16 TAIs; Globex5GS sends only the TAIs of the UE's own PLMN
+    (the PLMN of its serving TAI), since a UE honours TAIs of other PLMNs only when they are
+    equivalent PLMNs. Paging goes to every gNB serving one of the UE's TAIs and to the UE's last gNB
+    while it is connected. Required: the AMF does not start without at least one valid entry; an
+    entry without mcc, mnc or a valid tac is logged and ignored.
 - match: "amf.tai[].plmn_id"
   group: "Tracking areas (TAI)"
   type: "section"
