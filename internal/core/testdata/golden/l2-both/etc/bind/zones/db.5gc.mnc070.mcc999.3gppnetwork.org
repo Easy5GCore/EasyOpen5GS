@@ -16,10 +16,10 @@ ns                                       IN A     127.0.0.1
 smf                                      IN A     127.0.0.4
 metrics.smf                              IN A     127.0.9.4
 upf                                      IN A     127.0.0.7
-n3.upf                                   IN A     172.16.0.226
+n3.upf                                   IN A     198.51.100.226
 metrics.upf                              IN A     127.0.9.5
 amf                                      IN A     127.0.0.5
-n2.amf                                   IN A     172.16.0.225
+n2.amf                                   IN A     198.51.100.225
 metrics.amf                              IN A     127.0.9.8
 nrf                                      IN A     127.0.0.10
 metrics.nrf                              IN A     127.0.9.9

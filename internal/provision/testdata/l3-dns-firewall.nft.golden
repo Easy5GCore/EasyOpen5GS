@@ -8,18 +8,18 @@ table inet easyopen5gs {
 		type ipv4_addr
 		flags interval
 		auto-merge
-		elements = { 172.16.0.0/24 }
+		elements = { 198.51.100.0/24 }
 	}
 	set core_v4 {
 		type ipv4_addr
 		flags interval
 		auto-merge
-		elements = { 192.0.2.70, 192.0.2.74, 192.168.253.210, 192.0.2.72 }
+		elements = { 192.0.2.70, 192.0.2.74, 203.0.113.210, 192.0.2.72 }
 	}
 	# EasyOpen5GS routing rules begin
 	set bgp_peers_v4 {
 		type ipv4_addr
-		elements = { 192.168.253.210 }
+		elements = { 203.0.113.210 }
 	}
 	# EasyOpen5GS routing rules end
 	chain input {
@@ -51,9 +51,9 @@ table inet easyopen5gs {
 		ip daddr 10.0.50.113 ip saddr @core_v4 tcp dport 53 accept comment "BIND DNS (EasyIMS)"
 		ip daddr 10.60.0.1 tcp dport 80 accept comment "Speed test (LibreSpeed, UEs)"
 		# EasyOpen5GS routing rules begin
-		iifname "ens19" ip saddr { 192.168.253.0/24 } meta l4proto 89 accept comment "OSPF on ens19"
+		iifname "ens19" ip saddr { 203.0.113.0/24 } meta l4proto 89 accept comment "OSPF on ens19"
 		ip saddr @bgp_peers_v4 tcp dport 179 accept comment "BGP"
-		ip saddr { 192.168.253.210 } udp dport { 3784, 3785 } accept comment "BFD for BGP (single-hop)"
+		ip saddr { 203.0.113.210 } udp dport { 3784, 3785 } accept comment "BFD for BGP (single-hop)"
 		# EasyOpen5GS routing rules end
 	}
 }

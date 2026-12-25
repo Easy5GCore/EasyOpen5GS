@@ -21,14 +21,14 @@ in the lab) learns all 28 and reaches the Wi-Fi network, the radios and the inte
 pools never enter OSPF: the core announces them to EasyIMS alone over an eBGP session with BFD between
 dedicated loopbacks (`dummy-bgp`: `10.0.51.47` on the core, `10.0.50.36` on EasyIMS), which OSPF
 advertises like every other /32. The session is multihop 2, each side's loopback is its update source,
-and EasyIMS keeps a static route to the core (via `192.168.253.229`) as a fallback.
+and EasyIMS keeps a static route to the core (via `203.0.113.229`) as a fallback.
 
 | Piece | Value |
 |---|---|
-| Transit | `192.168.253.0/24`, VLAN 253, OSPF area 0, MTU 9000; the router is `.1` (DR) |
+| Transit | `203.0.113.0/24`, VLAN 253, OSPF area 0, MTU 9000; the router is `.1` (DR) |
 | VMs on the transit | EasyIMS `.220`, core `.229`, ePDG `.223`; OSPF priority 0 |
-| Management | `172.16.0.0/24`, every VM's `eth0`; web GUIs on port 8443; never advertised |
-| Wi-Fi phones | `172.16.4.0/24`, reaching the ePDG `10.0.52.30` |
+| Management | `198.51.100.0/24`, every VM's `eth0`; web GUIs on port 8443; never advertised |
+| Wi-Fi phones | `192.0.2.0/24`, reaching the ePDG `10.0.52.30` |
 | RAN | eNodeB `10.0.2.47` to the MME `10.0.51.30`; gNodeB `10.0.2.48` to the AMF `10.0.51.32` |
 | BGP | core AS 65030 (`10.0.51.47`) to EasyIMS AS 65010 (`10.0.50.36`), multihop 2, BFD |
 | UE pools | `10.45.0.0/24` internet, `10.46.0.0/24` ims, `10.47.0.0/24` xcap: on `ogstun`, never in OSPF |
@@ -62,5 +62,5 @@ loopbacks.
 The core's plan can also carry an optional NTP /32 (`dummy-ntp`) for the base stations, advertised like the other service /32s and floating with the active node on a pair.
 
 The core's traffic toward the routed network leaves from the SCP address `10.0.51.35`. The ePDG VM routes
-the Wi-Fi network (`172.16.4.0/24`) via the router `.1` with source `10.0.52.30`, because VectorCore
+the Wi-Fi network (`192.0.2.0/24`) via the router `.1` with source `10.0.52.30`, because VectorCore
 builds each ESP security association on the source address of its route to the phone.

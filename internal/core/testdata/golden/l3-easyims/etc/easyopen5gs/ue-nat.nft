@@ -8,7 +8,7 @@ table ip easyopen5gs_nat {
 	chain postrouting {
 		type nat hook postrouting priority srcnat; policy accept;
 		# EasyIMS reaches the UEs by their own addresses: never NAT toward it.
-		ip daddr { 10.0.50.11/32, 10.0.50.14/32, 192.168.253.210/32, 10.0.50.12/32 } return comment "EasyIMS"
+		ip daddr { 10.0.50.11/32, 10.0.50.14/32, 203.0.113.210/32, 10.0.50.12/32 } return comment "EasyIMS"
 		ip saddr 10.60.0.0/24 oifname "ens18" masquerade comment "dnn internet"
 	}
 }

@@ -5,11 +5,11 @@ func labHost() HostFacts {
 	return HostFacts{
 		Interfaces: []HostIf{
 			{Name: "lo", Kind: "loopback", Addresses: []string{"127.0.0.1/8", "::1/128"}, Up: true},
-			{Name: "ens18", Kind: "ethernet", MAC: "bc:24:11:00:00:01", Addresses: []string{"172.16.0.225/24"}, Up: true},
-			{Name: "ens19", Kind: "ethernet", MAC: "bc:24:11:00:00:02", Up: true},
+			{Name: "ens18", Kind: "ethernet", MAC: "02:00:00:00:00:01", Addresses: []string{"198.51.100.225/24"}, Up: true},
+			{Name: "ens19", Kind: "ethernet", MAC: "02:00:00:00:00:02", Up: true},
 		},
 		DefaultInterface: "ens18",
-		MgmtAddress:      "172.16.0.225",
+		MgmtAddress:      "198.51.100.225",
 	}
 }
 
@@ -18,10 +18,10 @@ func l2Host() HostFacts {
 	return HostFacts{
 		Interfaces: []HostIf{
 			{Name: "lo", Kind: "loopback", Addresses: []string{"127.0.0.1/8"}, Up: true},
-			{Name: "eth0", Kind: "ethernet", MAC: "bc:24:11:00:00:10", Addresses: []string{"172.16.0.225/24"}, Up: true},
+			{Name: "eth0", Kind: "ethernet", MAC: "02:00:00:00:00:10", Addresses: []string{"198.51.100.225/24"}, Up: true},
 		},
 		DefaultInterface: "eth0",
-		MgmtAddress:      "172.16.0.225/24",
+		MgmtAddress:      "198.51.100.225/24",
 	}
 }
 
@@ -32,7 +32,7 @@ func siteL3Both() (Site, HostFacts) {
 	s.Identity.MCC, s.Identity.MNC = "001", "01"
 	s.Identity.NetworkFull, s.Identity.NetworkShort = "EasyOpen5GS Lab", "EO5GS"
 	s.Network.Mode = ModeL3
-	s.Network.L3.TransitAddress = "192.168.253.225/24"
+	s.Network.L3.TransitAddress = "203.0.113.225/24"
 	s.Network.L3.Block = "10.0.50.96/27"
 	s.DNNs = []DNN{
 		{Name: "internet", Subnet: "10.60.0.0/24", DNS: []string{"8.8.8.8", "1.1.1.1"}, MTU: 1400, NAT: true},
@@ -46,7 +46,7 @@ func siteL3Both() (Site, HostFacts) {
 func siteL2Both() (Site, HostFacts) {
 	h := l2Host()
 	s := defaultsL2(h)
-	s.Network.L2.N3.Address = "172.16.0.226/24"
+	s.Network.L2.N3.Address = "198.51.100.226/24"
 	Resolve(&s, h)
 	return s, h
 }
@@ -69,7 +69,7 @@ func site5GL3() (Site, HostFacts) {
 	s.Identity.Slices = []Slice{{SST: 1}, {SST: 1, SD: "000001"}}
 	s.Identity.AMFPointer = 1
 	s.Network.Mode = ModeL3
-	s.Network.L3.TransitAddress = "192.168.253.225/24"
+	s.Network.L3.TransitAddress = "203.0.113.225/24"
 	s.Network.L3.Block = "10.0.50.96/28"
 	Resolve(&s, h)
 	return s, h
@@ -84,7 +84,7 @@ func siteL3BGP() (Site, HostFacts) {
 	ims := IMSDefaults(s)
 	ims.PCSCF = []string{"10.0.50.11"}
 	ims.PCSCFAddress, ims.DNS = "10.0.50.14", "10.0.50.12"
-	ims.BGP.Address = "192.168.253.210"
+	ims.BGP.Address = "203.0.113.210"
 	ApplyIMS(&s, ims)
 	Resolve(&s, h)
 	return s, h
@@ -96,7 +96,7 @@ func siteL2BGP() (Site, HostFacts) {
 	s.DNNs = append(s.DNNs, DNN{Name: "ims", Subnet: "10.61.0.0/24", DNS: []string{"8.8.8.8"}, MTU: 1400, Announce: true})
 	s.DNNs[0].Subnet = "10.60.0.0/24"
 	s.DNNs[0].Gateway = ""
-	s.BGP = &BGP{ASN: DefaultCoreASN, Neighbors: []BGPNeighbor{{Address: "172.16.0.233", RemoteASN: DefaultEasyIMSASN, Description: "EasyIMS"}}}
+	s.BGP = &BGP{ASN: DefaultCoreASN, Neighbors: []BGPNeighbor{{Address: "198.51.100.233", RemoteASN: DefaultEasyIMSASN, Description: "EasyIMS"}}}
 	Resolve(&s, h)
 	return s, h
 }
@@ -107,8 +107,8 @@ func docHost() HostFacts {
 	return HostFacts{
 		Interfaces: []HostIf{
 			{Name: "lo", Kind: "loopback", Addresses: []string{"127.0.0.1/8", "::1/128"}, Up: true},
-			{Name: "ens18", Kind: "ethernet", MAC: "bc:24:11:00:00:21", Addresses: []string{"198.51.100.20/24"}, Up: true},
-			{Name: "ens19", Kind: "ethernet", MAC: "bc:24:11:00:00:22", Up: true},
+			{Name: "ens18", Kind: "ethernet", MAC: "02:00:00:00:00:21", Addresses: []string{"198.51.100.20/24"}, Up: true},
+			{Name: "ens19", Kind: "ethernet", MAC: "02:00:00:00:00:22", Up: true},
 		},
 		DefaultInterface: "ens18",
 		MgmtAddress:      "198.51.100.20",

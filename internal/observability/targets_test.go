@@ -12,7 +12,7 @@ import (
 
 func TestOpen5GSTargets(t *testing.T) {
 	ls := []core.ListenerBinding{
-		{NF: "amf", Role: "ngap", Proto: "sctp", Port: 38412, Address: "172.16.0.235"},
+		{NF: "amf", Role: "ngap", Proto: "sctp", Port: 38412, Address: "198.51.100.235"},
 		{NF: "amf", Role: "metrics", Proto: "tcp", Port: 9090, Address: "10.0.50.104"},
 		{NF: "smf", Role: "metrics", Proto: "tcp", Port: 9090, Address: "fd00::4"},
 		{NF: "upf", Role: "metrics", Proto: "tcp", Port: 9090, Address: ""},

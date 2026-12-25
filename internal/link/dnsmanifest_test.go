@@ -21,7 +21,7 @@ import (
 func siteDNSClients() (core.Site, core.HostFacts) {
 	h := testHost()
 	h.Interfaces[0].Addresses = []string{"127.0.0.1/8", "::1/128"}
-	h.Interfaces[1].MAC, h.Interfaces[2].MAC = "bc:24:11:00:00:21", "bc:24:11:00:00:22"
+	h.Interfaces[1].MAC, h.Interfaces[2].MAC = "02:00:00:00:00:21", "02:00:00:00:00:22"
 	s := core.Defaults(h)
 	s.UPF.ReceiveBuffer, s.SGWU.ReceiveBuffer = 0, 0
 	s.Identity.MCC, s.Identity.MNC = "001", "01"

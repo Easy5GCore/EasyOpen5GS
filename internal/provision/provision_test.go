@@ -15,18 +15,18 @@ import (
 func labHost() core.HostFacts {
 	return core.HostFacts{
 		Interfaces: []core.HostIf{
-			{Name: "eth0", Kind: "ethernet", MAC: "bc:24:11:00:00:01", Addresses: []string{"172.16.0.232/24"}, Up: true},
-			{Name: "ens19", Kind: "ethernet", MAC: "bc:24:11:00:00:02", Up: true},
+			{Name: "eth0", Kind: "ethernet", MAC: "02:00:00:00:00:01", Addresses: []string{"198.51.100.232/24"}, Up: true},
+			{Name: "ens19", Kind: "ethernet", MAC: "02:00:00:00:00:02", Up: true},
 		},
 		DefaultInterface: "eth0",
-		MgmtAddress:      "172.16.0.232/24",
+		MgmtAddress:      "198.51.100.232/24",
 	}
 }
 
 // labModel is the network model imported from netplan on the lab host.
 func labModel() network.Model {
 	return network.Model{Interfaces: []network.Interface{
-		{Name: "eth0", Kind: network.KindEthernet, Enabled: true, MAC: "bc:24:11:00:00:01", Addresses: []string{"172.16.0.232/24"}, Gateway4: "172.16.0.1"},
+		{Name: "eth0", Kind: network.KindEthernet, Enabled: true, MAC: "02:00:00:00:00:01", Addresses: []string{"198.51.100.232/24"}, Gateway4: "198.51.100.1"},
 	}}
 }
 
@@ -35,7 +35,7 @@ func siteL3(h core.HostFacts) core.Site {
 	s.Identity.MCC, s.Identity.MNC = "001", "01"
 	s.Network.Mode = core.ModeL3
 	s.Network.L3.TransitInterface = "ens19"
-	s.Network.L3.TransitAddress = "192.168.253.232/24"
+	s.Network.L3.TransitAddress = "203.0.113.232/24"
 	s.Network.L3.Area = "0.0.0.0"
 	s.Network.L3.Block = "10.0.50.96/27"
 	s.DNNs = []core.DNN{
@@ -50,10 +50,10 @@ func siteL2(h core.HostFacts) core.Site {
 	s := siteL3(h)
 	s.Network.Mode = core.ModeL2
 	s.Network.L2 = &core.L2{
-		S1MME: &core.Binding{Interface: "eth0", Address: "172.16.0.232/24"},
-		S1U:   &core.Binding{Interface: "eth0", Address: "172.16.0.232/24"},
-		N2:    &core.Binding{Interface: "eth0", Address: "172.16.0.232/24"},
-		N3:    &core.Binding{Interface: "eth0", Address: "172.16.0.234/24"},
+		S1MME: &core.Binding{Interface: "eth0", Address: "198.51.100.232/24"},
+		S1U:   &core.Binding{Interface: "eth0", Address: "198.51.100.232/24"},
+		N2:    &core.Binding{Interface: "eth0", Address: "198.51.100.232/24"},
+		N3:    &core.Binding{Interface: "eth0", Address: "198.51.100.234/24"},
 	}
 	core.Resolve(&s, h)
 	return s
@@ -82,11 +82,11 @@ func TestCoreModelL3(t *testing.T) {
 		dummies = append(dummies, d.Name)
 	}
 	tr := findIf(&m, "ens19")
-	if tr == nil || !slices.Equal(tr.Addresses, []string{"192.168.253.232/24"}) || tr.MAC != "bc:24:11:00:00:02" || tr.DHCP4 {
+	if tr == nil || !slices.Equal(tr.Addresses, []string{"203.0.113.232/24"}) || tr.MAC != "02:00:00:00:00:02" || tr.DHCP4 {
 		t.Fatalf("transit: %+v", tr)
 	}
 	r := m.Routing
-	if r == nil || r.RouterID != "192.168.253.232" || r.OSPF == nil || len(r.Transits) != 1 || r.Import.Preset != network.ImportAll {
+	if r == nil || r.RouterID != "203.0.113.232" || r.OSPF == nil || len(r.Transits) != 1 || r.Import.Preset != network.ImportAll {
 		t.Fatalf("routing: %+v", r)
 	}
 	l := r.Transits[0].OSPF
@@ -131,7 +131,7 @@ func TestCoreModelBGP(t *testing.T) {
 	s := siteL3(h)
 	s.DNNs[1].NAT, s.DNNs[1].Announce = false, true
 	ims := core.IMSDefaults(s)
-	ims.BGP.Address = "172.16.0.233"
+	ims.BGP.Address = "198.51.100.233"
 	core.ApplyIMS(&s, ims)
 	core.Normalize(&s)
 	if probs := core.Validate(s, h); core.HasErrors(probs) {
@@ -146,7 +146,7 @@ func TestCoreModelBGP(t *testing.T) {
 		t.Fatalf("bgp: %+v", r.BGP)
 	}
 	nb := r.BGP.Neighbors[0]
-	if nb.Address != "172.16.0.233" || nb.RemoteASN != core.DefaultEasyIMSASN || !nb.BFD || nb.Import == nil || nb.Import.Preset != network.ImportNone {
+	if nb.Address != "198.51.100.233" || nb.RemoteASN != core.DefaultEasyIMSASN || !nb.BFD || nb.Import == nil || nb.Import.Preset != network.ImportNone {
 		t.Fatalf("neighbor: %+v", nb)
 	}
 	var viaBGP []string
@@ -182,7 +182,7 @@ func TestCoreModelSwitchL3ToL2AndBack(t *testing.T) {
 	}
 	// The host after the L3 deployment.
 	h3 := labHost()
-	h3.Interfaces[1].Addresses = []string{"192.168.253.232/24"}
+	h3.Interfaces[1].Addresses = []string{"203.0.113.232/24"}
 	h3.Interfaces = append(h3.Interfaces, core.HostIf{Name: core.DummyName("mme"), Kind: "dummy", Addresses: []string{"10.0.50.97/32"}})
 
 	l2, owned2, err := coreModel(l3, owned3, siteL2(h3), h3)
@@ -196,20 +196,20 @@ func TestCoreModelSwitchL3ToL2AndBack(t *testing.T) {
 		t.Fatalf("core interfaces kept: %+v", l2.Interfaces)
 	}
 	eth0 := findIf(&l2, "eth0")
-	if eth0 == nil || !slices.Equal(eth0.Addresses, []string{"172.16.0.232/24", "172.16.0.234/24"}) {
+	if eth0 == nil || !slices.Equal(eth0.Addresses, []string{"198.51.100.232/24", "198.51.100.234/24"}) {
 		t.Fatalf("eth0: %+v", eth0)
 	}
-	if !slices.Equal(owned2.Addresses, []core.Binding{{Interface: "eth0", Address: "172.16.0.234/24"}}) || owned2.Routing || len(owned2.Interfaces) != 0 {
+	if !slices.Equal(owned2.Addresses, []core.Binding{{Interface: "eth0", Address: "198.51.100.234/24"}}) || owned2.Routing || len(owned2.Interfaces) != 0 {
 		t.Fatalf("owned L2: %+v", owned2)
 	}
 	// Back to L3: the N3 address goes, the management address stays.
 	h2 := labHost()
-	h2.Interfaces[0].Addresses = append(h2.Interfaces[0].Addresses, "172.16.0.234/24")
+	h2.Interfaces[0].Addresses = append(h2.Interfaces[0].Addresses, "198.51.100.234/24")
 	back, _, err := coreModel(l2, owned2, siteL3(h2), h2)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if e := findIf(&back, "eth0"); !slices.Equal(e.Addresses, []string{"172.16.0.232/24"}) {
+	if e := findIf(&back, "eth0"); !slices.Equal(e.Addresses, []string{"198.51.100.232/24"}) {
 		t.Fatalf("eth0 after L2->L3: %+v", e.Addresses)
 	}
 	if back.Routing == nil || len(back.Routing.Advertise) != 17 {
@@ -285,16 +285,16 @@ func TestHostFacts(t *testing.T) {
 	st := &agentapi.NetState{
 		Links: []agentapi.NetLink{
 			{Name: "lo", Kind: "device"},
-			{Name: "eth0", Kind: "device", MAC: "bc:24:11:61:07:bb", Up: true, Addresses: []agentapi.NetAddr{{CIDR: "172.16.0.232/24", Family: 4}, {CIDR: "fe80::1/64", Family: 6}}},
+			{Name: "eth0", Kind: "device", MAC: "02:00:00:61:07:bb", Up: true, Addresses: []agentapi.NetAddr{{CIDR: "198.51.100.232/24", Family: 4}, {CIDR: "fe80::1/64", Family: 6}}},
 			{Name: "ens19", Kind: "device", Up: true},
 		},
-		Routes: []agentapi.NetRoute{{Destination: "default", Gateway: "172.16.0.1", Interface: "eth0", Family: 4}},
+		Routes: []agentapi.NetRoute{{Destination: "default", Gateway: "198.51.100.1", Interface: "eth0", Family: 4}},
 	}
-	h := hostFacts(st, "172.16.0.232")
-	if len(h.Interfaces) != 2 || h.Interfaces[0].Kind != "ethernet" || !slices.Equal(h.Interfaces[0].Addresses, []string{"172.16.0.232/24"}) {
+	h := hostFacts(st, "198.51.100.232")
+	if len(h.Interfaces) != 2 || h.Interfaces[0].Kind != "ethernet" || !slices.Equal(h.Interfaces[0].Addresses, []string{"198.51.100.232/24"}) {
 		t.Fatalf("interfaces: %+v", h.Interfaces)
 	}
-	if h.DefaultInterface != "eth0" || h.MgmtAddress != "172.16.0.232/24" || mgmtInterface(h) != "eth0" {
+	if h.DefaultInterface != "eth0" || h.MgmtAddress != "198.51.100.232/24" || mgmtInterface(h) != "eth0" {
 		t.Fatalf("facts: %+v", h)
 	}
 }

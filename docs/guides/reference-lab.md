@@ -36,22 +36,22 @@ your own admin password and keep your own keys: this guide never contains either
 
 | VM | Role | MGMT (untagged) | Transit (VLAN 253) | Service /32s |
 |---|---|---|---|---|
-| 124 | EasyOpen5GS: the 4G and 5G core (native UPF) | 172.16.0.229 | 192.168.253.229 | 10.0.51.30 to .47 |
-| 125 | EasyIMS: P-, I- and S-CSCF, HSS, SMSC, MMTel, PSTN gateway | 172.16.0.220 | 192.168.253.220 | 10.0.50.30 to .36 |
-| 126 | ePDG for Wi-Fi calling (required): EasyCore-ePDG and VectorCore's AAA, osmo-epdg switchable | 172.16.0.223 | 192.168.253.223 | 10.0.52.30 to .32 |
+| 124 | EasyOpen5GS: the 4G and 5G core (native UPF) | 198.51.100.229 | 203.0.113.229 | 10.0.51.30 to .47 |
+| 125 | EasyIMS: P-, I- and S-CSCF, HSS, SMSC, MMTel, PSTN gateway | 198.51.100.220 | 203.0.113.220 | 10.0.50.30 to .36 |
+| 126 | ePDG for Wi-Fi calling (required): EasyCore-ePDG and VectorCore's AAA, osmo-epdg switchable | 198.51.100.223 | 203.0.113.223 | 10.0.52.30 to .32 |
 
 ![The routed lab: who routes what](../images/architecture-logical.png)
 
-- **Proxmox host:** `pvedev` at 172.16.0.49. All three VMs have 8 vCPU, 16 GB RAM and a 64 GB disk,
+- **Proxmox host:** `pvedev` at 198.51.100.49. All three VMs have 8 vCPU, 16 GB RAM and a 64 GB disk,
   Ubuntu 26.04 with `qemu-guest-agent`.
-- **Routed design:** OSPF area 0 on VLAN 253 (192.168.253.0/24). A Nexus is the designated
-  router (`192.168.253.1`, DR). The VMs are OSPF hosts with priority 0 and
+- **Routed design:** OSPF area 0 on VLAN 253 (203.0.113.0/24). A Nexus is the designated
+  router (`203.0.113.1`, DR). The VMs are OSPF hosts with priority 0 and
   advertise only their own /32s.
 - **UE pools never enter OSPF.** The core announces 10.45.0.0/24 (`internet`), 10.46.0.0/24 (`ims`) and
   10.47.0.0/24 (`xcap`) to EasyIMS alone over eBGP.
 - **PLMN 001/01**, TAC 1, slices SST 1 SD `19cde1` and SST 1 without SD.
 - **Radios:** eNodeB 10.0.2.47 and gNodeB 10.0.2.48 reach the core through the router.
-- **Wi-Fi phones** are on 172.16.4.0/24 and use the core's DNS, 10.0.51.39.
+- **Wi-Fi phones** are on 192.0.2.0/24 and use the core's DNS, 10.0.51.39.
 
 ### The core's service addresses
 
@@ -78,31 +78,31 @@ of each /24 free for yourself).
 The lab needs a router (the lab uses a Nexus) that must:
 
 - carry VLAN 253 to the Proxmox host's trunk (MGMT is untagged, VLAN 253 tagged), with an interface
-  address of `192.168.253.1/24` and **MTU 9000** exactly matching
+  address of `203.0.113.1/24` and **MTU 9000** exactly matching
   the VM's transit NIC;
 - run OSPF area `0.0.0.0` on that interface as a **broadcast** network, **no authentication**, hello
   10 and dead 40, and win the DR election (the VMs run with priority 0);
-- know how to reach the radios (10.0.2.0/24 here), the Wi-Fi network (172.16.4.0/24) and the internet.
+- know how to reach the radios (10.0.2.0/24 here), the Wi-Fi network (192.0.2.0/24) and the internet.
 
 Nothing else is needed on the router: the VMs' /32s arrive through OSPF. The UE pools are not routed
 by the router at all.
 
 ## 2. Create the three VMs
 
-On the Proxmox host, create each VM from the Ubuntu 26.04 cloud image. This is VM 124; change the ID,
+On the Proxmox host, create each VM from the Ubuntu 26.04 cloud image. This is the core VM (use your own VM ID),
 name, memory and address for the others. `vmbr0` is VLAN-aware.
 
 ```sh
-qm create 124 --name EASYOPEN5GS-00101 --memory 16384 --cores 8 --cpu host \
+qm create <VMID> --name EASYOPEN5GS-00101 --memory 16384 --cores 8 --cpu host \
   --net0 virtio,bridge=vmbr0 \
   --net1 virtio,bridge=vmbr0,tag=253,queues=8 \
   --scsihw virtio-scsi-single --agent 1 --ostype l26 --serial0 socket --vga serial0
-qm set 124 --scsi0 VMSTORE:0,import-from=/var/lib/vz/import/ubuntu-26.04-server-cloudimg-amd64.img,discard=on,iothread=1
-qm resize 124 scsi0 64G
-qm set 124 --ide2 VMSTORE:cloudinit --boot order=scsi0 --ciuser YOUR_USER \
-  --sshkeys YOUR_PUBLIC_KEY_FILE --ipconfig0 ip=172.16.0.229/24,gw=172.16.0.1 \
+qm set <VMID> --scsi0 VMSTORE:0,import-from=/var/lib/vz/import/ubuntu-26.04-server-cloudimg-amd64.img,discard=on,iothread=1
+qm resize <VMID> scsi0 64G
+qm set <VMID> --ide2 VMSTORE:cloudinit --boot order=scsi0 --ciuser YOUR_USER \
+  --sshkeys YOUR_PUBLIC_KEY_FILE --ipconfig0 ip=198.51.100.229/24,gw=198.51.100.1 \
   --nameserver 8.8.8.8 --ciupgrade 0
-qm start 124
+qm start <VMID>
 ```
 
 Why each choice:
@@ -114,7 +114,7 @@ Why each choice:
 | `--agent 1` | on | The QEMU guest agent, so Proxmox sees the VM's addresses and can shut it down cleanly. |
 | CPU | 8 cores, `host` | The core's native UPF pins four workers (CPUs 4 to 7). |
 
-Create VM 125 (EasyIMS, MGMT 172.16.0.220) and VM 126 (ePDG, MGMT 172.16.0.223) the same way.
+Create the EasyIMS VM (EasyIMS, MGMT 198.51.100.220) and the ePDG VM (, MGMT 198.51.100.223) the same way.
 
 On each VM, after first boot:
 
@@ -124,19 +124,19 @@ sudo systemctl enable --now qemu-guest-agent
 ```
 
 Name the VM's transit NIC: it must be `ens19` for the guide's addresses to match (Proxmox gives the
-second virtio NIC that name on a q35 or i440fx machine; check with `ip -br link`). On VM 124 and 125 you
-set the transit address in each product's GUI. VM 126 is configured by hand in [step 9](#9-the-epdg-vm).
+second virtio NIC that name on a q35 or i440fx machine; check with `ip -br link`). On the core and EasyIMS VMs you
+set the transit address in each product's GUI. The ePDG VM is configured by hand in [step 9](#9-the-epdg-vm).
 
 ## 3. Install EasyOpen5GS on the core VM
 
 Follow the [installation guide](installation.md): build the tarball with `make dist`, copy it to
-VM 124 and run:
+the core VM and run:
 
 ```sh
-sudo ./install.sh --yes --listen 172.16.0.229
+sudo ./install.sh --yes --listen 198.51.100.229
 ```
 
-Open `https://172.16.0.229:8443`, create the first administrator with the setup token, and use your
+Open `https://198.51.100.229:8443`, create the first administrator with the setup token, and use your
 own password (at least 12 characters). Then [trust the appliance
 CA](installation.md#trust-the-appliance-ca).
 
@@ -177,7 +177,7 @@ Choose **L3 — routed** under **How the base stations reach the core**.
 | Card | Field | Value |
 |---|---|---|
 | Transit link to your router | Transit interface | `ens19` |
-| | Transit address | `192.168.253.229/24` (also the OSPF router ID) |
+| | Transit address | `203.0.113.229/24` (also the OSPF router ID) |
 | | OSPF area | `0.0.0.0` |
 | Network function addresses | Service block | `10.0.51.0/26` |
 | Advanced: OSPF details | OSPF priority | `0` (the router stays DR) |
@@ -293,10 +293,10 @@ Open **Review** (or **Review & deploy** in the bottom bar, which saves the draft
 
 The deployment is one job (**Deploy** step, or **Jobs**). Partway through it applies the network
 change and **waits for you to keep it**: a pending panel appears (on the Network page too) with a
-countdown, about **180 seconds**. Wait until the OSPF neighbour `192.168.253.1` shows **Full** on the
+countdown, about **180 seconds**. Wait until the OSPF neighbour `203.0.113.1` shows **Full** on the
 Overview, then press **Keep**. If you don't, the change is reverted and the deployment fails.
 
-When the job finishes, every network function is running and listening on its own /32. On the router, `show ip route 10.0.51.30` should now point at `192.168.253.229`.
+When the job finishes, every network function is running and listening on its own /32. On the router, `show ip route 10.0.51.30` should now point at `203.0.113.229`.
 
 ## 6. BGP for the UE pools: loopback to loopback
 
@@ -323,7 +323,7 @@ wizard card does not show these two fields yet; the lab sets them through the co
 
 ```sh
 # 1. read the draft, 2. change the two fields, 3. save it (an API token from Users > Service accounts)
-curl -sk -H "Authorization: Bearer $TOKEN" https://172.16.0.229:8443/api/v1/core/site > site.json
+curl -sk -H "Authorization: Bearer $TOKEN" https://198.51.100.229:8443/api/v1/core/site > site.json
 python3 - <<'PY'
 import json
 s = json.load(open("site.json")); s = s.get("draft") or s.get("site") or s
@@ -331,15 +331,15 @@ s["ims"]["bgp"].update({"multihop": 2, "update_source": "10.0.51.47"})
 json.dump(s, open("site-new.json", "w"))
 PY
 curl -sk -X PUT -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
-  --data @site-new.json https://172.16.0.229:8443/api/v1/core/site
+  --data @site-new.json https://198.51.100.229:8443/api/v1/core/site
 ```
 
 Then **Review & deploy** again, tick the risks, **Deploy** and **Keep**.
 
-**On EasyIMS (VM 125):** in **Network**, add a dummy interface `dummy-bgp` with `10.0.50.36/32`,
+**On EasyIMS (the EasyIMS VM):** in **Network**, add a dummy interface `dummy-bgp` with `10.0.50.36/32`,
 announce it over OSPF, and add a BGP neighbour `10.0.51.47`, remote AS `65030` (local AS `65010`), eBGP
 multihop `2`, update source `10.0.50.36`, BFD on, with **its own import policy: UE pools only**. Keep
-the three UE pools as static routes via `192.168.253.229` with route source **Learned, static
+the three UE pools as static routes via `203.0.113.229` with route source **Learned, static
 fallback**. See EasyIMS's [Open5GS integration guide](https://github.com/Easy5GCore/EasyIMS/blob/main/docs/guides/open5gs-integration.md).
 
 **Check it:** on the core, **Network → Dynamic routing → Neighbors** shows the BGP neighbour
@@ -351,14 +351,14 @@ EasyIMS the neighbour shows 3 accepted.
 ## 7. DNS for phones and Wi-Fi
 
 The core's BIND at `10.0.51.39` is the DNS server Wi-Fi phones use (set it in the Wi-Fi network's
-DHCP, for 172.16.4.0/24). It resolves any name for those phones, forwards the IMS zone to EasyIMS
+DHCP, for 192.0.2.0/24). It resolves any name for those phones, forwards the IMS zone to EasyIMS
 (`10.0.50.32`, set in step 4) and answers the ePDG's names.
 
 In **Core setup → step 3 Data networks → Core DNS**:
 
 | Field | Value |
 |---|---|
-| DNS clients | `172.16.0.0/24`, `172.16.2.0/24`, `172.16.4.0/24`, `10.0.50.0/24`, `10.0.51.0/24`, `10.0.52.0/24`, `192.168.253.0/24` |
+| DNS clients | `198.51.100.0/24`, `192.0.2.0/24`, `10.0.50.0/24`, `10.0.51.0/24`, `10.0.52.0/24`, `203.0.113.0/24` |
 | Local DNS records | name `wo.vzwwo.com`, address `10.0.52.30` |
 
 The data networks that hand out `10.0.51.39` are added as clients automatically. The ePDG's own name,
@@ -370,7 +370,7 @@ at `10.0.52.31` (and `.32` for osmo) on TCP 3868; the identities are those of st
 
 ## 8. The EasyIMS VM
 
-EasyIMS (VM 125) is built from its own guide: [EasyIMS installation](https://github.com/Easy5GCore/EasyIMS/blob/main/docs/guides/installation.md).
+EasyIMS (the EasyIMS VM) is built from its own guide: [EasyIMS installation](https://github.com/Easy5GCore/EasyIMS/blob/main/docs/guides/installation.md).
 Its addresses in the lab:
 
 | Address | Role |
@@ -383,16 +383,16 @@ Its addresses in the lab:
 | 10.0.50.35 | PSTN gateway media |
 | 10.0.50.36 | BGP loopback (`dummy-bgp`) |
 
-Transit `192.168.253.220/24` on `ens19`, OSPF area `0.0.0.0` broadcast, priority 0, no authentication.
+Transit `203.0.113.220/24` on `ens19`, OSPF area `0.0.0.0` broadcast, priority 0, no authentication.
 EasyIMS's **Packet core** page lists what to set on the core; this guide's [step 4](#step-4-easyims) is
 exactly that.
 
 ## 9. The ePDG VM
 
 The ePDG is a required part of the stack: Wi-Fi calling (VoWiFi) needs it, and it is deployed with the
-core and EasyIMS every time. VM 126 runs EasyCore-ePDG and VectorCore's AAA (osmo-epdg can replace them) and is
+core and EasyIMS every time. the ePDG VM runs EasyCore-ePDG and VectorCore's AAA (osmo-epdg can replace them) and is
 built by hand. Its host
-network is the one part of the lab with no GUI. Apply the following on VM 126.
+network is the one part of the lab with no GUI. Apply the following on the ePDG VM.
 
 **1. The service /32s on a dummy interface.**
 
@@ -426,19 +426,19 @@ therefore carries a preferred source of the ePDG's own /32.
 Name=ens19
 
 [Network]
-Address=192.168.253.223/24
+Address=203.0.113.223/24
 LinkLocalAddressing=no
 IPv6AcceptRA=no
 
 # Traffic sourced from a service /32 leaves on transit (table 200)
 [Route]
-Gateway=192.168.253.1
+Gateway=203.0.113.1
 Table=200
 
 # The Wi-Fi phones, with the ePDG's /32 as source
 [Route]
-Destination=172.16.4.0/24
-Gateway=192.168.253.1
+Destination=192.0.2.0/24
+Gateway=203.0.113.1
 PreferredSource=10.0.52.30
 
 [RoutingPolicyRule]
@@ -457,7 +457,7 @@ Table=main
 Priority=90
 
 [RoutingPolicyRule]
-To=192.168.253.0/24
+To=203.0.113.0/24
 Table=main
 Priority=91
 
@@ -537,7 +537,7 @@ interface svc0
 exit
 !
 router ospf
- ospf router-id 192.168.253.223
+ ospf router-id 203.0.113.223
 exit
 ```
 
@@ -643,15 +643,15 @@ import them there from the core.
 
 | Check | Where | Expect |
 |---|---|---|
-| OSPF | Overview, Network → Dynamic routing | neighbour `192.168.253.1` **Full**; 17 or 18 /32s advertised |
+| OSPF | Overview, Network → Dynamic routing | neighbour `203.0.113.1` **Full**; 17 or 18 /32s advertised |
 | Network functions | Services, Health | all 16 running, listening on their /32s |
-| Router | the router | `10.0.51.30` to `.47` learned from `192.168.253.229` |
+| Router | the router | `10.0.51.30` to `.47` learned from `203.0.113.229` |
 | BGP | Network → Dynamic routing | neighbour `10.0.50.36` **Established**, BFD up, 3 prefixes sent |
 | DNS | from a Wi-Fi phone or any listed client | `dig @10.0.51.39 wo.vzwwo.com` answers `10.0.52.30`; `dig @10.0.51.39 ims.mnc001.mcc001.3gppnetwork.org` is answered through EasyIMS |
 | Radios | Radio access | eNodeB and gNodeB connected |
 | Phones | Subscribers, Radio access → Phones | attached; sessions on `internet` and `ims` |
 | Voice | EasyIMS | registration and a call, with a QCI 1 or 5QI 1 bearer |
-| Wi-Fi calling | EasyIMS, the ePDG | a phone on 172.16.4.0/24 resolves the ePDG name through `10.0.51.39`, builds its IKE tunnel to `10.0.52.30`, and registers over Wi-Fi |
+| Wi-Fi calling | EasyIMS, the ePDG | a phone on 192.0.2.0/24 resolves the ePDG name through `10.0.51.39`, builds its IKE tunnel to `10.0.52.30`, and registers over Wi-Fi |
 
 ## Reference: every plan value and where it is set
 
@@ -668,7 +668,7 @@ step so you can reproduce it by hand or compare.
 | `identity.slices` | SST 1 SD `19cde1`; SST 1 | Step 1: Advanced |
 | `network.mode` | `l3` | Step 2: L3 — routed |
 | `network.nat_interface` | `eth0` | Step 3: Internet access |
-| `l3.transit_interface`, `transit_address`, `area` | `ens19`, `192.168.253.229/24`, `0.0.0.0` | Step 2: Transit link |
+| `l3.transit_interface`, `transit_address`, `area` | `ens19`, `203.0.113.229/24`, `0.0.0.0` | Step 2: Transit link |
 | `l3.ntp_address` | optional, an unused address of the block | Step 2: the planner's NTP address |
 | `l3.block`, `nf_addresses`, `dns_address` | `10.0.51.0/26`, the table in step 2, `10.0.51.39` | Step 2: Network function addresses |
 | `l3.ospf_priority`, `hello`, `dead`, `auth`, `mtu_ignore` | `0`, `10`, `40`, none, off | Step 2: Advanced: OSPF details |

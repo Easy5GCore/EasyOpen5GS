@@ -1,4 +1,4 @@
-mme   s1ap      sctp 172.16.0.225    36412 S1-MME
+mme   s1ap      sctp 198.51.100.225  36412 S1-MME
 mme   gtpc      udp  127.0.0.2        2123 -
 mme   diameter  tcp  127.0.0.2        3868 -
 mme   diameter  sctp 127.0.0.2        3868 -
@@ -9,7 +9,7 @@ sgwc  gtpc      udp  127.0.0.3        2123 -
 sgwc  pfcp      udp  127.0.0.3        8805 -
 sgwc  metrics   tcp  127.0.9.2        9090 -
 sgwu  pfcp      udp  127.0.0.6        8805 -
-sgwu  gtpu      udp  172.16.0.225     2152 S1-U
+sgwu  gtpu      udp  198.51.100.225   2152 S1-U
 sgwu  metrics   tcp  127.0.9.3        9090 -
 smf   sbi       tcp  127.0.0.4        7777 -
 smf   pfcp      udp  127.0.0.4        8805 -

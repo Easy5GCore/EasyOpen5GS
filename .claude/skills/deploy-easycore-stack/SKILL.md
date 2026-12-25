@@ -64,13 +64,13 @@ Order (each step depends on the one before):
 | Slices | SST 1 SD 19cde1; SST 1 (no SD) | `sd` is 6 lower-case hex or empty |
 | DNNs / UE pools | internet 10.45.0.0/24 (NAT), ims 10.46.0.0/24 (purpose ims), xcap 10.47.0.0/24 (purpose ut) | pools never go into OSPF |
 | Domains | `ims.mnc<MNC>.mcc<MCC>.3gppnetwork.org`, `epc.` and `5gc.` zones | derived by EasyIMS/core from the PLMN |
-| MGMT address per VM, gateway, DNS | 172.16.0.229 / .220 / .223, gw 172.16.0.1 | static, one per VM |
-| Transit VLAN id, subnet, router address, MTU | VLAN 253, 192.168.253.0/24, router 192.168.253.1, MTU 9000 | lab VMs use their MGMT last octet on transit |
+| MGMT address per VM, gateway, DNS | 198.51.100.229 / .220 / .223, gw 198.51.100.1 | static, one per VM |
+| Transit VLAN id, subnet, router address, MTU | VLAN 253, 203.0.113.0/24, router 203.0.113.1, MTU 9000 | lab VMs use their MGMT last octet on transit |
 | OSPF | area 0.0.0.0, broadcast, no auth, hello 10 / dead 40, host priority 0 | if the site uses md5 auth, ask for the key (never echo it) |
 | /32 service range per product and **start address** | core 10.0.51.0/24 from .30; IMS 10.0.50.0/24 from .30; ePDG 10.0.52.0/24 from .30 | see the rule below |
 | Radio addresses | eNB 10.0.2.47 -> MME; gNB 10.0.2.48 -> AMF | the radios must reach the core /32s |
 | BGP ASNs | core 65030, EasyIMS 65010 | private ASNs; loopback addresses come from the /32 ranges |
-| Wi-Fi client subnet(s) | 172.16.4.0/24 | DNS handed to Wi-Fi phones = the core's DNS /32 |
+| Wi-Fi client subnet(s) | 192.0.2.0/24 | DNS handed to Wi-Fi phones = the core's DNS /32 |
 | Admin usernames and passwords | ask | UI enforces 12+ characters; never hardcode |
 | Core build / UPF cores | native UPF, 4 workers, `cpu_affinity` | ask the VM's CPU count |
 
@@ -94,7 +94,7 @@ Only this, nothing else:
 1. The transit VLAN (id, subnet, MTU) reaches the three hosts' second NIC.
 2. **OSPF area 0 on that VLAN**, broadcast network, the router as DR (hosts run priority 0), hello 10 / dead 40, no
    authentication unless you decided otherwise (then the same key on the hosts' Network page).
-3. The router's own address on the VLAN (lab: 192.168.253.1) and the hosts' transit addresses (lab: 192.168.253.229,
+3. The router's own address on the VLAN (lab: 203.0.113.1) and the hosts' transit addresses (lab: 203.0.113.229,
    .220, .223). The VLAN MTU must equal the hosts' (9000), else adjacency stays in ExStart (the ePDG runs 3000 with
    `mtu-ignore`; see section 11).
 4. Nothing about BGP: the core <-> EasyIMS eBGP is loopback to loopback across OSPF-learned /32s. No BGP config, no
@@ -202,7 +202,7 @@ PUT /core/site        body = the full site        -> saves the draft; response h
 POST /core/preview    {}                          -> files/units/network risks, "problems", "expect"
 ```
 
-Reference plan (this is `EasyOpen5GS/test/lab/vm124/site-20261217.py`; replace inputs from section 2):
+Reference plan (this is `EasyOpen5GS/test/lab/core/site-20261217.py`; replace inputs from section 2):
 
 - `core_type: "both"`; `identity`: mcc, mnc, `tacs:[1]`, network_full/short, mme_gid/code, amf_region/set/pointer, `slices`.
 - `network`: `{"mode":"l3","nat_interface":"eth0","l3":{"transit_interface":"ens19","transit_address":"<core-transit>/24",
@@ -249,7 +249,7 @@ GET  /jobs/N                                             -> poll every 2 s until
 Applying the host network is a confirm-or-revert transaction. **The job waits only 180 s for it.** While the job runs,
 poll `GET /network/transactions` and as soon as one has `"status":"pending"`: first check you can still reach the host
 (new SSH/API call), then `POST /network/transactions/{id}/confirm` with `{}`. If it times out the network reverts and
-the job fails: fix the cause and redeploy. `test/lab/vm124/deploy-site.sh [--dry-run]` implements exactly this loop.
+the job fails: fix the cause and redeploy. `test/lab/core/deploy-site.sh [--dry-run]` implements exactly this loop.
 Check before moving on: job `status` is success; `GET /core/status` shows `deployed:true`, NFs running; `ip -br a` has
 the `dummy-*` /32s; `GET /network/routing/status` shows OSPF neighbor Full with the site router.
 
@@ -337,7 +337,7 @@ owner's backup into a mode-700 temp dir; never print): for each key id: `POST /c
 `DELETE /core/suci/keys/{id}`, then `POST /core/suci/keys/import {"id":N,"scheme":1|2,"label":"..","private_key":"<PEM or hex>"}`
 (scheme 1 = profile A curve25519, 2 = profile B secp256r1). Import refuses ids in use, and the last key the UDM loads
 cannot be retired: order is retire+delete 1, import 1, retire+delete 2, import 2. Then preview + deploy (6.2) so the UDM
-loads them. See `test/lab/vm124/suci-import.sh`. New installs without existing SIMs: `POST /core/suci/keys` generates keys.
+loads them. See `test/lab/core/suci-import.sh`. New installs without existing SIMs: `POST /core/suci/keys` generates keys.
 
 **Core subscribers** (all test SIMs, source of truth = the owner's reference core; keys only on the core and the IMS HSS):
 `POST /subscribers` (body: `imsi`, `k`, `opc` or `op`, `msisdn[]`, `slices[]` (required), sessions, `amf`, ...; get the
@@ -458,21 +458,21 @@ change; tell the owner. L3 is required for the ePDG as built.
 
 | Item | Value |
 |---|---|
-| Proxmox host | pvedev 172.16.0.49; MGMT 172.16.0.0/24 gw .1; transit VLAN 253 on vmbr0, MTU 9000, 192.168.253.0/24 |
-| Site router | Nexus pair: .1 (DR, router id 172.16.1.1), .2 (BDR); OSPF area 0.0.0.0 on VLAN 253, broadcast, no auth, hello 10 / dead 40 |
-| VM 124 core (EasyOpen5GS) | MGMT 172.16.0.229, transit 192.168.253.229 (ens19), NF /32s 10.0.51.30-46 (+ BGP loopback .47), DNS .39 |
-| VM 125 EasyIMS | MGMT 172.16.0.220, transit 192.168.253.220, 10.0.50.30-35 (P-CSCF .30, media .31, DNS .32, Ut .33, Rx/N5 .34, PSTN media .35), BGP loopback .36 |
-| VM 126 ePDG | MGMT 172.16.0.223, transit 192.168.253.223 (MTU 3000, mtu-ignore), ePDG .30, AAA .31, osmo .32 (10.0.52.x) |
+| Proxmox host | pvedev 198.51.100.49; MGMT 198.51.100.0/24 gw .1; transit VLAN 253 on vmbr0, MTU 9000, 203.0.113.0/24 |
+| Site router | Nexus pair: .1 (DR, router id 203.0.113.254), .2 (BDR); OSPF area 0.0.0.0 on VLAN 253, broadcast, no auth, hello 10 / dead 40 |
+| Core VM (EasyOpen5GS) | MGMT 198.51.100.229, transit 203.0.113.229 (ens19), NF /32s 10.0.51.30-46 (+ BGP loopback .47), DNS .39 |
+| EasyIMS VM | MGMT 198.51.100.220, transit 203.0.113.220, 10.0.50.30-35 (P-CSCF .30, media .31, DNS .32, Ut .33, Rx/N5 .34, PSTN media .35), BGP loopback .36 |
+| ePDG VM | MGMT 198.51.100.223, transit 203.0.113.223 (MTU 3000, mtu-ignore), ePDG .30, AAA .31, osmo .32 (10.0.52.x) |
 | PLMN / TAC / slices | 001/01, TAC 1, SST 1 SD 19cde1 and SST 1 |
 | UE pools | internet 10.45.0.0/24 (NAT), ims 10.46.0.0/24, xcap 10.47.0.0/24 (ut); never in OSPF |
-| BGP | core AS 65030 (10.0.51.47) <-> EasyIMS AS 65010 (10.0.50.36), multihop 2, BFD, update_source = own loopback; core announces the 3 pools, accepts nothing; EasyIMS neighbor import `ue-pools`, pool routes "learned, static fallback" via 192.168.253.229 |
+| BGP | core AS 65030 (10.0.51.47) <-> EasyIMS AS 65010 (10.0.50.36), multihop 2, BFD, update_source = own loopback; core announces the 3 pools, accepts nothing; EasyIMS neighbor import `ue-pools`, pool routes "learned, static fallback" via 203.0.113.229 |
 | Radios | eNB 10.0.2.47 -> MME 10.0.51.30 (S1-U .31); gNB 10.0.2.48 -> AMF 10.0.51.32 (N3 .33) |
-| Wi-Fi | clients 172.16.4.0/24, DNS 10.0.51.39; ePDG route 172.16.4.0/24 via 192.168.253.1 src 10.0.52.30 |
+| Wi-Fi | clients 192.0.2.0/24, DNS 10.0.51.39; ePDG route 192.0.2.0/24 via 203.0.113.1 src 10.0.52.30 |
 | ePDG peers | AAA aaa.epc.mnc001.mcc001.3gppnetwork.org 10.0.52.31:3868; osmo AAA aaa-osmo... 10.0.52.32:3868; names `wo.vzwwo.com` and `epdg.epc.mnc001.mcc001.pub.3gppnetwork.org` -> 10.0.52.30 on the core's BIND (10.0.51.39); IMS zone forwarded to 10.0.50.32 |
 | Core -> IMS | pcscf 10.0.50.30, Rx 10.0.50.34:3871, N5 via SCP 10.0.51.35, SMSC `sip:smsc.ims.mnc001.mcc001.3gppnetwork.org:7090;transport=tcp` |
 | Login / secrets | owner holds them; GUIs admin/admin on the lab only; tokens and VM password in gitignored `*.local.txt` |
 
-Lab automation that follows this runbook: `EasyOpen5GS/test/lab/vm124/{site-20261217.py,deploy-site.sh,suci-import.sh}`,
+Lab automation that follows this runbook: `EasyOpen5GS/test/lab/core/{site-20261217.py,deploy-site.sh,suci-import.sh}`,
 `EasyIMS/test/lab/vms/{pve-create.sh,build.sh,vm/l3.sh}`, `EasyIMS/test/lab/vowifi/epdg-vm.sh` (private lab files, not in the public repos).
 
 ## 15. Common failures and recovery

@@ -72,13 +72,13 @@ h3{font:600 18px Montserrat,system-ui,sans-serif;margin:30px 0 12px}
 <section class="panel" aria-labelledby="h-l2lg">
 <div class="ph"><h2 id="h-l2lg">L2 · logical</h2><span>Who talks to whom: flat subnets per product, a router with static routes</span></div>
 <figure><div id="l2lg"></div>
-<figcaption>The same network functions and addresses as the L3 view, but in L2 mode each product's range is one flat subnet on its host's NIC (10.0.50.0/24 EasyIMS, 10.0.51.0/24 the core, 10.0.52.0/24 the ePDG) and the router, .1 on each, routes between them as connected networks. There is no OSPF and no BGP: the router holds static routes for the UE pools via the UPF 10.0.51.33, and EasyIMS and the ePDG use their default gateway .1 (the Wi-Fi subnet 172.16.4.0/24 is reached the same way). The ePDG reaches the SMF (S2b GTP-C 2123), the UPF (GTP-U 2152) and the HSS (SWx 3868) directly on their own addresses: SMF 10.0.51.37, UPF 10.0.51.33, HSS 10.0.51.36.</figcaption></figure>
+<figcaption>The same network functions and addresses as the L3 view, but in L2 mode each product's range is one flat subnet on its host's NIC (10.0.50.0/24 EasyIMS, 10.0.51.0/24 the core, 10.0.52.0/24 the ePDG) and the router, .1 on each, routes between them as connected networks. There is no OSPF and no BGP: the router holds static routes for the UE pools via the UPF 10.0.51.33, and EasyIMS and the ePDG use their default gateway .1 (the Wi-Fi subnet 192.0.2.0/24 is reached the same way). The ePDG reaches the SMF (S2b GTP-C 2123), the UPF (GTP-U 2152) and the HSS (SWx 3868) directly on their own addresses: SMF 10.0.51.37, UPF 10.0.51.33, HSS 10.0.51.36.</figcaption></figure>
 </section>
 
 <section class="panel" aria-labelledby="h-l2">
 <div class="ph"><h2 id="h-l2">L2 · physical</h2><span>Every service is a plain host address on its product's subnet</span></div>
 <figure><div id="l2"></div>
-<figcaption>Each host has its service addresses on one NIC in its own VLAN and subnet, with the router as gateway .1. The RAN (10.0.2.0/24) and the Wi-Fi subnet are reached through the router; the UE pools are static routes on the router to the UPF, so EasyIMS and the ePDG need nothing but their default gateway. Management stays on its own NIC (172.16.0.0/24). The ePDG reaches the core directly on the service addresses shown above: S2b GTP-C on the SMF, GTP-U on the UPF and SWx on the HSS.</figcaption></figure>
+<figcaption>Each host has its service addresses on one NIC in its own VLAN and subnet, with the router as gateway .1. The RAN (10.0.2.0/24) and the Wi-Fi subnet are reached through the router; the UE pools are static routes on the router to the UPF, so EasyIMS and the ePDG need nothing but their default gateway. Management stays on its own NIC (198.51.100.0/24). The ePDG reaches the core directly on the service addresses shown above: S2b GTP-C on the SMF, GTP-U on the UPF and SWx on the HSS.</figcaption></figure>
 </section>
 
 <h3>Virtual machines</h3>
@@ -96,10 +96,10 @@ const vms=[
   pools:[['10.45.0.0/24','internet'],['10.46.0.0/24','ims'],['10.47.0.0/24','xcap']],rt:['BGP 10.0.51.47 → 10.0.50.36: UE pools only','learned routes src .35']},
  {n:'VoWiFi',r:'ePDG · AAA',id:126,net:'10.0.52',tr:223,size:'8 vCPU · 16 GB',runs:'VectorCore ePDG and 3GPP AAA in containers (active), or osmo-epdg (switchable); transit MTU 3000',
   s:[[30,'ePDG','VectorCore: IKEv2 and ESP on UDP 500/4500; S2b 2123/2152; phones find it as wo.vzwwo.com'],[31,'AAA','VectorCore AAA, Diameter 3868: SWm, SWx, S6b'],[32,'osmo-epdg','osmo-epdg and its AAA, only while switched to osmo']],
-  rt:['Wi-Fi 172.16.4.0/24 → via .1 src 10.0.52.30']}
+  rt:['Wi-Fi 192.0.2.0/24 → via .1 src 10.0.52.30']}
 ];
 const total=vms.reduce((n,v)=>n+v.s.length,0);
-const up=[['Wi-Fi phones','172.16.4.0/24'],['RAN','10.0.2.47 · 10.0.2.48']];
+const up=[['Wi-Fi phones','192.0.2.0/24'],['RAN','10.0.2.47 · 10.0.2.48']];
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const tw=(s,mono)=>mono?s.length*7:[...s].reduce((n,c)=>n+(/[A-Z0-9]/.test(c)?7.8:/[ .·]/.test(c)?3.6:6.3),0);
 
@@ -144,7 +144,7 @@ ${vmIcon(RX+12,y+12)}
   const pgH=y-PY+4,ym=(mids[0]+mids[mids.length-1])/2;
   const pg=`<rect x="${PX}" y="${PY}" width="${PW}" height="${pgH}" rx="5" fill="var(--pg)" stroke="var(--line)"/>
 <rect x="${PX+16}" y="${PY+14}" width="18" height="18" rx="3" fill="none" stroke="var(--blue)" stroke-width="1.6"/><line x1="${PX+20}" y1="${PY+20}" x2="${PX+30}" y2="${PY+20}" stroke="var(--blue)" stroke-width="1.6"/><line x1="${PX+20}" y1="${PY+26}" x2="${PX+30}" y2="${PY+26}" stroke="var(--blue)" stroke-width="1.6"/>
-<text class="t" x="${PX+44}" y="${PY+28}">Transit · VLAN 253 · 192.168.253.0/24</text>
+<text class="t" x="${PX+44}" y="${PY+28}">Transit · VLAN 253 · 203.0.113.0/24</text>
 <text class="m" x="${PX+PW-16}" y="${PY+28}" text-anchor="end">Virtual machines (${vms.length})</text>
 <text class="m" x="${PX+44}" y="${PY+48}">service /32s on dummy interfaces · OSPF area 0 · VMs priority 0 · MTU 9000 (ePDG 3000)</text>`;
   const trunk=`<line x1="${TX}" y1="${mids[0]}" x2="${TX}" y2="${mids[mids.length-1]}" stroke="var(--blue)" stroke-width="5" stroke-linecap="round"/>`;
@@ -164,7 +164,7 @@ ${rIcon(BX+25,by+24)}
 <text class="nm" x="${BX+42}" y="${yy+20}" style="font-size:12.5px">${esc(a)}</text><text class="mono m" x="${BX+BW-24}" y="${yy+20}" text-anchor="end">${esc(b)}</text>`});
   const my=by+bh+18,mh=74;
   rb+=`<rect x="${BX}" y="${my}" width="${BW}" height="${mh}" rx="5" fill="none" stroke="var(--line)" stroke-dasharray="5 4"/>
-<text class="nm" x="${BX+16}" y="${my+23}">MGMT · 172.16.0.0/24</text><text class="m" x="${BX+16}" y="${my+43}">every VM's eth0 · gateway .1</text><text class="m" x="${BX+16}" y="${my+60}">web GUIs on :8443, no service traffic</text>`;
+<text class="nm" x="${BX+16}" y="${my+23}">MGMT · 198.51.100.0/24</text><text class="m" x="${BX+16}" y="${my+43}">every VM's eth0 · gateway .1</text><text class="m" x="${BX+16}" y="${my+60}">web GUIs on :8443, no service traffic</text>`;
   const H=Math.max(PY+pgH,my+mh)+12;
   const label=`L3 routed topology: three VMs advertise ${total} service /32s over the transit VLAN to the Nexus, which has the internet upstream and Wi-Fi phones and the RAN downstream; the core announces its UE pools to EasyIMS alone over BGP.`;
   return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}">${pg}${rows}${wires}${trunk}${rb}</svg>`;
@@ -174,7 +174,7 @@ function drawLogical(){
   const W=1140,M=14,BY=232,BL=BY+62,NY=BY+110,NH=46,G1=170;
   const RX0=445,RW0=250,RY=110,RH=66,rc=RX0+RW0/2,LY=RY+RH/2,DH=78,DY=LY-DH/2,WX=40,WW=230,NX=846,NW=W-M-NX;
   let s=`<rect x="${M}" y="14" width="286" height="50" rx="5" fill="none" stroke="var(--line)" stroke-dasharray="5 4"/>
-<text class="nm m" x="${M+16}" y="35">MGMT · 172.16.0.0/24</text><text class="m" x="${M+16}" y="54">every VM's eth0 · GUIs on :8443</text>
+<text class="nm m" x="${M+16}" y="35">MGMT · 198.51.100.0/24</text><text class="m" x="${M+16}" y="54">every VM's eth0 · GUIs on :8443</text>
 <path d="M${M+286} 39H${RX0+15}V${RY}" fill="none" stroke="var(--mute)" stroke-width="1.5" stroke-dasharray="5 4"/>
 <rect x="${rc-75}" y="14" width="150" height="44" rx="22" fill="var(--pg)" stroke="var(--line)"/>${globe(rc-48,36)}
 <text class="nm" x="${rc-30}" y="41">Internet</text>
@@ -185,12 +185,12 @@ function drawLogical(){
 <rect x="${RX0}" y="${RY}" width="${RW0}" height="${RH}" rx="5" fill="var(--pg)" stroke="var(--line)"/>${rIcon(RX0+25,RY+24)}
 <text class="nm" x="${RX0+44}" y="${RY+29}">Nexus · OSPF</text><text class="mono" x="${RX0+16}" y="${RY+52}">DR · area 0</text>
 <rect x="${WX}" y="${DY}" width="${WW}" height="${DH}" rx="4" fill="var(--pg)" stroke="var(--line)"/><circle cx="${WX+16}" cy="${DY+20}" r="4" fill="var(--ok)"/>
-<text class="nm" x="${WX+28}" y="${DY+25}">Wi-Fi phones</text><text class="mono" x="${WX+28}" y="${DY+46}">172.16.4.0/24</text><text class="m" x="${WX+28}" y="${DY+65}">to ePDG 10.0.52.30</text>
+<text class="nm" x="${WX+28}" y="${DY+25}">Wi-Fi phones</text><text class="mono" x="${WX+28}" y="${DY+46}">192.0.2.0/24</text><text class="m" x="${WX+28}" y="${DY+65}">to ePDG 10.0.52.30</text>
 <rect x="${NX}" y="${DY}" width="${NW}" height="${DH}" rx="4" fill="var(--pg)" stroke="var(--line)"/><circle cx="${NX+16}" cy="${DY+20}" r="4" fill="var(--ok)"/>
 <text class="nm" x="${NX+28}" y="${DY+25}">RAN<tspan class="rl" dx="9">eNB 10.0.2.47 · gNB 10.0.2.48</tspan></text><text class="m" x="${NX+28}" y="${DY+46}">to MME 10.0.51.30 · AMF 10.0.51.32</text><text class="m" x="${NX+28}" y="${DY+65}">GTP-U to SGW-U .31 · UPF .33</text>
-<line x1="${rc}" y1="${RY+RH}" x2="${rc}" y2="${BY}" stroke="var(--blue)" stroke-width="2.5"/><text class="mono" x="${rc+8}" y="${RY+RH+15}">192.168.253.1</text>
+<line x1="${rc}" y1="${RY+RH}" x2="${rc}" y2="${BY}" stroke="var(--blue)" stroke-width="2.5"/><text class="mono" x="${rc+8}" y="${RY+RH+15}">203.0.113.1</text>
 <line x1="${M}" y1="${BY}" x2="${W-M}" y2="${BY}" stroke="var(--blue)" stroke-width="5" stroke-linecap="round"/>
-<text x="${M}" y="${BY-12}"><tspan class="nm">Transit 192.168.253.0/24</tspan><tspan class="rl" dx="8">VLAN 253 · OSPF area 0 · MTU 9000</tspan></text>
+<text x="${M}" y="${BY-12}"><tspan class="nm">Transit 203.0.113.0/24</tspan><tspan class="rl" dx="8">VLAN 253 · OSPF area 0 · MTU 9000</tspan></text>
 <text class="m" x="${W-M}" y="${BY-12}" text-anchor="end">VMs priority 0 · advertise only their /32s</text>`;
   // VM columns hanging off the transit; a long address list wraps into two columns
   const cols=vms.map(v=>{
@@ -232,14 +232,14 @@ function drawLogical(){
 <text class="bg" x="${mx}" y="${BL+18}" text-anchor="middle">eBGP loopback to loopback · AS 65030 → 65010 · multihop 2 · BFD</text>
 <text class="m" x="${mx}" y="${BL+34}" text-anchor="middle">UE pools only · loopbacks reached over OSPF · static fallback via .229</text>`;
   const H=bot+16;
-  const label=`Logical L3 diagram: the Nexus, OSPF DR at 192.168.253.1, has the internet upstream and Wi-Fi phones 172.16.4.0/24, the RAN and MGMT 172.16.0.0/24 downstream. Three VMs on transit 192.168.253.0/24 advertise only their ${total} service /32s in OSPF area 0: EasyIMS 10.0.50.30-35, the core 10.0.51.30-46, the ePDG 10.0.52.30-32. The core announces its UE pools 10.45.0.0/24, 10.46.0.0/24 and 10.47.0.0/24 (xcap, for Ut) to EasyIMS alone over a multihop eBGP session with BFD between dedicated loopbacks, dummy-bgp 10.0.51.47 and dummy-bgp 10.0.50.36, both advertised into OSPF; the pools never enter OSPF.`;
+  const label=`Logical L3 diagram: the Nexus, OSPF DR at 203.0.113.1, has the internet upstream and Wi-Fi phones 192.0.2.0/24, the RAN and MGMT 198.51.100.0/24 downstream. Three VMs on transit 203.0.113.0/24 advertise only their ${total} service /32s in OSPF area 0: EasyIMS 10.0.50.30-35, the core 10.0.51.30-46, the ePDG 10.0.52.30-32. The core announces its UE pools 10.45.0.0/24, 10.46.0.0/24 and 10.47.0.0/24 (xcap, for Ut) to EasyIMS alone over a multihop eBGP session with BFD between dedicated loopbacks, dummy-bgp 10.0.51.47 and dummy-bgp 10.0.50.36, both advertised into OSPF; the pools never enter OSPF.`;
   return `<svg class="lg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}">${s}</svg>`;
 }
 document.getElementById('lg').innerHTML=drawLogical();
 document.getElementById('l3').innerHTML=draw();
 
 // ---- L2 views: same addresses as L3, but flat subnets, no OSPF/BGP ----
-const l2vms=vms.map(v=>({...v,s:v.s.filter(x=>!x[3]),rt:v.n==='Core'?['default via 10.0.51.1']:v.n==='EasyIMS'?['default via 10.0.50.1 · UE pools via the router']:['default via 10.0.52.1 · Wi-Fi 172.16.4.0/24 via the router'],
+const l2vms=vms.map(v=>({...v,s:v.s.filter(x=>!x[3]),rt:v.n==='Core'?['default via 10.0.51.1']:v.n==='EasyIMS'?['default via 10.0.50.1 · UE pools via the router']:['default via 10.0.52.1 · Wi-Fi 192.0.2.0/24 via the router'],
   pools:v.pools&&[['10.45.0.0/24','internet'],['10.46.0.0/24','ims'],['10.47.0.0/24','xcap']]}));
 const l2total=l2vms.reduce((n,v)=>n+v.s.length,0);
 const l2poolTip='UE pool on ogstun: no routing protocol; a static route on the router sends it to the UPF 10.0.51.33';
@@ -264,7 +264,7 @@ function drawL2(){
 <text class="m" x="${PX+PW-16}" y="${py+28}" text-anchor="end">flat L2 subnet · gateway ${v.net}.1</text>
 <text class="m" x="${PX+44}" y="${py+48}">${v.s.length} service addresses on one NIC · no dummy interfaces · no OSPF</text>
 <rect x="${RX}" y="${cy}" width="${RW}" height="${ch}" rx="4" fill="var(--panel)" stroke="var(--line)"/>${vmIcon(RX+12,cy+12)}
-<text class="nm" x="${RX+36}" y="${cy+23}">${esc(v.n)}<tspan class="rl" dx="9">${esc(v.r)} · VM ${v.id} · MGMT 172.16.0.${v.tr}</tspan></text>${list}${b.out}
+<text class="nm" x="${RX+36}" y="${cy+23}">${esc(v.n)}<tspan class="rl" dx="9">${esc(v.r)} · VM ${v.id} · MGMT 198.51.100.${v.tr}</tspan></text>${list}${b.out}
 <rect x="${RX+RW-4}" y="${mid-4}" width="8" height="8" fill="var(--blue)"/>`;
     wires+=`<line x1="${RX+RW+4}" y1="${mid}" x2="${BX}" y2="${mid}" stroke="var(--wire)" stroke-width="1.5"/>
 <text class="mono" x="${(RX+RW+BX)/2+2}" y="${mid-6}" text-anchor="middle">${v.net}.1</text><text class="m" x="${(RX+RW+BX)/2+2}" y="${mid+15}" text-anchor="middle">gateway</text>
@@ -285,14 +285,14 @@ ${rIcon(BX+25,by+24)}<text class="t" x="${BX+44}" y="${by+29}">Router</text>
   sroutes.forEach(([p,n],i)=>{const t=`${p} ${n}`,yy=by+102+i*28;rb+=amb(BX+12,yy,tw(t)+22,t,l2poolTip)+`<text class="rt" x="${BX+12+tw(t)+30}" y="${yy+15}">→ 10.0.51.33</text>`});
   const sy=by+102+sroutes.length*28+8;
   rb+=`<text class="m" x="${BX+16}" y="${sy+12}">next hop: the UPF</text>`;
-  [['Wi-Fi phones','172.16.4.0/24'],['RAN','10.0.2.47 · 10.0.2.48']].forEach(([a,b],i)=>{const yy=sy+26+i*40;
+  [['Wi-Fi phones','192.0.2.0/24'],['RAN','10.0.2.47 · 10.0.2.48']].forEach(([a,b],i)=>{const yy=sy+26+i*40;
     rb+=`<rect x="${BX+12}" y="${yy}" width="${BW-24}" height="32" rx="3" fill="var(--panel)" stroke="var(--line)"/><circle cx="${BX+28}" cy="${yy+16}" r="4" fill="var(--ok)"/>
 <text class="nm" x="${BX+42}" y="${yy+20}" style="font-size:12.5px">${esc(a)}</text><text class="mono m" x="${BX+BW-24}" y="${yy+20}" text-anchor="end">${esc(b)}</text>`});
   const my=by+bh+18,mh=74;
   rb+=`<rect x="${BX}" y="${my}" width="${BW}" height="${mh}" rx="5" fill="none" stroke="var(--line)" stroke-dasharray="5 4"/>
-<text class="nm" x="${BX+16}" y="${my+23}">MGMT · 172.16.0.0/24</text><text class="m" x="${BX+16}" y="${my+43}">every VM's eth0 · gateway .1</text><text class="m" x="${BX+16}" y="${my+60}">web GUIs on :8443, no service traffic</text>`;
+<text class="nm" x="${BX+16}" y="${my+23}">MGMT · 198.51.100.0/24</text><text class="m" x="${BX+16}" y="${my+43}">every VM's eth0 · gateway .1</text><text class="m" x="${BX+16}" y="${my+60}">web GUIs on :8443, no service traffic</text>`;
   const H=Math.max(y,my+mh)+8;
-  const label=`L2 physical topology: three VMs each have their service addresses on one flat subnet, 10.0.50.0/24 EasyIMS, 10.0.51.0/24 the core, 10.0.52.0/24 the ePDG, with the router as gateway .1 on each. The router has the internet upstream, Wi-Fi phones 172.16.4.0/24 and the RAN 10.0.2.0/24 downstream, and static routes for the UE pools to the UPF 10.0.51.33. No OSPF and no BGP.`;
+  const label=`L2 physical topology: three VMs each have their service addresses on one flat subnet, 10.0.50.0/24 EasyIMS, 10.0.51.0/24 the core, 10.0.52.0/24 the ePDG, with the router as gateway .1 on each. The router has the internet upstream, Wi-Fi phones 192.0.2.0/24 and the RAN 10.0.2.0/24 downstream, and static routes for the UE pools to the UPF 10.0.51.33. No OSPF and no BGP.`;
   return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}">${panels}${wires}${rb}</svg>`;
 }
 
@@ -300,7 +300,7 @@ function drawL2Logical(){
   const W=1140,M=14,BY=262,BL=BY+62,NY=BY+110,NH=46,G1=170;
   const RX0=445,RW0=250,RY=110,RH=84,rc=RX0+RW0/2,LY=RY+RH/2,DH=78,DY=LY-DH/2,WX=40,WW=230,NX=846,NW=W-M-NX;
   let s=`<rect x="${M}" y="14" width="286" height="50" rx="5" fill="none" stroke="var(--line)" stroke-dasharray="5 4"/>
-<text class="nm m" x="${M+16}" y="35">MGMT · 172.16.0.0/24</text><text class="m" x="${M+16}" y="54">every VM's eth0 · GUIs on :8443</text>
+<text class="nm m" x="${M+16}" y="35">MGMT · 198.51.100.0/24</text><text class="m" x="${M+16}" y="54">every VM's eth0 · GUIs on :8443</text>
 <path d="M${M+286} 39H${RX0+15}V${RY}" fill="none" stroke="var(--mute)" stroke-width="1.5" stroke-dasharray="5 4"/>
 <rect x="${rc-75}" y="14" width="150" height="44" rx="22" fill="var(--pg)" stroke="var(--line)"/>${globe(rc-48,36)}
 <text class="nm" x="${rc-30}" y="41">Internet</text>
@@ -311,13 +311,13 @@ function drawL2Logical(){
 <rect x="${RX0}" y="${RY}" width="${RW0}" height="${RH}" rx="5" fill="var(--pg)" stroke="var(--line)"/>${rIcon(RX0+25,RY+24)}
 <text class="nm" x="${RX0+44}" y="${RY+29}">Router · static routes</text><text class="mono" x="${RX0+16}" y="${RY+52}">.1 on each subnet</text><text class="m" x="${RX0+16}" y="${RY+71}">no OSPF · no BGP</text>
 <rect x="${WX}" y="${DY}" width="${WW}" height="${DH}" rx="4" fill="var(--pg)" stroke="var(--line)"/><circle cx="${WX+16}" cy="${DY+20}" r="4" fill="var(--ok)"/>
-<text class="nm" x="${WX+28}" y="${DY+25}">Wi-Fi phones</text><text class="mono" x="${WX+28}" y="${DY+46}">172.16.4.0/24</text><text class="m" x="${WX+28}" y="${DY+65}">to ePDG 10.0.52.30</text>
+<text class="nm" x="${WX+28}" y="${DY+25}">Wi-Fi phones</text><text class="mono" x="${WX+28}" y="${DY+46}">192.0.2.0/24</text><text class="m" x="${WX+28}" y="${DY+65}">to ePDG 10.0.52.30</text>
 <rect x="${NX}" y="${DY}" width="${NW}" height="${DH}" rx="4" fill="var(--pg)" stroke="var(--line)"/><circle cx="${NX+16}" cy="${DY+20}" r="4" fill="var(--ok)"/>
 <text class="nm" x="${NX+28}" y="${DY+25}">RAN<tspan class="rl" dx="9">eNB 10.0.2.47 · gNB 10.0.2.48</tspan></text><text class="m" x="${NX+28}" y="${DY+46}">to MME 10.0.51.30 · AMF 10.0.51.32</text><text class="m" x="${NX+28}" y="${DY+65}">GTP-U to SGW-U .31 · UPF .33</text>`;
   const cols=l2vms.map(v=>{
     const items=v.s.map(([ip,lb,tip])=>{const a=`${v.net}.${ip}`;return {a,lb,tip,w:tw(a,1)+tw(lb)+31}});
     const nc=items.length>9?2:1,iw=Math.ceil(Math.max(...items.map(i=>i.w)));
-    let w=Math.max(nc*iw+(nc-1)*6,36+Math.max(tw(v.n)*1.25,tw(v.r),tw(`VM ${v.id} · MGMT 172.16.0.${v.tr}`)+48)+12,tw(`VLAN · ${v.net}.0/24`)*1.2+50);
+    let w=Math.max(nc*iw+(nc-1)*6,36+Math.max(tw(v.n)*1.25,tw(v.r),tw(`VM ${v.id} · MGMT 198.51.100.${v.tr}`)+48)+12,tw(`VLAN · ${v.net}.0/24`)*1.2+50);
     if(v.pools)w=Math.max(w,...v.pools.map(([p,n])=>tw(`${p} ${n}`)+22+16));
     return {v,items,nc,iw:nc>1?(w-6)/2:w,w:Math.ceil(w)};
   });
@@ -335,7 +335,7 @@ function drawL2Logical(){
 <line x1="${cx}" y1="${BY}" x2="${cx}" y2="${NY}" stroke="var(--wire)" stroke-width="1.5"/><circle cx="${cx}" cy="${BY}" r="4" fill="var(--panel)" stroke="var(--blue)" stroke-width="2"/>
 
 <rect x="${x}" y="${NY}" width="${c.w}" height="${NH}" rx="4" fill="var(--pg)" stroke="var(--line)"/>${vmIcon(x+12,NY+12)}
-<text class="nm" x="${x+36}" y="${NY+20}">${esc(v.n)}<tspan class="rl" dx="8">${esc(v.r)}</tspan></text><text class="rl" x="${x+36}" y="${NY+37}">VM ${v.id} · MGMT 172.16.0.${v.tr}</text>`;
+<text class="nm" x="${x+36}" y="${NY+20}">${esc(v.n)}<tspan class="rl" dx="8">${esc(v.r)}</tspan></text><text class="rl" x="${x+36}" y="${NY+37}">VM ${v.id} · MGMT 198.51.100.${v.tr}</text>`;
     const y0=NY+NH+10;
     c.items.forEach((it,i)=>{const col=Math.floor(i/nr),row=i%nr;s+=bub(Math.round(x+col*(c.iw+6)),y0+row*28,Math.floor(c.iw),it.a,it.lb,it.tip)});
     let yy=y0+nr*28;
@@ -358,12 +358,12 @@ function drawL2Logical(){
 <text class="am" x="${mx}" y="${BL+18}" text-anchor="middle" style="font-weight:600">UE pools by static route on the router · no BGP · no OSPF</text>
 <text class="m" x="${mx}" y="${BL+34}" text-anchor="middle">EasyIMS and the ePDG need only their default gateway .1</text>`;
   const H=bot+16;
-  const label=`Logical L2 diagram: a router, .1 on each subnet, has the internet upstream and Wi-Fi phones 172.16.4.0/24, the RAN and MGMT 172.16.0.0/24 downstream. Three VMs sit on their own flat subnets: EasyIMS 10.0.50.30-35 on 10.0.50.0/24, the core 10.0.51.30-46 on 10.0.51.0/24, the ePDG 10.0.52.30-32 on 10.0.52.0/24. There is no OSPF and no BGP: the router holds static routes for the UE pools 10.45.0.0/24, 10.46.0.0/24 and 10.47.0.0/24 via the UPF 10.0.51.33.`;
+  const label=`Logical L2 diagram: a router, .1 on each subnet, has the internet upstream and Wi-Fi phones 192.0.2.0/24, the RAN and MGMT 198.51.100.0/24 downstream. Three VMs sit on their own flat subnets: EasyIMS 10.0.50.30-35 on 10.0.50.0/24, the core 10.0.51.30-46 on 10.0.51.0/24, the ePDG 10.0.52.30-32 on 10.0.52.0/24. There is no OSPF and no BGP: the router holds static routes for the UE pools 10.45.0.0/24, 10.46.0.0/24 and 10.47.0.0/24 via the UPF 10.0.51.33.`;
   return `<svg class="lg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}">${s}</svg>`;
 }
 document.getElementById('l2lg').innerHTML=drawL2Logical();
 document.getElementById('l2').innerHTML=drawL2();
-document.getElementById('vms').innerHTML=vms.map(v=>`<div class="vm"><b>${esc(v.n)} · VM ${v.id}</b><p>${esc(v.runs)}</p><span>${esc(v.size)}</span><span>MGMT 172.16.0.${v.tr}</span><span>transit .${v.tr}</span><span>${v.net}.${v.s[0][0]}–${v.s[v.s.length-1][0]}</span></div>`).join('');
+document.getElementById('vms').innerHTML=vms.map(v=>`<div class="vm"><b>${esc(v.n)} · VM ${v.id}</b><p>${esc(v.runs)}</p><span>${esc(v.size)}</span><span>MGMT 198.51.100.${v.tr}</span><span>transit .${v.tr}</span><span>${v.net}.${v.s[0][0]}–${v.s[v.s.length-1][0]}</span></div>`).join('');
 }
 </script>
 </body>

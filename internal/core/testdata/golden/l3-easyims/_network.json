@@ -122,8 +122,8 @@
   ],
   "transit": {
     "interface": "ens19",
-    "address": "192.168.253.225/24",
-    "router_id": "192.168.253.225",
+    "address": "203.0.113.225/24",
+    "router_id": "203.0.113.225",
     "area": "0.0.0.0",
     "priority": 0,
     "hello": 10,
@@ -155,7 +155,7 @@
     "asn": 65030,
     "neighbors": [
       {
-        "address": "192.168.253.210",
+        "address": "203.0.113.210",
         "remote_asn": 65010,
         "description": "EasyIMS",
         "bfd": true,

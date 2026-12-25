@@ -33,16 +33,16 @@ func propertyCases() []fixture {
 		fixture{"l2-5g", func() (Site, HostFacts) {
 			s, h := siteL2Both()
 			s.CoreType = Core5G
-			s.Network.L2.N3.Address = "172.16.0.225/24"
+			s.Network.L2.N3.Address = "198.51.100.225/24"
 			Resolve(&s, h)
 			return s, h
 		}},
 		fixture{"l2-both-split", func() (Site, HostFacts) {
 			h := labHost()
-			h.Interfaces[2].Addresses = []string{"192.168.253.225/24"}
+			h.Interfaces[2].Addresses = []string{"203.0.113.225/24"}
 			s := defaultsL2(h)
-			s.Network.L2.N2 = &Binding{Interface: "ens19", Address: "192.168.253.225/24"}
-			s.Network.L2.N3 = &Binding{Interface: "ens19", Address: "192.168.253.226/24"}
+			s.Network.L2.N2 = &Binding{Interface: "ens19", Address: "203.0.113.225/24"}
+			s.Network.L2.N3 = &Binding{Interface: "ens19", Address: "203.0.113.226/24"}
 			Resolve(&s, h)
 			return s, h
 		}},

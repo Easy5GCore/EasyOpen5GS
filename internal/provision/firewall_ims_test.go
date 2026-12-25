@@ -75,7 +75,7 @@ func TestBindingsL3DNS(t *testing.T) {
 	ims := core.IMSDefaults(s)
 	ims.PCSCF = []string{"192.0.2.70"}
 	ims.PCSCFAddress, ims.DNS = "192.0.2.74", "192.0.2.72"
-	ims.BGP.Address = "192.168.253.210"
+	ims.BGP.Address = "203.0.113.210"
 	core.ApplyIMS(&s, ims)
 	core.Resolve(&s, h)
 	core.Normalize(&s)

@@ -17,7 +17,7 @@ func TestCoreModelL2RedeployKeepsOwnedAddress(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	n3 := core.Binding{Interface: "eth0", Address: "172.16.0.234/24"}
+	n3 := core.Binding{Interface: "eth0", Address: "198.51.100.234/24"}
 	if !slices.Contains(owned.Addresses, n3) {
 		t.Fatalf("first deployment does not own N3: %+v", owned)
 	}

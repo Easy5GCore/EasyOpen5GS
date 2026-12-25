@@ -2,11 +2,11 @@
   "extra_addresses": [
     {
       "interface": "eth0",
-      "address": "172.16.0.225/24"
+      "address": "198.51.100.225/24"
     },
     {
       "interface": "eth0",
-      "address": "172.16.0.226/24"
+      "address": "198.51.100.226/24"
     }
   ]
 }

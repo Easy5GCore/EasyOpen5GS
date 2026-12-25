@@ -98,7 +98,7 @@ func TestTakeOverDummies(t *testing.T) {
 		}
 	}
 	base := labModel()
-	base.Routing = &network.Routing{RouterID: "192.168.253.232", Transits: []network.Transit{}, Advertise: []network.Advertised{
+	base.Routing = &network.Routing{RouterID: "203.0.113.232", Transits: []network.Transit{}, Advertise: []network.Advertised{
 		{Prefix: mme, Kind: network.AdvServiceAddress, Interface: "dummy-s1mme", Via: []string{"ospf"}},
 	}, Import: network.ImportPolicy{Preset: network.ImportAll, Accept: []string{}}}
 

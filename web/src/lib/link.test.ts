@@ -159,9 +159,9 @@ test("peer kinds and the EasyDNS link's words", () => {
 
 test("allowed sources parse addresses and CIDRs", () => {
   assert.deepEqual(
-    parseSources("172.16.0.233\n198.51.100.0/24, 172.16.0.233  2001:db8::1"),
+    parseSources("198.51.100.233\n198.51.100.0/24, 198.51.100.233  2001:db8::1"),
     {
-      sources: ["172.16.0.233/32", "198.51.100.0/24", "2001:db8::1/128"],
+      sources: ["198.51.100.233/32", "198.51.100.0/24", "2001:db8::1/128"],
       bad: [],
     },
   );

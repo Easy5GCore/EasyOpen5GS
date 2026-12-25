@@ -1,4 +1,4 @@
-mme   s1ap      sctp 172.16.0.225    36412 S1-MME
+mme   s1ap      sctp 198.51.100.225  36412 S1-MME
 mme   gtpc      udp  127.0.0.2        2123 -
 mme   diameter  tcp  127.0.0.2        3868 -
 mme   diameter  sctp 127.0.0.2        3868 -
@@ -9,7 +9,7 @@ sgwc  gtpc      udp  127.0.0.3        2123 -
 sgwc  pfcp      udp  127.0.0.3        8805 -
 sgwc  metrics   tcp  127.0.9.2        9090 -
 sgwu  pfcp      udp  127.0.0.6        8805 -
-sgwu  gtpu      udp  172.16.0.225     2152 S1-U
+sgwu  gtpu      udp  198.51.100.225   2152 S1-U
 sgwu  metrics   tcp  127.0.9.3        9090 -
 smf   sbi       tcp  127.0.0.4        7777 -
 smf   pfcp      udp  127.0.0.4        8805 -
@@ -21,7 +21,7 @@ smf   diameter-tls tcp  127.0.0.4        5868 -
 smf   diameter-tls sctp 127.0.0.4        5868 -
 smf   metrics   tcp  127.0.9.4        9090 -
 upf   pfcp      udp  127.0.0.7        8805 -
-upf   gtpu      udp  172.16.0.226     2152 N3
+upf   gtpu      udp  198.51.100.226   2152 N3
 upf   metrics   tcp  127.0.9.5        9090 -
 hss   diameter  tcp  127.0.0.8        3868 -
 hss   diameter  sctp 127.0.0.8        3868 -
@@ -34,7 +34,7 @@ pcrf  diameter-tls tcp  127.0.0.9        5868 -
 pcrf  diameter-tls sctp 127.0.0.9        5868 -
 pcrf  metrics   tcp  127.0.9.7        9090 -
 amf   sbi       tcp  127.0.0.5        7777 -
-amf   ngap      sctp 172.16.0.225    38412 N2
+amf   ngap      sctp 198.51.100.225  38412 N2
 amf   metrics   tcp  127.0.9.8        9090 -
 nrf   sbi       tcp  127.0.0.10       7777 -
 nrf   metrics   tcp  127.0.9.9        9090 -

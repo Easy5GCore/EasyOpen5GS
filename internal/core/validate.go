@@ -662,7 +662,7 @@ func validateL3(p *problems, s Site, h HostFacts) {
 	transit, transitOK := parseV4Prefix(l3.TransitAddress)
 	switch {
 	case !transitOK:
-		p.err(f+"transit_address", "Transit address must be IPv4 with a prefix, e.g. 192.168.253.225/24.")
+		p.err(f+"transit_address", "Transit address must be IPv4 with a prefix, e.g. 203.0.113.225/24.")
 	case badHost(transit.Addr()) != "":
 		p.err(f+"transit_address", "%s %s.", transit.Addr(), badHost(transit.Addr()))
 		transitOK = false

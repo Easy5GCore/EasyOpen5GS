@@ -988,7 +988,7 @@ function L3Form({ site, set, problems, facts, writable }: StepProps) {
             <Input
               className="mono"
               value={l3.transit_address}
-              placeholder="192.168.253.225/24"
+              placeholder="203.0.113.225/24"
               onChange={(e) => setL3((l) => void (l.transit_address = e.target.value.trim()))}
             />
           </Field>
