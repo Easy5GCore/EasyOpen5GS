@@ -16,7 +16,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Easy5GCore/EasyOpen5GS/internal/ownerclaim"
+	"github.com/Easy5GCore/EasyCore-HA/ownerclaim"
 )
 
 // ProblemError is one entry of an EasyDNS problem's errors[] (a field and
@@ -126,7 +126,7 @@ type Dialer func(ep Endpoint, timeout time.Duration) (*http.Client, error)
 
 // PinnedDialer is the real dialer: HTTPS pinned to the endpoint's leaf.
 func PinnedDialer(ep Endpoint, timeout time.Duration) (*http.Client, error) {
-	return ownerclaim.PinnedClient(ep.Fingerprint, timeout)
+	return ownerclaim.EasyDNS.PinnedClient(ep.Fingerprint, timeout)
 }
 
 // NewClient is a client of ep with the token ("" for public calls).
@@ -199,8 +199,8 @@ func (c *Client) Do(ctx context.Context, call Call) error {
 	}
 	resp, err := hc.Do(req)
 	if err != nil {
-		if errors.Is(err, ownerclaim.ErrFingerprint) || strings.Contains(err.Error(), ownerclaim.ErrFingerprint.Error()) {
-			return &TransportError{Err: ownerclaim.ErrFingerprint}
+		if ownerclaim.EasyDNS.IsFingerprintError(err) {
+			return &TransportError{Err: ownerclaim.EasyDNS.FingerprintError()}
 		}
 		return &TransportError{Err: scrubURL(err)}
 	}

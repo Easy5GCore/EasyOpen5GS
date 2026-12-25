@@ -28,8 +28,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Easy5GCore/EasyCore-HA/ownerclaim"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/jobs"
-	"github.com/Easy5GCore/EasyOpen5GS/internal/ownerclaim"
 )
 
 // fakeDB is what a node's MariaDB holds (node b's is replaced by node a's
@@ -132,7 +132,7 @@ func newWorld(t *testing.T, corePaired bool) *fakeWorld {
 // newCode opens an owner code on the node (Integrations, owner).
 func (n *fakeNode) newCode() string {
 	ap := netip.MustParseAddrPort(strings.TrimPrefix(n.srv.URL, "https://"))
-	o, err := ownerclaim.NewOffer(ap, n.fp, time.Now(), 0)
+	o, err := ownerclaim.EasyDNS.NewOffer(ap, n.fp, time.Now(), 0)
 	if err != nil {
 		n.w.t.Fatal(err)
 	}

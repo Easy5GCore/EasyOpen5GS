@@ -25,13 +25,13 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/Easy5GCore/EasyCore-HA/hanode"
+	"github.com/Easy5GCore/EasyCore-HA/ownerclaim"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/audit"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/auth"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/core"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/easydns"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/haendpoint"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/link"
-	"github.com/Easy5GCore/EasyOpen5GS/internal/ownerclaim"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/version"
 )
 

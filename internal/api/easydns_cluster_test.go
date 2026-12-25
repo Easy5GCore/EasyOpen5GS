@@ -13,11 +13,11 @@ import (
 	"time"
 
 	"github.com/Easy5GCore/EasyCore-HA/hactl"
+	"github.com/Easy5GCore/EasyCore-HA/ownerclaim"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/auth"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/cluster"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/easydns"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/link"
-	"github.com/Easy5GCore/EasyOpen5GS/internal/ownerclaim"
 )
 
 // stubEasyDNSCore is a single core for the EasyDNS service's Prefill.
@@ -159,7 +159,7 @@ func TestHAClusterEPDGPoll(t *testing.T) {
 // status but cannot adopt.
 func TestEasyDNSEndpoints(t *testing.T) {
 	r, _ := clusterRig(t, true)
-	o, err := ownerclaim.NewOffer(netip.MustParseAddrPort("198.51.100.30:443"), ownerclaim.Fingerprint([]byte("easydns a")), time.Now(), 0)
+	o, err := ownerclaim.EasyDNS.NewOffer(netip.MustParseAddrPort("198.51.100.30:443"), ownerclaim.Fingerprint([]byte("easydns a")), time.Now(), 0)
 	if err != nil {
 		t.Fatal(err)
 	}
