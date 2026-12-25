@@ -542,8 +542,10 @@ it instead. After network changes, compare `vtysh -c 'show ip route ospf'` with
 The `set src 10.0.52.30` line makes every OSPF-learned route carry the ePDG's /32 as source, which the
 same SA problem needs. The `mtu-ignore` is for the 3000 versus 9000 MTU mismatch with the router.
 
-**4. The ePDG and AAA** ([EasyCore-ePDG](https://github.com/Easy5GCore/EasyCore-ePDG) and VectorCore's AAA in containers, or osmo-epdg): their own
-guides cover the build and install. The addresses to give them:
+**4. The ePDG and AAA** ([EasyCore-ePDG](https://github.com/Easy5GCore/EasyCore-ePDG) and VectorCore's AAA in containers):
+EasyCore-ePDG's [`deploy/` guide](https://github.com/Easy5GCore/EasyCore-ePDG/blob/main/deploy/README.md) builds both
+from source and installs them (`deploy/install.sh`, `--ha` on a pair node). The addresses to give it (the site file's
+`EPDG_IP`, `AAA_IP` and `PGW_GTPC_IP`):
 
 | Service | Address | Ports |
 |---|---|---|
