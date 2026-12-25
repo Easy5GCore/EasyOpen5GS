@@ -159,7 +159,7 @@ runtime_packages() {
 }
 
 build() {
-	local t0 jobs mem_mb pin name sha wrap url dir p n version secs
+	local t0 jobs mem_mb pin name sha wrap url dir p n version secs mirror sources
 	t0=$(date +%s)
 	say "building $SOURCE_NAME $short (profile $PROFILE): this takes a while"
 	rm -rf -- "$WORK" && install -d -m 0700 "$WORK" && : >"$LOG"
@@ -179,12 +179,19 @@ build() {
 	git -C "$WORK/src" -c advice.detachedHead=false checkout -q FETCH_HEAD
 	[ "$(git -C "$WORK/src" rev-parse HEAD)" = "$SOURCE_REF" ] || die "the fetched commit is not $SOURCE_REF"
 
-	# Subprojects at their pinned commits; meson must not download anything.
+	# Subprojects at their pinned commits; meson must not download anything. They come
+	# from the Easy5GCore mirrors in mirrors.env (transport only: the commit is checked).
+	# shellcheck source=mirrors.env
+	[ -f "$here/mirrors.env" ] && . "$here/mirrors.env"
+	sources=()
 	for pin in "${SUBPROJECTS[@]}"; do
 		name=${pin%%=*} sha=${pin#*=}
 		wrap=$WORK/src/subprojects/$name.wrap
 		[ -f "$wrap" ] || die "the source has no subprojects/$name.wrap"
 		url=$(sed -n 's/^[[:space:]]*url[[:space:]]*=[[:space:]]*//p' "$wrap" | head -n1)
+		mirror=SUBPROJECT_URL_${name//-/_}
+		[ -n "${!mirror:-}" ] && url=${!mirror}
+		sources+=("$name=$url")
 		dir=$(sed -n 's/^[[:space:]]*directory[[:space:]]*=[[:space:]]*//p' "$wrap" | head -n1)
 		dir=$WORK/src/subprojects/${dir:-$name}
 		git init -q "$dir"
@@ -268,6 +275,7 @@ build() {
 		echo "build_id=$build_id"
 		echo "inputs=$inputs"
 		echo "subprojects=${SUBPROJECTS[*]}"
+		echo "subproject_sources=${sources[*]}"
 		echo "patches=${applied[*]}"
 		echo "built=$(date -u +%FT%TZ)"
 		echo "build_seconds=$secs"

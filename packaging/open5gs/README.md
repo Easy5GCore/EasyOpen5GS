@@ -25,6 +25,7 @@ compiled is compiled by the installer on the target from pinned sources
 | File | What it is |
 |---|---|
 | `source.env` | **The pin**: `SOURCE_NAME`, `SOURCE_REPO`, `SOURCE_REF` (a full commit sha) and `PROFILE`. |
+| `mirrors.env` | **Where the subprojects come from**: the Easy5GCore mirrors of freeDiameter and prometheus-client-c. Transport only (the commit is the profile's pin and is checked), so it is not part of the build ID. |
 | `profiles/<name>.env` | **The distribution profile**: everything specific to the fork. That is the daemon file names, the layout below the install root, the meson options, the subproject pins, the Ubuntu build dependencies, the fixes the daemons must contain, and per-NF systemd drop-ins. |
 | `patches/` | Optional hotfixes on top of the pin (empty today; see its README). |
 | `install-open5gs.sh` | Builds, installs, migrates and restarts. Run by `install.sh`; also runs standalone. |
@@ -75,7 +76,9 @@ suite, and `--force` rebuilds):
    that `HEAD` is that commit.
 4. **Subprojects**: the meson wraps point at moving branches, so the build
    fetches the profile's pinned commits (freeDiameter, prometheus-client-c)
-   itself and runs meson with `--wrap-mode=nodownload`.
+   itself, from the Easy5GCore mirrors in `mirrors.env`, checks each commit,
+   and runs meson with `--wrap-mode=nodownload`. `BUILD_INFO` records where
+   each one came from (`subproject_sources`).
 5. **Patches**: `git apply --check`, then `git apply`. A patch the source
    already contains is skipped.
 6. **meson/ninja**: a release build, with prefix `/usr/lib/easyopen5gs/open5gs`,
