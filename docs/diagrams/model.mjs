@@ -52,6 +52,7 @@ export const PRODUCTS = {
     floats: [['10.0.57.30', 'Authoritative'], ['10.0.57.31', 'Recursive']],
     repl: ['Replication', 'MariaDB: Zones'],
     cols: 1,
+    bgpPeer: true,                   // ns1 and ns2 are also its eBGP ends: each peers with each core node, and the core announces it the UE pools
   },
 };
 

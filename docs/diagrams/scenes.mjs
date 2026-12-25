@@ -65,7 +65,7 @@ function hostRows(k, ab, { standalone = false, l2 = false } = {}) {
   const p = PRODUCTS[k], n = p[ab];
   const rows = [];
   if (!l2) rows.push({ t: 'kv', k: 'Transit', v: n.transit });
-  if (!standalone || (!l2 && n.loop[2] === 'bgp')) rows.push({ t: 'kv', k: n.loop[0], v: n.loop[1], tone: n.loop[2] === 'bgp' ? 'vb' : '' });
+  if (!standalone || (!l2 && n.loop[2] === 'bgp')) rows.push({ t: 'kv', k: n.loop[0], v: n.loop[1], tone: n.loop[2] === 'bgp' || (!standalone && p.bgpPeer) ? 'vb' : '' });
   if (!standalone) rows.push({ t: 'kv', k: 'ha0', v: n.ha0 });
   if (l2) rows.push({ t: 'kv', k: 'Service NIC', v: `${p.subnet}, Gateway ${p.gw}` });
   if (ab === 'a') {
@@ -109,6 +109,12 @@ function productLinks(d, ends, { l2 = false, ha = false, show, bgpDy = 110, polD
   const gapMid = (rowBottom + rowTop2) / 2;
   if (show.bgp && !l2) d.edge({ id: 'bgp', kind: 'bgp', from: { box: core, side: 'right', dy: bgpDy }, to: { box: ims, side: 'left', dy: bgpDy },
     labels: [{ lines: [ha ? 'eBGP: 4 Sessions' : `eBGP: One Session per ${show.peer} Node`, 'Loopback to Loopback'], side: 'above' }, { lines: ['Multihop 2, BFD', 'UE Pools Only'], side: 'below', color: '#cfa8f5' }] });
+  // The core's second eBGP bundle, to EasyDNS: down the gap between the rows, right of the owner and DNS lines
+  if (show.dnsBgp && !l2) {
+    const bx = c.x + 650;
+    d.edge({ id: 'bgp-dns', kind: 'bgp', from: { box: core, side: 'bottom', x: bx }, to: { box: dns, side: 'top', x: bx },
+      labels: [{ lines: ['eBGP: 4 Sessions, Loopback to Loopback', 'Multihop 2, BFD, UE Pools Only'], side: 'right', t: 0.75 }] });
+  }
   if (show.policy) d.edge({ id: 'policy', kind: 'policy', from: { box: ims, side: 'left', dy: polDy }, to: { box: core, side: 'right', dy: polDy },
     labels: [{ lines: ['Rx: PCRF 10.0.51.34', 'N5: SCP 10.0.51.35'], side: 'above' }] });
   if (show.owner) {
@@ -166,7 +172,7 @@ export function haLogical() {
     d.edge({ id: `${k}-${ab}-drop`, kind: 'drop', from: { bus: 'net', seg: top ? 0 : 2 }, to: { box: n.id, side: top ? 'top' : 'bottom', dx: 28 },
       labels: [{ text: PRODUCTS[k][ab].transit, side: 'right', t: 0.24, cls: 'ad', color: '#e4e9ec' }] });
   }
-  productLinks(d, { core: 'core-pair', ims: 'ims-pair', dns: 'dns-pair', epdg: 'epdg-pair' }, { ha: true, show: { bgp: 1, policy: 1, owner: 1, sig: 1 } });
+  productLinks(d, { core: 'core-pair', ims: 'ims-pair', dns: 'dns-pair', epdg: 'epdg-pair' }, { ha: true, show: { bgp: 1, dnsBgp: 1, policy: 1, owner: 1, sig: 1 } });
   d.H = legend(d, bus2Y + 44, [{ tone: 'ok', t: 'Active', name: 'Holds the Floats' }, { tone: 'blue', t: 'Standby', name: 'Takes Over on Failover' }]) + 24;
   return d;
 }
@@ -285,6 +291,10 @@ export function haPhysical() {
   d.box({ id: 'notes', kind: 'note', x: PX, y: 660, w: X1 - PX, title: 'Inside Each Pair',
     rows: [{ t: 'text', v: `ha0 WireGuard (${NET.ha0Port}, ePDG ${PRODUCTS.epdg.ha0Port.replace('UDP ', '')}) and Replication: Transit NIC` }, { t: 'text', v: 'Heartbeat UDP 7843: over ha0 and the Management NIC' },
       { t: 'text', v: 'Floating /32s: Dummy Interfaces, Active Node Only' }, { t: 'text', v: 'No Hypervisor Fencing: the Router Is the Referee' }] });
+  const notes = d.get('notes');
+  d.box({ id: 'between', kind: 'note', x: PX, y: notes.y + notes.h + 16, w: X1 - PX, title: 'Between the Pairs: eBGP',
+    rows: [{ t: 'text', v: 'Core to EasyIMS and Core to EasyDNS' }, { t: 'text', v: 'Each Core Node with Each Peer Node: 4 Sessions Each' },
+      { t: 'text', v: 'Loopback to Loopback over the Transit NIC' }, { t: 'text', v: 'UE Pools Only: the Core Announces, Accepts Nothing' }] });
   d.H = legend(d, y + 8, [{ tone: 'ok', t: 'Active', name: 'Holds the Floats' }, { tone: 'blue', t: 'Standby', name: 'Takes Over on Failover' }]) + 24;
   return d;
 }

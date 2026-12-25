@@ -9,8 +9,8 @@ PNGs.
 
 | File | What it shows | Published in |
 |---|---|---|
-| `ha-l3-logical.png` | The HA cluster: four active/standby pairs and their eight hosts. It shows every service /32 and the floats on the active node, OSPF on the transit, the core to EasyIMS eBGP bundle, ha0, the heartbeat and replication of each pair, the core owning and feeding EasyDNS, DNS use by the core and the UEs, and the outside world | every repository, byte-identical |
-| `ha-l3-physical.png` | The same eight hosts with their two NICs (management and transit), the two switches, the router, the RAN, Wi-Fi access and the recommended sizes | every repository, byte-identical |
+| `ha-l3-logical.png` | The HA cluster: four active/standby pairs and their eight hosts. It shows every service /32 and the floats on the active node, OSPF on the transit, the core's two eBGP bundles (to EasyIMS and to EasyDNS), ha0, the heartbeat and replication of each pair, the core owning and feeding EasyDNS, DNS use by the core and the UEs, and the outside world | every repository, byte-identical |
+| `ha-l3-physical.png` | The same eight hosts with their two NICs (management and transit), the two switches, the router, the RAN, Wi-Fi access, the recommended sizes, and the eBGP sessions between the pairs | every repository, byte-identical |
 | `standalone-l3-logical.png` | One host of the product, with the rest of the stack as external boxes. Every service is a /32 on a dummy interface, announced over OSPF | EasyOpen5GS, EasyIMS, EasyDNS, EasyCore-ePDG |
 | `standalone-l3-physical.png` | That host's management NIC and transit NIC | EasyOpen5GS, EasyIMS, EasyDNS, EasyCore-ePDG |
 | `standalone-l2-logical.png` | That host with its service addresses on a shared subnet, the router as gateway `.1`, and no OSPF or BGP | EasyOpen5GS, EasyIMS, EasyDNS |
