@@ -160,7 +160,7 @@ export function EasyDNSCard() {
   const pair = st.mode === "pair";
 
   return (
-    <>
+    <div className="space-y-4">
       <Card>
         <CardHeader
           title={
@@ -231,34 +231,38 @@ export function EasyDNSCard() {
             )
           }
         />
-        <div className="space-y-4 p-4">
-          {st.last_error && st.state !== "done" && (
-            <Callout
-              tone={st.state === "needs_input" ? "warn" : "err"}
-              title={st.last_error.detail}
-            >
-              {codeExplain(st.last_error.code)}{" "}
-              <span className="text-fg-muted">
-                Step:{" "}
-                {stepText[st.last_error.step]?.title ?? st.last_error.step}
-                {st.last_error.node &&
-                  `, ${nodeTitle(st.last_error.node, pair)}`}
-                , {fmtRelative(st.last_error.at)}.
-              </span>
-            </Callout>
-          )}
-          <ErrorBox error={retry.error} />
-          <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]">
-            <Steps st={st} />
-            <div className="space-y-4">
-              <Nodes st={st} />
-              {pair && <PairBox st={st} />}
-              <SourceBox st={st} />
-            </div>
+        {(st.last_error && st.state !== "done") || retry.error ? (
+          <div className="space-y-3 border-b border-line p-4">
+            {st.last_error && st.state !== "done" && (
+              <Callout
+                tone={st.state === "needs_input" ? "warn" : "err"}
+                title={st.last_error.detail}
+              >
+                {codeExplain(st.last_error.code)}{" "}
+                <span className="text-fg-muted">
+                  Step:{" "}
+                  {stepText[st.last_error.step]?.title ?? st.last_error.step}
+                  {st.last_error.node &&
+                    `, ${nodeTitle(st.last_error.node, pair)}`}
+                  , {fmtRelative(st.last_error.at)}.
+                </span>
+              </Callout>
+            )}
+            <ErrorBox error={retry.error} />
           </div>
-          <Verification st={st} />
+        ) : null}
+        <div className="p-4">
+          <Nodes st={st} />
         </div>
       </Card>
+      <div className="grid items-start gap-4 lg:grid-cols-2">
+        <Steps st={st} />
+        <Verification st={st} />
+      </div>
+      <div className="grid items-start gap-4 lg:grid-cols-2">
+        {pair && <PairBox st={st} />}
+        <SourceBox st={st} />
+      </div>
       {dialog && (
         <EasyDNSAdoptDialog
           open
@@ -321,7 +325,7 @@ export function EasyDNSCard() {
         </label>
         <ErrorBox error={release.error} className="mt-2" />
       </Confirm>
-    </>
+    </div>
   );
 }
 
@@ -333,73 +337,82 @@ function Steps({ st }: { st: EasyDNSStatus }) {
     (s) => s.state === "done" || s.state === "skipped",
   ).length;
   return (
-    <div className="min-w-0">
-      <div className="mb-2 flex items-center gap-2 text-[13px]">
-        <span className="font-medium">Steps</span>
-        <span className="text-fg-muted">
-          {doneN} of {list.length} Done
-        </span>
-      </div>
-      {st.running && list.length > 0 && (
-        <div
-          className="mb-2 h-1.5 overflow-hidden rounded-full bg-surface-2"
-          role="progressbar"
-          aria-valuenow={doneN}
-          aria-valuemin={0}
-          aria-valuemax={list.length}
-        >
+    <Card>
+      <CardHeader
+        title="Setup Steps"
+        description="What the setup runs on the EasyDNS servers, in order; Run Again repeats the checks and redeploys only what changed."
+        actions={
+          <Badge tone={doneN === list.length ? "ok" : "info"}>
+            {doneN} of {list.length} Done
+          </Badge>
+        }
+      />
+      <div className="p-4">
+        {st.running && list.length > 0 && (
           <div
-            className="h-full bg-accent transition-all"
-            style={{ width: `${Math.round((doneN / list.length) * 100)}%` }}
-          />
-        </div>
-      )}
-      <ol className="space-y-1.5">
-        {list.map((s) => {
-          const t = stepText[s.name];
-          const ss = stepState(s.state);
-          return (
-            <li
-              key={s.name}
-              className={cn(
-                "flex gap-2 text-[13px]",
-                s.state === "pending" && "text-fg-muted",
-              )}
-            >
-              <span className="mt-0.5 shrink-0">{stepIcon(s.state)}</span>
-              <div className="min-w-0">
-                <Tip content={t?.explain ?? s.name}>
-                  <span className="font-medium">{t?.title ?? s.name}</span>
-                </Tip>{" "}
-                <Badge tone={ss.tone}>{ss.word}</Badge>
-                {s.detail && (
-                  <div className="text-[12px] break-words text-fg-muted">
-                    {s.detail}
-                  </div>
-                )}
-                {s.finished && s.state !== "pending" && (
-                  <div className="text-[11.5px] text-fg-subtle">
-                    {fmtTime(s.finished)}
-                  </div>
-                )}
-              </div>
-            </li>
-          );
-        })}
-      </ol>
-      {st.job_id ? (
-        <p className="mt-2 text-[12px] text-fg-muted">
-          Job:{" "}
-          <Link
-            to="/jobs/$id"
-            params={{ id: String(st.job_id) }}
-            className="text-accent hover:underline"
+            className="mb-3 h-1.5 overflow-hidden rounded-full bg-surface-2"
+            role="progressbar"
+            aria-valuenow={doneN}
+            aria-valuemin={0}
+            aria-valuemax={list.length}
           >
-            {st.job_id}
-          </Link>
-        </p>
-      ) : null}
-    </div>
+            <div
+              className="h-full bg-accent transition-all"
+              style={{ width: `${Math.round((doneN / list.length) * 100)}%` }}
+            />
+          </div>
+        )}
+        <ol className="space-y-2.5">
+          {list.map((s, i) => {
+            const t = stepText[s.name];
+            const ss = stepState(s.state);
+            return (
+              <li
+                key={s.name}
+                className={cn(
+                  "flex gap-2.5 text-[13px]",
+                  s.state === "pending" && "text-fg-muted",
+                )}
+              >
+                <span className="mt-0.5 shrink-0">{stepIcon(s.state)}</span>
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Tip content={t?.explain ?? s.name}>
+                      <span className="font-medium">
+                        {i + 1}. {t?.title ?? s.name}
+                      </span>
+                    </Tip>
+                    <Badge tone={ss.tone}>{ss.word}</Badge>
+                    {s.finished && s.state !== "pending" && (
+                      <span className="text-[11.5px] text-fg-subtle">
+                        {fmtTime(s.finished)}
+                      </span>
+                    )}
+                  </div>
+                  {s.detail && (
+                    <div className="text-[12px] break-words text-fg-muted">
+                      {s.detail}
+                    </div>
+                  )}
+                </div>
+              </li>
+            );
+          })}
+        </ol>
+        {st.job_id ? (
+          <p className="mt-3 text-[12px] text-fg-muted">
+            Job:{" "}
+            <Link
+              to="/jobs/$id"
+              params={{ id: String(st.job_id) }}
+              className="text-accent hover:underline"
+            >
+              {st.job_id}
+            </Link>
+          </p>
+        ) : null}
+      </div>
+    </Card>
   );
 }
 
@@ -539,35 +552,47 @@ function PairBox({ st }: { st: EasyDNSStatus }) {
   if (!p) return null;
   const failing = p.checks.filter((c) => !c.ok);
   return (
-    <div className="space-y-0.5 rounded-md border border-line px-3 py-2.5">
-      <p className="mb-1 text-[13px] font-medium">EasyDNS Pair</p>
-      <KV label="Formed">{yes(p.formed)}</KV>
-      <KV label="Active">
-        {p.active ? (
-          <span className="text-ok">{nodeTitle(p.active, true)}</span>
-        ) : (
-          <span className="text-err">None</span>
-        )}
-      </KV>
-      {p.last_pulse && <KV label="Last Pulse">{fmtRelative(p.last_pulse)}</KV>}
-      {p.version ? <KV label="Deployed Version">{p.version}</KV> : null}
-      {p.stage && !p.formed && <KV label="Stage">{p.stage}</KV>}
-      {p.retries > 0 && <KV label="Retries">{p.retries}</KV>}
-      {p.degraded && (
-        <KV label="Degraded">
-          <span className="text-err">{p.reason || "Yes"}</span>
+    <Card>
+      <CardHeader
+        title="EasyDNS Pair"
+        description="The two EasyDNS nodes as one pair: which is active and when it last pulsed."
+        actions={
+          <Badge tone={p.formed && !p.degraded ? "ok" : "err"}>
+            {p.degraded ? "Degraded" : p.formed ? "Formed" : "Not Formed"}
+          </Badge>
+        }
+      />
+      <div className="space-y-0.5 p-4">
+        <KV label="Formed">{yes(p.formed)}</KV>
+        <KV label="Active">
+          {p.active ? (
+            <span className="text-ok">{nodeTitle(p.active, true)}</span>
+          ) : (
+            <span className="text-err">None</span>
+          )}
         </KV>
-      )}
-      {p.error && <div className="text-[12px] text-err">{p.error}</div>}
-      {failing.map((c) => (
-        <div
-          key={c.name}
-          className={cn("text-[12px]", c.warning ? "text-warn" : "text-err")}
-        >
-          {c.name}: {c.detail}
-        </div>
-      ))}
-    </div>
+        {p.last_pulse && (
+          <KV label="Last Pulse">{fmtRelative(p.last_pulse)}</KV>
+        )}
+        {p.version ? <KV label="Deployed Version">{p.version}</KV> : null}
+        {p.stage && !p.formed && <KV label="Stage">{p.stage}</KV>}
+        {p.retries > 0 && <KV label="Retries">{p.retries}</KV>}
+        {p.degraded && (
+          <KV label="Degraded">
+            <span className="text-err">{p.reason || "Yes"}</span>
+          </KV>
+        )}
+        {p.error && <div className="text-[12px] text-err">{p.error}</div>}
+        {failing.map((c) => (
+          <div
+            key={c.name}
+            className={cn("text-[12px]", c.warning ? "text-warn" : "text-err")}
+          >
+            {c.name}: {c.detail}
+          </div>
+        ))}
+      </div>
+    </Card>
   );
 }
 
@@ -576,43 +601,49 @@ function SourceBox({ st }: { st: EasyDNSStatus }) {
   if (!s) return null;
   const linked = s.state === "linked";
   return (
-    <div className="space-y-0.5 rounded-md border border-line px-3 py-2.5">
-      <p className="mb-1 text-[13px] font-medium">This Core as Source</p>
-      <KV
-        label="State"
-        tip="This core as a source on EasyDNS: linked means EasyDNS follows this core's DNS manifest."
-      >
-        <span className={linked ? "text-ok" : "text-err"}>{s.state}</span>
-      </KV>
-      <KV
-        label="Revision"
-        tip="The DNS manifest revision EasyDNS accepted, and the core's current one."
-      >
-        <span
-          className={
-            s.accepted_revision === s.revision ? "text-ok" : "text-warn"
-          }
+    <Card>
+      <CardHeader
+        title="This Core as Source"
+        description="This core as an EasyDNS source: EasyDNS follows its DNS manifest."
+        actions={<Badge tone={linked ? "ok" : "err"}>{s.state}</Badge>}
+      />
+      <div className="space-y-0.5 p-4">
+        <KV
+          label="State"
+          tip="This core as a source on EasyDNS: linked means EasyDNS follows this core's DNS manifest."
         >
-          {s.accepted_revision} of {s.revision}
-        </span>
-      </KV>
-      <KV label="Zones">{s.zones}</KV>
-      <KV label="Records">{s.records}</KV>
-      {s.conflicts > 0 && (
-        <KV label="Conflicts">
-          <span className="text-err">{s.conflicts}</span>
+          <span className={linked ? "text-ok" : "text-err"}>{s.state}</span>
         </KV>
-      )}
-      {s.held && (
-        <KV label="Held">
-          <span className="text-warn">{s.held_reason || "Yes"}</span>
+        <KV
+          label="Revision"
+          tip="The DNS manifest revision EasyDNS accepted, and the core's current one."
+        >
+          <span
+            className={
+              s.accepted_revision === s.revision ? "text-ok" : "text-warn"
+            }
+          >
+            {s.accepted_revision} of {s.revision}
+          </span>
         </KV>
-      )}
-      {s.ha && <KV label="Core Pair Seen">{yes(true)}</KV>}
-      {s.last_error && (
-        <div className="text-[12px] text-err">{s.last_error}</div>
-      )}
-    </div>
+        <KV label="Zones">{s.zones}</KV>
+        <KV label="Records">{s.records}</KV>
+        {s.conflicts > 0 && (
+          <KV label="Conflicts">
+            <span className="text-err">{s.conflicts}</span>
+          </KV>
+        )}
+        {s.held && (
+          <KV label="Held">
+            <span className="text-warn">{s.held_reason || "Yes"}</span>
+          </KV>
+        )}
+        {s.ha && <KV label="Core Pair Seen">{yes(true)}</KV>}
+        {s.last_error && (
+          <div className="text-[12px] text-err">{s.last_error}</div>
+        )}
+      </div>
+    </Card>
   );
 }
 
@@ -620,17 +651,28 @@ function Verification({ st }: { st: EasyDNSStatus }) {
   const v = st.verify;
   if (!v.checks?.length) return null;
   return (
-    <div>
-      <div className="mb-2 flex items-center gap-2 text-[13px]">
-        <span className="font-medium">Verification</span>
-        <Badge tone={v.ok ? "ok" : "err"}>{v.ok ? "Passed" : "Failed"}</Badge>
-        {v.at && <span className="text-fg-muted">{fmtRelative(v.at)}</span>}
-      </div>
-      <ul className="grid gap-1.5 md:grid-cols-2">
+    <Card>
+      <CardHeader
+        title="Verification"
+        description="The checks after the last run: the source follows the current revision, every zone loads, the pair agrees and each name server answers."
+        actions={
+          <>
+            <Badge tone={v.ok ? "ok" : "err"}>
+              {v.ok ? "Passed" : "Failed"}
+            </Badge>
+            {v.at && (
+              <span className="text-[12px] text-fg-muted">
+                {fmtRelative(v.at)}
+              </span>
+            )}
+          </>
+        }
+      />
+      <ul className="divide-y divide-line">
         {v.checks.map((c) => {
           const ci = checkInfo(c.name);
           return (
-            <li key={c.name} className="flex gap-2 text-[13px]">
+            <li key={c.name} className="flex gap-2.5 px-4 py-2.5 text-[13px]">
               <span className="mt-0.5 shrink-0">
                 {c.ok ? (
                   <CheckCircle2 className="size-4 text-ok" />
@@ -638,10 +680,15 @@ function Verification({ st }: { st: EasyDNSStatus }) {
                   <CircleX className="size-4 text-err" />
                 )}
               </span>
-              <div className="min-w-0">
-                <Tip content={ci.explain || c.name}>
-                  <span className="font-medium">{ci.title}</span>
-                </Tip>
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Tip content={ci.explain || c.name}>
+                    <span className="font-medium">{ci.title}</span>
+                  </Tip>
+                  <Badge tone={c.ok ? "ok" : "err"}>
+                    {c.ok ? "Passed" : "Failed"}
+                  </Badge>
+                </div>
                 {c.detail && (
                   <div className="text-[12px] break-words text-fg-muted">
                     {c.detail}
@@ -652,6 +699,6 @@ function Verification({ st }: { st: EasyDNSStatus }) {
           );
         })}
       </ul>
-    </div>
+    </Card>
   );
 }
