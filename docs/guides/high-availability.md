@@ -36,7 +36,7 @@ The core owns the cluster, so every path goes through it:
 |---|---|---|
 | core | its own HA controller (the control socket) | none: local |
 | dns | EasyDNS's `POST /ha/cluster/switchover` on the active EasyDNS node | the owner token the core got when it adopted EasyDNS (pinned TLS) |
-| ims | the active EasyIMS node posts its pair state every 3 s over the link (`POST /link/pair-state`, link token, pinned TLS); the answer carries the switchover, once; EasyIMS runs it with its own checks and posts the result (`POST /link/switchover-result`). The core waits up to 15 s. | the existing link: nothing new |
+| ims | the active EasyIMS node posts its pair state every 3 s over the link (`POST /link/pair-state`, link token, pinned TLS); the answer carries the switchover, once; EasyIMS runs it with its own checks and posts the result (`POST /link/switchover-result`) as soon as its HA controller has accepted it, that is when the release starts, not when the peer has promoted. The core answers then, and waits up to 10 s for the node to pick the command up and 30 s in all. | the existing link: nothing new |
 | epdg | a signed `POST /ha/switchover` on the ePDG's public role port (TCP 7846), HMAC-SHA256 with a time (60 s window) and a nonce; the answer is signed back | the ePDG pair's switchover key, which both ePDG nodes derive from their pair key; give it to the core once (below) |
 
 EasyIMS switches its own pair itself and sends every other pair to the core; EasyDNS sends every pair to the core

@@ -57,13 +57,26 @@ const (
 	linkNonceKeep    = 10 * time.Minute
 )
 
-// imsSwitchWait is how long the core waits for EasyIMS's answer; an EasyIMS
-// node that has not taken the switchover within imsSwitchPickup no longer
-// gets it.
-const (
-	imsSwitchWait   = 15 * time.Second
+// imsSwitchPickup and imsSwitchWait time a switchover of the EasyIMS pair.
+// EasyIMS answers when its HA controller has ACCEPTED the switchover (the
+// release has started), not when the peer has promoted, so the wait covers
+// delivery and acceptance only:
+//   - pickup: the active node posts its pair state every 3 s and a post can
+//     take up to 5 s itself, so a healthy node takes the command within 8 s;
+//     10 s leaves 2 s of margin, after which the command is no longer given;
+//   - wait: pickup (10 s) + the node's own run (its 8 s switch timeout) + its
+//     result post (2 tries of 4 s with a 1 s pause, 9 s) = 27 s worst case,
+//     so 30 s is the ceiling. A normal switchover answers within about 4 s.
+//
+// They are variables so tests can shorten them.
+var (
+	imsSwitchWait   = 30 * time.Second
 	imsSwitchPickup = 10 * time.Second
 )
+
+// imsStartedReason is what an accepted switchover says when EasyIMS gave no
+// reason of its own, like the other pairs' answers.
+const imsStartedReason = "releasing; the peer promotes when it sees the release"
 
 // ClusterSwitchoverInput is POST /ha/cluster/switchover.
 type ClusterSwitchoverInput struct {
@@ -365,7 +378,11 @@ func (s *Server) switchIMS(ctx context.Context, req switchReq) (*HASwitchoverRes
 	case r := <-c.done:
 		switch r.Code {
 		case "started":
-			return &HASwitchoverResult{Accepted: true, Reason: r.Reason}, nil
+			reason := r.Reason
+			if reason == "" {
+				reason = imsStartedReason
+			}
+			return &HASwitchoverResult{Accepted: true, Reason: reason}, nil
 		case "already_active":
 			return &HASwitchoverResult{Accepted: false, Reason: "already active"}, nil
 		case "error":
@@ -376,9 +393,9 @@ func (s *Server) switchIMS(ctx context.Context, req switchReq) (*HASwitchoverRes
 	case <-ctx.Done():
 	}
 	if s.imsSwitch.withdraw(c) {
-		return nil, switchErr(http.StatusGatewayTimeout, "EasyIMS took the switchover but did not answer within %s: check its HA page", imsSwitchWait)
+		return nil, switchErr(http.StatusGatewayTimeout, "EasyIMS took the switchover but did not confirm that it started within %s: check its HA page", imsSwitchWait)
 	}
-	return nil, switchErr(http.StatusGatewayTimeout, "EasyIMS's active node did not take the switchover within %s", imsSwitchPickup)
+	return nil, switchErr(http.StatusGatewayTimeout, "EasyIMS's active node did not pick up the switchover within %s (it posts its pair state every 3 s): is it running and linked?", imsSwitchPickup)
 }
 
 // ------------------------------------------------------------ availability
@@ -546,7 +563,7 @@ func (s *Server) registerClusterSwitchover() {
 		DefaultStatus: http.StatusNoContent, MaxBodyBytes: 4 << 10,
 		Summary: "EasyIMS's answer to a switchover the core handed it",
 		Description: "EasyIMS link token. The active EasyIMS node ran the switchover it took from the answer to its POST /link/pair-state (or refused it) and " +
-			"posts the result with the command's ID. 404 for an unknown or finished command."},
+			"posts the result with the command's ID as soon as the switchover is accepted (the release has started), not when the peer has promoted; the core then answers the user. 404 for an unknown or finished command (a result posted twice is answered 404 the second time)."},
 		func(ctx context.Context, in *LinkSwitchoverResultInput) (*struct{}, error) {
 			l, err := s.imsPeer(ctx)
 			if err != nil {
