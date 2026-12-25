@@ -113,6 +113,7 @@ func (s *Server) Serve(ctx context.Context, socketPath string, socketGID int) er
 	// A block in effect is re-applied at start and re-checked every 30 s.
 	s.block.Log = func(msg string, kv ...any) { s.log.Info(msg, kv...) }
 	go s.block.Run(ctx, 30*time.Second)
+	go s.rekeyWatchdog(ctx)
 	s.backupRoutes(mux)
 	s.haPairRoutes(mux)
 
