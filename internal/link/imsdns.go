@@ -47,7 +47,7 @@ type IMSDNSRecord struct {
 
 // IMSDNSZone is one published zone.
 type IMSDNSZone struct {
-	Name    string         `json:"name" maxLength:"253" example:"ims.mnc001.mcc001.3gppnetwork.org" doc:"The zone (no trailing dot): the IMS domain, or one under it"`
+	Name    string         `json:"name" maxLength:"253" example:"ims.mnc001.mcc001.3gppnetwork.org" doc:"The zone (no trailing dot): the IMS domain, the IMS home domain of one of the core's Additional PLMNs with IMS on (ims.mnc<MNC>.mcc<MCC>.3gppnetwork.org), or one under them"`
 	TTL     int            `json:"ttl" minimum:"0" maximum:"86400" example:"300"`
 	Records []IMSDNSRecord `json:"records" maxItems:"2000"`
 }
@@ -113,7 +113,9 @@ func (s *Service) ownedEasyDNS(ctx context.Context) *EasyDNSInfo {
 }
 
 // IMSDNSZoneSet are the zones EasyIMS may publish: the IMS domain and the
-// ims subdomain of every PLMN parent zone, and zones under them.
+// ims subdomain of every PLMN parent zone, then the IMS home domains of the
+// additional PLMNs with IMS on (EasyIMS's additional home domains), and
+// zones under them.
 func IMSDNSZoneSet(s core.Site) []string {
 	out := []string{}
 	add := func(z string) {
@@ -125,6 +127,9 @@ func IMSDNSZoneSet(s core.Site) []string {
 	add(core.ZoneIMS(s))
 	for _, p := range core.ParentZones(s) {
 		add("ims." + p)
+	}
+	for _, z := range core.ExtraIMSZones(s) {
+		add(z)
 	}
 	return out
 }
@@ -163,7 +168,7 @@ func validIMSDNS(s core.Site, d IMSDNSDoc) (IMSDNSDoc, int, error) {
 	for i, z := range d.Zones {
 		zn := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(z.Name), "."))
 		if !imsZoneAllowed(s, zn) || own[zn] {
-			return d, 0, errf(422, "link.dns_zone_foreign", "zone %q is not an IMS zone of this core (%s): the core serves its own zones itself",
+			return d, 0, errf(422, "link.dns_zone_foreign", "zone %q is not an IMS zone of this core (%s): the core serves its own zones itself, and takes the IMS zone of another PLMN only once that PLMN is one of its Additional PLMNs with IMS on (Core setup → Identity → Additional PLMNs: turn IMS on for the PLMN)",
 				z.Name, strings.Join(IMSDNSZoneSet(s), ", "))
 		}
 		if slices.ContainsFunc(out.Zones, func(o IMSDNSZone) bool { return o.Name == zn }) {

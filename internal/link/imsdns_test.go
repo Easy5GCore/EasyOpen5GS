@@ -93,6 +93,80 @@ func TestIMSDNSPublish(t *testing.T) {
 	}
 }
 
+// EasyIMS's additional home domains: the IMS zone of an Additional PLMN
+// with IMS on is taken (with its pub zone when the core delegates the
+// primary's); one of a PLMN the core doesn't serve, or serves with IMS off,
+// is refused, and the core's own zones stay its own.
+func TestIMSDNSExtraPLMNZones(t *testing.T) {
+	r := newRig(t)
+	ctx := context.Background()
+	r.core.mu.Lock()
+	r.core.applied.IMS.Enabled, r.core.applied.IMS.DNS = true, "192.0.2.72"
+	r.core.mu.Unlock()
+	r.pair(t, "192.0.2.10", nil)
+	l := r.link(t)
+	two := func(zs ...string) IMSDNSDoc {
+		d := imsDoc()
+		for _, z := range zs {
+			d.Zones = append(d.Zones, IMSDNSZone{Name: z, TTL: 300, Records: []IMSDNSRecord{
+				{Name: "pcscf." + z + ".", Type: "A", TTL: 300, Rdata: "192.0.2.71"},
+				{Name: z + ".", Type: "NAPTR", TTL: 300, Rdata: `10 50 "s" "SIP+D2U" "" _sip._udp.` + z + "."},
+			}})
+		}
+		return d
+	}
+	const z2, pub2 = "ims.mnc010.mcc315.3gppnetwork.org", "ims.mnc010.mcc315.pub.3gppnetwork.org"
+	var le *Error
+	_, err := r.svc.PutIMSDNS(ctx, l, two(z2))
+	if !errors.As(err, &le) || le.Code != "link.dns_zone_foreign" || !strings.Contains(le.Error(), "Additional PLMNs") {
+		t.Fatalf("zone of a PLMN the core doesn't serve: %v", err)
+	}
+
+	r.core.mu.Lock()
+	r.core.applied.Identity.ExtraPLMNs = []core.ExtraPLMN{{MCC: "315", MNC: "010", DNNs: []string{"internet"}}}
+	r.core.mu.Unlock()
+	_, err = r.svc.PutIMSDNS(ctx, l, two(z2))
+	if !errors.As(err, &le) || le.Code != "link.dns_zone_foreign" || !strings.Contains(le.Error(), "turn IMS on for the PLMN") {
+		t.Fatalf("zone of a PLMN served with IMS off: %v", err)
+	}
+
+	r.core.mu.Lock()
+	r.core.applied.Identity.ExtraPLMNs = []core.ExtraPLMN{{MCC: "315", MNC: "010", IMS: true, DNNs: []string{"internet", "ims"}}}
+	r.core.mu.Unlock()
+	set := IMSDNSZoneSet(*r.core.applied)
+	if !slices.Contains(set, z2) || !slices.Contains(set, pub2) {
+		t.Fatalf("zone set %v", set)
+	}
+	res, err := r.svc.PutIMSDNS(ctx, l, two(z2, pub2))
+	if err != nil || !res.Stored || res.Records != 7 {
+		t.Fatalf("extra PLMN zones: %+v %v", res, err)
+	}
+	// Still not another PLMN's EPC or 5GC zone, nor one the core serves.
+	for _, z := range []string{"epc.mnc010.mcc315.3gppnetwork.org", "ims.mnc020.mcc315.3gppnetwork.org", "5gc.mnc001.mcc001.3gppnetwork.org"} {
+		if _, err := r.svc.PutIMSDNS(ctx, l, two(z)); !errors.As(err, &le) || le.Code != "link.dns_zone_foreign" {
+			t.Errorf("%s: %v", z, err)
+		}
+	}
+
+	// With EasyDNS owned, each zone is served on its own.
+	r.svc.SetEasyDNS(func(context.Context) *EasyDNSInfo {
+		return &EasyDNSInfo{Owned: true, Servers: []string{"192.0.2.30", "192.0.2.31"}}
+	})
+	if _, err := r.svc.PutIMSDNS(ctx, l, two(z2)); err != nil {
+		t.Fatal(err)
+	}
+	m, _, _ := r.svc.DNSManifest(ctx)
+	var names []string
+	for _, z := range m.Zones {
+		if z.Purpose == "ims" {
+			names = append(names, z.Name)
+		}
+	}
+	if !slices.Equal(names, []string{"ims.mnc001.mcc001.3gppnetwork.org", z2}) {
+		t.Fatalf("ims zones in the DNS manifest: %v", names)
+	}
+}
+
 // Names a hand edit of an NF file needs reach the DNS manifest, and a new
 // revision tells the hook what changed.
 func TestLiveNamesInDNSManifest(t *testing.T) {

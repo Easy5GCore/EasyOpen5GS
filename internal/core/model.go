@@ -250,8 +250,9 @@ type Identity struct {
 	Slices       []Slice `json:"slices"`
 	// ExtraPLMNs are the PLMNs this core serves next to the primary one
 	// (MCC/MNC above), on the same network functions, user plane, UE pools
-	// and slices (see plmn.go). Only the primary PLMN carries IMS.
-	ExtraPLMNs []ExtraPLMN `json:"extra_plmns,omitempty" required:"false" nullable:"true" maxItems:"31" doc:"Additional PLMNs served next to the primary one (mcc/mnc), on the same network functions, user plane, UE pools and slices: the MME and AMF announce them to the base stations and accept their SIMs. Only the primary PLMN carries IMS. At most 31 with the 4G core only (the MME's one GUMMEI lists 32 PLMNs), 11 once 5G is on (the AMF's and NRF's 12 PLMNs). Empty: the primary PLMN only"`
+	// and slices (see plmn.go). One with IMS on is also an IMS home domain
+	// of EasyIMS (its additional home domains).
+	ExtraPLMNs []ExtraPLMN `json:"extra_plmns,omitempty" required:"false" nullable:"true" maxItems:"31" doc:"Additional PLMNs served next to the primary one (mcc/mnc), on the same network functions, user plane, UE pools and slices: the MME and AMF announce them to the base stations and accept their SIMs. One may carry IMS too (ims, next to EasyIMS, whose Additional Home Domains then serve its IMS domain). At most 31 with the 4G core only (the MME's one GUMMEI lists 32 PLMNs), 11 once 5G is on (the AMF's and NRF's 12 PLMNs). Empty: the primary PLMN only"`
 }
 
 // ExtraPLMN is one additional PLMN of the core.
@@ -260,10 +261,14 @@ type ExtraPLMN struct {
 	MNC string `json:"mnc" example:"010" doc:"Mobile Network Code, 2 or 3 digits (leading zeros count: 01 and 001 differ)"`
 	// TACs empty: the primary PLMN's tracking areas (PLMNs then follow it).
 	TACs []int `json:"tacs" required:"false" nullable:"true" maxItems:"16" example:"[1]" doc:"Tracking area codes the base stations broadcast for this PLMN. Empty: the primary PLMN's"`
-	// IMS must stay false: only the primary PLMN carries IMS here.
-	IMS bool `json:"ims" required:"false" doc:"IMS (VoLTE, VoNR, VoWiFi, SMS over IMS) on this PLMN. Must be false: only the primary PLMN carries IMS"`
-	// DNNs name the site's DNNs offered on this PLMN (no IMS or XCAP one).
-	DNNs []string `json:"dnns" nullable:"true" example:"[\"internet\"]" doc:"The data networks (APNs) of this PLMN, by name: each one of the site's DNNs, not the IMS or XCAP one. The subscriber's own profile still decides which of them a SIM may use"`
+	// IMS offers EasyIMS on this PLMN: it needs the EasyIMS settings on
+	// and the IMS DNN in DNNs. EasyIMS serves the PLMN's IMS domain as an
+	// additional home domain, and the core takes that domain's DNS zones
+	// from it (link.ExtraIMSZones). No NF file changes with it (plmn.go).
+	IMS bool `json:"ims" required:"false" doc:"IMS (VoLTE, VoNR, VoWiFi, SMS over IMS) on this PLMN, next to EasyIMS: needs the EasyIMS settings on and the IMS DNN (and xcap, when the EasyIMS settings add it) among dnns. EasyIMS serves the PLMN's IMS domain, ims.mnc<MNC>.mcc<MCC>.3gppnetwork.org, as one of its Additional Home Domains, and the core takes that domain's DNS zones from EasyIMS only while this is on. Off: no IMS for this PLMN's SIMs"`
+	// DNNs name the site's DNNs offered on this PLMN (the IMS and XCAP ones
+	// only with IMS on).
+	DNNs []string `json:"dnns" nullable:"true" example:"[\"internet\"]" doc:"The data networks (APNs) of this PLMN, by name: each one of the site's DNNs; the IMS and XCAP ones only with ims on (the IMS one is then required). The subscriber's own profile still decides which of them a SIM may use"`
 }
 
 // Slice is one S-NSSAI.

@@ -290,10 +290,17 @@ func TestValidateExtraPLMNs(t *testing.T) {
 		{"mnc", siteL3EasyIMSFull, extra(with(func(x *ExtraPLMN) { x.MNC = "0100" })), "identity.extra_plmns[0].mnc"},
 		{"primary", siteL3EasyIMSFull, extra(with(func(x *ExtraPLMN) { x.MCC, x.MNC = "001", "01" })), "identity.extra_plmns[0]"},
 		{"duplicate", siteL3EasyIMSFull, func(s *Site) { s.Identity.ExtraPLMNs = []ExtraPLMN{ok, ok} }, "identity.extra_plmns[1]"},
-		{"ims", siteL3EasyIMSFull, extra(with(func(x *ExtraPLMN) { x.IMS = true })), "identity.extra_plmns[0].ims"},
+		{"ims on", siteL3EasyIMSFull, extra(with(func(x *ExtraPLMN) { x.IMS, x.DNNs = true, []string{"internet", "ims", "xcap"} })), ""},
+		{"ims on without xcap (a warning)", siteL3EasyIMSFull, extra(with(func(x *ExtraPLMN) { x.IMS, x.DNNs = true, []string{"internet", "IMS"} })), ""},
+		{"ims needs the ims dnn", siteL3EasyIMSFull, extra(with(func(x *ExtraPLMN) { x.IMS = true })), "identity.extra_plmns[0].dnns"},
+		{"ims with the easyims settings off", siteL3EasyIMSFull, func(s *Site) {
+			s.IMS.Enabled = false
+			s.Identity.ExtraPLMNs = []ExtraPLMN{with(func(x *ExtraPLMN) { x.IMS, x.DNNs = true, []string{"internet", "ims"} })}
+		}, "identity.extra_plmns[0].ims"},
 		{"no dnn", siteL3EasyIMSFull, extra(with(func(x *ExtraPLMN) { x.DNNs = nil })), "identity.extra_plmns[0].dnns"},
 		{"unknown dnn", siteL3EasyIMSFull, extra(with(func(x *ExtraPLMN) { x.DNNs = []string{"iot"} })), "identity.extra_plmns[0].dnns[0]"},
-		{"ims dnn", siteL3EasyIMSFull, extra(with(func(x *ExtraPLMN) { x.DNNs = []string{"internet", "ims"} })), "identity.extra_plmns[0].dnns[1]"},
+		{"ims dnn without ims", siteL3EasyIMSFull, extra(with(func(x *ExtraPLMN) { x.DNNs = []string{"internet", "ims"} })), "identity.extra_plmns[0].dnns[1]"},
+		{"xcap dnn without ims", siteL3EasyIMSFull, extra(with(func(x *ExtraPLMN) { x.DNNs = []string{"internet", "xcap"} })), "identity.extra_plmns[0].dnns[1]"},
 		{"dnn twice", siteL3EasyIMSFull, extra(with(func(x *ExtraPLMN) { x.DNNs = []string{"internet", "Internet"} })), "identity.extra_plmns[0].dnns[1]"},
 		{"tac 0", siteL3EasyIMSFull, extra(with(func(x *ExtraPLMN) { x.TACs = []int{0} })), "identity.extra_plmns[0].tacs[0]"},
 		{"tac 16 bits with 4g", siteL3EasyIMSFull, extra(with(func(x *ExtraPLMN) { x.TACs = []int{70000} })), "identity.extra_plmns[0].tacs[0]"},
@@ -336,6 +343,81 @@ func TestValidateExtraPLMNs(t *testing.T) {
 			}
 			t.Fatalf("no error at %s: %+v", c.field, ps)
 		})
+	}
+}
+
+// IMS on an additional PLMN warns when xcap is left out while the EasyIMS
+// settings add it.
+func TestExtraPLMNIMSWithoutXCAPWarns(t *testing.T) {
+	s, h := siteL3ExtraPLMN()
+	s.Identity.ExtraPLMNs[0].IMS = true
+	s.Identity.ExtraPLMNs[0].DNNs = []string{"internet", "ims"}
+	var warned bool
+	for _, p := range Validate(s, h) {
+		if p.Field == "identity.extra_plmns[0].dnns" && p.Severity == SeverityWarning && strings.Contains(p.Message, "xcap") {
+			warned = true
+		}
+	}
+	if !warned {
+		t.Fatal("no xcap warning")
+	}
+	s.Identity.ExtraPLMNs[0].DNNs = append(s.Identity.ExtraPLMNs[0].DNNs, "xcap")
+	for _, p := range Validate(s, h) {
+		if strings.HasPrefix(p.Field, "identity.extra_plmns") {
+			t.Errorf("unexpected %+v", p)
+		}
+	}
+}
+
+// IMS on an additional PLMN renders nothing of its own: the SMF's P-CSCF
+// list, the PCRF's Rx and the MME's and AMF's IMS voice indication are the
+// same for every PLMN (plmn.go), so every file is as with IMS off.
+func TestExtraPLMNIMSRendersNothing(t *testing.T) {
+	off, _ := siteL3ExtraPLMN()
+	on := off.Clone()
+	on.Identity.ExtraPLMNs[0].IMS = true
+	on.Identity.ExtraPLMNs[0].DNNs = []string{"internet", "ims", "xcap"}
+	a, err := Render(off)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := Render(on)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(a) != len(b) {
+		t.Fatalf("%d files with IMS off, %d with IMS on", len(a), len(b))
+	}
+	old := map[string]string{}
+	for _, f := range a {
+		old[f.Path] = f.Content
+	}
+	for _, f := range b {
+		if old[f.Path] != f.Content {
+			t.Errorf("%s changed with IMS on the additional PLMN", f.Path)
+		}
+	}
+}
+
+// The IMS zones EasyIMS may publish for an additional PLMN: only one with
+// IMS on, only while the EasyIMS settings are on.
+func TestExtraIMSZones(t *testing.T) {
+	s, _ := siteL3ExtraPLMNs()
+	if z := ExtraIMSZones(s); len(z) != 0 {
+		t.Fatalf("IMS off on every additional PLMN: %v", z)
+	}
+	s.Identity.ExtraPLMNs[1].IMS = true
+	z := ExtraIMSZones(s)
+	want := []string{"ims.mnc070.mcc999.3gppnetwork.org"}
+	if len(ParentZones(s)) > 0 {
+		want = append(want, "ims.mnc070.mcc999.pub.3gppnetwork.org")
+	}
+	if strings.Join(z, " ") != strings.Join(want, " ") {
+		t.Fatalf("zones %v, want %v", z, want)
+	}
+	s.IMS.Enabled = false
+	if z := ExtraIMSZones(s); len(z) != 0 {
+		t.Fatalf("EasyIMS settings off: %v", z)
 	}
 }
 

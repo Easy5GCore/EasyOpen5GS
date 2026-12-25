@@ -7084,13 +7084,13 @@ export interface components {
         };
         CoreExtraPLMN: {
             /**
-             * @description The data networks (APNs) of this PLMN, by name: each one of the site's DNNs, not the IMS or XCAP one. The subscriber's own profile still decides which of them a SIM may use
+             * @description The data networks (APNs) of this PLMN, by name: each one of the site's DNNs; the IMS and XCAP ones only with ims on (the IMS one is then required). The subscriber's own profile still decides which of them a SIM may use
              * @example [
              *       "internet"
              *     ]
              */
             dnns: string[] | null;
-            /** @description IMS (VoLTE, VoNR, VoWiFi, SMS over IMS) on this PLMN. Must be false: only the primary PLMN carries IMS */
+            /** @description IMS (VoLTE, VoNR, VoWiFi, SMS over IMS) on this PLMN, next to EasyIMS: needs the EasyIMS settings on and the IMS DNN (and xcap, when the EasyIMS settings add it) among dnns. EasyIMS serves the PLMN's IMS domain, ims.mnc<MNC>.mcc<MCC>.3gppnetwork.org, as one of its Additional Home Domains, and the core takes that domain's DNS zones from EasyIMS only while this is on. Off: no IMS for this PLMN's SIMs */
             ims?: boolean;
             /**
              * @description Mobile Country Code, 3 digits
@@ -7307,7 +7307,7 @@ export interface components {
             amf_region: number;
             /** Format: int64 */
             amf_set: number;
-            /** @description Additional PLMNs served next to the primary one (mcc/mnc), on the same network functions, user plane, UE pools and slices: the MME and AMF announce them to the base stations and accept their SIMs. Only the primary PLMN carries IMS. At most 31 with the 4G core only (the MME's one GUMMEI lists 32 PLMNs), 11 once 5G is on (the AMF's and NRF's 12 PLMNs). Empty: the primary PLMN only */
+            /** @description Additional PLMNs served next to the primary one (mcc/mnc), on the same network functions, user plane, UE pools and slices: the MME and AMF announce them to the base stations and accept their SIMs. One may carry IMS too (ims, next to EasyIMS, whose Additional Home Domains then serve its IMS domain). At most 31 with the 4G core only (the MME's one GUMMEI lists 32 PLMNs), 11 once 5G is on (the AMF's and NRF's 12 PLMNs). Empty: the primary PLMN only */
             extra_plmns?: components["schemas"]["CoreExtraPLMN"][] | null;
             mcc: string;
             /** Format: int64 */
@@ -12663,7 +12663,7 @@ export interface components {
         };
         LinkIMSDNSZone: {
             /**
-             * @description The zone (no trailing dot): the IMS domain, or one under it
+             * @description The zone (no trailing dot): the IMS domain, the IMS home domain of one of the core's Additional PLMNs with IMS on (ims.mnc<MNC>.mcc<MCC>.3gppnetwork.org), or one under them
              * @example ims.mnc001.mcc001.3gppnetwork.org
              */
             name: string;

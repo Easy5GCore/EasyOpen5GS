@@ -7,6 +7,8 @@ import {
   dnnChoices,
   EDITOR_INTRO,
   gutiNote,
+  imsAvailable,
+  imsNote,
   maxExtraPLMNs,
   newExtraPLMN,
   noneText,
@@ -15,6 +17,7 @@ import {
   plmnID,
   REVIEW_INTRO,
   servedPLMNs,
+  setExtraIMS,
   SUBSCRIBERS_NOTE,
   tacLabel,
 } from "@/lib/plmn";
@@ -35,8 +38,8 @@ export function ExtraPLMNsCard({
   const id = site.identity;
   const extras = id.extra_plmns ?? [];
   const max = maxExtraPLMNs(site.core_type);
-  const primary = plmnID(id.mcc, id.mnc);
   const { data, ims } = dnnChoices(site);
+  const imsOK = imsAvailable(site);
   const primaryTACs = (id.tacs ?? []).join(", ");
   const err = (f: string) => fieldError(problems, f);
   // Errors below one field (identity.extra_plmns[0].dnns[1] under .dnns).
@@ -141,14 +144,17 @@ export function ExtraPLMNsCard({
                       </label>
                     ))}
                     {ims.map((n) => (
-                      <Tip key={n} content={`${n}: ${term("ims").help}`}>
-                        <label className="inline-flex cursor-help items-center gap-1.5 text-[13px] text-fg-subtle">
+                      <Tip key={n} content={`${n}: ${term(n.toLowerCase() === "xcap" ? "xcap" : "ims").help}`}>
+                        <label className={`inline-flex cursor-help items-center gap-1.5 text-[13px] ${x.ims ? "" : "text-fg-subtle"}`}>
                           <Switch
                             checked={picked.has(n.toLowerCase())}
-                            disabled={!picked.has(n.toLowerCase())}
-                            label={`${n} is not offered on an additional PLMN`}
-                            onCheckedChange={() =>
-                              edit(i, (y) => void (y.dnns = (y.dnns ?? []).filter((d) => d.toLowerCase() !== n.toLowerCase())))
+                            disabled={!x.ims && !picked.has(n.toLowerCase())}
+                            label={x.ims ? `Offer ${n} on PLMN ${plmnID(x.mcc, x.mnc)}` : `${n} needs IMS on for PLMN ${plmnID(x.mcc, x.mnc)}`}
+                            onCheckedChange={(on) =>
+                              edit(i, (y) => {
+                                const rest = (y.dnns ?? []).filter((d) => d.toLowerCase() !== n.toLowerCase());
+                                y.dnns = on && y.ims ? [...rest, n] : rest;
+                              })
                             }
                           />
                           <span className="mono">{n}</span>
@@ -170,13 +176,18 @@ export function ExtraPLMNsCard({
                   <label className="inline-flex items-center gap-1.5 text-[13px]">
                     <Switch
                       checked={!!x.ims}
-                      disabled={!x.ims}
-                      label="IMS on this PLMN"
-                      onCheckedChange={(on) => edit(i, (y) => void (y.ims = on))}
+                      disabled={!imsOK && !x.ims}
+                      label={`IMS on PLMN ${plmnID(x.mcc, x.mnc)}`}
+                      onCheckedChange={(on) =>
+                        set((s) => {
+                          const y = s.identity.extra_plmns?.[i];
+                          if (y) setExtraIMS(s, y, on);
+                        })
+                      }
                     />
-                    <span>IMS: {x.ims ? "On" : "Off"}</span>
+                    <span className={x.ims ? "text-ok" : undefined}>IMS: {x.ims ? "On" : "Off"}</span>
                   </label>
-                  <p className="mt-1 text-xs text-fg-subtle">Only the primary PLMN {primary} carries IMS.</p>
+                  <p className="mt-1 text-xs text-fg-subtle">{imsNote(site, x)}</p>
                   {err(`${f}.ims`) && <p className="mt-1 text-xs text-err">{err(`${f}.ims`)}</p>}
                 </div>
               </div>
@@ -228,8 +239,8 @@ export function PLMNReviewCard({ site }: { site?: Site }) {
               <span className="text-fg-muted">
                 APNs: <span className="mono">{p.primary ? (site.dnns ?? []).map((d) => d.name).join(", ") : (x?.dnns ?? []).join(", ") || "—"}</span>
               </span>
-              <span className={p.primary && site.ims?.enabled ? "text-ok" : "text-fg-muted"}>
-                IMS: {p.primary ? (site.ims?.enabled ? "On" : "Off") : "Off"}
+              <span className={site.ims?.enabled && (p.primary || x?.ims) ? "text-ok" : "text-fg-muted"}>
+                IMS: {site.ims?.enabled && (p.primary || x?.ims) ? "On" : "Off"}
               </span>
             </li>
           );
