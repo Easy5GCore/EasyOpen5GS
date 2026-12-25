@@ -657,3 +657,85 @@ func TestEPDGSwitchoverKeyEndpoints(t *testing.T) {
 		t.Fatalf("ha.read only: %d", resp.Code)
 	}
 }
+
+// An accepted switchover answers with the release reason as soon as EasyIMS
+// posts it, the command is given once, and a result posted twice is refused.
+func TestIMSSwitchAcceptedOnReleaseAndRedelivery(t *testing.T) {
+	var m imsMailbox
+	now := time.Now()
+	c := &imsCommand{linkID: "l1", expires: now.Add(imsSwitchPickup), done: make(chan imsSwitchResult, 1), cmd: IMSSwitchCommand{ID: "x"}}
+	if !m.offer(c, now) {
+		t.Fatal("offer")
+	}
+	if m.take("l1", now) == nil {
+		t.Fatal("first take")
+	}
+	if m.take("l1", now) != nil {
+		t.Fatal("redelivered: the command was handed out twice")
+	}
+	if !m.answer("l1", "x", imsSwitchResult{Accepted: true, Code: "started"}) {
+		t.Fatal("answer")
+	}
+	if m.answer("l1", "x", imsSwitchResult{Accepted: true, Code: "started"}) {
+		t.Fatal("a second result was taken")
+	}
+	if r := <-c.done; r.Code != "started" {
+		t.Fatalf("%+v", r)
+	}
+	if imsSwitchWait > 30*time.Second || imsSwitchWait < imsSwitchPickup+15*time.Second {
+		t.Fatalf("wait %s has no headroom over pickup %s", imsSwitchWait, imsSwitchPickup)
+	}
+}
+
+func TestIMSSwitchTimeouts(t *testing.T) {
+	defer livePairs.set("", nil, time.Time{}, false)
+	r := newLinkDNSRig(t)
+	s := &Server{api: r.api, d: Deps{Link: r.svc, Log: slog.New(slog.DiscardHandler)}}
+	s.registerLinkPair()
+	s.registerClusterSwitchover()
+	ims := r.pair(t, link.PeerEasyIMS, "ims.example.net", "192.0.2.10", auth.PermLinkPeer)
+	r.as(ims)
+	pair := map[string]any{"node": "a", "nodes": []any{map[string]any{"id": "a", "role": "active"}, map[string]any{"id": "b", "role": "standby"}}}
+	post := func() *httptest.ResponseRecorder {
+		return r.api.Post("/link/pair-state", "X-EasyCore-Features: switchover", map[string]any{"pair": pair})
+	}
+	post()
+	w, p := imsSwitchWait, imsSwitchPickup
+	defer func() { imsSwitchWait, imsSwitchPickup = w, p }()
+	ctx := context.Background()
+	var pd *ProblemDetails
+
+	// Never picked up: a clear error naming the pickup time.
+	imsSwitchWait, imsSwitchPickup = 300*time.Millisecond, 50*time.Millisecond
+	_, err := s.switchIMS(ctx, switchReq{Pair: "ims", Node: "b"})
+	if !errors.As(err, &pd) || pd.Status != http.StatusGatewayTimeout || !strings.Contains(pd.Detail, "did not pick up") {
+		t.Fatalf("not picked up: %v", err)
+	}
+	// Picked up but never answered.
+	imsSwitchWait, imsSwitchPickup = 200*time.Millisecond, 100*time.Millisecond
+	errc := make(chan error, 1)
+	go func() { _, err := s.switchIMS(ctx, switchReq{Pair: "ims", Node: "b"}); errc <- err }()
+	for taken := false; !taken; time.Sleep(5 * time.Millisecond) {
+		var ans LinkPairStateAnswer
+		_ = json.Unmarshal(post().Body.Bytes(), &ans)
+		taken = ans.Switchover != nil
+	}
+	err = <-errc
+	if !errors.As(err, &pd) || pd.Status != http.StatusGatewayTimeout || !strings.Contains(pd.Detail, "did not confirm") {
+		t.Fatalf("not answered: %v", err)
+	}
+	// An accepted answer without a reason gets the standard one.
+	imsSwitchWait, imsSwitchPickup = 5*time.Second, 5*time.Second
+	done := make(chan *HASwitchoverResult, 1)
+	go func() { res, _ := s.switchIMS(ctx, switchReq{Pair: "ims", Node: "b"}); done <- res }()
+	var cmd *IMSSwitchCommand
+	for ; cmd == nil; time.Sleep(5 * time.Millisecond) {
+		var ans LinkPairStateAnswer
+		_ = json.Unmarshal(post().Body.Bytes(), &ans)
+		cmd = ans.Switchover
+	}
+	r.api.Post("/link/switchover-result", map[string]any{"id": cmd.ID, "accepted": true, "code": "started", "reason": ""})
+	if res := <-done; res == nil || !res.Accepted || res.Reason != imsStartedReason {
+		t.Fatalf("accepted: %+v", res)
+	}
+}

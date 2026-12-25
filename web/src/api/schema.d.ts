@@ -3691,7 +3691,7 @@ export interface paths {
         put?: never;
         /**
          * EasyIMS's pair state, between heartbeats (every few seconds)
-         * @description Link token. The active EasyIMS node's HA pair as the heartbeat's status.pair carries it, posted every few seconds so the HA page draws the EasyIMS pair's links live. Kept in memory only (30 s), shown as GET /ha/ims link.pair when newer than the heartbeat's. A node that sends X-EasyCore-Features: switchover gets the switchover of its pair the core holds for it, once (POST /ha/cluster/switchover with pair ims, from any product's HA diagram): it runs it with the same checks as its own and posts the result to POST /link/switchover-result.
+         * @description Link token. The active EasyIMS node's HA pair as the heartbeat's status.pair carries it, posted every few seconds so the HA page draws the EasyIMS pair's links live. Kept in memory only (30 s), shown as GET /ha/ims link.pair when newer than the heartbeat's. A node that sends X-EasyCore-Features: switchover gets the switchover of its pair the core holds for it, once (POST /ha/cluster/switchover with pair ims, from any product's HA diagram): it runs it with the same checks as its own and posts the result to POST /link/switchover-result as soon as its HA controller has accepted it (the release has started).
          */
         post: operations["postLinkPairState"];
         delete?: never;
@@ -3835,7 +3835,7 @@ export interface paths {
         put?: never;
         /**
          * EasyIMS's answer to a switchover the core handed it
-         * @description EasyIMS link token. The active EasyIMS node ran the switchover it took from the answer to its POST /link/pair-state (or refused it) and posts the result with the command's ID. 404 for an unknown or finished command.
+         * @description EasyIMS link token. The active EasyIMS node ran the switchover it took from the answer to its POST /link/pair-state (or refused it) and posts the result with the command's ID as soon as the switchover is accepted (the release has started), not when the peer has promoted; the core then answers the user. 404 for an unknown or finished command (a result posted twice is answered 404 the second time).
          */
         post: operations["postLinkSwitchoverResult"];
         delete?: never;

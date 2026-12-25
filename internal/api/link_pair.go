@@ -91,7 +91,7 @@ func (s *Server) registerLinkPair() {
 		Description: "Link token. The active EasyIMS node's HA pair as the heartbeat's status.pair carries it, posted every few seconds so the HA page " +
 			"draws the EasyIMS pair's links live. Kept in memory only (30 s), shown as GET /ha/ims link.pair when newer than the heartbeat's. " +
 			"A node that sends X-EasyCore-Features: switchover gets the switchover of its pair the core holds for it, once (POST /ha/cluster/switchover " +
-			"with pair ims, from any product's HA diagram): it runs it with the same checks as its own and posts the result to POST /link/switchover-result."},
+			"with pair ims, from any product's HA diagram): it runs it with the same checks as its own and posts the result to POST /link/switchover-result as soon as its HA controller has accepted it (the release has started)."},
 		func(ctx context.Context, in *pairIn) (*struct{ Body LinkPairStateAnswer }, error) {
 			l, err := s.linkPeer(ctx)
 			if err != nil {
