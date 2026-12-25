@@ -27,6 +27,25 @@ import (
 // No other NF configuration depends on the PLMN (the UDR ignores the
 // serving PLMN; the SMF has no smf.info TAI filter).
 //
+// IMS on an additional PLMN (ims, with the IMS DNN and xcap among its
+// dnns) needs no NF configuration of its own either: EasyIMS serves the
+// PLMN's IMS home domain (ims.mnc<MNC>.mcc<MCC>.3gppnetwork.org) as an
+// additional home domain, and the core only takes that domain's DNS zones
+// from it (link.ExtraIMSZones). From the Globex5GS sources:
+//
+//   - SMF (src/smf/context.c, smf_pco_build): one P-CSCF list for every
+//     session; a phone gets it when its PCO asks for a P-CSCF, whatever its
+//     PLMN or DNN.
+//   - PCRF (src/pcrf/pcrf-rx-path.c): an Rx AAR finds its Gx session by the
+//     phone's address; the P-CSCF and its Rx realm are the same for every
+//     home domain. The PCF (N5) likewise finds the session by address.
+//   - MME and AMF (src/mme/emm-build.c, src/amf/gmm-build.c): "IMS voice
+//     over PS session supported" goes to every phone unless no_ims is set,
+//     which the core never sets; it is not per TAI or PLMN.
+//
+// The subscriber's own profile still decides whether a SIM may open the IMS
+// DNN; ims and dnns here say what the PLMN offers and gate the IMS zones.
+//
 // Every TAI goes into the one tai list. Globex5GS reads each repeated tai
 // key as a separate served TAI list, but YAML parsers (the deploy's check,
 // the Advanced editor) refuse a repeated key, so the core uses the other
@@ -93,7 +112,7 @@ func normalizeExtraPLMNs(id *Identity) {
 }
 
 // imsDNNName reports whether a DNN name or purpose is the IMS or XCAP one:
-// both belong to the primary PLMN's IMS.
+// an additional PLMN offers them only with IMS on.
 func imsDNNName(s Site, d DNN) bool {
 	return d.Purpose != "" || strings.EqualFold(d.Name, s.IMS.DNN) ||
 		strings.EqualFold(d.Name, DefaultIMSDNN) || strings.EqualFold(d.Name, XCAPDNN)
@@ -149,8 +168,18 @@ func validateExtraPLMNs(p *problems, s Site, maxTAC int) {
 			}
 			seenTAC[t] = true
 		}
-		if x.IMS {
-			p.err(f+".ims", "IMS is not available on an additional PLMN: only the primary PLMN %s carries IMS (VoLTE, VoNR, VoWiFi, SMS over IMS), since the IMS domain, its DNS names and EasyIMS are set up for that PLMN. Turn IMS off here.", primary)
+		imsDNN := s.IMS.DNN
+		if imsDNN == "" {
+			imsDNN = DefaultIMSDNN
+		}
+		if x.IMS && !imsOn(s) {
+			p.err(f+".ims", "IMS is off for this core: an additional PLMN carries IMS only next to EasyIMS. Turn the EasyIMS settings on first (IMS & voice → Settings), or turn IMS off for PLMN %s.", plmnOr(x, i))
+		}
+		if x.IMS && imsOn(s) && !containsFold(x.DNNs, imsDNN) {
+			p.err(f+".dnns", "With IMS on, PLMN %s needs the IMS data network %q: its phones open it to reach the P-CSCF. Pick it, or turn IMS off for this PLMN.", plmnOr(x, i), imsDNN)
+		}
+		if x.IMS && imsOn(s) && s.IMS.XCAP && !containsFold(x.DNNs, XCAPDNN) {
+			p.warn(f+".dnns", "PLMN %s has IMS on without the %s data network: its phones then have no Ut (supplementary services), and iPhones drop off IMS without it. Pick %s too.", plmnOr(x, i), XCAPDNN, XCAPDNN)
 		}
 		if len(x.DNNs) == 0 {
 			p.err(f+".dnns", "Pick at least one data network (APN): phones of this PLMN need one to get an address (internet is the usual one).")
@@ -168,8 +197,8 @@ func validateExtraPLMNs(p *problems, s Site, maxTAC int) {
 			switch {
 			case !ok:
 				p.err(fd, "Data network %q is not one of this core's data networks: add it in the Data networks step first, or pick one listed there.", name)
-			case imsDNNName(s, d):
-				p.err(fd, "Data network %q is the IMS or XCAP one, which belongs to the primary PLMN's IMS (only %s carries IMS): leave it out here.", name, primary)
+			case imsDNNName(s, d) && !x.IMS:
+				p.err(fd, "Data network %q is the IMS or XCAP one: an additional PLMN offers it only with IMS on. Turn IMS on for PLMN %s, or leave %q out.", name, plmnOr(x, i), name)
 			}
 		}
 	}
@@ -185,6 +214,25 @@ func validateExtraPLMNs(p *problems, s Site, maxTAC int) {
 			p.err("identity.extra_plmns", "The PLMNs together list %d tracking areas, more than %d: the MME and AMF send phones one tracking area list with every PLMN's areas, and it holds %d at most (TS 24.301 9.9.3.33). Give the additional PLMNs fewer TACs (empty takes the primary's).", total, MaxTAIs, MaxTAIs)
 		}
 	}
+}
+
+// plmnOr is an additional PLMN as MCC-MNC, or "<n>" (its place in the
+// list) while its codes are not typed yet.
+func plmnOr(x ExtraPLMN, i int) string {
+	if x.MCC == "" && x.MNC == "" {
+		return fmt.Sprintf("%d", i+1)
+	}
+	return x.MCC + "-" + x.MNC
+}
+
+// containsFold reports whether list holds name, case ignored.
+func containsFold(list []string, name string) bool {
+	for _, n := range list {
+		if strings.EqualFold(n, name) {
+			return true
+		}
+	}
+	return false
 }
 
 // findDNN is the site's DNN called name (case does not matter).

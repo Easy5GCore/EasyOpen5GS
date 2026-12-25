@@ -93,10 +93,10 @@ func TestIMSDNSPublish(t *testing.T) {
 	}
 }
 
-// EasyIMS's additional home domains: the IMS zone of a PLMN the core
-// serves as an Additional PLMN is taken (with its pub zone when the core
-// delegates the primary's), one of a PLMN it doesn't serve is refused, and
-// the core's own zones stay its own.
+// EasyIMS's additional home domains: the IMS zone of an Additional PLMN
+// with IMS on is taken (with its pub zone when the core delegates the
+// primary's); one of a PLMN the core doesn't serve, or serves with IMS off,
+// is refused, and the core's own zones stay its own.
 func TestIMSDNSExtraPLMNZones(t *testing.T) {
 	r := newRig(t)
 	ctx := context.Background()
@@ -124,6 +124,14 @@ func TestIMSDNSExtraPLMNZones(t *testing.T) {
 
 	r.core.mu.Lock()
 	r.core.applied.Identity.ExtraPLMNs = []core.ExtraPLMN{{MCC: "315", MNC: "010", DNNs: []string{"internet"}}}
+	r.core.mu.Unlock()
+	_, err = r.svc.PutIMSDNS(ctx, l, two(z2))
+	if !errors.As(err, &le) || le.Code != "link.dns_zone_foreign" || !strings.Contains(le.Error(), "turn IMS on for the PLMN") {
+		t.Fatalf("zone of a PLMN served with IMS off: %v", err)
+	}
+
+	r.core.mu.Lock()
+	r.core.applied.Identity.ExtraPLMNs = []core.ExtraPLMN{{MCC: "315", MNC: "010", IMS: true, DNNs: []string{"internet", "ims"}}}
 	r.core.mu.Unlock()
 	set := IMSDNSZoneSet(*r.core.applied)
 	if !slices.Contains(set, z2) || !slices.Contains(set, pub2) {

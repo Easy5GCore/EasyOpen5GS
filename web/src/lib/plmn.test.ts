@@ -6,6 +6,10 @@ import {
   dnnChoices,
   EDITOR_INTRO,
   gutiNote,
+  imsAvailable,
+  imsDNNsOf,
+  imsDomainOf,
+  imsNote,
   maxExtraPLMNs,
   newExtraPLMN,
   noneText,
@@ -14,6 +18,7 @@ import {
   plmnID,
   REVIEW_INTRO,
   servedPLMNs,
+  setExtraIMS,
   SUBSCRIBERS_NOTE,
   taiTotal,
   tacLabel,
@@ -46,8 +51,34 @@ test("a new additional PLMN preselects internet, IMS off, the primary's TACs", (
   assert.deepEqual(newExtraPLMN(noInternet).dnns, ["iot"]);
 });
 
-test("the IMS and XCAP data networks are not offered to an additional PLMN", () => {
+test("the IMS and XCAP data networks are offered to an additional PLMN only with IMS on", () => {
   assert.deepEqual(dnnChoices(site()), { data: ["internet", "iot"], ims: ["ims", "xcap"] });
+});
+
+test("IMS on an additional PLMN adds the ims (and xcap) data networks, off takes them away", () => {
+  const s = site({ ims: { enabled: true, dnn: "ims", xcap: true } as Site["ims"] });
+  const x = newExtraPLMN(s);
+  setExtraIMS(s, x, true);
+  assert.equal(x.ims, true);
+  assert.deepEqual(x.dnns, ["internet", "ims", "xcap"]);
+  setExtraIMS(s, x, true); // twice: no duplicates
+  assert.deepEqual(x.dnns, ["internet", "ims", "xcap"]);
+  setExtraIMS(s, x, false);
+  assert.equal(x.ims, false);
+  assert.deepEqual(x.dnns, ["internet"]);
+  assert.deepEqual(imsDNNsOf(site()), ["ims"]); // no xcap while the EasyIMS settings leave it out
+  assert.equal(imsAvailable(site()), true);
+  assert.equal(imsAvailable(site({ ims: { enabled: false, dnn: "ims" } as Site["ims"] })), false);
+});
+
+test("the IMS home domain of a PLMN, and what the switch says", () => {
+  assert.equal(imsDomainOf("315", "010"), "ims.mnc010.mcc315.3gppnetwork.org");
+  assert.equal(imsDomainOf("001", "01"), "ims.mnc001.mcc001.3gppnetwork.org");
+  assert.equal(imsDomainOf("31", "010"), "");
+  const x = { mcc: "315", mnc: "010", tacs: [], ims: true, dnns: ["internet", "ims"] };
+  assert.match(imsNote(site(), x), /ims\.mnc010\.mcc315\.3gppnetwork\.org in EasyIMS too \(IMS setup, Network identity, Additional Home Domains\)/);
+  assert.match(imsNote(site(), { ...x, ims: false }), /^Off: /);
+  assert.match(imsNote(site({ ims: { enabled: false, dnn: "ims" } as Site["ims"] }), x), /EasyIMS settings are off/);
 });
 
 test("served PLMNs: primary first, empty TACs take the primary's", () => {
@@ -87,11 +118,14 @@ test("every token the editor shows is explained", () => {
     noneText(site({ core_type: "5g" })),
     ...Object.values(PLMN_TERMS).map((t) => t.help),
     ...gutiNote(site()),
+    imsNote(site(), { mcc: "315", mnc: "010", tacs: [], ims: true, dnns: [] }),
+    imsNote(site(), { mcc: "", mnc: "", tacs: [], ims: false, dnns: [] }),
+    imsNote(site({ ims: { enabled: false, dnn: "ims" } as Site["ims"] }), { mcc: "", mnc: "", tacs: [], dnns: [] }),
   ].join(" ");
   const tokens = new Set(texts.match(/\b[A-Z][A-Z0-9]+\b/g) ?? []);
   for (const tk of tokens) assert.ok(labels.has(tk), `${tk} has no explanation`);
   assert.ok(tokens.size >= 10);
-  assert.match(NOT_COVERED, /DNS and IMS for additional PLMNs are not covered yet/);
+  assert.match(NOT_COVERED, /IMS home domain added in EasyIMS \(Additional Home Domains\)/);
 });
 
 test("the GUTI note says what each core type does", () => {
