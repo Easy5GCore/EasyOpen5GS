@@ -30,8 +30,8 @@ import (
 
 	"golang.org/x/time/rate"
 
+	"github.com/Easy5GCore/EasyCore-HA/ownerclaim"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/jobs"
-	"github.com/Easy5GCore/EasyOpen5GS/internal/ownerclaim"
 )
 
 // Error is a refusal with a stable code (the API's problem type is
@@ -282,7 +282,7 @@ func Inspect(c Codes) []CodeInfo {
 		s := strings.TrimSpace(c.of(n))
 		if s != "" {
 			ci.Given = true
-			code, err := ownerclaim.ParseCode(s)
+			code, err := ownerclaim.EasyDNS.ParseCode(s)
 			if err != nil {
 				ci.Error = err.Error()
 			} else {

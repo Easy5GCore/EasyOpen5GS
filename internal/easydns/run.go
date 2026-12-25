@@ -14,8 +14,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Easy5GCore/EasyCore-HA/ownerclaim"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/jobs"
-	"github.com/Easy5GCore/EasyOpen5GS/internal/ownerclaim"
 )
 
 func newID() string {
@@ -380,7 +380,7 @@ func (r *run) claimNode(n *NodeRec) error {
 			Detail: fmt.Sprintf("paste a new owner code for %s (on the node: Integrations, Appliances, EasyOpen5GS owner)", t)}
 	}
 	r.secret("owner code", code)
-	c, err := ownerclaim.ParseCode(code)
+	c, err := ownerclaim.EasyDNS.ParseCode(code)
 	if err != nil {
 		return &pause{Code: "easydns.code_invalid", Node: n.Node, Detail: fmt.Sprintf("%s: %v", t, err)}
 	}
@@ -474,7 +474,7 @@ func (r *run) dropToken(n *NodeRec) {
 // hello once.
 func (r *run) doClaim(n *NodeRec, c ownerclaim.Code, code string) (*ownerclaim.Result, error) {
 	t := title(n.Node)
-	cl, err := ownerclaim.NewClaimer(code)
+	cl, err := ownerclaim.EasyDNS.NewClaimer(code)
 	if err != nil {
 		return nil, &pause{Code: "easydns.code_invalid", Node: n.Node, Detail: fmt.Sprintf("%s: %v", t, err)}
 	}

@@ -12,7 +12,7 @@ export type EasyDNSNodeAddress = Schemas["EasyDNSNodeAddress"];
 export type EasyDNSNodeStatus = Schemas["EasyDNSNodeStatus"];
 export type Tone = "neutral" | "ok" | "warn" | "err" | "info";
 
-/** Every owner code starts with this (EasyDNS internal/ownerclaim). */
+/** Every owner code starts with this (the ownerclaim package of EasyCore-HA, EasyDNS spec). */
 export const CODE_PREFIX = "edns-owner1:";
 
 type Info = { word: string; tone: Tone; explain: string };
