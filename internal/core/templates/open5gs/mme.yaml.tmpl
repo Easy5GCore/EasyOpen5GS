@@ -40,6 +40,9 @@ mme:
     full: [[ yq .Site.Identity.NetworkFull ]]
     short: [[ yq .Site.Identity.NetworkShort ]]
   mme_name: open5gs-mme0
+[[- if .Site.Identity.EPSOnlyCombinedAttach ]]
+  combined_attach_without_sgsap: eps_only
+[[- end ]]
   time:
 #    t3402:
 #      value: 720   # 12 minutes * 60 = 720 seconds

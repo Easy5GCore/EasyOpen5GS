@@ -131,8 +131,10 @@ test("every token the editor shows is explained", () => {
 test("the GUTI note says what each core type does", () => {
   const both = gutiNote(site());
   assert.equal(both.length, 2);
-  assert.match(both[0], /4G: the MME gives every phone a GUTI of the primary PLMN 001-01/);
-  assert.match(both[1], /5G: the AMF gives a phone a 5G-GUTI of the SIM's home PLMN/);
+  assert.match(both[0], /4G: the MME gives a phone a GUTI of the PLMN of the cell it attached on/);
+  assert.match(both[0], /A phone that attached on 001-01 gets 001-01\./);
+  assert.match(both[1], /5G: the AMF gives a phone a 5G-GUTI of the PLMN of the cell it registered on/);
+  for (const t of both) assert.match(t, /tracking area list holds only that PLMN's areas/);
   assert.equal(gutiNote(site({ core_type: "4g" })).length, 1);
   assert.match(gutiNote(site({ core_type: "5g" }))[0], /^5G:/);
 });

@@ -253,6 +253,12 @@ type Identity struct {
 	// and slices (see plmn.go). One with IMS on is also an IMS home domain
 	// of EasyIMS (its additional home domains).
 	ExtraPLMNs []ExtraPLMN `json:"extra_plmns,omitempty" required:"false" nullable:"true" maxItems:"31" doc:"Additional PLMNs served next to the primary one (mcc/mnc), on the same network functions, user plane, UE pools and slices: the MME and AMF announce them to the base stations and accept their SIMs. One may carry IMS too (ims, next to EasyIMS, whose Additional Home Domains then serve its IMS domain). At most 31 with the 4G core only (the MME's one GUMMEI lists 32 PLMNs), 11 once 5G is on (the AMF's and NRF's 12 PLMNs). Empty: the primary PLMN only"`
+	// EPSOnlyCombinedAttach makes the MME accept a combined EPS/IMSI attach
+	// or TAU for EPS only, with EMM cause #18 (CS domain not available),
+	// since this core has no SGs link to an MSC/VLR: mme.yaml then sets
+	// combined_attach_without_sgsap: eps_only (Globex5GS). Off: the stock
+	// combined accept, which phones read as CS being there.
+	EPSOnlyCombinedAttach bool `json:"eps_only_combined_attach,omitempty" required:"false" doc:"4G: answer a phone's combined attach or tracking area update (EPS and CS together) as EPS only, with EMM cause #18 (CS domain not available): the core has no SGs link to an MSC/VLR, so circuit-switched calls and SMS (CS fallback) cannot work. The phone then stops asking for CS on this network until it is switched off and uses IMS for voice and SMS; a voice-centric phone without IMS voice instead turns LTE off to look for 2G or 3G, so turn this on only once phones get IMS voice (a warning says so while no IMS is set up). Off (default): the MME accepts the combined request as combined, as stock Open5GS does, and phones may still try CS fallback, which fails. Writes combined_attach_without_sgsap: eps_only into mme.yaml only when on"`
 }
 
 // ExtraPLMN is one additional PLMN of the core.

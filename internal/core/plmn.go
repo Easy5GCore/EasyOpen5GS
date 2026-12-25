@@ -11,13 +11,16 @@ import (
 //
 //   - MME (src/mme/mme-context.c): one gummei entry whose plmn_id lists every
 //     PLMN (the MME has one identity, MMEGI and MMEC, for all of them) and
-//     a tai entry per PLMN (a tai entry holds one PLMN). The MME sends S6a to its own realm, so the local HSS
+//     a tai entry per PLMN (a tai entry holds one PLMN). The GUTI carries
+//     the PLMN of the phone's cell when the gummei lists it (Globex5GS
+//     mme_ue_guti_plmn_id). The MME sends S6a to its own realm, so the local HSS
 //     answers any IMSI (no hss_map), and the HSS derives KASME from the
 //     Visited-PLMN-Id the MME sends: the PLMN of the phone's cell (EPS AKA
 //     works for any served PLMN).
 //   - AMF (src/amf/context.c): a guami entry (the same AMF ID), a tai entry
 //     and a plmn_support entry (the same slices). The serving network name
-//     of 5G AKA comes from the phone's TAI.
+//     of 5G AKA comes from the phone's TAI, and the 5G-GUTI from the guami
+//     of that TAI's PLMN (Globex5GS amf_find_served_guami_by_plmn_id).
 //   - NRF (lib/app/ogs-config.c, lib/sbi/nnrf-handler.c): a serving entry.
 //     Every NF learns the serving PLMNs from the NRF when it registers, and
 //     the AMF, SMF, PCF and SCP treat a SUPI outside them as roaming (the
@@ -49,9 +52,15 @@ import (
 // Every TAI goes into the one tai list. Globex5GS reads each repeated tai
 // key as a separate served TAI list, but YAML parsers (the deploy's check,
 // the Advanced editor) refuse a repeated key, so the core uses the other
-// documented form: one list naming every PLMN's TAIs. Phones then get one
-// tracking area list with the TAIs of every PLMN, at most 16 (TS 24.301
-// 9.9.3.33, TS 24.501 9.11.3.9).
+// documented form: one list naming every PLMN's TAIs. Globex5GS sends a
+// phone only the TAIs of that list on its own PLMN, the PLMN of its cell
+// (mme_ue_served_tai_list, amf_ue_served_tai_list): a phone takes TAIs of
+// another PLMN only from an equivalent PLMN, and the core sends no
+// equivalent PLMN list (TS 24.301 5.5.1.2.4, TS 24.501 4.6.1). The one
+// served list still holds every PLMN's TAIs, so the core keeps them to 16
+// in all, the most a tracking area list holds (TS 24.301 9.9.3.33, TS
+// 24.501 9.11.3.9). Paging reaches every base station serving one of the
+// phone's TAIs and, while it is connected, the phone's last one.
 
 // PLMN limits of Globex5GS (lib/proto/types.h).
 const (
@@ -64,7 +73,8 @@ const (
 	// MaxTACsPerPLMN is OGS_MAX_NUM_OF_TAI: the TACs of one tai entry.
 	MaxTACsPerPLMN = 16
 	// MaxTAIs is the most TAIs one tracking area list holds (TS 24.301
-	// 9.9.3.33): every PLMN's TAIs share it.
+	// 9.9.3.33): the core keeps every PLMN's TAIs, in its one served
+	// list, to that many.
 	MaxTAIs = 16
 )
 
@@ -202,7 +212,7 @@ func validateExtraPLMNs(p *problems, s Site, maxTAC int) {
 			}
 		}
 	}
-	// One served TAI list: every PLMN's TAIs reach the phones together.
+	// One served TAI list: every PLMN's TAIs are in it, 16 at most.
 	total := 0
 	for _, sp := range ServedPLMNs(s) {
 		total += len(sp.TACs)
@@ -211,7 +221,7 @@ func validateExtraPLMNs(p *problems, s Site, maxTAC int) {
 		if len(extras) == 0 {
 			p.err("identity.tacs", "At most %d tracking area codes: the MME and AMF send phones one tracking area list, which holds %d at most (TS 24.301 9.9.3.33).", MaxTAIs, MaxTAIs)
 		} else {
-			p.err("identity.extra_plmns", "The PLMNs together list %d tracking areas, more than %d: the MME and AMF send phones one tracking area list with every PLMN's areas, and it holds %d at most (TS 24.301 9.9.3.33). Give the additional PLMNs fewer TACs (empty takes the primary's).", total, MaxTAIs, MaxTAIs)
+			p.err("identity.extra_plmns", "The PLMNs together list %d tracking areas, more than %d: the MME and AMF keep every PLMN's areas in one served tracking area list, which holds %d at most like the list phones get (TS 24.301 9.9.3.33). Give the additional PLMNs fewer TACs (empty takes the primary's).", total, MaxTAIs, MaxTAIs)
 		}
 	}
 }

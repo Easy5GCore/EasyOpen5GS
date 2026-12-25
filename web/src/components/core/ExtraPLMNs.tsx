@@ -196,7 +196,7 @@ export function ExtraPLMNsCard({
         })}
         {extras.length > 0 && (
           <>
-            <Callout tone="warn" title="What phones get (GUTI)">
+            <Callout tone="info" title="What phones get (GUTI)">
               <p className="mb-1 text-[12.5px] text-fg-muted">{term("guti").help}</p>
               <ul className="list-disc space-y-1 pl-4 text-[12.5px]">
                 {gutiNote(site).map((t) => (

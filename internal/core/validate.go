@@ -299,6 +299,11 @@ func validateIdentity(p *problems, s Site) {
 		if id.MMECode < 0 || id.MMECode > 255 {
 			p.err("identity.mme_code", "MME code must be 0 to 255.")
 		}
+		// EMM cause #18 sends a voice-centric phone without IMS voice off
+		// LTE to look for 2G or 3G (TS 24.301 5.5.1.3.4.3).
+		if id.EPSOnlyCombinedAttach && !imsVoiceOffered(s) {
+			p.warn("identity.eps_only_combined_attach", "No IMS voice on this core: the EasyIMS settings are off and no data network gives phones IMS server addresses. Told the CS domain is not available, a voice-centric phone without IMS voice turns LTE off and looks for 2G or 3G. Turn this on once phones get IMS voice.")
+		}
 	}
 	if has5G(s.CoreType) {
 		if id.AMFRegion < 0 || id.AMFRegion > 255 {
@@ -1108,4 +1113,18 @@ func validateGTPUBuffers(p *problems, nf string, rx, tx int) {
 			p.err(b.field, "A GTP-U buffer is 0 to %d bytes (0: the kernel default).", MaxGTPUBuffer)
 		}
 	}
+}
+
+// imsVoiceOffered reports whether phones can get IMS voice from this core:
+// the EasyIMS settings are on, or a data network hands out a P-CSCF.
+func imsVoiceOffered(s Site) bool {
+	if imsOn(s) {
+		return true
+	}
+	for _, d := range s.DNNs {
+		if len(d.PCSCF) > 0 {
+			return true
+		}
+	}
+	return false
 }

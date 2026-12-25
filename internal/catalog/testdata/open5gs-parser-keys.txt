@@ -1009,6 +1009,7 @@ mme	mme.access_control[].plmn_id	ok
 mme	mme.access_control[].plmn_id.mcc	ok
 mme	mme.access_control[].plmn_id.mnc	ok
 mme	mme.access_control[].plmn_id.reject_cause	ok
+mme	mme.combined_attach_without_sgsap	ok
 mme	mme.dns	ok
 mme	mme.dns.cache_ttl	ok
 mme	mme.dns.guard_timeout	ok
