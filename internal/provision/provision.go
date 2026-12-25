@@ -201,7 +201,8 @@ func (p *Provisioner) load(ctx context.Context) (stored, bool, error) {
 	if err := json.Unmarshal([]byte(raw), &st); err != nil {
 		return stored{}, false, fmt.Errorf("%s: %w", settingName, err)
 	}
-	return st, true, nil
+	// The draft's EasyDNS fields are the plan in force's (easydnsdraft.go).
+	return withEasyDNSOfApplied(st), true, nil
 }
 
 func (p *Provisioner) save(ctx context.Context, st stored) error {
@@ -378,6 +379,8 @@ func (p *Provisioner) SaveDraft(ctx context.Context, s core.Site) (*State, error
 	// The SUCI keys change only through /core/suci (suci.go); a plan
 	// always has some.
 	carrySUCI(st, &s)
+	// So are its EasyDNS fields: only the handover changes them.
+	carryEasyDNS(st.Applied, &s)
 	if _, err := p.ensureSUCI(ctx, &s, st.Applied); err != nil {
 		return nil, err
 	}
