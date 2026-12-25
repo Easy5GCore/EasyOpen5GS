@@ -41,7 +41,7 @@ set the core up with a wizard and keep running it from a web GUI and an HTTP API
 - **Routed (L3) by default.** Every network function gets its own /32 on a dummy interface, and the
   built-in FRR advertises them into OSPF. A site only adds the stack as an OSPF neighbour on its
   router (area 0 on one transit VLAN) and everything is reachable. The UE pools are announced over
-  BGP to EasyIMS alone. A simple **L2** mode (the host's own addresses, no routing) is the
+  BGP to EasyIMS and EasyDNS alone. A simple **L2** mode (the host's own addresses, no routing) is the
   alternative for a single LAN.
 
 EasyOpen5GS is the packet-core sister of [EasyIMS](https://github.com/Easy5GCore/EasyIMS), the IMS
@@ -109,8 +109,8 @@ for the core, EasyIMS, the ePDG and EasyDNS. Every EasyCore repository shows the
 diagrams.
 
 **HA, L3 logical.** Every service is a /32 on a dummy interface, announced over OSPF, and the /32s
-float on the active node of each pair. The UE pools go to EasyIMS alone, over eBGP from loopback to
-loopback.
+float on the active node of each pair. The core announces the UE pools to EasyIMS and EasyDNS alone,
+over eBGP from loopback to loopback, and accepts nothing back.
 
 ![HA L3 logical: four active/standby pairs, OSPF for every service /32, eBGP for the UE pools](docs/images/architecture/ha-l3-logical.png)
 
