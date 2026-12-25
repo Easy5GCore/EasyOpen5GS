@@ -8,6 +8,7 @@ import { Badge, Button, Callout, Card, CardHeader, Dialog, ErrorBox, Field, Inpu
 import { SystemTabStack } from "@/components/system/SystemTabStack";
 import { HelpLabel, Rows } from "@/components/ha/HAStatus";
 import { Code } from "@/components/ha/HAActions";
+import { RekeyCard } from "@/components/ha/RekeyCard";
 import { EpdgKeyCard } from "@/components/ha/EpdgKeyCard";
 import { EpdgNodesCard } from "@/components/ha/EpdgNodesCard";
 import { PRODUCT, ProgressSteps, useHASettings, type HASettings, type Progress } from "@/components/ha/shared";
@@ -244,6 +245,8 @@ function SettingsBody({ s }: { s: HASettings }) {
             <HelpLabel label="Inside the pair link" help="pair_link.carries" />: {s.pair_link.carries}
           </div>
         </Card>
+
+        <RekeyCard self={n.self.id} peer={n.peer.id} />
 
         <EpdgNodesCard />
 

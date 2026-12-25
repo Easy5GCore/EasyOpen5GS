@@ -5,6 +5,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { HAStatusLike } from "./ha.ts";
 import {
+  REKEY_WARNING,
+  rekeyRunning,
+  rekeyScopeLabel,
   alignRows,
   EPDG_NODE_FIELDS,
   epdgNodeError,
@@ -817,4 +820,17 @@ test("ePDG nodes: live role from the cluster model; fields explained", () => {
   assert.equal(epdgLive("198.51.100.62", nodes).text, "Not Known");
   assert.equal(epdgLive("198.51.100.62", undefined).text, "Not Known");
   for (const k of EPDG_NODE_FIELDS) assert.ok(fieldHelp(k).length >= 20, k);
+});
+
+test("rotate pair link keys: every field is explained, the scopes read, the warning says what happens", () => {
+  for (const k of ["rekey.scope", "rekey.downtime", "rekey.rollback", "rekey.proof", "rekey.not_covered"]) assert.ok(fieldHelp(k).length >= 20, `${k} is not explained`);
+  assert.equal(rekeyScopeLabel("both", "a", "b"), "Both nodes (A and B)");
+  assert.equal(rekeyScopeLabel("this", "a", "b"), "Node A only");
+  assert.equal(rekeyScopeLabel("peer", "a", "b"), "Node B only");
+  assert.equal(rekeyScopeLabel("peer", "", ""), "Node ? only");
+  assert.match(REKEY_WARNING, /ha0 drops for a few seconds; the management heartbeat keeps the pair up/);
+  assert.equal(rekeyRunning({ kind: "rekey", state: "running" }), true);
+  assert.equal(rekeyRunning({ kind: "rekey", state: "done" }), false);
+  assert.equal(rekeyRunning({ kind: "dissolve", state: "running" }), false);
+  assert.equal(rekeyRunning(undefined), false);
 });

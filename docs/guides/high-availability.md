@@ -471,6 +471,7 @@ Other commands:
 | `easyopen5gs-agent ha reseed` | Re-seeds the standby: it archives its data, then the active node rebuilds it (on either node). |
 | `easyopen5gs-agent ha archives` | Lists this node's data archives. |
 | `easyopen5gs-agent ha replace --peer-wireguard-key KEY [--peer-hostname H]` | (Active node, peer gone) prepares for the replacement of the failed peer. |
+| `easyopen5gs-agent ha rekey [--node both\|this\|peer] [--yes]` | Rotates the pair link's WireGuard keys on a running pair (either node). See [Rotating the pair link keys](#rotating-the-pair-link-keys). |
 | `easyopen5gs-agent ha dissolve [--yes]` | (Active node, peer gone) turns this node back into a single node. |
 
 **`ha adopt`** converts a node that serves, in this order:
@@ -527,7 +528,36 @@ On the command line: `easyopen5gs-agent ha keygen` on the replacement; on the ac
 `easyopen5gs-agent ha replace --peer-wireguard-key KEY` and `ha bundle --out FILE`; copy it over;
 `easyopen5gs-agent ha join --bundle FILE` on the replacement.
 
-### Dissolving a pair
+### Rotating the pair link keys
+
+Settings › **Pair link keys** (`POST /api/v1/ha/rekey`, `ha.write`) or `easyopen5gs-agent ha rekey` as root
+replaces the WireGuard keys of the pair link `ha0` on a healthy pair, for example after a private key
+showed up in a log. It runs on either node and changes both nodes' keys by default (`--node this` or
+`--node peer` changes one).
+
+1. **Check this node and the peer.** The controller must be fresh, the peer must be heard on the
+   management path in the last 5 s and not lost, and no network change may wait for Keep.
+2. **Make the new keys and stage them on both nodes.** Each node makes its own private key. The public
+   keys are exchanged over the management network between the two web UIs; every message carries a proof
+   made with a key derived from the pair key, a time within two minutes and a one-time nonce, and so
+   does every reply. Nothing changes on the wire yet, and each node keeps its old keys in a root-only
+   state file (`/var/lib/easyopen5gs/ha/rekey/state.json`).
+3. **Switch the pair link to the new keys.** The initiating node sends *commit*; both nodes then switch
+   about 1.5 s later: the key file and `node.yaml`'s peer key change, `ha0` is deleted and networkd makes
+   it again (as for a replaced peer). `ha0` is down for about 2 to 5 s.
+4. **Confirm the pair link on both nodes.** Each node waits until its controller hears the peer on the
+   pair link again; the initiating node then sends *confirm* and the old keys are shredded on both.
+   If the link does not come up, or the other node does not confirm, the initiating node puts its old
+   keys back and tells the other to do the same. A node that cannot be reached puts its old keys back by
+   itself 90 s after its switch (the agent's watchdog).
+
+The management heartbeat keeps the pair up meanwhile: the controller counts the peer lost only when
+neither heartbeat path heard it for 3 s, so no failover follows. The `heartbeat-path` warning may show
+briefly. Database replication reconnects over the new link by itself. Only the WireGuard keys change; the
+pair key and the replication passwords do not. Audited as `ha.rekey` (the request) and
+`ha.rekey.finished` (the outcome); the other node audits `ha.rekey.peer`.
+
+## Dissolving a pair
 
 Actions › **Dissolve the pair**, or `easyopen5gs-agent ha dissolve` as root, turns the active node
 back into a single node that keeps serving. It runs only on the active node while the peer is
