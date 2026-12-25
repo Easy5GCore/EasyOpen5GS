@@ -43,7 +43,7 @@ type renderData struct {
 	TACs         []int
 	Slices       []Slice
 	DNNs         []DNN
-	DNS          []string // every DNN's servers, first seen first (SMF has one list)
+	DNS          []string // every DNN's servers, first seen first (SMF has one list; SMFDNS)
 	MTU          int      // the smallest DNN MTU (SMF and ogstun have one)
 	PCSCF        []string // every DNN's P-CSCFs (SMF has one list)
 	NAT          []natRule
@@ -65,6 +65,28 @@ type renderData struct {
 	// RmemMax and WmemMax are the net.core limits the sysctl drop-in sets
 	// for the GTP-U socket buffers (0: it sets none).
 	RmemMax, WmemMax int
+	// DBURI is the MongoDB connection string of the NFs that read the
+	// subscribers (db_uri): DefaultDBURI, or RenderOptions.DBURI.
+	DBURI string
+	// PLMNs are the served PLMNs: the primary first, then the additional
+	// ones (the MME's gummei and tai, the AMF's guami, tai and
+	// plmn_support, the NRF's serving list).
+	PLMNs []ServedPLMN
+}
+
+// DefaultDBURI is the NFs' db_uri on a single node.
+const DefaultDBURI = "mongodb://localhost/open5gs"
+
+// HADBURI is the NFs' db_uri on a node of a high-availability pair: the
+// node's own MongoDB, directly (no replica-set discovery, so the NFs never
+// follow a primary to the peer node).
+const HADBURI = "mongodb://127.0.0.1/open5gs?directConnection=true"
+
+// RenderOptions are the node-local inputs of a render (the Site is the same
+// on both nodes of a pair; these are not).
+type RenderOptions struct {
+	// DBURI replaces the NFs' db_uri ("": DefaultDBURI).
+	DBURI string
 }
 
 // mapping is one template and where it goes.
@@ -186,17 +208,13 @@ func newRenderData(s Site) renderData {
 	d := renderData{
 		Site: s, MCC: s.Identity.MCC, MNC: s.Identity.MNC, Realm: ZoneEPC(s),
 		Has4G: has4G(s.CoreType), Has5G: has5G(s.CoreType),
-		TACs: s.Identity.TACs, Slices: s.Identity.Slices, DNNs: s.DNNs,
+		TACs: s.Identity.TACs, PLMNs: ServedPLMNs(s), Slices: s.Identity.Slices, DNNs: s.DNNs,
 		ExtDir: Build.FDExtDir, NATExempt: natExempt(s), VoNR: imsOn(s) && s.IMS.N5 && has5G(s.CoreType),
 		IMSFacing: IMSFacingAddress(s),
 	}
 	d.RmemMax, d.WmemMax = sysctlBufferLimits(s)
+	d.DNS = SMFDNS(s)
 	for _, dn := range s.DNNs {
-		for _, a := range dn.DNS {
-			if !slices.Contains(d.DNS, a) {
-				d.DNS = append(d.DNS, a)
-			}
-		}
 		for _, a := range pcscfOf(s, dn) {
 			if !slices.Contains(d.PCSCF, a) {
 				d.PCSCF = append(d.PCSCF, a)
@@ -221,7 +239,10 @@ func newRenderData(s Site) renderData {
 // drop-ins; zone serials are 1 until WithSerial). It refuses a site
 // with validation errors (host checks are the caller's job: Validate with
 // HostFacts first). A NAT'd DNN needs a resolved NATInterface (Resolve).
-func Render(s Site) ([]File, error) {
+func Render(s Site) ([]File, error) { return RenderWith(s, RenderOptions{}) }
+
+// RenderWith is Render with node-local options.
+func RenderWith(s Site, o RenderOptions) ([]File, error) {
 	s = s.Clone()
 	Normalize(&s)
 	var errs []string
@@ -235,6 +256,10 @@ func Render(s Site) ([]File, error) {
 	}
 	am := newAddrMap(s)
 	base := newRenderData(s)
+	base.DBURI = DefaultDBURI
+	if o.DBURI != "" {
+		base.DBURI = o.DBURI
+	}
 	var out []File
 	for _, m := range layout(s) {
 		b, err := fs.ReadFile(templates, path.Join("templates", m.src))
@@ -278,6 +303,7 @@ func Render(s Site) ([]File, error) {
 		out = append(out, File{Path: m.dst, Content: content, Mode: 0o644, Units: m.units})
 	}
 	out = append(out, dnsFiles(s, am)...)
+	out = append(out, ntpFile(s))
 	if s.SpeedTest.On() {
 		out = append(out, File{Path: SpeedTestUnitPath, Content: renderSpeedTestUnit(s), Mode: 0o644, Units: []string{SpeedTestUnit}})
 	}

@@ -151,7 +151,7 @@ export function ServiceAccountsPage() {
                           {a.roles.map((r) => (
                             <Tip key={r} content={roleInfo.get(r)?.description ?? "A custom role (Users → Roles)"}>
                               <span>
-                                <Badge tone={r === "ims-link" ? "accent" : "neutral"}>{r}</Badge>
+                                <Badge tone={RESERVED_ROLES[r] ? "accent" : "neutral"}>{r}</Badge>
                               </span>
                             </Tip>
                           ))}
@@ -193,10 +193,10 @@ export function ServiceAccountsPage() {
                             </Tip>
                           )}
                           {a.link && (
-                            <Tip content="The EasyIMS link created this account when it paired and removes it when it unlinks. Manage it on IMS & voice.">
+                            <Tip content={`The ${a.roles.includes("dns-link") ? "EasyDNS" : "EasyIMS"} link created this account when it paired and removes it when it unlinks. Manage it on IMS & voice.`}>
                               <span>
                                 <Badge tone="accent">
-                                  <Link2 className="size-3" /> Managed by EasyIMS link
+                                  <Link2 className="size-3" /> Managed by {a.roles.includes("dns-link") ? "EasyDNS" : "EasyIMS"} link
                                 </Badge>
                               </span>
                             </Tip>

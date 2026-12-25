@@ -1,6 +1,7 @@
 # Open5GS settings catalog: keys Globex5GS adds to the Open5GS 2.8 parsers (EIR checks on the AMF
 # and MME, the EIR daemon, MME DNS gateway selection, PCF reservation priorities, UPF native datapath
-# and trusted-LAN multicast, extra 5GMM timers and global parameters).
+# and trusted-LAN multicast, extra 5GMM timers and global parameters, MME combined attach without
+# SGsAP).
 # Documents Globex5GS main c3315f9 (src/amf/context.c, src/mme/mme-context.c, src/eir/context.c,
 # src/pcf/context.c, src/upf/context.c, src/upf/multicast.c, lib/app/ogs-config.c).
 
@@ -790,6 +791,19 @@
     save CPU under load; 1 sends each packet at once like stock Open5GS. Absent: 1 (socket backend)
     or 16 (native). Falls back to 1 by itself if the kernel lacks sendmmsg. Globex5GS only (not in
     stock Open5GS 2.8.0).
+- match: "upf.performance.transmit_wait_us"
+  group: "Native datapath (Globex)"
+  type: "int"
+  unit: "microseconds"
+  default: "2000"
+  range: "0-100000"
+  example: "2000"
+  desc: >-
+    How long one worker transmit call waits for send buffer space before it drops the rest of its
+    batch (native backend only). When the send buffer is full the kernel refuses sendmmsg() with
+    EAGAIN; the worker then waits until the socket is writable again and sends the rest of the batch
+    in order, at most this long in total per call. 0 drops at once. Set with backend socket, the
+    UPF logs a warning and ignores it. Globex5GS only (not in stock Open5GS 2.8.0).
 - match: "upf.performance.receive_buffer"
   group: "Native datapath (Globex)"
   type: "int"
@@ -891,6 +905,19 @@
     Maximum GTP-U datagrams a relay worker sends per system call (Linux sendmmsg). Native backend
     only: set with backend socket, the SGW-U refuses to start. Absent: 16. Globex5GS only (not in
     stock Open5GS 2.8.0).
+- match: "sgwu.performance.transmit_wait_us"
+  group: "Native datapath (Globex)"
+  type: "int"
+  unit: "microseconds"
+  default: "2000"
+  range: "0-100000"
+  example: "2000"
+  desc: >-
+    How long one relay worker transmit call waits for send buffer space before it drops the rest of its
+    batch (native backend only). When the send buffer is full the kernel refuses sendmmsg() with
+    EAGAIN; the worker then waits until the socket is writable again and sends the rest of the batch
+    in order, at most this long in total per call. 0 drops at once. Set with backend socket, the
+    SGW-U logs a warning and ignores it. Globex5GS only (not in stock Open5GS 2.8.0).
 - match: "sgwu.performance.receive_buffer"
   group: "Native datapath (Globex)"
   type: "int"
@@ -917,3 +944,57 @@
     included; applies to the socket backend too. The kernel caps it at net.core.wmem_max; the SGW-U
     logs the requested and actual size and warns when capped. 0: keep the kernel default. Maximum
     16 MiB. Globex5GS only (not in stock Open5GS 2.8.0).
+# ---------------------------------------------------------------------------
+# GTP-C node restart counter (TS 23.007), shared by MME, SGW-C, SMF, SGW-U, UPF
+# ---------------------------------------------------------------------------
+- match: "NF.gtpc.restart_counter"
+  nfs: [mme, sgwc, smf, sgwu, upf]
+  group: "GTP-C restart counter"
+  type: "bool"
+  default: "true"
+  example: "true"
+  desc: >-
+    Turns the node Restart Counter of TS 23.007 on (true) or off (false). When true the node keeps a
+    counter that grows by one (modulo 256) at every start and sends it as the Recovery value in every
+    GTPv2 Echo Request and Echo Response, in every GTPv1-C Echo Response and in the Create Session
+    Request and Response on first contact with a peer, so a restarted or failed-over node is visible
+    to its GTP-C peers. A change of a peer's counter is logged as a warning; the SGW-C and the SMF
+    release the sessions that depend on the restarted peer. false keeps the stock Open5GS behaviour,
+    where an Echo Response copies the Recovery value of the requester. Globex5GS only (not in stock
+    Open5GS 2.8.0).
+- match: "NF.gtpc.restart_counter_file"
+  nfs: [mme, sgwc, smf, sgwu, upf]
+  group: "GTP-C restart counter"
+  type: "path"
+  default_text: "/var/lib/open5gs/<nf>-gtpc-restart-counter"
+  example: "/var/lib/open5gs/smf-gtpc-restart-counter"
+  desc: >-
+    The file that keeps the restart counter between starts. It is read and increased by one (modulo
+    256) before the sockets open, then written back with fsync and an atomic rename, with missing
+    parent directories created. If it is missing or unreadable the counter starts from the clock,
+    and if it cannot be written the counter is derived from the start time and an error is logged, so
+    a restart stays visible to the peers. Only used when gtpc.restart_counter is true. Globex5GS only
+    (not in stock Open5GS 2.8.0).
+
+# ---------------------------------------------------------------------------
+# MME combined attach without SGsAP (no CS domain behind the MME)
+# ---------------------------------------------------------------------------
+- match: "mme.combined_attach_without_sgsap"
+  group: "CS fallback (SGsAP)"
+  type: "enum"
+  values: [combined, eps_only]
+  default: "combined"
+  example: "eps_only"
+  desc: >-
+    How the MME answers a combined EPS/IMSI attach or a combined TA/LA (Tracking Area / Location
+    Area) update when no sgsap map serves the UE's tracking area, i.e. there is no VLR/MSC and so no
+    CS (circuit-switched) domain behind the MME. combined: accepted as combined, as stock Open5GS
+    does, without a location area or TMSI; phones then take CS as available and try CS fallback for
+    calls and SMS, which fails. eps_only: accepted for EPS (packet) services only, with EMM cause
+    #18 (CS domain not available, TS 24.301 §5.5.1.3.4.3 and §5.5.3.3.4.3); the phone stops
+    combined procedures on this PLMN until it is switched off and, with IMS voice available, stays
+    on LTE and calls over IMS. A voice-centric phone without IMS voice instead disables LTE and
+    looks for GERAN or UTRAN, so use eps_only only where phones get IMS voice. Tracking areas with
+    an sgsap map keep the combined procedures.
+    Exact lowercase words; any other value stops the MME at start-up. Globex5GS only (not in stock
+    Open5GS 2.8.0).

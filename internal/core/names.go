@@ -144,6 +144,9 @@ type NameRecord struct {
 	// "alias" (TS 23.003 node and pool names, APN names).
 	NF   string `json:"nf"`
 	Role string `json:"role,omitempty"`
+	// Overridden: a local record (dns.records, override) gives the name
+	// this address instead of the plan's.
+	Overridden bool `json:"overridden,omitempty"`
 }
 
 // Names lists every name the BIND zones hold, zone by zone, in canonical
@@ -158,6 +161,13 @@ func Names(s Site) []NameRecord {
 // plan's DNS records).
 func names(s Site, m addrMap) []NameRecord {
 	out := coreNames(s, m)
+	if ov := overrides(s); len(ov) > 0 {
+		for i := range out {
+			if a, ok := ov[out[i].Name]; ok {
+				out[i].Address, out[i].Overridden = a, true
+			}
+		}
+	}
 	for _, r := range localNames(s) {
 		if !slices.ContainsFunc(out, func(o NameRecord) bool { return o.Name == r.Name }) {
 			out = append(out, r)
@@ -279,7 +289,10 @@ const serialMarker = "; serial"
 
 func renderZone(s Site, zone string, recs []NameRecord) string {
 	var b strings.Builder
-	rr := func(owner, typ, data string) {
+	rr := func(owner string, ttl int, typ, data string) {
+		if ttl > 0 {
+			owner = fmt.Sprintf("%s %d", owner, ttl)
+		}
 		fmt.Fprintf(&b, "%-40s IN %-5s %s\n", owner, typ, data)
 	}
 	what := "5G core (TS 23.003 §28.3.2)"
@@ -298,28 +311,16 @@ func renderZone(s Site, zone string, recs []NameRecord) string {
 	b.WriteString("; the next core deployment merges them into its new rendering.\n")
 	fmt.Fprintf(&b, "$ORIGIN %s.\n$TTL %d\n", zone, dnsTTL)
 	fmt.Fprintf(&b, "@ IN SOA ns.%s. hostmaster.%s. (\n", zone, zone)
-	fmt.Fprintf(&b, "\t1 %s\n\t3600 ; refresh\n\t900 ; retry\n\t604800 ; expire\n\t300 ) ; negative TTL\n\n", serialMarker)
-	rr("@", "NS", "ns")
-	rr("ns", "A", dnsListen)
-	b.WriteString("\n")
-	if isParentZone(s, zone) {
-		rr("ims", "NS", "ns.ims")
-		rr("ns.ims", "A", imsForwarder(s))
-		for _, c := range zones(s) {
-			if c != zone && strings.HasSuffix(c, "."+zone) && !isParentZone(s, c) {
-				rr(strings.TrimSuffix(c, "."+zone), "NS", "ns")
-			}
+	fmt.Fprintf(&b, "\t1 %s\n\t%d ; refresh\n\t%d ; retry\n\t%d ; expire\n\t%d ) ; negative TTL\n\n", serialMarker,
+		soaRefresh, soaRetry, soaExpire, soaMinimum)
+	// The records come from zoneRRs (zonerecords.go), which the DNS
+	// manifest reads too.
+	for i, r := range zoneRRs(s, zone, recs) {
+		rr(r.Owner, r.TTL, r.Type, r.Data)
+		if i == 1 {
+			// A blank line after the name server and its glue.
+			b.WriteString("\n")
 		}
-	}
-	for _, r := range recs {
-		if r.Zone != zone {
-			continue
-		}
-		owner := strings.TrimSuffix(r.Name, "."+zone)
-		if r.Name == zone {
-			owner = "@"
-		}
-		rr(owner, "A", r.Address)
 	}
 	return b.String()
 }
@@ -381,6 +382,33 @@ func renderBindOptions(s Site) string {
 // edits are kept: the next core deployment merges them into its new rendering.
 //
 `)
+	if servers := EasyDNSServers(s); len(servers) > 0 {
+		fmt.Fprintf(&b, `// DNS mode easydns: the EasyDNS servers this core owns are the only
+// authoritative servers of the core's zones. BIND is a forward-only cache
+// for this host alone (127.0.0.1 and ::1): systemd-resolved sends it the
+// core's 3GPP zones (%s), and it asks
+// the EasyDNS name servers (ns1, ns2) for them. It holds no zone and answers
+// nobody else.
+options {
+	directory "/var/cache/bind";
+	listen-on port 53 { 127.0.0.1; };
+	listen-on-v6 port 53 { ::1; };
+	allow-query { localhost; };
+	allow-transfer { none; };
+	// Recursion for this host only, answered from the EasyDNS servers.
+	recursion yes;
+	allow-recursion { localhost; };
+	forward only;
+	forwarders { %s; };
+	// 3gppnetwork.org names are private to the operator: there is no public
+	// trust chain to validate them against.
+	dnssec-validation no;
+	version none;
+	minimal-responses yes;
+};
+`, ResolvedDropIn, strings.Join(servers, "; "))
+		return b.String()
+	}
 	clients := DNSClients(s)
 	dnsAddr := DNSAddress(s)
 	if x := IMSDNSAddress(s); x != "" {
@@ -504,6 +532,12 @@ acl "clients" { %s; };
 
 func renderBindLocal(s Site) string {
 	var b strings.Builder
+	if EasyDNSMode(s) {
+		b.WriteString("// Managed by EasyOpen5GS: rendered from the core plan (DNS mode easydns).\n")
+		b.WriteString("// No zones: the EasyDNS servers this core owns serve them all (the DNS page's\n")
+		b.WriteString("// Records tab), and BIND forwards this host's lookups to them.\n")
+		return b.String()
+	}
 	b.WriteString("// Zones served by EasyOpen5GS. Managed by EasyOpen5GS: rendered from the core\n")
 	b.WriteString("// plan. Your edits are kept: the next core deployment merges them into its new\n// rendering.\n")
 	for _, z := range zones(s) {
@@ -527,6 +561,16 @@ func renderResolvedDropIn(s Site) string {
 	var doms []string
 	for _, z := range routedZones(s) {
 		doms = append(doms, "~"+z)
+	}
+	if EasyDNSMode(s) {
+		return fmt.Sprintf(`# Managed by EasyOpen5GS: rendered from the core plan (DNS mode easydns).
+# Lookups of the core's 3GPP zones go to the local BIND, a forward-only
+# cache that asks the EasyDNS servers this core owns; every other name uses
+# this host's DNS servers as before.
+[Resolve]
+DNS=%s
+Domains=%s
+`, dnsListen, strings.Join(doms, " "))
 	}
 	return fmt.Sprintf(`# Managed by EasyOpen5GS: rendered from the core plan.
 # Lookups of the core's 3GPP zones go to the local BIND; every other name
@@ -599,7 +643,12 @@ func dnsFiles(s Site, m addrMap) []File {
 		{Path: BindOptionsPath, Content: renderBindOptions(s), Mode: 0o644, Units: bindUnits},
 		{Path: BindLocalPath, Content: renderBindLocal(s), Mode: 0o644, Units: bindUnits},
 	}
+	// In easydns mode BIND holds no zone: EasyDNS is the only
+	// authoritative server of the core's zones.
 	for _, z := range append(slices.Clone(zones(s)), ownZones(s)...) {
+		if EasyDNSMode(s) {
+			break
+		}
 		files = append(files, File{Path: zonePath(z), Content: renderZone(s, z, recs), Mode: 0o644, Units: bindUnits})
 	}
 	files = append(files, File{Path: ResolvedDropIn, Content: renderResolvedDropIn(s), Mode: 0o644, Units: []string{ResolvedUnit}})

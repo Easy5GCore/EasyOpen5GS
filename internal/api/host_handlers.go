@@ -65,7 +65,6 @@ func (s *Server) registerHost() {
 			if err := t.Validate(); err != nil {
 				return nil, huma.Error422UnprocessableEntity(err.Error())
 			}
-			src, conf := t.Render()
 			// The chrony files are a component of the configuration editor:
 			// hold it while they change and record the change as a version.
 			release, err := s.d.Config2.Reserve(chronyComponent)
@@ -73,6 +72,13 @@ func (s *Server) registerHost() {
 				return nil, huma.Error409Conflict(err.Error())
 			}
 			defer release()
+			// The Chrony page edits the same two files: the view's lines
+			// change in place, everything else in them stays.
+			cur, err := s.d.Agent.TimeState(ctx)
+			if err != nil {
+				return nil, err
+			}
+			src, conf := t.Merge(cur.EasyOpen5GSSources, cur.EasyOpen5GSConf)
 			s.recordChrony(ctx, configengine.SourceExternal, audit.Actor{}, "before time settings change")
 			st, err := s.d.Agent.TimeApply(ctx, agentapi.TimeApplyRequest{Sources: src, Conf: conf, UbuntuPools: t.UbuntuPools})
 			hosts := []string{}

@@ -3,7 +3,7 @@ title: Radio access
 summary: The eNodeBs and gNodeBs connected to the core, their S1 and NG setup, tracking areas and slices, every phone on them, and the values to type into a radio so it connects.
 order: 2
 routes: [/ran]
-tags: [RAN, radio, eNodeB, gNodeB, eNB, gNB, base station, S1, S1-MME, S1-U, S1AP, NG, N2, N3, NGAP, SCTP, GTP-U, S1 Setup, NG Setup, TAC, tracking area, PLMN, MCC, MNC, cell, S-NSSAI, GUMMEI, GUAMI, MME group, MME code, AMF region, AMF set, AMF pointer, UE context, connected, idle, paging, info API]
+tags: [RAN, radio, IMS home domain, Additional Home Domains, eNodeB, gNodeB, eNB, gNB, base station, S1, S1-MME, S1-U, S1AP, NG, N2, N3, NGAP, SCTP, GTP-U, S1 Setup, NG Setup, TAC, tracking area, PLMN, MCC, MNC, cell, S-NSSAI, GUMMEI, GUAMI, MME group, MME code, AMF region, AMF set, AMF pointer, UE context, connected, idle, paging, info API]
 ---
 
 The **Radio access** page shows the radios connected to this core now, the phones on each, and what to set in a radio so it connects. It reads live data and changes nothing; the values it lists are edited in [Core settings](/core).
@@ -150,6 +150,18 @@ Set in [Core settings](/core), step **Core**:
 | AMF pointer | 0 to 63 |
 | Slice | SST 1 to 255, SD empty or 6 hexadecimal characters; a 5G core needs at least one |
 | Network names | 1 to 64 printable ASCII characters |
+| Additional PLMNs | Up to 31 with the 4G core only (the MME's one GUMMEI lists 32 PLMNs), 11 once 5G is on (the AMF's and NRF's 12 PLMNs); at most 16 TACs per PLMN and 16 TAIs (tracking area identities) for all PLMNs together |
+
+### Additional PLMNs
+
+Step **Core** also takes **Additional PLMNs**: more PLMNs the same core serves, as when base stations broadcast several PLMNs (MOCN, multi-operator core network). Each has its MCC, MNC, TACs (empty: the primary PLMN's) and the data networks (APNs/DNNs) it offers. The MME gets one GUMMEI listing every PLMN (it has one identity, MMEGI and MMEC, for all of them) and a TAI per PLMN, the AMF a GUAMI, a TAI and the slices per PLMN, and the NRF lists every PLMN as a home PLMN (else 5G SIMs of the extra PLMN are treated as roamers). Every PLMN's TAIs go into one list, sent to phones whole.
+
+- **IMS** on an additional PLMN (VoLTE, VoNR, VoWiFi, SMS over IMS through EasyIMS) needs the core's EasyIMS settings on ([IMS & voice](/ims)). With IMS on, the PLMN must offer the ims data network, and should offer xcap too when the EasyIMS settings add it (iPhones need it for Ut); with IMS off, it can't pick either. The PLMN's IMS home domain itself, ims.mnc<MNC>.mcc<MCC>.3gppnetwork.org, is added in EasyIMS (IMS setup → Network identity → Additional Home Domains), and the core takes that domain's DNS zones from EasyIMS only while IMS is on for the PLMN.
+- IMS on an additional PLMN changes no network function file: the SMF hands the same P-CSCF list to every session that asks, the PCRF matches the P-CSCF's Rx requests to sessions by the phone's address, and the MME and AMF tell every phone that IMS voice is supported. The core's own 3GPP zones (EPC, 5GC) stay on the primary PLMN.
+- The data networks picked are what the PLMN offers; each subscriber's profile still decides what a SIM may use. Give SIMs of an extra PLMN those data networks only, ims (and xcap) included when IMS is on.
+- The base stations must broadcast the PLMN in their PLMN list with its TACs.
+- 4G: the MME gives every phone a GUTI (globally unique temporary identity) of the primary PLMN, so a phone of an extra PLMN counts the primary PLMN as the one it is registered on. If it also sees a cell of the primary PLMN it may pick that one after a restart and attach as a roamer. Keep a test PLMN on its own cells.
+- 5G: the AMF gives a phone that registers with its SUCI (subscription concealed identifier) a 5G-GUTI of the SIM's home PLMN.
 
 ## Phones on Wi-Fi Calling (VoWiFi)
 

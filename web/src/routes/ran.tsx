@@ -27,6 +27,7 @@ import {
   type RANUE,
 } from "@/lib/ran";
 import { has4G, has5G } from "@/lib/core";
+import { servedPLMNs, tacLabel as plmnTACs } from "@/lib/plmn";
 import { pei } from "@/lib/labels";
 import { cn, fmtRelative } from "@/lib/utils";
 import { Page } from "@/components/layout/AppShell";
@@ -587,6 +588,15 @@ function RadioValues({ site, status }: { site: Site; status?: Status }) {
       tip: "TACs the MME/AMF serve. A radio broadcasting another TAC fails its S1/NG Setup (Unknown PLMN or TAC).",
       value: (id.tacs ?? []).join(", ") || "—",
       show: true,
+    },
+    {
+      label: "Additional PLMNs",
+      tip: "More PLMNs the MME and AMF serve (Core setup, Additional PLMNs): a radio may broadcast them in its PLMN list with these TACs. No IMS on them.",
+      value: servedPLMNs(site)
+        .filter((p) => !p.primary)
+        .map((p) => `${p.mcc} / ${p.mnc} (${plmnTACs(p)})`)
+        .join(", "),
+      show: (id.extra_plmns ?? []).length > 0,
     },
     {
       label: "MME address (S1-MME)",

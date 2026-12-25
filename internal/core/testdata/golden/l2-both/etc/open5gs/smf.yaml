@@ -22,8 +22,8 @@ smf:
       - address: smf.5gc.mnc070.mcc999.3gppnetwork.org
         port: 7777
     client:
-#      nrf:
-#        - uri: http://nrf.5gc.mnc070.mcc999.3gppnetwork.org:7777
+      nrf:
+        - uri: http://nrf.5gc.mnc070.mcc999.3gppnetwork.org:7777
       scp:
         - uri: http://scp.5gc.mnc070.mcc999.3gppnetwork.org:7777
   pfcp:

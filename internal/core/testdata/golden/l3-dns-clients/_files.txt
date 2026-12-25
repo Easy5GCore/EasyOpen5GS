@@ -49,5 +49,6 @@
 /etc/systemd/system/open5gs-pcfd.service.d/10-easyopen5gs-dns.conf 0644 open5gs-pcfd.service
 /etc/systemd/system/open5gs-nssfd.service.d/10-easyopen5gs-dns.conf 0644 open5gs-nssfd.service
 /etc/systemd/system/open5gs-bsfd.service.d/10-easyopen5gs-dns.conf 0644 open5gs-bsfd.service
+/etc/chrony/conf.d/easyopen5gs-ntp.conf 0644 chrony.service
 /etc/systemd/system/easyopen5gs-speedtest.service 0644 easyopen5gs-speedtest.service
 /etc/systemd/system/open5gs-upfd.service.d/20-easyopen5gs-upf.conf 0644 open5gs-upfd.service

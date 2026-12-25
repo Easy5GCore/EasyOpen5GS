@@ -9,6 +9,7 @@ import {
   type CorePreviewFile as PreviewFile,
   type CoreProblem as Problem,
   type CoreRisk,
+  type CoreSite as Site,
   type CoreUnitAction as PreviewUnit,
 } from "@/lib/api";
 import { countdown, markChangeMine } from "@/lib/history";
@@ -29,6 +30,7 @@ import {
 import { JobSteps, JobSummary, useJob } from "@/components/config/JobProgress";
 import { ComponentDraftsCallout } from "@/components/config/StaleDraft";
 import { TermBadge } from "@/components/core/parts";
+import { PLMNReviewCard } from "@/components/core/ExtraPLMNs";
 
 // The review and deploy steps of the core setup: what deploying the saved
 // draft writes (POST /core/preview), what it does to the host network and
@@ -57,6 +59,8 @@ const statusLabel: Record<string, string> = {
 
 const actionTone = {
   restart: "warn",
+  reload: "info",
+  reapply: "neutral",
   start: "info",
   stop: "err",
   none: "neutral",
@@ -64,6 +68,8 @@ const actionTone = {
 
 const actionLabel: Record<string, string> = {
   restart: "restart",
+  reload: "reload",
+  reapply: "re-applied",
   start: "start",
   stop: "stop",
   none: "keeps running",
@@ -184,6 +190,7 @@ export function ReviewStep({
   error,
   goStep,
   deployed,
+  site,
 }: {
   canDeploy: boolean;
   deploying: boolean;
@@ -191,6 +198,8 @@ export function ReviewStep({
   error?: unknown;
   goStep: (s: WizardStep) => void;
   deployed: boolean;
+  /** The saved draft, for the PLMN card. */
+  site?: Site;
 }) {
   // Files whose conflicting hand edits the rendering replaces (asked per file).
   const [overwrite, setOverwrite] = useState<string[]>([]);
@@ -238,7 +247,9 @@ export function ReviewStep({
   const changedFiles = files.filter((f) => f.status !== "unchanged");
   const shownFiles = allFiles ? files : changedFiles;
   const units = p?.units ?? [];
-  const actedUnits = units.filter((u) => u.action !== "none");
+  // Routine re-applies (kernel settings, the NAT, the DNS check) happen on
+  // every deployment and change nothing: they do not count as acted.
+  const actedUnits = units.filter((u) => u.action !== "none" && u.action !== "reapply");
   const shownUnits = allUnits ? units : actedUnits;
   const unacked = risks.filter((r) => !acked.includes(r.id));
   // A deployed core whose files, services and network all match this
@@ -321,6 +332,7 @@ export function ReviewStep({
               <RiskList risks={risks} acked={acked} setAcked={setAcked} />
             )}
           </Card>
+          <PLMNReviewCard site={site} />
 
           <Card>
             <CardHeader

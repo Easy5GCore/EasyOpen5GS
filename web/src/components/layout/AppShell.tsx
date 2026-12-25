@@ -22,6 +22,7 @@ import {
   Moon,
   ScrollText,
   Server,
+  ServerCog,
   ShieldCheck,
   Sun,
   UserCircle,
@@ -34,6 +35,7 @@ import {
   UserRound,
   Waypoints,
   Bot,
+  Signpost,
 } from "lucide-react";
 import { api, unwrap } from "@/lib/api";
 import { useCan, useLogout, useMe } from "@/lib/auth";
@@ -171,7 +173,7 @@ const navSections: { key: string; title?: string; items: string[] }[] = [
   {
     key: "system",
     title: "System",
-    items: ["/network", "/services", "/jobs", "/system"],
+    items: ["/network", "/dns", "/services", "/jobs", "/system", "/ha"],
   },
   {
     key: "admin",
@@ -481,10 +483,22 @@ export function AppShell({ children }: { children: ReactNode }) {
       perm: "network.read",
     },
     {
+      to: "/dns",
+      label: "DNS",
+      icon: <Signpost className="size-4" />,
+      perm: "config.read",
+    },
+    {
       to: "/system",
       label: "System",
       icon: <Settings2 className="size-4" />,
       perm: "system.read",
+    },
+    {
+      to: "/ha",
+      label: "High availability",
+      icon: <ServerCog className="size-4" />,
+      perm: "ha.read",
     },
     {
       to: "/users",

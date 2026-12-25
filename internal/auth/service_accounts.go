@@ -58,7 +58,7 @@ type ServiceAccount struct {
 	CreatedAt   time.Time  `json:"created_at"`
 	Tokens      []APIToken `json:"tokens"`
 	// Link marks the EasyIMS link's principal (managed by the link).
-	Link bool `json:"link" doc:"The EasyIMS link's principal: created at pairing, removed at unlink; manage it on the IMS page"`
+	Link bool `json:"link" doc:"A link's principal (EasyIMS: link:<name>, EasyDNS: link:dns-<name>): created at pairing, removed at unlink; manage it on the IMS page"`
 }
 
 // CreateServiceAccount adds a service account with roles. A link

@@ -46,15 +46,29 @@ const (
 	// PermIPerfRun starts and stops iperf3 tests from the core toward a
 	// phone (admin and operator only).
 	PermIPerfRun Permission = "iperf.run"
+	// PermHARead views the high-availability status (viewer and up);
+	// PermHAWrite switches the pair over, sets maintenance mode and tests
+	// fencing. Admin only.
+	PermHARead  Permission = "ha.read"
+	PermHAWrite Permission = "ha.write"
+	// PermEasyDNSRead views the EasyDNS servers this core owns (viewer and
+	// up); PermEasyDNSManage claims them with owner codes, sets their
+	// network, forms their pair, switches it over and releases them. Admin
+	// only.
+	PermEasyDNSRead   Permission = "easydns.read"
+	PermEasyDNSManage Permission = "easydns.manage"
 )
 
-// Link scopes: held only by the EasyIMS link's service principal (role
-// ims-link), never by people. A pairing code grants a subset of the
-// optional ones; link.peer is always granted.
+// Link scopes: held only by a link's service principal (role ims-link for
+// EasyIMS, dns-link for EasyDNS), never by people. A pairing code grants a
+// subset of the optional ones; link.peer is always granted.
 const (
 	PermLinkPeer             Permission = "link.peer"
 	PermSubscribersIMSAccess Permission = "subscribers.ims_access"
 	PermCoreRestartMobility  Permission = "core.restart_mobility"
+	// PermDNSRead reads the core's DNS manifest (GET /link/dns): always
+	// granted to an EasyDNS link, never to an EasyIMS one.
+	PermDNSRead Permission = "dns.read"
 )
 
 // LinkScopes lists the link-only scopes with a description.
@@ -62,9 +76,10 @@ var LinkScopes = []struct {
 	Name        Permission `json:"name"`
 	Description string     `json:"description"`
 }{
-	{PermLinkPeer, "Call the link API (/api/v1/link/*) as the paired EasyIMS"},
+	{PermLinkPeer, "Call the link API (/api/v1/link/*) as the paired EasyIMS or EasyDNS"},
 	{PermSubscribersIMSAccess, "Give subscribers the ims and xcap sessions with IMS QoS (POST /link/subscribers/ims-access)"},
 	{PermCoreRestartMobility, "Restart the MME and AMF after subscriber APN/DNN changes (POST /link/core/restart-mobility)"},
+	{PermDNSRead, "Read the core's DNS manifest: its zones, records and DNS clients (GET /link/dns), as the paired EasyDNS"},
 }
 
 // ValidLinkScope reports whether p may be granted to a link token: a link
@@ -111,6 +126,10 @@ var AllPermissions = []struct {
 	{PermIPerfRead, "View and export the iperf3 test results and the live view"},
 	{PermIPerfWrite, "Delete iperf3 test results and set how long they are kept"},
 	{PermIPerfRun, "Start and stop iperf3 tests from the core toward a connected phone (the core sends traffic through the user plane)"},
+	{PermHARead, "View the high-availability status of the core pair"},
+	{PermHAWrite, "Switch the core pair over, set maintenance mode and test fencing (every UE re-attaches on a switchover)"},
+	{PermEasyDNSRead, "View the EasyDNS servers this core owns: their claim, network, pair, source and verification"},
+	{PermEasyDNSManage, "Claim EasyDNS servers with their owner codes, set their network, form and switch over their pair, and release them"},
 	{PermBackupFull, "Create, download, schedule and restore full backups (they hold every secret: the encryption key, SUCI private keys, subscriber keys)"},
 }
 
@@ -135,7 +154,8 @@ var BuiltinRoles = []BuiltinRole{
 			PermSystemRead, PermAuditRead, PermServicesRead, PermServicesControl, PermLogsRead,
 			PermConfigRead, PermConfigWrite, PermSubscribersRead, PermSubscribersWrite,
 			PermNetworkRead, PermNetworkWrite, PermJobsRead, PermSUCIKeys, PermSubscribersKeys,
-			PermSpeedTestsRead, PermSpeedTestsWrite, PermIPerfRead, PermIPerfWrite, PermIPerfRun,
+			PermSpeedTestsRead, PermSpeedTestsWrite, PermIPerfRead, PermIPerfWrite, PermIPerfRun, PermHARead,
+			PermEasyDNSRead,
 		},
 	},
 	{
@@ -143,15 +163,23 @@ var BuiltinRoles = []BuiltinRole{
 		Description: "Read-only access",
 		Permissions: []Permission{
 			PermSystemRead, PermServicesRead, PermLogsRead, PermConfigRead,
-			PermSubscribersRead, PermNetworkRead, PermJobsRead, PermSpeedTestsRead, PermIPerfRead,
+			PermSubscribersRead, PermNetworkRead, PermJobsRead, PermSpeedTestsRead, PermIPerfRead, PermHARead,
+			PermEasyDNSRead,
 		},
 	},
 }
 
 // Built-in roles for service accounts (automation); people can hold them
-// too. RoleIMSLink is the EasyIMS link's: every link scope, narrowed by the
-// link token to the scopes granted at pairing.
-const RoleIMSLink = "ims-link"
+// too. RoleIMSLink is the EasyIMS link's: every EasyIMS link scope, narrowed
+// by the link token to the scopes granted at pairing. RoleDNSLink is the
+// EasyDNS link's: link.peer and dns.read only.
+const (
+	RoleIMSLink = "ims-link"
+	RoleDNSLink = "dns-link"
+)
+
+// LinkRoles are the roles only pairing grants.
+var LinkRoles = []string{RoleIMSLink, RoleDNSLink}
 
 func init() {
 	var reads []Permission
@@ -166,6 +194,8 @@ func init() {
 			Permissions: []Permission{PermSubscribersRead, PermSubscribersWrite}},
 		BuiltinRole{Name: RoleIMSLink, Description: "The EasyIMS link's service account (link scopes only)",
 			Permissions: []Permission{PermLinkPeer, PermSubscribersRead, PermSubscribersKeys, PermSubscribersIMSAccess, PermCoreRestartMobility}},
+		BuiltinRole{Name: RoleDNSLink, Description: "The EasyDNS link's service account (link.peer and dns.read only)",
+			Permissions: []Permission{PermLinkPeer, PermDNSRead}},
 	)
 }
 

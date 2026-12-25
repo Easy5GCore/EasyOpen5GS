@@ -61,7 +61,19 @@ func perNFExtra(s Site) []Binding {
 		add(pn.NFAddresses[nf])
 	}
 	add(pn.DNSAddress)
+	add(pn.NTPAddress)
 	return out
+}
+
+// ntpAddressPlan is the plan's NTP service address as set ("" when none).
+func ntpAddressPlan(s Site) string {
+	switch {
+	case s.Network.Mode == ModeL3 && s.Network.L3 != nil:
+		return strings.TrimSpace(s.Network.L3.NTPAddress)
+	case PerNFL2(s) != nil:
+		return strings.TrimSpace(PerNFL2(s).NTPAddress)
+	}
+	return ""
 }
 
 // EPDGOn reports whether the plan has an ePDG: the EasyIMS settings are on

@@ -337,6 +337,8 @@ export function toBody(s: Site): Site {
     out.network.l3.nf_addresses = m
   }
   out.dnns = out.dnns.map((d) => ({ ...d, gateway: d.gateway || firstHost(d.subnet) }))
+  // No additional PLMN is no field (the server leaves it out too).
+  if (!out.identity.extra_plmns?.length) delete out.identity.extra_plmns
   return out
 }
 

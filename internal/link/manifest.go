@@ -10,7 +10,10 @@
 // except by rebasing its ims part after a link deployment.
 package link
 
-import "github.com/Easy5GCore/EasyOpen5GS/internal/core"
+import (
+	"github.com/Easy5GCore/EasyOpen5GS/internal/cluster"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/core"
+)
 
 // SchemaVersion is the manifest schema this core speaks; APIVersions the
 // link API versions.
@@ -192,8 +195,25 @@ type CoreManifest struct {
 	Metrics     []MetricsURL   `json:"metrics" doc:"Prometheus endpoints EasyIMS may scrape (open to EasyIMS's sources only); empty when not shared"`
 	Pending     Pending        `json:"pending"`
 	Time        TimeStatus     `json:"time"`
+	NTP         CoreNTP        `json:"ntp" doc:"The core's NTP service: EasyIMS's hosts take their time from it"`
 	Dashboards  []Dashboard    `json:"dashboards"`
 	Warnings    []ManifestNote `json:"warnings" doc:"Why something EasyIMS asked for is not offered (metrics in L2, ...)"`
+	// APINodes are the API endpoints of a high-availability pair's nodes.
+	APINodes []CoreAPINode `json:"api_nodes" doc:"A high-availability pair's nodes: where each node's API answers and the CA its certificate chains to, so the link can follow the active node (only the active one serves the link API; the standby answers 503 ha.standby). Empty on a single node, and the peer is listed once this node has read and verified its record."`
+	// Pair is the high-availability pair's state for EasyIMS's HA page.
+	Pair *PairReport `json:"pair,omitempty" required:"false" doc:"A high-availability pair: both nodes' roles, the pair's link, heartbeat and replication, and its service /32s with the node that announces them (status: not part of the content hash). Absent on a single node."`
+	// Cluster is the whole stack's pairs for every product's HA page.
+	Cluster *cluster.Model `json:"cluster,omitempty" required:"false" doc:"The EasyCore cluster as this core sees it: the core, EasyIMS, ePDG and EasyDNS pairs with their nodes, roles and floating addresses, for every product's HA page (status: not part of the content hash or the ETag)"`
+}
+
+// CoreAPINode is one node of a high-availability pair as the link client
+// reaches it.
+type CoreAPINode struct {
+	Node     string `json:"node" enum:"a,b"`
+	Hostname string `json:"hostname,omitempty" required:"false"`
+	URL      string `json:"url" doc:"https://host:port of the node's API"`
+	CAPEM    string `json:"ca_pem" doc:"The node's appliance CA certificate (PEM): pin it for this URL"`
+	Role     string `json:"role" enum:"active,standby,promoting,demoting,fault,unknown" doc:"The node's role when the manifest was built (status: not part of the content hash)"`
 }
 
 // CoreProduct names this appliance and the core it runs.
@@ -213,6 +233,8 @@ type CoreDomains struct {
 
 // CoreDNS is the core's DNS.
 type CoreDNS struct {
+	Mode        string       `json:"mode" enum:"local,easydns" doc:"The core's own DNS mode: local (its BIND serves the zones) or easydns (handed over: EasyDNS alone serves them, BIND is a forward-only cache)"`
+	EasyDNS     *EasyDNSInfo `json:"easydns,omitempty" required:"false" doc:"The EasyDNS this core owns (absent: none)"`
 	Servers     []string     `json:"servers" doc:"Where EasyIMS forwards the epc/5gc zones: the IMS-facing address in L2, BIND's own /32 (network.l3.dns_address, advertised into OSPF) in L3; empty: the core's DNS answers only itself (EasyIMS keeps its own copies with this manifest's addresses)"`
 	Zones       []string     `json:"zones"`
 	Delegations []Delegation `json:"delegations"`
@@ -289,16 +311,28 @@ type CoreUERouting struct {
 	AnnouncesBGP bool     `json:"announces_bgp" doc:"The core announces its UE pools to EasyIMS over BGP (EasyIMS learns them; no static route is needed)"`
 	NextHop      string   `json:"next_hop" example:"203.0.113.101" doc:"The UPF's address: the next hop for every UE pool. Empty when the core has no address of its own for it"`
 	Pools        []string `json:"pools" doc:"Every DNN's IPv4 UE pool, in the DNN order"`
+	// NextHopFloating: an HA pair's NF addresses float to the active node.
+	NextHopFloating bool `json:"next_hop_floating" doc:"The core is a high-availability pair: next_hop is a floating address that only the active node holds and announces (OSPF). A fallback route to the pools must reach it through the routing table (resolved recursively), never through one node's own address. False on a single node"`
 }
 
 // CoreBGP is the core's BGP speaker.
 type CoreBGP struct {
 	LocalASN         uint32        `json:"local_asn" example:"64513"`
 	RouterID         string        `json:"router_id" example:"192.0.2.20"`
-	PeeringAddresses []string      `json:"peering_addresses" example:"[\"192.0.2.20\"]" doc:"The core's addresses EasyIMS peers with"`
+	PeeringAddresses []string      `json:"peering_addresses" example:"[\"192.0.2.20\"]" doc:"The core's addresses EasyIMS peers with: one per node (nodes has the details), node a's first"`
 	Announced        []string      `json:"announced" doc:"The UE pools announced to EasyIMS"`
 	BFD              bool          `json:"bfd"`
 	Neighbors        []CoreBGPPeer `json:"neighbors"`
+	Nodes            []CoreBGPNode `json:"nodes" doc:"The core's BGP speakers EasyIMS peers with, one per node: both nodes of a high-availability pair (each sources its session from its own address, and only the active node announces the UE pools), or the single node. EasyIMS adds a neighbor for each. Empty when the core has no BGP session to EasyIMS"`
+}
+
+// CoreBGPNode is one node's BGP speaker toward EasyIMS.
+type CoreBGPNode struct {
+	Node     string `json:"node" enum:",a,b" example:"a" doc:"The node's id in a high-availability pair; empty on a single node (and for a floating source address)"`
+	Hostname string `json:"hostname,omitempty" required:"false" example:"core-a" doc:"The node's host name (pairs only)"`
+	Address  string `json:"address" example:"192.0.2.20" doc:"The address this node's session with EasyIMS comes from (its update source): EasyIMS's neighbor address for this node"`
+	ASN      uint32 `json:"asn" example:"64513" doc:"The node's AS: the core's (both nodes of a pair share it)"`
+	Role     string `json:"role" enum:"single,floating,active,standby,promoting,demoting,fault,unknown" example:"active" doc:"single: not a pair. floating: the address floats to the active node (one session, whichever node is active). Otherwise the node's high-availability role as the answering node knows it now; unknown when its status is stale or the peer is not heard. Status, not content: a change does not raise the revision"`
 }
 
 // CoreBGPPeer is one neighbor with its session state.
@@ -348,6 +382,13 @@ type Pending struct {
 }
 
 // TimeStatus is the core's clock.
+// CoreNTP is where the core serves NTP (chrony on its NTP service
+// address): EasyIMS's hosts take their time from it, so the core and the
+// IMS stamp calls, charging records and traces from one clock.
+type CoreNTP struct {
+	Servers []string `json:"servers" doc:"The NTP service addresses; empty when the plan has none"`
+}
+
 type TimeStatus struct {
 	Synchronised bool     `json:"synchronised"`
 	OffsetMs     float64  `json:"offset_ms"`

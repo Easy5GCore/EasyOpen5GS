@@ -19,6 +19,11 @@ export const componentSubgroups: NavSub[] = [
   { key: "platform", title: "Platform", members: ["dns", "bind", "hosts", "chrony", "prometheus", "monitoring", "grafana"] },
 ];
 
+/** Components with a page of their own instead of a sidebar entry: BIND
+ * ("dns") is the DNS page's Core BIND (Local) tab, and its files open from
+ * there (/config/dns stays). */
+export const navHidden = new Set(["dns"]);
+
 /** The network functions: their nav title is the acronym alone. */
 const nfs = new Set(componentSubgroups.slice(0, 4).flatMap((s) => s.members));
 
@@ -35,6 +40,7 @@ export type NavGroupModel = { key: string; title: string; entries: NavEntry[] };
 /** The sidebar's subgroups for the given components; empty subgroups are left
  * out. */
 export function groupComponents(comps: { name: string; title: string }[]): NavGroupModel[] {
+  comps = comps.filter((c) => !navHidden.has(c.name));
   const byName = new Map(comps.map((c) => [c.name, c]));
   const out: NavGroupModel[] = [];
   const known = new Set(componentSubgroups.flatMap((s) => s.members));

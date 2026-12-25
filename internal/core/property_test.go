@@ -33,16 +33,16 @@ func propertyCases() []fixture {
 		fixture{"l2-5g", func() (Site, HostFacts) {
 			s, h := siteL2Both()
 			s.CoreType = Core5G
-			s.Network.L2.N3.Address = "172.16.0.225/24"
+			s.Network.L2.N3.Address = "198.51.100.225/24"
 			Resolve(&s, h)
 			return s, h
 		}},
 		fixture{"l2-both-split", func() (Site, HostFacts) {
 			h := labHost()
-			h.Interfaces[2].Addresses = []string{"192.168.253.225/24"}
+			h.Interfaces[2].Addresses = []string{"203.0.113.225/24"}
 			s := defaultsL2(h)
-			s.Network.L2.N2 = &Binding{Interface: "ens19", Address: "192.168.253.225/24"}
-			s.Network.L2.N3 = &Binding{Interface: "ens19", Address: "192.168.253.226/24"}
+			s.Network.L2.N2 = &Binding{Interface: "ens19", Address: "203.0.113.225/24"}
+			s.Network.L2.N3 = &Binding{Interface: "ens19", Address: "203.0.113.226/24"}
 			Resolve(&s, h)
 			return s, h
 		}},
@@ -180,12 +180,20 @@ func TestL3EveryNFBindsOnlyItsOwn32(t *testing.T) {
 				t.Errorf("%s: %s metrics on %s", rc.name, l.NF, l.Address)
 			}
 		}
-		// The dummy holds exactly the enabled NFs' /32s and BIND's (last),
-		// all advertised; BIND's is none of the NFs'.
+		// The dummies hold exactly the enabled NFs' /32s, BIND's after them
+		// and the NTP service's (when the plan has one) last, all
+		// advertised; BIND's and NTP's are none of the NFs'.
 		n := Network(rc.site)
-		dns := DNSServiceAddress(rc.site)
-		if len(n.Dummies) != len(EnabledNFs(rc.site.CoreType))+1 || !slices.Equal(n.Prefixes(), n.Advertise) ||
-			dns == "" || n.Dummies[len(n.Dummies)-1].Name != "dummy-dns" || n.Dummies[len(n.Dummies)-1].Addresses[0] != dns+"/32" {
+		dns, ntp := DNSServiceAddress(rc.site), NTPServiceAddress(rc.site)
+		extra := 1
+		if ntp != "" {
+			extra = 2
+			if last := n.Dummies[len(n.Dummies)-1]; last.Name != "dummy-ntp" || last.Addresses[0] != ntp+"/32" || ntp == dns {
+				t.Errorf("%s: NTP dummy %v (ntp %q)", rc.name, last, ntp)
+			}
+		}
+		if len(n.Dummies) != len(EnabledNFs(rc.site.CoreType))+extra || !slices.Equal(n.Prefixes(), n.Advertise) ||
+			dns == "" || n.Dummies[len(EnabledNFs(rc.site.CoreType))].Name != "dummy-dns" || n.Dummies[len(EnabledNFs(rc.site.CoreType))].Addresses[0] != dns+"/32" {
 			t.Errorf("%s: dummies %v advertise %v dns %q", rc.name, n.Dummies, n.Advertise, dns)
 		}
 		for i, nf := range EnabledNFs(rc.site.CoreType) {

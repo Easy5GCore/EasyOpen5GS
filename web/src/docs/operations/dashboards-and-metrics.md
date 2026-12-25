@@ -27,7 +27,7 @@ The **Dashboards** page shows the core's metrics over time: the network function
 
 | Target | Endpoint | What it gives |
 |---|---|---|
-| Open5GS (one per function) | each function's metrics listener, port 9090, from the plan | AMF, SMF, UPF, PCF (5G); MME, HSS, PCRF (4G). The NRF, SCP, AUSF, UDM, UDR, NSSF, BSF, SGW-C and SGW-U have no metrics server; their service state comes from the host. |
+| Open5GS (one per function) | each function's metrics listener, port 9090, from the plan | every function in the plan, 127.0.9.N by default (N is the function's position: MME 1, SGW-C 2, SGW-U 3, SMF 4, UPF 5, HSS 6, PCRF 7, AMF 8, NRF 9, SCP 10, AUSF 11, UDM 12, UDR 13, PCF 14, NSSF 15, BSF 16). The SGW-U's server exports the relay counters of its native data plane (`globex5gs_sgwu_relay_*`, one series per worker). The SGW-C and the SBI-only functions (NRF, SCP, AUSF, UDM, UDR, NSSF, BSF) each serve their own counters and gauges (for example `fivegs_nrffunction_nfregistrations`, `fivegs_ausffunction_ue_auth_req`, `sgwc_s11_create_session_requests`); the service state of every function also comes from the host. |
 | Host | node exporter, `127.0.0.1:9100` | CPU, memory, disks, every interface (`ogstun`, the RAN-facing and transit links), clock sync, and the core's systemd services |
 | MongoDB | `easyopen5gs-api`, `127.0.0.1:9216` | serverStatus and dbStats of the subscriber store, and the number of provisioned subscribers |
 | DNS (BIND) | BIND exporter, `127.0.0.1:9119` | queries, responses and errors from BIND's statistics channel (`127.0.0.1:8053`) |
@@ -44,15 +44,17 @@ The table at the bottom of the Dashboards page lists every target, its state, th
 | Dashboard | Shows |
 |---|---|
 | **Core overview** | Each function's service state; eNodeBs, gNodeBs and connected UEs; 4G attached and 5G registered subscribers; PDU and PDN sessions, bearers, UPF sessions; 5G registrations and 4G attaches with their success ratios; authentication failures; registration failures by 5GMM cause; UE traffic on `ogstun` |
-| **5GC** | The AMF (registrations by type, failures by cause, authentication, paging, configuration updates, registered subscribers per slice), the SMF (PDU sessions, failures by 5GSM cause, N4, sessions per slice, QoS flows per 5QI) and the PCF (AM and SM policy associations) |
-| **EPC** | The MME (eNodeBs, UEs), the HSS (S6a requests, errors and answers; Cx and SWx), the PCRF (Gx with the PGW-C, Rx with the P-CSCF) and the SMF as PGW-C (S5-C sessions), plus the SGW-C and SGW-U service state |
-| **User plane** | UPF sessions, QoS flows per DNN, PFCP associations, N4 session activity, the UPF's GTP-U datapath (datagrams, drops, datagrams per system call, multicast), and throughput: `ogstun` per direction, every interface, drops, UDP errors |
+| **5GC** | The AMF (registrations by type, failures by cause, authentication, paging, configuration updates, registered subscribers per slice), the SMF (PDU sessions, failures by 5GSM cause, N4, sessions per slice, QoS flows per 5QI) the PCF (AM and SM policy associations), and the SBI functions: the NRF (registered NF instances, registrations, discovery and subscription requests), the SCP (requests received and forwarded, errors), the AUSF (authentications), the UDM (authentication info, AMF registrations, subscription data), the UDR (data queries, subscribers not found), the NSSF (slice selections) and the BSF (bindings, discovery) |
+| **EPC** | The MME (eNodeBs, UEs), the HSS (S6a requests, errors and answers; Cx and SWx), the PCRF (Gx with the PGW-C, Rx with the P-CSCF) and the SMF as PGW-C (S5-C sessions), the SGW-C (UEs, sessions, bearers, S11 Create Session requests and failures) and the SGW-U service state |
+| **NRF, SCP, AUSF, UDM, UDR, NSSF, BSF** | One board per 5G service-based function, linked from the 5GC board: the NRF (registered NF instances, registrations, discovery and subscriptions), the SCP (requests received and forwarded, errors, error ratio), the AUSF (authentications, success and failure ratio, UE contexts), the UDM (authentication info, AMF registrations, subscription data, failure ratios), the UDR (data queries, subscribers not found), the NSSF (slice selections, success and failure ratio) and the BSF (bindings, discovery, not-found ratio). Each also shows the function's CPU, memory, open files and restarts |
+| **SGW-C, SGW-U** | One board per 4G serving gateway function, linked from the EPC board: the SGW-C (UEs, sessions, bearers, S11 Create Session requests and failures) and the SGW-U (relayed packets and throughput, transmit path, send buffer pressure, drops and errors per worker), with the process's CPU, memory, open files and restarts |
+| **User plane** | UPF sessions, QoS flows per DNN, PFCP associations, N4 session activity, the UPF's GTP-U datapath (datagrams, drops, datagrams per system call, multicast), the SGW-U relay and the UPF's native workers (packets and bytes, send buffer full, waits, drops and errors, per worker and in total), and throughput: `ogstun` per direction, every interface, drops, UDP errors |
 | **Routing** | FRR: BGP neighbour state and the prefixes sent to EasyIMS and the core routers (the UE pools), OSPF adjacencies and their changes, LSAs, BFD, the route table |
 | **DNS** | BIND: queries by type, responses, response codes, errors, upstream queries and their time, zone serials, named's memory and CPU |
 | **MongoDB** | Connections, operations, documents, memory and cache, network, storage, lock queue, assertions |
 | **Host** | CPU, load, memory, file systems, disk I/O, traffic, packets, errors and link state per interface, the core's services and their restarts, Prometheus itself |
 
-Pick a dashboard with the selector above it; **Open in Grafana** opens it full-size in a new tab, where the time range, zoom and panel menus are available.
+Every per-function board has a **Node** picker, so on an HA pair you can look at one node or both. Pick a dashboard with the selector above it; **Open in Grafana** opens it full-size in a new tab, where the time range, zoom and panel menus are available.
 
 ## What the figures mean, and what they don't
 

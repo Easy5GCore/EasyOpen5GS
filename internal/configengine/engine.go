@@ -208,6 +208,28 @@ func (e *Engine) Files(ctx context.Context, name string) ([]ManagedFile, error) 
 		}
 		out = append(out, mf)
 	}
+	// A draft can create a file (a new conf.d file): list it too, so the
+	// draft's file count and the file tree include it.
+	if draft != nil {
+		seen := map[string]bool{}
+		for _, f := range live {
+			seen[f.Path] = true
+		}
+		news := make([]string, 0)
+		for p, df := range draft.Files {
+			if !seen[p] && !df.Delete {
+				news = append(news, p)
+			}
+		}
+		sort.Strings(news)
+		for _, p := range news {
+			mf := ManagedFile{Path: p, Rel: e.rel(c, p), Language: cfgformat.LanguageFor(p), InDraft: true}
+			if ff := formatFor(c.Name, p); ff != nil {
+				mf.Format = ff.Name()
+			}
+			out = append(out, mf)
+		}
+	}
 	return out, nil
 }
 

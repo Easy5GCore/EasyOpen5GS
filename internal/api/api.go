@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"reflect"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -19,11 +20,13 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 
+	"github.com/Easy5GCore/EasyCore-HA/hactl"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/agentapi"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/appconfig"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/audit"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/auth"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/configengine"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/easydns"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/iperflog"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/iperfrun"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/jobs"
@@ -78,6 +81,23 @@ type Deps struct {
 	IPerfLog *iperflog.Service
 	// IPerfRun runs the core's own iperf3 client toward a phone (nil: the run endpoints answer 503).
 	IPerfRun *iperfrun.Manager
+	// HA reaches this node's high-availability controller (the zero value
+	// uses the default paths; a single node has none and answers paired=false).
+	HA hactl.Control
+	// Endpoints is this node's API endpoint record and its HA peer's
+	// (the link manifest's api_nodes, GET /ha/endpoint); nil: none.
+	Endpoints *Endpoints
+	// StandbyAuth checks an administrator's credentials on a standby node
+	// (its Leave the pair dialog; nil: the standby cannot check any).
+	StandbyAuth StandbyVerifier
+	// EasyDNS is the EasyDNS servers this core owns (nil: /easydns answers 503).
+	EasyDNS *easydns.Service
+}
+
+// StandbyVerifier checks credentials against a standby's read-only replica
+// (auth.StandbyCheck).
+type StandbyVerifier interface {
+	Verify(ctx context.Context, username, password, code, ip string, perm auth.Permission) (*auth.Principal, error)
 }
 
 // Server holds the router and dependencies.
@@ -88,6 +108,19 @@ type Server struct {
 	bk backupRuntime
 	// onAudit sees every audit entry before it is written (tests).
 	onAudit func(audit.Entry)
+	// leaveTokens are the standby's CSRF tokens for Leave the pair.
+	leaveTokens standbyTokens
+	// leaveRuns counts the Leave the pair runs in flight (WaitLeaves).
+	leaveRuns sync.WaitGroup
+	// clusterBGP keeps this node's BGP neighbors a few seconds for the cluster view.
+	clusterBGP localBGP
+	// imsSwitch holds the switchover waiting for the EasyIMS pair's active
+	// node, linkNonces the nonces of the peers' switchover requests
+	// (ha_cluster_switchover.go).
+	imsSwitch  imsMailbox
+	linkNonces nonceSet
+	// secrets overrides Deps.Secrets for the ePDG switchover key (tests).
+	secrets secretKV
 }
 
 func init() {
@@ -260,12 +293,24 @@ func (s *Server) handler() http.Handler {
 			if strings.HasSuffix(t.PkgPath(), "/internal/iperfrun") && !strings.HasPrefix(name, "IPerf") {
 				return "IPerf" + name
 			}
+			// The high-availability pair: HAStatus, HAHealth, HAOSPF...
+			if strings.HasSuffix(t.PkgPath(), "/EasyCore-HA/ha") && !strings.HasPrefix(name, "HA") {
+				return "HA" + name
+			}
 			// Backups (ADR-0032/0034): BackupManifest, SshHostKeyInfo...
 			if strings.HasSuffix(t.PkgPath(), "/internal/sshkeys") {
 				return "Ssh" + name
 			}
 			if strings.HasSuffix(t.PkgPath(), "/internal/backupfmt") && !strings.HasPrefix(name, "Backup") {
 				return "Backup" + name
+			}
+			// The EasyDNS servers the core owns: EasyDNSStatus, EasyDNSNodeStatus...
+			if strings.HasSuffix(t.PkgPath(), "/internal/easydns") && !strings.HasPrefix(name, "EasyDNS") {
+				return "EasyDNS" + name
+			}
+			// The cluster model: ClusterModel, ClusterPair, ClusterNode...
+			if strings.HasSuffix(t.PkgPath(), "/internal/cluster") && !strings.HasPrefix(name, "Cluster") {
+				return "Cluster" + name
 			}
 			// The CPU & NUMA view: CpuTopology, CpuNode, CpuThread...
 			if strings.HasSuffix(t.PkgPath(), "/internal/cputopo") && !strings.HasPrefix(name, "CPU") {
@@ -289,7 +334,10 @@ func (s *Server) handler() http.Handler {
 		s.registerConfig()
 		s.registerNetwork()
 		s.registerRouting()
+		s.registerIPInfo()
+		s.registerHANodeReport()
 		s.registerHost()
+		s.registerChrony()
 		s.registerLogs()
 		s.registerHistory()
 		s.registerCore()
@@ -303,6 +351,14 @@ func (s *Server) handler() http.Handler {
 		s.registerSpeedTests()
 		s.registerIPerf()
 		s.registerServiceAccounts()
+		s.registerHA()
+		s.registerHAEndpoint()
+		s.registerHAIMS()
+		s.registerLinkHA()
+		s.registerLinkPair()
+		s.registerEasyDNS()
+		s.registerCluster()
+		s.registerClusterSwitchover()
 	})
 
 	// Grafana: the EasyOpen5GS session, no CSRF token (Grafana's frontend
@@ -392,9 +448,9 @@ func (s *Server) authenticate(next http.Handler) http.Handler {
 			_, _ = w.Write([]byte(`{"title":"Forbidden","status":403,"detail":"` + auth.ErrSetupNeeded.Error() + `"}`))
 			return
 		}
-		// The EasyIMS link's token reaches /link/* only.
+		// A link's token (EasyIMS or EasyDNS) reaches /link/* only.
 		if p != nil && isLinkPrincipal(p) && !strings.HasPrefix(r.URL.Path, "/api/v1/link") {
-			writeProblem(w, problem(http.StatusForbidden, "link.scope_missing", "the EasyIMS link's token works on /api/v1/link/* only"))
+			writeProblem(w, problem(http.StatusForbidden, "link.scope_missing", "a link's token works on /api/v1/link/* only"))
 			return
 		}
 		if p != nil {
@@ -472,7 +528,7 @@ func (s *Server) auditWrite(ctx context.Context, e audit.Entry) {
 	}
 }
 
-// isLinkPrincipal: the EasyIMS link's service principal.
+// isLinkPrincipal: a link's service principal (EasyIMS or EasyDNS).
 func isLinkPrincipal(p *auth.Principal) bool {
 	return p.Kind == auth.KindService && p.Can(auth.PermLinkPeer)
 }
@@ -485,14 +541,14 @@ func tokenProblem(te *auth.TokenError) *ProblemDetails {
 		return problem(http.StatusUnauthorized, "auth.token_expired", te.Error())
 	case "revoked":
 		if isLink {
-			p := problem(http.StatusUnauthorized, "link.token_revoked", "this EasyIMS is no longer linked to the core (the link token was revoked)")
+			p := problem(http.StatusUnauthorized, "link.token_revoked", "this EasyIMS or EasyDNS is no longer linked to the core (the link token was revoked)")
 			p.LinkState = "unlinked"
 			return p
 		}
 		return problem(http.StatusUnauthorized, "auth.token_revoked", te.Error())
 	case "source_not_allowed":
 		if isLink {
-			return problem(http.StatusUnauthorized, "link.source_not_allowed", "the link token works only from the address EasyIMS paired from (change it on the core's IMS page)")
+			return problem(http.StatusUnauthorized, "link.source_not_allowed", "the link token works only from the address the peer paired from (change it on the core's IMS page)")
 		}
 		return problem(http.StatusUnauthorized, "auth.source_not_allowed", te.Error())
 	}

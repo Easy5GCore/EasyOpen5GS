@@ -189,7 +189,7 @@ func TestSUCIPermissions(t *testing.T) {
 	// Built-in roles for people: operators manage keys, viewers don't (the
 	// machine roles never get them).
 	for _, role := range auth.BuiltinRoles {
-		if role.Name == "automation-readonly" || role.Name == "provisioning" || role.Name == auth.RoleIMSLink {
+		if role.Name == "automation-readonly" || role.Name == "provisioning" || role.Name == auth.RoleIMSLink || role.Name == auth.RoleDNSLink {
 			continue
 		}
 		has := false

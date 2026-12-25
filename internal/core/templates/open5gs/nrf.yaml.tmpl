@@ -3,5 +3,8 @@
 
 nrf:
   serving:  # 5G roaming requires PLMN in NRF
+[[- range .PLMNs ]]
     - plmn_id:[[ template "plmn" . ]]
+[[- end ]]
 [[- template "sbi" "nrf" ]]
+[[- template "metrics" "nrf" ]]

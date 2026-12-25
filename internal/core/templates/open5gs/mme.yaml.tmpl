@@ -16,12 +16,23 @@ mme:
         - address: [[ name "smf" "gtpc" ]]
 [[- template "metrics" "mme" ]]
   gummei:
-    - plmn_id:[[ template "plmn" . ]]
-      mme_gid: [[ .Site.Identity.MMEGID ]]
-      mme_code: [[ .Site.Identity.MMECode ]]
+    - plmn_id:
+[[- if gt (len .PLMNs) 1 ]]
+[[- range .PLMNs ]]
+        - mcc: [[ .MCC ]]
+          mnc: [[ .MNC ]]
+[[- end ]]
+[[- else ]]
+[[- range .PLMNs ]][[ template "plmn" . ]]
+[[- end ]]
+[[- end ]]
+      mme_gid: [[ $.Site.Identity.MMEGID ]]
+      mme_code: [[ $.Site.Identity.MMECode ]]
   tai:
+[[- range .PLMNs ]]
     - plmn_id:[[ template "plmn" . ]]
       tac: [[ tacs .TACs ]]
+[[- end ]]
   security:
     integrity_order : [ EIA2, EIA1, EIA0 ]
     ciphering_order : [ EEA0, EEA1, EEA2 ]
@@ -29,6 +40,9 @@ mme:
     full: [[ yq .Site.Identity.NetworkFull ]]
     short: [[ yq .Site.Identity.NetworkShort ]]
   mme_name: open5gs-mme0
+[[- if .Site.Identity.EPSOnlyCombinedAttach ]]
+  combined_attach_without_sgsap: eps_only
+[[- end ]]
   time:
 #    t3402:
 #      value: 720   # 12 minutes * 60 = 720 seconds

@@ -47,7 +47,7 @@ set the core up with a wizard and keep running it from a web GUI and an HTTP API
 EasyOpen5GS is the packet-core sister of [EasyIMS](https://github.com/Easy5GCore/EasyIMS), the IMS
 appliance. They look and work alike, and they can be linked so that voice (VoLTE, VoNR and Wi-Fi
 calling) is set up on both sides from one place. The full stack is deployed together, each part as
-an active/standby pair: **EasyOpen5GS** (the core), **EasyIMS** (voice and messaging), an **ePDG with
+an active/standby pair ([High availability](docs/guides/high-availability.md)): **EasyOpen5GS** (the core), **EasyIMS** (voice and messaging), an **ePDG with
 its AAA** ([EasyCore-ePDG](https://github.com/Easy5GCore/EasyCore-ePDG), EasyCore's fork of VectorCore's
 ePDG, for Wi-Fi calling) and **[EasyDNS](https://github.com/Easy5GCore/EasyDNS)** (two DNS servers, ns1
 and ns2, that the core claims with owner codes and feeds with its records). The

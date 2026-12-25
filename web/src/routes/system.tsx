@@ -421,8 +421,9 @@ export function SystemPage() {
   }, [moved, navigate]);
   // Backup & restore needs backup.full (admin only).
   const backups = can("backup.full");
+  // High availability has its own page (/ha): the router sends ?tab=ha there.
   const tab: Tab =
-    search.tab && search.tab !== "time" && (search.tab !== "backup" || backups)
+    search.tab && search.tab !== "time" && search.tab !== "ha" && (search.tab !== "backup" || backups)
       ? search.tab
       : "host";
   const setTab = (t: Tab) =>

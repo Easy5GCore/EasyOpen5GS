@@ -16,7 +16,9 @@ import { SetupPage } from "@/routes/setup";
 import { SecuritySetupPage } from "@/routes/security-setup";
 import { validateSpeedSearch } from "@/lib/speedtests";
 import { validateIPerfSearch } from "@/lib/iperf";
+import { validateHASearch } from "@/lib/hapage";
 import { validateNetworkSearch } from "@/lib/networktabs";
+import { validateDNSSearch } from "@/lib/dnspage";
 import { validateDashboardsSearch, validateLogsSearch, validateSystemSearch } from "@/lib/routesearch";
 import { RestorePage } from "@/components/backup/RestoreProgress";
 
@@ -45,12 +47,14 @@ const SubscriberDetailPage = page(() => import("@/routes/subscriber-detail"), (m
 const SUCIPage = page(() => import("@/routes/suci"), (m) => m.SUCIPage);
 const NetworkPage = page(() => import("@/routes/network"), (m) => m.NetworkPage);
 const SystemPage = page(() => import("@/routes/system"), (m) => m.SystemPage);
+const HAPage = page(() => import("@/routes/ha"), (m) => m.HAPage);
 const DashboardsPage = page(() => import("@/routes/dashboards"), (m) => m.DashboardsPage);
 const RadioAccessPage = page(() => import("@/routes/ran"), (m) => m.RadioAccessPage);
 const DataNetworksPage = page(() => import("@/routes/dnn"), (m) => m.DataNetworksPage);
 const IPerfPage = page(() => import("@/routes/iperf"), (m) => m.IPerfPage);
 const SpeedTestsPage = page(() => import("@/routes/speedtests"), (m) => m.SpeedTestsPage);
 const IMSVoicePage = page(() => import("@/routes/ims"), (m) => m.IMSVoicePage);
+const DNSPage = page(() => import("@/routes/dns"), (m) => m.DNSPage);
 
 // The component workspace pulls in Monaco; load it on demand.
 const ComponentPage = lazy(() =>
@@ -195,9 +199,25 @@ export function makeRouter(qc: QueryClient) {
       }),
       createRoute({
         getParentRoute: () => app,
+        path: "/dns",
+        component: () => <DNSPage />,
+        validateSearch: validateDNSSearch,
+      }),
+      createRoute({
+        getParentRoute: () => app,
         path: "/system",
         component: () => <SystemPage />,
         validateSearch: validateSystemSearch,
+        // High availability moved to its own page; the old address still works.
+        beforeLoad: ({ search }) => {
+          if (search.tab === "ha") throw redirect({ to: "/ha", replace: true });
+        },
+      }),
+      createRoute({
+        getParentRoute: () => app,
+        path: "/ha",
+        component: () => <HAPage />,
+        validateSearch: validateHASearch,
       }),
       route("/config", () => <ConfigIndexPage />),
       route("/config/$component", () => <ComponentPage />),

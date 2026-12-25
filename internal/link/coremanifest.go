@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Easy5GCore/EasyCore-HA/hanode"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/core"
 )
 
@@ -31,6 +32,25 @@ type ManifestInput struct {
 	Now       time.Time
 	// MetricsWanted: EasyIMS asked for metrics (for the L2 warning).
 	MetricsWanted bool
+	// Pair is this node's high-availability pair (nil on a single node).
+	Pair *PairView
+	// APINodes are the pair's API endpoints (nil on a single node).
+	APINodes []CoreAPINode
+	// EasyDNS is the EasyDNS this core owns (nil: none), with IMSZones
+	// set when it serves EasyIMS's published zones.
+	EasyDNS *EasyDNSInfo
+}
+
+// PairView is the high-availability pair as the manifest needs it: this
+// node's identity (node.yaml) and both nodes' roles now.
+type PairView struct {
+	Node hanode.Node
+	// Role is this node's role and PeerRole the peer's (ha.Role values),
+	// "unknown" when the controller's status is stale or the peer is not
+	// heard.
+	Role, PeerRole string
+	// Report is the pair as the manifest reports it to EasyIMS (pair).
+	Report *PairReport
 }
 
 // BuildCoreManifest describes the core to EasyIMS. It is pure: the same
@@ -51,13 +71,18 @@ func BuildCoreManifest(in ManifestInput) CoreManifest {
 		DNS:        CoreDNS{Servers: []string{}, Zones: core.Zones(s), Delegations: []Delegation{}},
 		HSS:        CoreHSS{AAAPeers: []core.AAAPeer{}},
 		DNNs:       []CoreDNN{},
-		BGP:        CoreBGP{PeeringAddresses: []string{}, Announced: []string{}, Neighbors: []CoreBGPPeer{}},
+		BGP:        CoreBGP{PeeringAddresses: []string{}, Announced: []string{}, Neighbors: []CoreBGPPeer{}, Nodes: []CoreBGPNode{}},
 		Egress:     []string{},
 		Metrics:    []MetricsURL{},
 		Pending:    in.Pending,
 		Time:       in.Time,
 		Dashboards: []Dashboard{},
 		Warnings:   []ManifestNote{},
+		APINodes:   apiNodes(in.APINodes),
+	}
+	m.NTP.Servers = []string{}
+	if a := core.NTPServiceAddress(s); a != "" {
+		m.NTP.Servers = append(m.NTP.Servers, a)
 	}
 	if m.Time.Sources == nil {
 		m.Time.Sources = []string{}
@@ -74,18 +99,25 @@ func BuildCoreManifest(in ManifestInput) CoreManifest {
 	if dnsPending {
 		m.Warnings = append(m.Warnings, ManifestNote{Code: "link.dns_pending",
 			Message: fmt.Sprintf("BIND's address %s goes live with the next deployment of the core plan; until then the core's DNS answers this host only", v.DNSAddress)})
+	} else if servers := core.EasyDNSServers(s); len(servers) > 0 {
+		// After the handover EasyIMS forwards the epc/5gc zones to the
+		// EasyDNS servers (the core's BIND is a forward-only cache).
+		m.DNS.Servers = append(m.DNS.Servers, servers...)
 	} else if v.DNSAddress != "" {
 		m.DNS.Servers = append(m.DNS.Servers, v.DNSAddress)
 	} else if ims.Enabled {
 		m.Warnings = append(m.Warnings, ManifestNote{Code: "link.dns_local_only",
 			Message: "The core's DNS answers this host only: keep the core's epc/5gc names on EasyIMS with this manifest's addresses"})
 	}
-	if ims.Enabled && ims.DNS != "" {
-		for _, parent := range core.ParentZones(s) {
-			z := "ims." + parent
-			m.DNS.Delegations = append(m.DNS.Delegations, Delegation{Zone: z, Parent: parent, Method: "ns",
-				NS: []NSGlue{{Name: "ns." + z, Address: ims.DNS}}})
-		}
+	m.DNS.Mode = core.DNSMode(s)
+	if in.EasyDNS != nil {
+		e := *in.EasyDNS
+		e.Servers, e.Names = orEmpty(e.Servers), orEmpty(e.Names)
+		m.DNS.EasyDNS = &e
+	}
+	if in.EasyDNS == nil || !in.EasyDNS.IMSZones {
+		// Once EasyDNS serves the IMS zones nothing is delegated to EasyIMS.
+		m.DNS.Delegations = append(m.DNS.Delegations, imsDelegations(s)...)
 	}
 
 	// Rx: the PCRF.
@@ -172,7 +204,10 @@ func BuildCoreManifest(in ManifestInput) CoreManifest {
 			if isLink {
 				m.BGP.BFD = n.BFD
 				if pa := PeerAddress(s, in.Host, n); pa != "" {
-					m.BGP.PeeringAddresses = append(m.BGP.PeeringAddresses, pa)
+					m.BGP.Nodes = bgpNodes(pa, b.ASN, in.Pair)
+					for _, nd := range m.BGP.Nodes {
+						m.BGP.PeeringAddresses = append(m.BGP.PeeringAddresses, nd.Address)
+					}
 					m.BGP.RouterID = pa
 				}
 			}
@@ -186,9 +221,12 @@ func BuildCoreManifest(in ManifestInput) CoreManifest {
 
 	// UE routing: the pools and their next hop, the UPF's address (in the
 	// older L2 plan the NFs are host-local: the IMS-facing address).
-	m.UERouting = CoreUERouting{NextHop: publicAddr(core.NFAddress(s, "upf", "gtpu")), Pools: []string{}}
+	m.UERouting = CoreUERouting{NextHop: publicAddr(core.NFAddress(s, "upf", "gtpu")), Pools: []string{}, NextHopFloating: in.Pair != nil}
 	if m.UERouting.NextHop == "" {
 		m.UERouting.NextHop = core.IMSFacingAddress(s)
+	}
+	if m.UERouting.NextHop == "" {
+		m.UERouting.NextHopFloating = false
 	}
 	for _, d := range m.DNNs {
 		if p, err := netip.ParsePrefix(d.IPv4Pool); err == nil {
@@ -257,7 +295,76 @@ func BuildCoreManifest(in ManifestInput) CoreManifest {
 		m.Warnings = append(m.Warnings, ManifestNote{Code: "link.ims_facing_missing",
 			Message: "L2 mode without an IMS-facing address: EasyIMS can't reach the PCRF, SCP or DNS"})
 	}
+	if in.Pair != nil {
+		m.Pair = pairReportOf(in.Pair.Report, m.BGP.Nodes)
+	}
 	return m
+}
+
+// pairReportOf is the manifest's copy of the pair report, each node's BGP
+// address the one its BGP speaker uses (bgp.nodes): nil without a report.
+func pairReportOf(r *PairReport, speakers []CoreBGPNode) *PairReport {
+	if r == nil {
+		return nil
+	}
+	out := *r
+	out.Nodes = slices.Clone(r.Nodes)
+	out.Service = slices.Clone(r.Service)
+	for i, n := range out.Nodes {
+		for _, sp := range speakers {
+			if sp.Node == n.ID {
+				out.Nodes[i].BGPAddress = sp.Address
+			}
+		}
+	}
+	return &out
+}
+
+// bgpNodes are the core's BGP speakers toward EasyIMS: the single node, or
+// both nodes of an HA pair. pa is the plan's peering address (the update
+// source as planned, on whichever node that was); each node uses its own
+// version of it (hanode.Node.Own, peerOf). An address that is the same on
+// both nodes (a floating update source) is one speaker, on the active node.
+// Node a comes first, so the order does not change with the roles.
+func bgpNodes(pa string, asn uint32, p *PairView) []CoreBGPNode {
+	if p == nil {
+		return []CoreBGPNode{{Address: pa, ASN: asn, Role: "single"}}
+	}
+	a, err := netip.ParseAddr(pa)
+	if err != nil {
+		return []CoreBGPNode{{Address: pa, ASN: asn, Role: "unknown"}}
+	}
+	own := p.Node.Own(a)
+	peer := peerOf(p.Node, own)
+	if peer == own {
+		return []CoreBGPNode{{Address: own.String(), ASN: asn, Role: "floating"}}
+	}
+	role := func(r string) string {
+		if r == "" {
+			return "unknown"
+		}
+		return r
+	}
+	out := []CoreBGPNode{
+		{Node: string(p.Node.ID), Hostname: p.Node.Hostname, Address: own.String(), ASN: asn, Role: role(p.Role)},
+		{Node: string(p.Node.Peer.ID), Hostname: p.Node.Peer.Hostname, Address: peer.String(), ASN: asn, Role: role(p.PeerRole)},
+	}
+	slices.SortFunc(out, func(x, y CoreBGPNode) int { return strings.Compare(x.Node, y.Node) })
+	return out
+}
+
+// imsDelegations are the NS delegations of the IMS zones to EasyIMS's DNS
+// (a normalized site; none without the IMS settings or EasyIMS's DNS).
+func imsDelegations(s core.Site) []Delegation {
+	out := []Delegation{}
+	if !s.IMS.Enabled || s.IMS.DNS == "" {
+		return out
+	}
+	for _, parent := range core.ParentZones(s) {
+		z := "ims." + parent
+		out = append(out, Delegation{Zone: z, Parent: parent, Method: "ns", NS: []NSGlue{{Name: "ns." + z, Address: s.IMS.DNS}}})
+	}
+	return out
 }
 
 // publicAddr is a, or "" for a loopback address.
@@ -294,7 +401,8 @@ func PeerAddress(s core.Site, h core.HostFacts, n core.BGPNeighbor) string {
 }
 
 // ContentHash hashes a manifest's content: generated_at, revision,
-// pending, time and BGP session states are not content.
+// pending, time, BGP session states, the pair nodes' roles (BGP and API
+// nodes), the pair report and the cluster are not content.
 func ContentHash(m CoreManifest) string {
 	m.GeneratedAt, m.Revision, m.Pending, m.Time = "", 0, Pending{}, TimeStatus{}
 	nb := make([]CoreBGPPeer, len(m.BGP.Neighbors))
@@ -303,7 +411,47 @@ func ContentHash(m CoreManifest) string {
 		nb[i] = n
 	}
 	m.BGP.Neighbors = nb
+	nodes := make([]CoreBGPNode, len(m.BGP.Nodes))
+	for i, n := range m.BGP.Nodes {
+		n.Role = ""
+		nodes[i] = n
+	}
+	m.BGP.Nodes = nodes
+	api := make([]CoreAPINode, len(m.APINodes))
+	for i, n := range m.APINodes {
+		n.Role = ""
+		api[i] = n
+	}
+	m.APINodes = api
+	m.Pair, m.Cluster = nil, nil
 	b, _ := json.Marshal(m)
 	h := sha256.Sum256(b)
 	return hex.EncodeToString(h[:])
+}
+
+// peerOf is the peer's counterpart of a: node n's management, transit and
+// loopback addresses become the peer's; any other address (a floating one,
+// held by whichever node is active) is returned as it is. With Own it gives
+// both nodes' versions of an address of the replicated data: n.Own(a) is
+// this node's, peerOf(n, n.Own(a)) the peer's.
+func peerOf(n hanode.Node, a netip.Addr) netip.Addr {
+	switch a {
+	case n.Management:
+		return n.Peer.Management
+	case n.Transit:
+		return n.Peer.Transit
+	case n.Loopback:
+		return n.Peer.Loopback
+	}
+	return a
+}
+
+// apiNodes are the pair's API nodes, node a first.
+func apiNodes(in []CoreAPINode) []CoreAPINode {
+	out := slices.Clone(in)
+	if out == nil {
+		out = []CoreAPINode{}
+	}
+	slices.SortStableFunc(out, func(x, y CoreAPINode) int { return strings.Compare(x.Node, y.Node) })
+	return out
 }

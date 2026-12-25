@@ -22,3 +22,7 @@ sgwc:
     client:
       sgwu:
         - address: sgwu.epc.mnc070.mcc999.3gppnetwork.org
+  metrics:
+    server:
+      - address: metrics.sgwc.epc.mnc070.mcc999.3gppnetwork.org
+        port: 9090

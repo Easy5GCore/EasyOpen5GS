@@ -67,7 +67,8 @@ func Bindings(s core.Site) []network.Binding {
 	// BIND also answers EasyIMS (the epc/5gc zones) on the IMS-facing
 	// address (L2) or its own /32 (L3); BIND is not an NF, so it has no
 	// listener above.
-	if x := core.IMSDNSAddress(s); x != "" {
+	// In easydns mode BIND is stopped: no DNS opening at all.
+	if x := core.IMSDNSAddress(s); x != "" && !core.EasyDNSMode(s) {
 		for _, proto := range []string{"udp", "tcp"} {
 			out = append(out, network.Binding{Address: x, UsedBy: "BIND DNS (EasyIMS)", Proto: proto, Ports: "53", From: network.FromCore})
 		}
@@ -77,10 +78,22 @@ func Bindings(s core.Site) []network.Binding {
 	// change address: open DNS on BIND's address to everyone and let BIND's
 	// own ACL ("clients", with allow-query and allow-recursion) restrict
 	// who is answered.
-	if x := core.DNSAddress(s); x != "" && len(core.DNSClients(s)) > 0 {
+	if x := core.DNSAddress(s); x != "" && len(core.DNSClients(s)) > 0 && !core.EasyDNSMode(s) {
 		for _, proto := range []string{"udp", "tcp"} {
 			out = append(out, network.Binding{Address: x, UsedBy: "BIND DNS (DNS clients)", Proto: proto, Ports: "53", From: network.FromAny})
 		}
+	}
+	// The NTP service: the RAN's base stations ask for the time there.
+	// They are anywhere the RAN is (like S1-MME and NGAP), so NTP is open to
+	// everyone on that address only; chrony's allow/deny decide who is
+	// answered.
+	// NTS clients first ask for keys on TCP 4460: open too, so an NTS
+	// server set on the Chrony page is reachable (nothing answers there
+	// until chronyd has an NTS certificate).
+	if x := core.NTPServiceAddress(s); x != "" {
+		out = append(out,
+			network.Binding{Address: x, UsedBy: "Chrony NTP (RAN time)", Proto: "udp", Ports: strconv.Itoa(core.NTPPort), From: network.FromAny},
+			network.Binding{Address: x, UsedBy: "Chrony NTS-KE (RAN time)", Proto: "tcp", Ports: strconv.Itoa(core.NTSKEPort), From: network.FromAny})
 	}
 	// The speed test answers the UE pools only, on the gateway addresses.
 	for _, l := range core.SpeedTestListen(s) {

@@ -75,7 +75,7 @@ transit VLAN to the router.
 |---|---|---|---|
 | `EASYOPEN5GS-00101`, `EASYOPEN5GS-00101-B` | EasyOpen5GS | MME, SGW-C/U, SMF/PGW-C, native UPF, AMF, PCRF/PCF, HSS, NRF, SCP, AUSF, UDM, UDR, NSSF, BSF, NTP, MongoDB | 16 vCPU, 16 GB RAM |
 | `EASYIMS-00101`, `EASYIMS-00101-B` | EasyIMS | Kamailio P-, I- and S-CSCF, pyHSS, rtpengine, IMS DNS, SMSC, MMTel/Ut, Asterisk PSTN gateway | 8 vCPU, 16 GB RAM |
-| `EPDG-00101`, `EPDG-00101-B` | ePDG and AAA | EasyCore-ePDG with vectorcore-aaa; transit MTU 3000 | 8 vCPU, 16 GB RAM |
+| `EPDG-00101`, `EPDG-00101-B` | ePDG and AAA | EasyCore-ePDG with vectorcore-aaa (osmo-epdg switchable); transit MTU 3000 | 8 vCPU, 16 GB RAM |
 | `EASYDNS-00101`, `EASYDNS-00101-B` | EasyDNS | BIND 9, authoritative and recursive, ns1 and ns2 | 4 vCPU, 6 GB RAM |
 
 ## Every service address

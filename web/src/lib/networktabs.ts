@@ -10,6 +10,7 @@ export const networkTabs = [
   { key: "routing", label: "Dynamic routing" },
   { key: "dns", label: "DNS" },
   { key: "firewall", label: "Firewall" },
+  { key: "ip", label: "IP Information" },
 ] as const;
 
 export type NetworkTab = (typeof networkTabs)[number]["key"];

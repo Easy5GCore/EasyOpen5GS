@@ -58,12 +58,27 @@ type Site struct {
 type CoreDNS struct {
 	Clients []string    `json:"clients" required:"false" nullable:"true" doc:"IPv4 networks (CIDR) or addresses that may ask BIND and have it resolve any name (Wi-Fi networks that hand out only the core's DNS, a management network). The UE pools of the DNNs that hand out the core's DNS address are added automatically"`
 	Records []DNSRecord `json:"records" required:"false" nullable:"true" doc:"Local DNS records: names BIND answers itself, outside or inside the core's zones (a carrier's Wi-Fi calling name, for example)"`
+	// Mode and Servers are set by the DNS page's handover (internal/easydns).
+	Mode      string   `json:"mode,omitempty" required:"false" enum:"local,easydns" doc:"Who answers the core's names: local (this core's BIND; also when empty) or easydns (the EasyDNS servers this core owns, after the DNS page's handover: they alone are authoritative, the UEs ask the servers below, and BIND is a forward-only cache of them for this host)"`
+	Servers   []string `json:"servers,omitempty" required:"false" nullable:"true" doc:"In easydns mode, the EasyDNS name servers, ns1 then ns2 (their node loopbacks): BIND forwards to them, BIND forwards to them and the host resolver uses 127.0.0.1. The phones do not get them: they are per-node addresses"`
+	Recursive string   `json:"recursive,omitempty" required:"false" doc:"In easydns mode, EasyDNS's floating recursive service address, set by the handover from the EasyDNS adoption. On an L2 core (no DNS /32 to move) it takes the place of the core's DNS address in every data network's DNS servers, so the phones use a floating address; on L3 it is not used, the phones keep the core's DNS /32 and EasyDNS takes it over"`
+	// BGP are the EasyDNS nodes as BGP neighbors, set by the EasyDNS
+	// adoption (internal/easydns): they learn the UE pools whose phones ask
+	// them, so their answers find the way back.
+	BGP []BGPNeighbor `json:"bgp,omitempty" required:"false" nullable:"true" doc:"The EasyDNS nodes as BGP neighbors (their loopbacks, set by the EasyDNS adoption): the core announces them the UE pools (the announced ones and every pool whose phones get the core's or EasyDNS's DNS) and accepts nothing from them"`
 }
 
 // DNSRecord is one local A record.
 type DNSRecord struct {
-	Name    string `json:"name" doc:"Fully qualified name (lower case, no trailing dot)" example:"wo.example.net"`
-	Address string `json:"address" doc:"IPv4 address the name resolves to" example:"192.0.2.60"`
+	Name string `json:"name" doc:"Fully qualified name (lower case, no trailing dot); SRV and NAPTR names may hold underscore labels (_sip._udp.example.net)" example:"wo.example.net"`
+	Type string `json:"type,omitempty" required:"false" enum:",A,AAAA,CNAME,SRV,NAPTR,TXT,MX,PTR" doc:"The record type; empty: A"`
+	// Address is the A record's IPv4 address, or the AAAA record's IPv6 one.
+	Address string `json:"address" required:"false" doc:"Type A: the IPv4 address the name resolves to; AAAA: the IPv6 address; empty for the other types" example:"192.0.2.60"`
+	Data    string `json:"data,omitempty" required:"false" doc:"The other types' data in zone-file form: CNAME and PTR a name; MX preference and name; SRV priority, weight, port and target; NAPTR order, preference, \"flags\", \"service\", \"regexp\" and replacement; TXT the text. Target names are made absolute" example:"0 0 5060 sip.example.net."`
+	TTL     int    `json:"ttl,omitempty" required:"false" minimum:"0" maximum:"86400" doc:"Seconds; 0: the zone's TTL"`
+	// Override answers one of the core's own names (an A record) with
+	// Address instead of the address the plan gives it.
+	Override bool `json:"override,omitempty" required:"false" doc:"Type A only: the name is one of the core's own and this address replaces the one the plan gives it (the NF still listens on its own)"`
 }
 
 // UPF and SGW-U data-plane backends (Globex5GS upf.performance.backend and
@@ -233,6 +248,33 @@ type Identity struct {
 	AMFSet       int     `json:"amf_set"`
 	AMFPointer   int     `json:"amf_pointer"`
 	Slices       []Slice `json:"slices"`
+	// ExtraPLMNs are the PLMNs this core serves next to the primary one
+	// (MCC/MNC above), on the same network functions, user plane, UE pools
+	// and slices (see plmn.go). One with IMS on is also an IMS home domain
+	// of EasyIMS (its additional home domains).
+	ExtraPLMNs []ExtraPLMN `json:"extra_plmns,omitempty" required:"false" nullable:"true" maxItems:"31" doc:"Additional PLMNs served next to the primary one (mcc/mnc), on the same network functions, user plane, UE pools and slices: the MME and AMF announce them to the base stations and accept their SIMs. One may carry IMS too (ims, next to EasyIMS, whose Additional Home Domains then serve its IMS domain). At most 31 with the 4G core only (the MME's one GUMMEI lists 32 PLMNs), 11 once 5G is on (the AMF's and NRF's 12 PLMNs). Empty: the primary PLMN only"`
+	// EPSOnlyCombinedAttach makes the MME accept a combined EPS/IMSI attach
+	// or TAU for EPS only, with EMM cause #18 (CS domain not available),
+	// since this core has no SGs link to an MSC/VLR: mme.yaml then sets
+	// combined_attach_without_sgsap: eps_only (Globex5GS). Off: the stock
+	// combined accept, which phones read as CS being there.
+	EPSOnlyCombinedAttach bool `json:"eps_only_combined_attach,omitempty" required:"false" doc:"4G: answer a phone's combined attach or tracking area update (EPS and CS together) as EPS only, with EMM cause #18 (CS domain not available): the core has no SGs link to an MSC/VLR, so circuit-switched calls and SMS (CS fallback) cannot work. The phone then stops asking for CS on this network until it is switched off and uses IMS for voice and SMS; a voice-centric phone without IMS voice instead turns LTE off to look for 2G or 3G, so turn this on only once phones get IMS voice (a warning says so while no IMS is set up). Off (default): the MME accepts the combined request as combined, as stock Open5GS does, and phones may still try CS fallback, which fails. Writes combined_attach_without_sgsap: eps_only into mme.yaml only when on"`
+}
+
+// ExtraPLMN is one additional PLMN of the core.
+type ExtraPLMN struct {
+	MCC string `json:"mcc" example:"315" doc:"Mobile Country Code, 3 digits"`
+	MNC string `json:"mnc" example:"010" doc:"Mobile Network Code, 2 or 3 digits (leading zeros count: 01 and 001 differ)"`
+	// TACs empty: the primary PLMN's tracking areas (PLMNs then follow it).
+	TACs []int `json:"tacs" required:"false" nullable:"true" maxItems:"16" example:"[1]" doc:"Tracking area codes the base stations broadcast for this PLMN. Empty: the primary PLMN's"`
+	// IMS offers EasyIMS on this PLMN: it needs the EasyIMS settings on
+	// and the IMS DNN in DNNs. EasyIMS serves the PLMN's IMS domain as an
+	// additional home domain, and the core takes that domain's DNS zones
+	// from it (link.ExtraIMSZones). No NF file changes with it (plmn.go).
+	IMS bool `json:"ims" required:"false" doc:"IMS (VoLTE, VoNR, VoWiFi, SMS over IMS) on this PLMN, next to EasyIMS: needs the EasyIMS settings on and the IMS DNN (and xcap, when the EasyIMS settings add it) among dnns. EasyIMS serves the PLMN's IMS domain, ims.mnc<MNC>.mcc<MCC>.3gppnetwork.org, as one of its Additional Home Domains, and the core takes that domain's DNS zones from EasyIMS only while this is on. Off: no IMS for this PLMN's SIMs"`
+	// DNNs name the site's DNNs offered on this PLMN (the IMS and XCAP ones
+	// only with IMS on).
+	DNNs []string `json:"dnns" nullable:"true" example:"[\"internet\"]" doc:"The data networks (APNs) of this PLMN, by name: each one of the site's DNNs; the IMS and XCAP ones only with ims on (the IMS one is then required). The subscriber's own profile still decides which of them a SIM may use"`
 }
 
 // Slice is one S-NSSAI.
@@ -288,6 +330,7 @@ type L2PerNF struct {
 	// NFAddresses maps NF name to its IPv4 address (no prefix).
 	NFAddresses map[string]string `json:"nf_addresses" doc:"Each function's own address (no prefix), allocated from start; editable"`
 	DNSAddress  string            `json:"dns_address,omitempty" required:"false" doc:"BIND's own address (no prefix) on the interface: EasyIMS, the ePDG and DNS clients ask it. Empty: the next free address after the functions'"`
+	NTPAddress  string            `json:"ntp_address,omitempty" required:"false" example:"198.51.100.48" doc:"The NTP service address (no prefix) on the interface: chrony serves the time there to the RAN's base stations (BBUs), and the firewall opens UDP 123 on it. Empty: no NTP service address (the planner proposes the next free address after BIND's)"`
 }
 
 // L3 is the routed plan: one /32 per NF, advertised into OSPF.
@@ -303,7 +346,14 @@ type L3 struct {
 	// for its epc/5gc zones while the IMS settings are on. Normalize gives
 	// it the first free address of the block after the NFs' when it is
 	// empty, outside the block or taken by an NF.
-	DNSAddress   string `json:"dns_address,omitempty" required:"false" example:"198.51.100.113" doc:"BIND's service address (/32 on the dummy interface, advertised into OSPF like the NF /32s): EasyIMS asks it for the core's epc/5gc zones while the IMS settings are on (only EasyIMS's addresses and this host may ask). Empty: the first free address of the block after the NFs'"`
+	DNSAddress string `json:"dns_address,omitempty" required:"false" example:"198.51.100.113" doc:"BIND's service address (/32 on the dummy interface, advertised into OSPF like the NF /32s): EasyIMS asks it for the core's epc/5gc zones while the IMS settings are on (only EasyIMS's addresses and this host may ask). Empty: the first free address of the block after the NFs'"`
+	// NTPAddress is the NTP service /32 (no prefix): chrony serves the
+	// time there to the RAN's base stations. On its own dummy interface,
+	// advertised into OSPF like the NF /32s, and on an HA pair it moves
+	// with the active node like them. Unlike BIND's, it is never filled in
+	// by Normalize: a saved plan keeps no NTP address until one is set
+	// (the planner proposes one), so an upgrade never takes an address.
+	NTPAddress   string `json:"ntp_address,omitempty" required:"false" example:"198.51.100.114" doc:"The NTP service address (/32 on the dummy interface dummy-ntp, advertised into OSPF like the NF /32s): chrony serves the time there to the RAN's base stations (BBUs), and the firewall opens UDP 123 on it. On an HA pair it moves with the active node. Empty: no NTP service address (the planner proposes the first free address of the block after BIND's)"`
 	OSPFPriority int    `json:"ospf_priority"`
 	Hello        int    `json:"hello"`
 	Dead         int    `json:"dead"`
@@ -454,6 +504,14 @@ func (s Site) Clone() Site {
 	c := s
 	c.Identity.TACs = append([]int(nil), s.Identity.TACs...)
 	c.Identity.Slices = append([]Slice(nil), s.Identity.Slices...)
+	if s.Identity.ExtraPLMNs != nil {
+		c.Identity.ExtraPLMNs = make([]ExtraPLMN, len(s.Identity.ExtraPLMNs))
+		for i, x := range s.Identity.ExtraPLMNs {
+			x.TACs = slices.Clone(x.TACs)
+			x.DNNs = slices.Clone(x.DNNs)
+			c.Identity.ExtraPLMNs[i] = x
+		}
+	}
 	if s.Network.L2 != nil {
 		l2 := *s.Network.L2
 		for _, b := range []**Binding{&l2.S1MME, &l2.S1U, &l2.N2, &l2.N3, &l2.IMSFacing} {
@@ -487,6 +545,8 @@ func (s Site) Clone() Site {
 	c.SpeedTest.DNNs = slices.Clone(s.SpeedTest.DNNs)
 	c.IPerf.DNNs = slices.Clone(s.IPerf.DNNs)
 	c.DNS.Records = slices.Clone(s.DNS.Records)
+	c.DNS.Servers = slices.Clone(s.DNS.Servers)
+	c.DNS.BGP = slices.Clone(s.DNS.BGP)
 	if s.IMS.BGP != nil {
 		n := *s.IMS.BGP
 		c.IMS.BGP = &n

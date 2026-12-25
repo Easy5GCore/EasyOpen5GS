@@ -845,6 +845,135 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/chrony/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The chrony configuration in chronyd's reading order: every directive line, which one counts, and the draft */
+        get: operations["getChronyConfig"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chrony/config/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Change, add, remove, enable or disable directive lines in the draft
+         * @description Each new line is checked field by field (422 names the field); a line that changed meanwhile is a 409. A set edits the line where it is (a hand-edited file keeps its shape); new lines go to EasyOpen5GS's own files; removing a line of a file EasyOpen5GS doesn't own comments it out. Review and apply the draft with the configuration editor (chronyd checks the staged files first).
+         */
+        post: operations["changeChronyConfig"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chrony/nts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The NTS server certificates in /etc/chrony/nts */
+        get: operations["listNTSCerts"];
+        put?: never;
+        /**
+         * Install an NTS server certificate (PEM chain) and its key
+         * @description The pair must match, be valid now and name the server (SANs). The key is readable by chronyd only.
+         */
+        post: operations["uploadNTSCert"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chrony/nts/issue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Issue an NTS server certificate from the appliance CA and install it
+         * @description Clients must trust the appliance CA (Settings → HTTPS certificate offers it for download).
+         */
+        post: operations["issueNTSCert"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chrony/nts/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove an NTS server certificate and its key (refused while a chrony line names them) */
+        delete: operations["removeNTSCert"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chrony/spec": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every chrony.conf directive with its arguments, options and manual text */
+        get: operations["getChronySpec"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chrony/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** chronyc's view: tracking, sources, source statistics, NTP clients (the base stations) and server statistics */
+        get: operations["getChronyStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/config/catalog/{project}": {
         parameters: {
             query?: never;
@@ -1731,6 +1860,1042 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/easydns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The EasyDNS servers this core owns
+         * @description The adoption's state and every step's progress, each EasyDNS node (claim, role, name server, addresses), the EasyDNS pair (pairing progress, active node, degraded, last heartbeat), the floating DNS addresses, this core as an EasyDNS source, the DNS deploy, the verification and the last error. Roles, the pair and the source are read live every 15 s (live_at). state none: never adopted. Needs easydns.read.
+         */
+        get: operations["getEasyDNS"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/easydns/adopt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Claim EasyDNS servers with their owner codes and set them up
+         * @description Starts a background job (GET /jobs/{id}): claims each node with its owner code (one on a single core, a and b on a core pair), reads their networks, then, with the addresses confirmed, gives node a its L3 network, forms the EasyDNS pair (core pair only), registers this core as an EasyDNS source, sets the DNS plan's listeners, name servers and recursion, deploys and verifies. Without every address the run stops after the claim with state needs_input: confirm them with POST /easydns/retry. 409 easydns.exists when the core already owns EasyDNS servers. The codes are never stored or logged. Needs easydns.manage.
+         */
+        post: operations["adoptEasyDNS"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/easydns/bgp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The BGP peering between the core and the EasyDNS servers it owns
+         * @description Every core node's session with every EasyDNS node, loopback to loopback (state, uptime, prefixes sent and received, BFD), read from each core node's own FRR (the other core node's through its signed node report); and EasyDNS's active node: its sessions with the core and whether it routes every UE pool the core announces back to the core. The adoption's bgp step (re-run it from the EasyDNS Servers tab) sets the peering up. 404 easydns.not_adopted. Needs easydns.read.
+         */
+        get: operations["getEasyDNSBGP"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/easydns/codes/inspect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * What EasyDNS owner codes name (parsed only)
+         * @description Parses the pasted owner codes (edns-owner1:...) and answers each node's management address, port and certificate fingerprint, with what the core proposes for the addresses (its upstream OSPF router and zones). Nothing is contacted and nothing is kept: the codes are never stored or logged. Needs easydns.manage.
+         */
+        post: operations["inspectEasyDNSCodes"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/easydns/handover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What handing the core's DNS over to EasyDNS changes, and its checks now
+         * @description The core plan's DNS mode; the EasyDNS name servers (ns1, and ns2 on a pair); what changes on the core (resolver drop-in, each data network's UE DNS (the phones keep their DNS address: on L3 the core's DNS /32, which EasyDNS takes over as a floating address, so the SMF's file does not change and nothing restarts; on L2 EasyDNS's floating recursive address), the SMF's two DNS slots and what they drop, the DNS /32 EasyDNS takes over, the core nodes whose BIND becomes a forward-only cache); EasyDNS's checks and the lookups of the core's names at ns1 and ns2 from both core nodes, run now; the steps; and the last handover with its rollback. 404 easydns.not_adopted. Needs easydns.read.
+         */
+        get: operations["getEasyDNSHandover"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/easydns/handover/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Hand the core's DNS over to EasyDNS
+         * @description A background job (GET /jobs/{id}): EasyDNS's checks; the core's names resolved at ns1 and ns2 from this core node and the other one; the core plan deployed in DNS mode easydns (the phones keep their DNS address: on L2 it becomes EasyDNS's floating recursive address; the resolver and BIND's forwarders use ns1/ns2, BIND on both core nodes a forward-only cache of ns1/ns2 on 127.0.0.1 holding no zone); on L3, OSPF withdrawing the core's DNS /32, then EasyDNS taking it over (its own dummy announced into OSPF, a floating listener, the standby brought up to date); then lookups at ns1, ns2 and the /32. Any failure rolls back in reverse until BIND answers again. 409 easydns.handover_blocked with the reasons when it cannot run, among them an L2 core whose EasyDNS has no floating recursive address. Needs easydns.manage.
+         */
+        post: operations["applyEasyDNSHandover"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/easydns/handover/rollback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take the core's DNS back to its BIND
+         * @description A background job (GET /jobs/{id}), the handover's rollback: EasyDNS drops the core's DNS /32 (listener and network), the core plan goes back to DNS mode local (BIND started, the /32 back on the core), then BIND must answer. EasyDNS keeps serving the zones. 409 easydns.handover_not_done when BIND already answers. Needs easydns.manage.
+         */
+        post: operations["rollbackEasyDNSHandover"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/easydns/lookup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Look a name up at an EasyDNS name server
+         * @description The active EasyDNS node runs the query (its lookup tool) at ns1, ns2, the floating authoritative or recursive address, the core's DNS address it took over, or an address given. A server that does not answer is a 200 with error set. Needs easydns.read.
+         */
+        post: operations["lookupEasyDNS"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/easydns/network": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The network of the EasyDNS servers this core owns
+         * @description Every node's identity (role, management, transit, loopback name server, pair link) from its public role endpoint, and the network model from the active node with the owner token: every field as EasyDNS keeps it, a summary (interfaces, OSPF on the transits, announced prefixes, BGP, static routes), the live interfaces, a change waiting for confirmation, EasyDNS's warnings and the last change the core made. A pair has one model: each node renders it with its own transit address and loopback. 404 easydns.not_adopted. Needs easydns.read.
+         */
+        get: operations["getEasyDNSNetwork"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/easydns/network/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Apply a network model on the EasyDNS servers
+         * @description A background job (GET /jobs/{id}) on the active node with the owner token: preview, apply with the warnings acknowledged (EasyDNS reverts it unless confirmed), confirm before EasyDNS's deadline, then on a pair bring the standby up to date (POST /ha/standby/sync). Node b's network is never pushed: a pair keeps one model. 409 easydns.busy while another EasyDNS run works. Needs easydns.manage.
+         */
+        post: operations["applyEasyDNSNetwork"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/easydns/network/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview a network model on the EasyDNS servers
+         * @description EasyDNS's own preview on the active node (POST /network/preview, with ?pair=true on a pair): whether anything changes, its problems and warnings, and the files it rewrites. Nothing changes. The core adds a problem when the model drops the management address it reaches the node at. Needs easydns.manage.
+         */
+        post: operations["previewEasyDNSNetwork"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/easydns/release": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Release the EasyDNS servers
+         * @description A background job: unpairs this core as an EasyDNS source (unless keep_source), ends the core's EasyDNS link and releases the ownership of every node. EasyDNS keeps every setting (network, pair, zones) and runs on its own. Needs easydns.manage.
+         */
+        post: operations["releaseEasyDNS"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/easydns/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Go on with the EasyDNS adoption from where it stopped
+         * @description Runs the adoption again as a background job: every step reads EasyDNS's live state first and does only what is missing. Give addresses (all of them) when the run waits for them, and a new owner code for a node that must be claimed again (last_error easydns.code_needed). 404 easydns.not_adopted, 409 easydns.busy. Needs easydns.manage.
+         */
+        post: operations["retryEasyDNS"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/easydns/switchover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Switch the EasyDNS pair over
+         * @description Asks the EasyDNS pair's active node to hand the floating DNS addresses to its standby (EasyDNS POST /ha/switchover). ns1 and ns2 keep answering; the floating addresses pause for some seconds. 409 easydns.not_paired when the EasyDNS servers are not a formed pair. Needs easydns.manage.
+         */
+        post: operations["switchoverEasyDNS"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ha/archives": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The data archives this node took before re-seeds
+         * @description Each archive (/var/lib/easyopen5gs/ha/archive/<UTC time>/) holds a MariaDB dump and MongoDB's data directory with the reason; the newest three are kept. Needs ha.read.
+         */
+        get: operations["listHAArchives"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ha/cluster": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The whole EasyCore cluster: the core, EasyIMS, ePDG and EasyDNS pairs
+         * @description Every pair of the stack in one shape (schema easycore.cluster/v1), always in the order core, ims, epdg, dns: per node its addresses (management, transit, loopback, pair link), role and whether it answers; per pair the active node, the floating addresses, health and state (ok, degraded, down, unknown, absent). The core reads itself from its HA controller, EasyIMS from its link, EasyDNS from the EasyDNS API and the ePDG from its nodes' public role (PUT /ha/cluster/epdg). Per pair, switch says whether this core can switch it over now (POST /ha/cluster/switchover) and, when not, why. EasyIMS and EasyDNS get the same model in their link manifests (each sets switch for its own path). Needs ha.read. The standby serves it without a sign-in (like its /ha/status): the active node's model from its signed GET /ha/cluster-report, or, when that cannot be read, the core pair from its own HA controller and every other pair unknown.
+         */
+        get: operations["getHACluster"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ha/cluster-report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The active node's cluster view, signed for its standby (public)
+         * @description Needs no sign-in; only the active node serves it (the standby's link and poll loops do not run). GET /ha/cluster's answer with a MAC under a key both nodes derive from the pair key: the standby serves it at its own GET /ha/cluster (without a sign-in, like its /ha/status) so its HA page draws the same diagram. Kept 3 s. A single node answers 404 ha.not_paired.
+         */
+        get: operations["getHAClusterReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ha/cluster/epdg": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Where the core reads the ePDG pair from
+         * @description The ePDG nodes' management addresses the cluster view polls (GET http://<address>:7846/ha/role, 2 s timeout), and whether the core holds the ePDG pair's switchover key (its key ID, never the key; PUT /ha/cluster/epdg/switchover-key). Needs ha.read.
+         */
+        get: operations["getHAClusterEPDG"];
+        /**
+         * Set the ePDG nodes' management addresses for the cluster view
+         * @description One or two addresses (address, or address:port); empty turns the poll off. Nothing is sent to the ePDG: its role is public and read-only (a switchover is the one signed call, under the switchover key). Needs ha.write.
+         */
+        put: operations["putHAClusterEPDG"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ha/cluster/epdg/switchover-key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Give the core the ePDG pair's switchover key
+         * @description The key the core signs the ePDG's POST /ha/switchover with, so the ePDG pair can be switched from any product's HA diagram. Run `easycore-ha switchover-key` as root on either ePDG node (both derive the same key from their pair key) and paste the 64 hex characters. It is kept in the core's secret store and never shown again: GET /ha/cluster/epdg shows its key ID, which the ePDG's role shows too when it is the pair's key. Audited as ha.cluster.epdg_key. Needs ha.write.
+         */
+        put: operations["setHAEPDGSwitchoverKey"];
+        post?: never;
+        /**
+         * Forget the ePDG pair's switchover key
+         * @description The core no longer signs ePDG switchovers (the ePDG pair is then switched on its nodes only). Audited as ha.cluster.epdg_key. Needs ha.write.
+         */
+        delete: operations["deleteHAEPDGSwitchoverKey"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ha/cluster/switchover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make a node of any pair of the cluster active
+         * @description Switches the named pair (core, ims, epdg or dns) over so that the named node becomes active: the pair's active node checks that the node is its standby, heard, eligible and caught up, and releases; the standby promotes. The core reaches each pair itself: its own HA controller, the EasyDNS pair it owns (owner token), the linked EasyIMS pair (its active node takes the switchover with its next pair-state post) and the ePDG pair (a signed call under the switchover key, PUT /ha/cluster/epdg/switchover-key). GET /ha/cluster says per pair whether this core can (switch.available). The node already active answers 200 with accepted false and the reason "already active"; any other refusal is a problem with the code ha.cluster_switchover that says why. Audited as ha.cluster_switchover. Needs ha.write (admin role only).
+         */
+        post: operations["switchoverHACluster"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ha/diagram": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The HA diagram's inputs: status, identities, the EasyIMS view and routing
+         * @description What the HA page draws its diagram from, in one answer. Needs ha.read. The standby serves it without a sign-in (like its /ha/status): its own status, identities and routing, and the EasyIMS view read from the active node's signed report (ims_error says why it is missing).
+         */
+        get: operations["getHADiagram"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ha/dissolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Dissolve the pair: this active node stays as a single node
+         * @description Runs easyopen5gs-agent ha dissolve: only on the active node while the peer is silent and announces nothing (power it off first). The controller stops, the identity and keys move aside, the HA units and the pair link go, and the plan in force is redeployed as a single node (the web UI restarts). dry_run lists the steps; a real run needs the confirmation "dissolve the pair" and runs in the background (GET /ha/operation). Audited as ha.dissolve. Needs ha.write.
+         */
+        post: operations["dissolveHAPair"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ha/endpoint": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * This node's API endpoint and CA, authenticated for its peer (public)
+         * @description Needs no sign-in; the standby serves it too. The node's API URL, its appliance CA certificate and a MAC under a key both nodes derive from the pair key. The active node reads its peer's record this way and lists both in the EasyIMS link manifest (api_nodes), so a linked EasyIMS can reach whichever node is active. A single node answers 404 ha.not_paired.
+         */
+        get: operations["getHAEndpoint"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ha/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * HA history: role changes, alerts and actions
+         * @description This node's role changes with their reasons and the controller's alerts raised and cleared (from its journal), and the HA actions of the audit log (ha.*), newest first. Needs ha.read.
+         */
+        get: operations["listHAEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ha/force": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Force this active node to release the core now
+         * @description The controller gives the core up now, even with no standby able to take over: the service stops if none does. Needs the typed confirmation "release node <id>". A forced promotion is not offered here: the node to promote has no web UI while it is not active (run easyopen5gs-agent ha promote --force there). Audited as ha.force_release; the controller logs it with the caller. Needs ha.write (admin role only).
+         */
+        post: operations["forceHARelease"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ha/ims": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The linked EasyIMS: its BGP session to each node of the pair, and its last contact
+         * @description Link identity, when it was paired, when EasyIMS last called the link API and which node answered, and each node's own FRR view of its BGP session with EasyIMS (state, uptime, prefixes sent and received). The peer's view is read from its signed report (GET /ha/ims-report). Needs ha.read.
+         */
+        get: operations["getHAIMS"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ha/ims-report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * This node's own view of its BGP sessions, signed for its peer (public)
+         * @description Needs no sign-in; the standby serves it too. The BGP neighbors this node's FRR reports (address, AS, state, uptime, prefixes), with a MAC under a key both nodes derive from the pair key. The active node reads its peer's report this way for GET /ha/ims. A single node answers 404 ha.not_paired.
+         */
+        get: operations["getHAIMSReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ha/ims-view-report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The active node's EasyIMS view, signed for its standby (public)
+         * @description Needs no sign-in; only the active node serves it (the standby has no database). GET /ha/ims's answer with a MAC under a key both nodes derive from the pair key: the standby reads it so its page draws the same diagram. Kept 3 s. A single node answers 404 ha.not_paired.
+         */
+        get: operations["getHAIMSViewReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ha/leave/finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Finish a leave that stopped half-way
+         * @description Runs easyopen5gs-agent ha leave again on a node whose leave stopped after its identity moved aside (the node then serves this API as a single node). It goes on from where it stopped and does not ask the other node again; on a node of a pair it is refused (leave from the standby page). Audited as ha.leave. Needs ha.write.
+         */
+        post: operations["finishHALeave"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ha/maintenance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Turn maintenance mode on or off
+         * @description In maintenance mode the controller makes no automatic failover decisions (the pair is being upgraded). Audited as ha.maintenance. Needs ha.write (admin role only).
+         */
+        post: operations["setHAMaintenance"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ha/node-report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * This node's own live interfaces and routing, signed for its peer (public)
+         * @description Needs no sign-in; the standby serves it too. Every interface with its addresses and the OSPF, BGP and BFD state this node's FRR reports, with a MAC under a key both nodes derive from the pair key. The other node reads it for the Network page's IP Information tab. A single node answers 404 ha.not_paired.
+         */
+        get: operations["getHANodeReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ha/operation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The last HA operation's progress (dissolve, upstream router, transit BFD)
+         * @description Steps, notes and the result of the last operation the agent ran for this page. Needs ha.read.
+         */
+        get: operations["getHAOperation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ha/pairing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The pairing wizard's state on this node
+         * @description This node (its certificate fingerprint, WireGuard public key, interfaces and identity), the open join code's state on a joining node (never the code), the join's progress, and the pairing session on the node the pair is made from (never the code). Needs ha.read.
+         */
+        get: operations["getHAPairing"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ha/pairing/offer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make a one-time join code on the node that joins (node b)
+         * @description Makes this node's WireGuard key and a join code valid 15 minutes, used once and burnt after five wrong attempts. The answer shows the code once, with this node's certificate fingerprint and WireGuard public key: enter the code on the node the pair is made from and confirm the fingerprint there. A new code replaces an open one. Refused on a node that is already paired. Audited as ha.pairing.offer. Needs ha.write.
+         */
+        post: operations["createHAJoinCode"];
+        /**
+         * Cancel the open join code
+         * @description The code stops working at once. Refused while the join runs. Audited as ha.pairing.offer_cancel. Needs ha.write.
+         */
+        delete: operations["cancelHAJoinCode"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ha/pairing/peer-certificate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the joining node's HTTPS certificate fingerprint
+         * @description The agent connects to the address on this product's web UI port (the caller cannot choose another), runs the TLS handshake only, without trusting the certificate, sends nothing after it and returns the leaf certificate's SHA-256 fingerprint and subject, for the operator to compare with the joining node's page before anything is sent. 5 s timeout. Refused (400): anything but an IPv4 address; loopback, link-local, multicast, unspecified and broadcast addresses; this node's own addresses and the core's service addresses. 10 probes a minute per session (429). Every probe is audited as ha.pairing.peer_certificate with its target. Needs ha.write.
+         */
+        get: operations["getHAPeerCertificate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ha/pairing/peer/bundle": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pairing, joining node: receive the sealed pair bundle (public)
+         * @description No sign-in: the bundle is sealed (AES-256-GCM) with a key derived from the join code and must carry a one-time nonce of a hello this node answered. Once it opens, the code is used and this node joins the pair as the standby (its API then serves the standby page). Rate limited. Audited as ha.pairing.peer_bundle.
+         */
+        post: operations["haPeerBundle"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ha/pairing/peer/hello": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pairing, joining node: node a proves the join code (public)
+         * @description No sign-in: the message carries an HMAC made with a key derived from the join code and this node's certificate fingerprint. Wrong proofs count against the code (burnt at five); replays and messages more than two minutes from this node's clock are refused. Rate limited per source address. Audited as ha.pairing.peer_hello.
+         */
+        post: operations["haPeerHello"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ha/pairing/peer/rekey": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pair link key rotation, other node's message (public)
+         * @description No sign-in: the other node of the pair sends the steps of a key rotation (prepare, commit, confirm, abort). Each message carries an HMAC made with a key derived from the pair key, a time within two minutes of this node's clock and a one-time nonce; a message without a valid proof is refused without a reason, and the reply carries a proof of its own. The messages hold public keys only. Rate limited per source address. Audited as ha.pairing.peer_rekey.
+         */
+        post: operations["haPeerRekey"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ha/pairing/peer/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pairing, joining node: run the join again (public)
+         * @description No sign-in: authenticated with the join code's key, within 24 hours of the bundle. Runs ha join again on the bundle this node holds. Also served by a standby. Rate limited. Audited as ha.pairing.peer_retry.
+         */
+        post: operations["haPeerRetry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ha/pairing/progress": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Pairing, joining node: the join's progress (public)
+         * @description No sign-in: the steps of ha join with their notes (no secret: the commands never print one). Also served by a standby, so node a and the standby page follow the join through the restart into the standby page.
+         */
+        get: operations["haJoinProgress"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ha/pairing/session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check a pairing: greet the joining node, run the pre-checks and the dry run
+         * @description Connects to the joining node over HTTPS pinned to the confirmed fingerprint and proves the join code (the code itself is never sent), then runs the pre-checks and ha adopt --dry-run (or, mode replace, ha replace --dry-run) and returns the step list. Nothing changes until POST /ha/pairing/session/confirm. Audited as ha.pairing.check. Needs ha.write.
+         */
+        post: operations["startHAPairing"];
+        /**
+         * Forget a pairing session that is not running
+         * @description Removes the session and the join code it held. Refused while it runs. Audited as ha.pairing.cancel. Needs ha.write.
+         */
+        delete: operations["cancelHAPairing"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ha/pairing/session/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run the checked pairing
+         * @description Runs adopt (or replace) for real, makes the bundle in memory, sends it sealed to the joining node and follows its join. This node keeps serving: every UE stays attached. Audited as ha.pairing.start. Needs ha.write.
+         */
+        post: operations["confirmHAPairing"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ha/pairing/session/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resume a failed pairing
+         * @description Goes on from the stage that failed (each step is idempotent); a failed join on the other node is run again there. Audited as ha.pairing.retry. Needs ha.write.
+         */
+        post: operations["retryHAPairing"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ha/rekey": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rotate the pair link's WireGuard keys
+         * @description Runs easyopen5gs-agent ha rekey on this node, either role: new keys are made and staged on both nodes, the public keys are exchanged over the management network (each message carries a proof made with the pair key), then both nodes switch together and the pair link ha0 is made again. ha0 is down for about 2 to 5 seconds; the management heartbeat keeps the pair up (the controller counts the peer lost only when neither heartbeat path hears it for 3 s). The old keys stay on each node until the other confirmed the new link and are put back if it does not. Runs in the background (GET /ha/operation); dry_run lists the steps. Audited as ha.rekey (and ha.rekey.finished with the outcome). Needs ha.write.
+         */
+        post: operations["rekeyHAPairLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ha/reseed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Re-seed the standby's data
+         * @description Asks the controller to rebuild the standby's databases from the active node: the standby archives its data first (newest three kept, GET /ha/archives), then the active node re-seeds it. The standby cannot take over until it is seeded again. Audited as ha.reseed. Needs ha.write.
+         */
+        post: operations["reseedHAStandby"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ha/role": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * This node's role in its high-availability pair (public)
+         * @description Needs no sign-in. A single node answers paired=false. On a pair the answer comes from the controller's published status; a missing or stale status reads as role unknown (not active). The standby's web UI and API clients that store both node addresses use it to find the active node.
+         */
+        get: operations["getHARole"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ha/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * This node's HA settings, the peer's reported ones and the fixed timers
+         * @description The node identity (node.yaml: the four addresses of each node, the upstream router, transit BFD), the peer's upstream router and transit BFD from its heartbeats, the routing settings' BFD on the transit interface, the heartbeat paths and the pair link, the controller's fixed timers with why they are fixed, and the files HA owns. Needs ha.read.
+         */
+        get: operations["getHASettings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ha/settings/transit-bfd": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Turn OSPF BFD on the transit interface on or off for this node
+         * @description Writes transit_bfd in node.yaml and restarts the controller, which renders frr.conf again. BFD runs only when the routing settings' BFD is on as well. Set it on both nodes. Audited as ha.settings.transit_bfd. Needs ha.write.
+         */
+        put: operations["setHATransitBFD"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ha/settings/upstream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set this node's upstream router
+         * @description Runs easyopen5gs-agent ha set-upstream on this node: refuses a router the walk from this node's router-LSA does not reach, writes node.yaml and restarts the controller (it resumes its role). Both nodes must carry the same value. dry_run lists the steps only. Audited as ha.settings.upstream. Needs ha.write.
+         */
+        put: operations["setHAUpstream"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ha/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * This node's high-availability status, with its view of the peer
+         * @description Role, term and floating cost, data term, this node's OSPF reading (attached to the upstream router, DR, who holds the floating addresses, exclusive), eligibility, the action in progress, health and failing units, the watchdog, alerts, heartbeats per path, replication position, maintenance mode and the last transition with its reason. The standby serves the same answer read-only without a sign-in (it holds no secrets). Needs ha.read.
+         */
+        get: operations["getHAStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ha/switchover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Switch the pair over to the other node
+         * @description Asks the controller for a planned switchover: this active node releases (MME and AMF last) and the standby takes over once it is eligible and exclusive. Allowed in maintenance mode. Every UE re-attaches. Audited as ha.switchover. Needs ha.write (admin role only).
+         */
+        post: operations["switchoverHA"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/history/{kind}": {
         parameters: {
             query?: never;
@@ -2151,15 +3316,15 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * The EasyIMS link as the core's IMS card shows it
-         * @description State (pairing, linked, subscribers_only, out_of_step, unreachable, overridden, unlinked), the peer, scopes, policy, allowed sources, the stored intent, the core's status and checks, EasyIMS's last heartbeat and the newest changes.
+         * A link as the core's IMS & voice page shows it
+         * @description The link of a peer kind (kind=easyims, the default, or easydns): state (pairing, linked, subscribers_only, out_of_step, unreachable, overridden, unlinked), the peer, scopes, policy, allowed sources, the stored intent, the core's status and checks, the peer's last heartbeat and the newest changes. pairing: a code of that kind is open.
          */
         get: operations["getLink"];
         put?: never;
         post?: never;
         /**
-         * Unlink EasyIMS from the core side
-         * @description detach (default): 200 {state:unlinked}; the link token is revoked at once and the IMS settings stay as ordinary settings. remove without acknowledge_impact: 200 with the removal plan; with acknowledge_impact=disruptive and the plan's expect: 202 with the change (the token is revoked when it finishes). 404 link.not_linked when not linked.
+         * Unlink EasyIMS or EasyDNS from the core side
+         * @description kind=easyims (the default): detach (default): 200 {state:unlinked}; the link token is revoked at once and the IMS settings stay as ordinary settings. remove without acknowledge_impact: 200 with the removal plan; with acknowledge_impact=disruptive and the plan's expect: 202 with the change (the token is revoked when it finishes). kind=easydns: 200 {state:unlinked}, the token is revoked at once. 404 link.not_linked when not linked.
          */
         delete: operations["deleteLink"];
         options?: never;
@@ -2176,7 +3341,7 @@ export interface paths {
         };
         /**
          * Link changes, newest first
-         * @description The link token or a session with config.read. Filter by intent_revision to find the change a lost apply reply started.
+         * @description The EasyIMS link token or a session with config.read (the EasyIMS link's changes). Filter by intent_revision to find the change a lost apply reply started.
          */
         get: operations["listLinkChanges"];
         put?: never;
@@ -2196,7 +3361,7 @@ export interface paths {
         };
         /**
          * One link change with its job
-         * @description status: pending_approval, running, succeeded, failed, rolled_back, partial, rejected or expired (a pending approval expires after 24 h). core_version_id is the core version the deployment recorded (History). draft_rebase says how the administrator's draft was brought in line (ok, not_needed, conflict).
+         * @description status: pending_approval, running, succeeded, failed, rolled_back, partial, rejected or expired (a pending approval expires after 24 h). core_version_id is the core version the deployment recorded (History). draft_rebase says how the administrator's draft was brought in line (ok, not_needed, conflict). The EasyIMS link token or a session with config.read.
          */
         get: operations["getLinkChange"];
         put?: never;
@@ -2258,9 +3423,29 @@ export interface paths {
         put?: never;
         /**
          * Run the core-side link checks now
-         * @description Same answer as GET /link/status, computed now. At most one run per 10 s (429 link.rate_limited with Retry-After).
+         * @description Same answer as GET /link/status, computed now. The EasyIMS link token, or a session with config.read for the link of kind (easyims by default). At most one run per 10 s (429 link.rate_limited with Retry-After).
          */
         post: operations["runLinkChecks"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/link/cluster-switchover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * A linked EasyIMS or EasyDNS passes on a cluster switchover
+         * @description Link token (EasyIMS or EasyDNS). The peer's user asked to make a node of a pair active on the peer's HA diagram and the peer checked their ha.write; the core runs it as POST /ha/cluster/switchover does and answers the same way. Each request is taken once: its nonce is kept 10 minutes and issued_at must be within 2 minutes of the core's clock. Audited as ha.cluster_switchover with the peer's user and host.
+         */
+        post: operations["postLinkClusterSwitchover"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2307,6 +3492,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/link/dns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The DNS manifest: every zone and record the core's BIND serves (EasyDNS)
+         * @description The EasyDNS link token (dns.read) or a session with config.read. From the plan in force (what BIND serves), never a draft: deployed=false and no zones before the first deployment. The zones in named.conf.local's order, each with its SOA and every record of its zone file (FQDNs absolute, the rule that made it, the plan field in reason, scope host-local for loopback addresses), BIND's listen addresses, recursion clients, UE DNS and IMS delegations, the plan facts (NFs, RAN bindings, DNNs, IMS, local records) and client_addresses (where the core asks from). revision (also the SOA serial) increases whenever the content changes. If-None-Match with the ETag answers 304. wait=N (0-60 s) long-polls: the answer comes as soon as the revision differs from If-None-Match's (or from the current one without it), else after N seconds (304 when If-None-Match still matches). The EasyIMS link's token gets 403 link.scope_missing.
+         */
+        get: operations["getLinkDNS"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/link/dns/lookup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask an EasyDNS name server of this core a question (for EasyIMS)
+         * @description The EasyIMS link token or a session with config.read. The active EasyDNS node runs the query (its lookup tool) at ns1, ns2, the floating authoritative or recursive address: what EasyIMS's handover checks before it hands over. No other address is asked. 404 easydns.not_adopted when the core owns no EasyDNS.
+         */
+        post: operations["linkDNSLookup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/link/ha": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The pair's HA diagram inputs, for EasyIMS's HA page
+         * @description The link token or a session with ha.read. This node's HA status, both nodes' identities, the EasyIMS view (GET /ha/ims) and the routing status: what this core's HA page draws its diagram from, so EasyIMS draws the same one. Read live; only the active node answers the link.
+         */
+        get: operations["getLinkHA"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/link/heartbeat": {
         parameters: {
             query?: never;
@@ -2317,8 +3562,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * EasyIMS's status exchange (every 60 s)
-         * @description Link token. Records EasyIMS's revision and status (shown on the core's IMS card; time.skew from sent_at) and answers with the core's status: when core_revision changed, GET /link/manifest.
+         * The peer's status exchange (every 60 s)
+         * @description Link token (EasyIMS or EasyDNS). Records the peer's revision and status (shown on the core's IMS & voice page; time.skew from sent_at) and answers with the core's status: when core_revision changed, GET /link/manifest; for EasyDNS, when dns_revision changed, GET /link/dns.
          */
         post: operations["linkHeartbeat"];
         delete?: never;
@@ -2335,8 +3580,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Greet EasyIMS before pairing (public)
-         * @description Public. Product, instance ID, supported link API versions and the appliance CA (PEM) with its pin, so EasyIMS can verify the pairing link's pin before it sends the code. No version string (no unauthenticated fingerprinting).
+         * Greet EasyIMS or EasyDNS before pairing (public)
+         * @description Public. Product, instance ID, supported link API versions, the peer kinds linked, and the appliance CA (PEM) with its pin, so the peer can verify the pairing link's pin before it sends the code. No version string (no unauthenticated fingerprinting).
          */
         get: operations["linkHello"];
         put?: never;
@@ -2356,7 +3601,7 @@ export interface paths {
         };
         /**
          * The stored IMS manifest (intent) with its current plan
-         * @description The link token or a session with config.read. plan is null when the core already matches (in_sync) or no intent is stored.
+         * @description The EasyIMS link token or a session with config.read. plan is null when the core already matches (in_sync) or no intent is stored.
          */
         get: operations["getLinkIMS"];
         /**
@@ -2385,6 +3630,30 @@ export interface paths {
          * @description Link token. expect must equal the plan's expect (409 link.stale_plan otherwise). The plan's impact must be within the policy's auto_apply, or acknowledged (acknowledge_impact); disruptive always needs acknowledge_impact=disruptive (409 link.impact_not_acknowledged). Network risks or require_core_approval: 202 status pending_approval (job_id null) until the core's administrator approves. Otherwise 202 running with the job: the normal core deployment (render, merge hand edits, network transaction, version history, rollback); the administrator's draft is kept and rebased. Errors: 409 link.plan_has_errors, link.busy (Retry-After), link.no_intent, link.overridden.
          */
         post: operations["applyLinkIMS"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/link/ims/dns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The IMS zone records EasyIMS published last
+         * @description The EasyIMS link token or a session with config.read. stored=false before the first publication; published: EasyDNS serves them now.
+         */
+        get: operations["getLinkIMSDNS"];
+        /**
+         * Publish EasyIMS's IMS zone records to the core (served by the EasyDNS it owns)
+         * @description The EasyIMS link token. schema easyims.dns/v1: EasyIMS's DNS mode (local or easydns) and the records of every IMS zone it serves (names absolute; A, AAAA, CNAME, SRV, NAPTR, TXT, MX, PTR; the SOA and NS are EasyDNS's). Only the IMS domain and the ims subdomains of the PLMN zones (and zones under them) are taken: 422 link.dns_zone_foreign for any other (the core's own zones above all). Stored content-idempotently (etag); while the core owns EasyDNS the zones go into the DNS manifest (GET /link/dns, purpose ims, rule ims.zone) and the PLMN zones stop delegating ims to EasyIMS's DNS. published says whether they are served now. 409 link.core_not_deployed before the first deployment; 422 link.invalid with errors[]; 422 link.schema_unsupported.
+         */
+        put: operations["putLinkIMSDNS"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2420,7 +3689,7 @@ export interface paths {
         };
         /**
          * The core manifest (what EasyIMS derives its half from)
-         * @description The link token or a session with config.read. Domains, DNS zones and delegations, Rx (PCRF), N5 (SCP/PCF), HSS, DNNs with pools and NAT exemption, BGP, egress sources, capabilities, metrics URLs, core_build and pending restarts. revision increases whenever the content changes. If-None-Match with the ETag answers 304.
+         * @description A link token (EasyIMS or EasyDNS) or a session with config.read. Domains, DNS zones and delegations, Rx (PCRF), N5 (SCP/PCF), HSS, DNNs with pools and NAT exemption, BGP, egress sources, capabilities, metrics URLs, core_build and pending restarts. revision increases whenever the content changes. If-None-Match with the ETag answers 304.
          */
         get: operations["getLinkManifest"];
         put?: never;
@@ -2442,9 +3711,29 @@ export interface paths {
         put?: never;
         /**
          * Exchange a pairing code for the link token (public)
-         * @description Public; the one-time code is the credential. Answers 201 with the link token (bound to the request's source address, scoped to /link/*), the core manifest, and, when ims_manifest is sent, the stored intent and its plan. A retry by the same EasyIMS instance within 10 minutes returns the same answer. Errors: 401 link.code_invalid (wrong, expired, used or burnt: one uniform answer), 404 link.pairing_closed, 409 link.already_linked, 422 link.invalid or link.schema_unsupported, 429 link.rate_limited (10 per minute per address; Retry-After). Five wrong codes burn every open code.
+         * @description Public; the one-time code is the credential. Answers 201 with the link token (bound to the request's source address, scoped to /link/*), the core manifest, and, when ims_manifest is sent, the stored intent and its plan. A retry by the same EasyIMS instance within 10 minutes returns the same answer. Errors: 401 link.code_invalid (wrong, expired, used, burnt or minted for another peer kind: one uniform answer), 404 link.pairing_closed, 409 link.already_linked (one link per peer kind: an EasyIMS and an EasyDNS link coexist), 422 link.invalid or link.schema_unsupported, 429 link.rate_limited (10 per minute per address; Retry-After). Five wrong codes burn every open code. peer.kind must equal the code's peer_kind.
          */
         post: operations["linkPair"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/link/pair-state": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * EasyIMS's pair state, between heartbeats (every few seconds)
+         * @description Link token. The active EasyIMS node's HA pair as the heartbeat's status.pair carries it, posted every few seconds so the HA page draws the EasyIMS pair's links live. Kept in memory only (30 s), shown as GET /ha/ims link.pair when newer than the heartbeat's. A node that sends X-EasyCore-Features: switchover gets the switchover of its pair the core holds for it, once (POST /ha/cluster/switchover with pair ims, from any product's HA diagram): it runs it with the same checks as its own and posts the result to POST /link/switchover-result as soon as its HA controller has accepted it (the release has started).
+         */
+        post: operations["postLinkPairState"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2461,13 +3750,13 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Make a pairing link for EasyIMS
-         * @description The core's administrator mints a one-time pairing link (eo5glink://host?v=1&code=…&pin=sha256:…&exp=…) to paste on EasyIMS. It carries the scopes the link token gets (link.peer plus the ones listed) and the policy (what EasyIMS may apply without a person). The code is shown once and stored as a hash; it expires after ttl_minutes (default 15). Errors: 409 link.no_appliance_ca, 422 link.invalid.
+         * Make a pairing link for EasyIMS or EasyDNS
+         * @description The core's administrator mints a one-time pairing link (eo5glink://host?v=1&code=…&pin=sha256:…&exp=…, EasyDNS: …&kind=easydns) to paste on the peer. peer_kind (easyims, the default, or easydns) is the only kind it pairs. It carries the scopes the link token gets (link.peer plus the ones listed; EasyDNS: dns.read, always) and, for EasyIMS, the policy (what it may apply without a person). The code is shown once and stored as a hash; it expires after ttl_minutes (default 15). Errors: 409 link.no_appliance_ca, 422 link.invalid.
          */
         post: operations["linkMintPairingCode"];
         /**
          * Revoke the open pairing links
-         * @description Every unused, unexpired pairing code stops working at once (EasyIMS then gets 401 link.code_invalid). A link already made with a code is not affected: unlink it with DELETE /link. 200 with the number revoked (0 when none was open).
+         * @description Every unused, unexpired pairing code of the kind given (without kind: of every peer kind) stops working at once (the peer then gets 401 link.code_invalid). A link already made with a code is not affected: unlink it with DELETE /link. 200 with the number revoked (0 when none was open).
          */
         delete: operations["linkRevokePairingCodes"];
         options?: never;
@@ -2485,7 +3774,7 @@ export interface paths {
         get?: never;
         /**
          * Change the link's policy, allowed sources or ownership
-         * @description policy: what EasyIMS may apply on its own. allowed_sources: where the link token works from. override=true: the core's administrator takes the IMS settings over (the IMS form unlocks; link writes get 409 link.overridden); override=false gives them back (EasyIMS's next sync plans its intent again). 404 link.not_linked without a link.
+         * @description policy: what EasyIMS may apply on its own. allowed_sources: where the link token works from. override=true: the core's administrator takes the IMS settings over (the IMS form unlocks; link writes get 409 link.overridden); override=false gives them back (EasyIMS's next sync plans its intent again). kind=easydns: allowed_sources only (422 link.invalid for policy or override). 404 link.not_linked without a link of that kind.
          */
         put: operations["putLinkSettings"];
         post?: never;
@@ -2504,7 +3793,7 @@ export interface paths {
         };
         /**
          * The core's link status and checks
-         * @description The heartbeat's answer without sending one: link_state, core revision and ETag, applied intent revision, pending changes, core status, the core-side checks (§7.2), drift, pending restart and core_build.
+         * @description The heartbeat's answer without sending one: link_state, core revision and ETag, applied intent revision, pending changes, core status, the core-side checks (§7.2), drift, pending restart and core_build. A link token gets its own link's (EasyDNS: with dns_revision and dns_etag); a session with config.read the link of kind (easyims by default).
          */
         get: operations["getLinkStatus"];
         put?: never;
@@ -2575,6 +3864,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/link/switchover-result": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * EasyIMS's answer to a switchover the core handed it
+         * @description EasyIMS link token. The active EasyIMS node ran the switchover it took from the answer to its POST /link/pair-state (or refused it) and posts the result with the command's ID as soon as the switchover is accepted (the release has started), not when the peer has promoted; the core then answers the user. 404 for an unknown or finished command (a result posted twice is answered 404 the second time).
+         */
+        post: operations["postLinkSwitchoverResult"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/link/token/rotate": {
         parameters: {
             query?: never;
@@ -2586,7 +3895,7 @@ export interface paths {
         put?: never;
         /**
          * Rotate the link token
-         * @description Link token. A new token with the same scopes and sources; the old one keeps working for 10 minutes.
+         * @description Link token (EasyIMS or EasyDNS). A new token with the same scopes and sources; the old one keeps working for 10 minutes.
          */
         post: operations["rotateLinkToken"];
         delete?: never;
@@ -2625,8 +3934,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Unlink from the EasyIMS side
-         * @description Link token. detach: 200 {state:unlinked}, the token is revoked at once (the next call gets 401 link.token_revoked with link_state=unlinked). remove: without acknowledge_impact 200 with the removal plan; with acknowledge_impact=disruptive and its expect 202 with the change; the token is revoked when it finishes.
+         * Unlink from the peer's side (EasyIMS or EasyDNS)
+         * @description Link token. detach: 200 {state:unlinked}, the token is revoked at once (the next call gets 401 link.token_revoked with link_state=unlinked). remove (EasyIMS): without acknowledge_impact 200 with the removal plan; with acknowledge_impact=disruptive and its expect 202 with the change; the token is revoked when it finishes. EasyDNS: every mode unlinks at once.
          */
         post: operations["linkUnpair"];
         delete?: never;
@@ -2817,6 +4126,26 @@ export interface paths {
         };
         /** Network model and live state */
         get: operations["getNetwork"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/network/addresses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every IP address in use in the cluster and every routing link between its hosts
+         * @description The IP Information tab: the addresses by host (management, transit, BGP loopback, pair link, NF metrics), the floating service addresses by function with the UE pools, and the linked EasyIMS, each with what it is for; then the OSPF adjacencies, BGP sessions, the pair link and the management heartbeat. Both nodes are read live (the other node through its signed node report); only when it cannot be reached are its addresses shown from the pair's identity. Needs network.read.
+         */
+        get: operations["getNetworkAddresses"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4243,6 +5572,27 @@ export interface components {
             /** @description The IDs of the plan's network risks the core's administrator accepts (every one is required) */
             acknowledge_risks?: string[];
         };
+        Arg: {
+            dir?: boolean;
+            glob?: boolean;
+            literal?: string;
+            /** Format: double */
+            max?: number;
+            /** Format: double */
+            min?: number;
+            name: string;
+            note?: string;
+            optional?: boolean;
+            paths?: string[];
+            placeholder?: string;
+            repeat?: boolean;
+            type: string;
+            unit?: string;
+            value_labels?: {
+                [key: string]: string;
+            };
+            values?: string[];
+        };
         BackupChanges: {
             /** @description The core build installed where the backup was made */
             backup_build: string;
@@ -4661,6 +6011,36 @@ export interface components {
             /** @description The subscribers' IMSIs */
             imsis: string[];
         };
+        BundleMsg: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/BundleMsg.json
+             */
+            readonly $schema?: string;
+            nonce: string;
+            product: string;
+            sealed: string;
+            server_nonce: string;
+            /** Format: date-time */
+            time: string;
+            /** Format: int64 */
+            v: number;
+        };
+        BundleReply: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/BundleReply.json
+             */
+            readonly $schema?: string;
+            accepted: boolean;
+            detail?: string;
+            mac?: string;
+            nonce: string;
+            /** Format: int64 */
+            v: number;
+        };
         CPU: {
             /**
              * Format: int64
@@ -4755,6 +6135,16 @@ export interface components {
             source: "internal-ca" | "self-signed" | "uploaded";
             subject: string;
         };
+        CertSummary: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/CertSummary.json
+             */
+            readonly $schema?: string;
+            fingerprint: string;
+            subject: string;
+        };
         Change: {
             create?: boolean;
             enabled: boolean;
@@ -4845,6 +6235,407 @@ export interface components {
             /** Format: date-time */
             ts: string;
         };
+        ChronyChangesRequest: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/ChronyChangesRequest.json
+             */
+            readonly $schema?: string;
+            changes: components["schemas"]["LineChange"][];
+        };
+        ChronyClient: {
+            address: string;
+            /**
+             * Format: int64
+             * @description Command packets received
+             */
+            cmd: number;
+            /**
+             * Format: int64
+             * @description NTP requests dropped by the rate limit
+             */
+            dropped: number;
+            /** Format: int64 */
+            interval?: number;
+            /** Format: int64 */
+            last_ntp?: number;
+            /**
+             * Format: int64
+             * @description NTP requests received
+             */
+            ntp: number;
+            /**
+             * Format: int64
+             * @description NTS-KE connections accepted
+             */
+            nts_ke: number;
+        };
+        ChronyConfigView: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/ChronyConfigView.json
+             */
+            readonly $schema?: string;
+            draft: string[];
+            entries: components["schemas"]["ConfEntry"][];
+            external?: string[];
+            files: components["schemas"]["ConfFile"][];
+            ntp: components["schemas"]["ChronyNTP"];
+            /** @description Draft files whose live file changed (a hand edit) on a line the draft also changes: shown as the draft has them, without that edit; Review & apply asks per line (the live line is the default), or rebase or discard the draft */
+            stale: string[];
+        };
+        ChronyDirectiveDoc: {
+            alias?: string;
+            description: string;
+            docs: components["schemas"]["Option"][];
+            docs_from?: string;
+            drivers?: components["schemas"]["Driver"][];
+            forms: components["schemas"]["Arg"][][];
+            group: string;
+            intro: string;
+            name: string;
+            note?: string;
+            obsolete?: string;
+            options?: components["schemas"]["OptionSpec"][];
+            repeat: string;
+            sources?: boolean;
+            syntax?: string;
+            url?: string;
+        };
+        ChronyNTP: {
+            address: string;
+            draft: string;
+            file: string;
+            /** @description l2 or l3 */
+            mode: string;
+        };
+        ChronyServerStats: {
+            /** Format: int64 */
+            auth_ntp: number;
+            /** Format: int64 */
+            cmd_dropped: number;
+            /** Format: int64 */
+            cmd_received: number;
+            /** Format: int64 */
+            interleaved_ntp: number;
+            /** Format: int64 */
+            log_records_dropped: number;
+            /** Format: int64 */
+            ntp_dropped: number;
+            /** Format: int64 */
+            ntp_received: number;
+            /** Format: int64 */
+            nts_ke_accepted: number;
+            /** Format: int64 */
+            nts_ke_dropped: number;
+        };
+        ChronySourceStat: {
+            address: string;
+            /**
+             * Format: double
+             * @description ppm
+             */
+            freq_skew: number;
+            /**
+             * Format: double
+             * @description ppm
+             */
+            frequency: number;
+            /**
+             * Format: double
+             * @description Seconds
+             */
+            offset: number;
+            /**
+             * Format: int64
+             * @description NR: runs of residuals with the same sign
+             */
+            runs: number;
+            /**
+             * Format: int64
+             * @description NP: sample points kept
+             */
+            samples: number;
+            /**
+             * Format: double
+             * @description Seconds between the oldest and newest sample
+             */
+            span: number;
+            /**
+             * Format: double
+             * @description Seconds
+             */
+            std_dev: number;
+        };
+        ChronySpec: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/ChronySpec.json
+             */
+            readonly $schema?: string;
+            directives: components["schemas"]["ChronyDirectiveDoc"][];
+            groups: string[];
+            ntp_role_file: string;
+            nts_dir: string;
+            own_conf: string;
+            own_sources: string;
+            /** @description The chrony release whose manual the catalog holds */
+            version: string;
+        };
+        ChronyStatus: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/ChronyStatus.json
+             */
+            readonly $schema?: string;
+            active: boolean;
+            clients: components["schemas"]["ChronyClient"][];
+            /** Format: date-time */
+            now: string;
+            serverstats?: components["schemas"]["ChronyServerStats"];
+            sources: components["schemas"]["TimeSource"][];
+            sourcestats: components["schemas"]["ChronySourceStat"][];
+            tracking?: components["schemas"]["TimeTracking"];
+        };
+        ClusterAddress: {
+            /** @example 192.0.2.30 */
+            address: string;
+            /**
+             * @description The node that holds it now; empty when unknown
+             * @enum {string}
+             */
+            holder?: "" | "a" | "b";
+            /**
+             * @description What it serves: core-nf (a service /32 of the core), ims (EasyIMS's), epdg (the ePDG's SWu address), aaa (its AAA address), epdg-service (another ePDG floating address), dns-auth, dns-recursive
+             * @example dns-auth
+             */
+            purpose: string;
+        };
+        ClusterBGPEnd: {
+            /**
+             * @description The pair's node
+             * @enum {string}
+             */
+            node: "a" | "b";
+            /**
+             * @description The pair's kind
+             * @enum {string}
+             */
+            pair: "core" | "ims" | "epdg" | "dns";
+        };
+        ClusterBGPSession: {
+            /** @description The neighbor address the core node peers with (the other node's loopback) */
+            address?: string;
+            /** @description The core node */
+            from: components["schemas"]["ClusterBGPEnd"];
+            /**
+             * Format: int64
+             * @description Prefixes the other node announces to the core node
+             */
+            prefixes_received?: number;
+            /**
+             * Format: int64
+             * @description Prefixes the core node announces (the UE pools on the active core node)
+             */
+            prefixes_sent?: number;
+            /** @description FRR's state: Established, Active, Connect, OpenSent, OpenConfirm or Idle */
+            state: string;
+            /** @description The other pair's node */
+            to: components["schemas"]["ClusterBGPEnd"];
+            /**
+             * Format: date-time
+             * @description When the session came up; absent when it is not Established
+             */
+            up_since?: string;
+        };
+        ClusterEPDGSettings: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/ClusterEPDGSettings.json
+             */
+            readonly $schema?: string;
+            /**
+             * @description The ePDG nodes' management addresses (address, or address:port when the role listens elsewhere than TCP 7846): the core reads each node's public role at http://<address>:7846/ha/role. Empty: the ePDG pair is not read (shown unknown when the core has an ePDG address, absent otherwise)
+             * @example [
+             *       "198.51.100.60",
+             *       "198.51.100.61"
+             *     ]
+             */
+            nodes: string[];
+        };
+        ClusterEPDGView: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/ClusterEPDGView.json
+             */
+            readonly $schema?: string;
+            /**
+             * @description The ePDG nodes' management addresses (address, or address:port when the role listens elsewhere than TCP 7846): the core reads each node's public role at http://<address>:7846/ha/role. Empty: the ePDG pair is not read (shown unknown when the core has an ePDG address, absent otherwise)
+             * @example [
+             *       "198.51.100.60",
+             *       "198.51.100.61"
+             *     ]
+             */
+            nodes: string[];
+            /** @description The ePDG switchover key (never the key itself) */
+            switchover_key: components["schemas"]["EPDGKeyInfo"];
+        };
+        ClusterHealth: {
+            /** @description The nodes hear each other */
+            heartbeat_up?: boolean;
+            /**
+             * Format: date-time
+             * @description When the active node last heard its peer's heartbeat
+             */
+            last_pulse?: string;
+            /** @description The pair link (WireGuard) is up */
+            link_up?: boolean;
+            /** Format: double */
+            replication_lag_seconds?: number;
+            /** @description The standby's data follows the active's */
+            replication_ok?: boolean;
+        };
+        ClusterModel: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/ClusterModel.json
+             */
+            readonly $schema?: string;
+            /**
+             * Format: date-time
+             * @description When the reporting core node built the model
+             */
+            at: string;
+            /** @description Every BGP session of the core nodes with the other pairs' nodes (each core node with each node of a pair that takes the UE pools, loopback to loopback), as each core node's FRR reads it; empty when there are none (an older core leaves it out) */
+            bgp?: components["schemas"]["ClusterBGPSession"][];
+            /** @description Every pair of the stack, always in this order: core, ims, epdg, dns (one entry per kind, also when it is not set up) */
+            pairs: components["schemas"]["ClusterPair"][];
+            /**
+             * @description The core node that built the model: a or b; empty on a single core
+             * @example a
+             */
+            reporter: string;
+            /**
+             * @description The model's version
+             * @example easycore.cluster/v1
+             */
+            schema: string;
+        };
+        ClusterNode: {
+            /** @description The node answered the last read; absent when it was not asked */
+            answering?: boolean;
+            /** @description Why the node is not answering or its role is unknown */
+            detail?: string;
+            hostname?: string;
+            /**
+             * @description The node: a or b (a single node is a, with role single)
+             * @enum {string}
+             */
+            id: "a" | "b";
+            /**
+             * Format: date-time
+             * @description When the pair last heard this node (its peer's heartbeat), or the core last reached it
+             */
+            last_heard?: string;
+            /** @description Its address inside the pair link (WireGuard ha0); never announced */
+            link?: string;
+            /** @description Its own loopback /32 (the core and EasyIMS: the BGP loopback; EasyDNS: its name server address) */
+            loopback?: string;
+            /** @description Its management address (web UI and API) */
+            management?: string;
+            /**
+             * @description EasyDNS only: the name server this node serves (ns1 on node a, ns2 on node b)
+             * @example ns1.dns.example.net.
+             */
+            ns_name?: string;
+            /** @description active, standby, promoting, demoting, fault, single (a node without a pair) or unknown */
+            role: string;
+            /** @description Its address on the OSPF transit network (its OSPF router ID) */
+            transit?: string;
+            version?: string;
+        };
+        ClusterPair: {
+            /**
+             * @description The node that serves now (holds the floating addresses); empty when none is known
+             * @enum {string}
+             */
+            active?: "" | "a" | "b";
+            /**
+             * Format: date-time
+             * @description When the entry's data was read
+             */
+            at?: string;
+            /** @description The pair reports itself degraded (the standby does not serve the version in force, a node is lost...) */
+            degraded: boolean;
+            /** @description The floating service addresses the active node announces */
+            floating: components["schemas"]["ClusterAddress"][];
+            /** @description The pair's own links as it reports them; absent when it does not */
+            health?: components["schemas"]["ClusterHealth"];
+            /**
+             * @description core: the packet core (EasyOpen5GS); ims: EasyIMS; epdg: the ePDG (EasyCore-ePDG); dns: EasyDNS
+             * @enum {string}
+             */
+            kind: "core" | "ims" | "epdg" | "dns";
+            /** @description The pair's name (its first node's host name); empty when unknown */
+            name?: string;
+            /** @description The nodes, a first */
+            nodes: components["schemas"]["ClusterNode"][];
+            /** @description Two nodes form a pair; false: a single node (nodes then lists one) */
+            paired: boolean;
+            /**
+             * @description The product's name
+             * @example EasyDNS
+             */
+            product: string;
+            /** @description Why the pair is degraded, down or unknown, in words */
+            reason?: string;
+            /**
+             * @description local: this core's own HA controller; link: the peer's link heartbeat; owner: the EasyDNS API (the core owns EasyDNS); poll: the nodes' public role endpoints; none: nothing to read
+             * @enum {string}
+             */
+            source: "local" | "link" | "owner" | "poll" | "none";
+            /**
+             * @description ok: every node answers and the pair is healthy; degraded: it serves but a node or the pair's health is not right; down: no node answers; unknown: the core could not read it; absent: not part of this stack (not linked, owned or configured)
+             * @enum {string}
+             */
+            state: "ok" | "degraded" | "down" | "unknown" | "absent";
+            /** @description Whether the host serving this model can switch the pair over now (POST /ha/cluster/switchover with this pair's kind); each product sets it for its own path */
+            switch: components["schemas"]["ClusterSwitch"];
+        };
+        ClusterSwitch: {
+            /** @description True when this host has a working path to switch the pair over; the pair's active node still checks the target (standby, heard, eligible, caught up) when asked */
+            available: boolean;
+            /**
+             * @description Why not, in Title Case words; empty when available
+             * @example Single Node: Nothing To Switch
+             */
+            reason: string;
+        };
+        ClusterSwitchoverInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/ClusterSwitchoverInputBody.json
+             */
+            readonly $schema?: string;
+            /**
+             * @description The node to make active: it must be the pair's standby, heard, eligible and caught up
+             * @enum {string}
+             */
+            node: "a" | "b";
+            /**
+             * @description The pair to switch over: core, ims (EasyIMS), epdg or dns (EasyDNS)
+             * @enum {string}
+             */
+            pair: "core" | "ims" | "epdg" | "dns";
+        };
         ComponentInfo: {
             /**
              * Format: uri
@@ -4885,6 +6676,26 @@ export interface components {
             /** @enum {string} */
             source: "gui" | "core_deploy" | "rollback" | "external" | "initial" | "upgrade";
         };
+        ConfEntry: {
+            effective: boolean;
+            enabled: boolean;
+            error?: string;
+            file: string;
+            /** Format: int64 */
+            line: number;
+            /** Format: int64 */
+            order?: number;
+            overridden_by?: components["schemas"]["Ref"];
+            parsed?: components["schemas"]["Line"];
+            read: boolean;
+            text: string;
+        };
+        ConfFile: {
+            path: string;
+            read: boolean;
+            sources?: boolean;
+            via?: components["schemas"]["Ref"];
+        };
         CoreAAAPeer: {
             /**
              * @description Its IPv4 address (freeDiameter ConnectTo)
@@ -4919,10 +6730,14 @@ export interface components {
              * @enum {string}
              */
             core_type: "4g" | "5g" | "both";
+            /** @description BIND's address the plan has: kept when it is a free host of the block */
+            dns_address?: string;
             /** @description NF -> IPv4 addresses to keep (user overrides) */
             keep?: {
                 [key: string]: string;
             };
+            /** @description The NTP service address the plan has: kept when it is a free host of the block */
+            ntp_address?: string;
             /**
              * @description L2 per-NF plan: allocate from this address of the block (the planner never assumes .1) and report BIND's address after the functions'. Empty: from the block's first host (L3)
              * @example 10.0.51.30
@@ -4948,6 +6763,8 @@ export interface components {
             };
             /** @description BIND's service address (/32), the first free address of the block after the NFs' (network.l3.dns_address gets it when empty); "" when the block has no room left */
             dns_address: string;
+            /** @description The NTP service address the planner proposes: the first free address of the block after the NFs' and BIND's; "" when the block has no room left */
+            ntp_address: string;
             problems: components["schemas"]["CoreProblem"][];
         };
         CoreBGP: {
@@ -5130,22 +6947,50 @@ export interface components {
             subnet: string;
         };
         CoreDNS: {
+            /** @description The EasyDNS nodes as BGP neighbors (their loopbacks, set by the EasyDNS adoption): the core announces them the UE pools (the announced ones and every pool whose phones get the core's or EasyDNS's DNS) and accepts nothing from them */
+            bgp?: components["schemas"]["CoreBGPNeighbor"][] | null;
             /** @description IPv4 networks (CIDR) or addresses that may ask BIND and have it resolve any name (Wi-Fi networks that hand out only the core's DNS, a management network). The UE pools of the DNNs that hand out the core's DNS address are added automatically */
             clients?: string[] | null;
+            /**
+             * @description Who answers the core's names: local (this core's BIND; also when empty) or easydns (the EasyDNS servers this core owns, after the DNS page's handover: they alone are authoritative, the UEs ask the servers below, and BIND is a forward-only cache of them for this host)
+             * @enum {string}
+             */
+            mode?: "local" | "easydns";
             /** @description Local DNS records: names BIND answers itself, outside or inside the core's zones (a carrier's Wi-Fi calling name, for example) */
             records?: components["schemas"]["CoreDNSRecord"][] | null;
+            /** @description In easydns mode, EasyDNS's floating recursive service address, set by the handover from the EasyDNS adoption. On an L2 core (no DNS /32 to move) it takes the place of the core's DNS address in every data network's DNS servers, so the phones use a floating address; on L3 it is not used, the phones keep the core's DNS /32 and EasyDNS takes it over */
+            recursive?: string;
+            /** @description In easydns mode, the EasyDNS name servers, ns1 then ns2 (their node loopbacks): BIND forwards to them, BIND forwards to them and the host resolver uses 127.0.0.1. The phones do not get them: they are per-node addresses */
+            servers?: string[] | null;
         };
         CoreDNSRecord: {
             /**
-             * @description IPv4 address the name resolves to
+             * @description Type A: the IPv4 address the name resolves to; AAAA: the IPv6 address; empty for the other types
              * @example 192.0.2.60
              */
-            address: string;
+            address?: string;
             /**
-             * @description Fully qualified name (lower case, no trailing dot)
+             * @description The other types' data in zone-file form: CNAME and PTR a name; MX preference and name; SRV priority, weight, port and target; NAPTR order, preference, "flags", "service", "regexp" and replacement; TXT the text. Target names are made absolute
+             * @example 0 0 5060 sip.example.net.
+             */
+            data?: string;
+            /**
+             * @description Fully qualified name (lower case, no trailing dot); SRV and NAPTR names may hold underscore labels (_sip._udp.example.net)
              * @example wo.example.net
              */
             name: string;
+            /** @description Type A only: the name is one of the core's own and this address replaces the one the plan gives it (the NF still listens on its own) */
+            override?: boolean;
+            /**
+             * Format: int64
+             * @description Seconds; 0: the zone's TTL
+             */
+            ttl?: number;
+            /**
+             * @description The record type; empty: A
+             * @enum {string}
+             */
+            type?: "" | "A" | "AAAA" | "CNAME" | "SRV" | "NAPTR" | "TXT" | "MX" | "PTR";
         };
         CoreDataPlaneIfs: {
             /** @description Where the gNodeBs' user plane (N3, to the UPF) arrives; empty without 5G */
@@ -5276,6 +7121,34 @@ export interface components {
             proto: string;
             /** @description The address is reachable from another host */
             reachable: boolean;
+        };
+        CoreExtraPLMN: {
+            /**
+             * @description The data networks (APNs) of this PLMN, by name: each one of the site's DNNs; the IMS and XCAP ones only with ims on (the IMS one is then required). The subscriber's own profile still decides which of them a SIM may use
+             * @example [
+             *       "internet"
+             *     ]
+             */
+            dnns: string[] | null;
+            /** @description IMS (VoLTE, VoNR, VoWiFi, SMS over IMS) on this PLMN, next to EasyIMS: needs the EasyIMS settings on and the IMS DNN (and xcap, when the EasyIMS settings add it) among dnns. EasyIMS serves the PLMN's IMS domain, ims.mnc<MNC>.mcc<MCC>.3gppnetwork.org, as one of its Additional Home Domains, and the core takes that domain's DNS zones from EasyIMS only while this is on. Off: no IMS for this PLMN's SIMs */
+            ims?: boolean;
+            /**
+             * @description Mobile Country Code, 3 digits
+             * @example 315
+             */
+            mcc: string;
+            /**
+             * @description Mobile Network Code, 2 or 3 digits (leading zeros count: 01 and 001 differ)
+             * @example 010
+             */
+            mnc: string;
+            /**
+             * @description Tracking area codes the base stations broadcast for this PLMN. Empty: the primary PLMN's
+             * @example [
+             *       1
+             *     ]
+             */
+            tacs?: number[] | null;
         };
         CoreFnCPUs: {
             cpu_affinity: number[];
@@ -5474,6 +7347,10 @@ export interface components {
             amf_region: number;
             /** Format: int64 */
             amf_set: number;
+            /** @description 4G: answer a phone's combined attach or tracking area update (EPS and CS together) as EPS only, with EMM cause #18 (CS domain not available): the core has no SGs link to an MSC/VLR, so circuit-switched calls and SMS (CS fallback) cannot work. The phone then stops asking for CS on this network until it is switched off and uses IMS for voice and SMS; a voice-centric phone without IMS voice instead turns LTE off to look for 2G or 3G, so turn this on only once phones get IMS voice (a warning says so while no IMS is set up). Off (default): the MME accepts the combined request as combined, as stock Open5GS does, and phones may still try CS fallback, which fails. Writes combined_attach_without_sgsap: eps_only into mme.yaml only when on */
+            eps_only_combined_attach?: boolean;
+            /** @description Additional PLMNs served next to the primary one (mcc/mnc), on the same network functions, user plane, UE pools and slices: the MME and AMF announce them to the base stations and accept their SIMs. One may carry IMS too (ims, next to EasyIMS, whose Additional Home Domains then serve its IMS domain). At most 31 with the 4G core only (the MME's one GUMMEI lists 32 PLMNs), 11 once 5G is on (the AMF's and NRF's 12 PLMNs). Empty: the primary PLMN only */
+            extra_plmns?: components["schemas"]["CoreExtraPLMN"][] | null;
             mcc: string;
             /** Format: int64 */
             mme_code: number;
@@ -5505,6 +7382,11 @@ export interface components {
                 [key: string]: string;
             };
             /**
+             * @description The NTP service address (no prefix) on the interface: chrony serves the time there to the RAN's base stations (BBUs), and the firewall opens UDP 123 on it. Empty: no NTP service address (the planner proposes the next free address after BIND's)
+             * @example 198.51.100.48
+             */
+            ntp_address?: string;
+            /**
              * @description The first address handed to a function (never assumed to be .1: the router and other hosts use that). Functions get consecutive free addresses from here, in the order of the table
              * @example 10.0.51.30
              */
@@ -5530,6 +7412,11 @@ export interface components {
             nf_addresses: {
                 [key: string]: string;
             };
+            /**
+             * @description The NTP service address (/32 on the dummy interface dummy-ntp, advertised into OSPF like the NF /32s): chrony serves the time there to the RAN's base stations (BBUs), and the firewall opens UDP 123 on it. On an HA pair it moves with the active node. Empty: no NTP service address (the planner proposes the first free address of the block after BIND's)
+             * @example 198.51.100.114
+             */
+            ntp_address?: string;
             /** Format: int64 */
             ospf_priority: number;
             /** @description NF whose /32 is the source of this host's traffic to OSPF-learned destinations (FRR set src); none: the transit address. Default scp */
@@ -5658,6 +7545,8 @@ export interface components {
             edits?: "kept" | "merged" | "conflict" | "overwrite";
             language: string;
             modified: string;
+            /** @description Information about how the merge treated edits that are only comments or blank lines */
+            notes?: string[];
             original: string;
             path: string;
             /** @enum {string} */
@@ -6135,7 +8024,7 @@ export interface components {
         };
         CoreUnitAction: {
             /** @enum {string} */
-            action: "start" | "restart" | "stop" | "none";
+            action: "start" | "restart" | "reload" | "stop" | "reapply" | "none";
             reason: string;
             unit: string;
         };
@@ -6379,6 +8268,975 @@ export interface components {
             /** @description The live file changed after the draft was started and the draft's edits were merged onto it */
             merged?: boolean;
         };
+        Driver: {
+            name: string;
+            options?: components["schemas"]["OptionSpec"][];
+            param: components["schemas"]["Arg"];
+        };
+        EPDGKeyInfo: {
+            /**
+             * @description The key's ID: the ePDG's GET /ha/role shows the same switchover.key_id when the key is the pair's
+             * @example 3f9a0c51d2e4b876
+             */
+            key_id?: string;
+            /** @description The core holds the ePDG pair's switchover key (it can switch the ePDG pair) */
+            set: boolean;
+        };
+        EPDGSwitchoverKeyInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/EPDGSwitchoverKeyInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description The ePDG pair's switchover key, 64 hex characters, as easycore-ha switchover-key prints it on an ePDG node (never the pair key) */
+            key: string;
+        };
+        EasyDNSAddresses: {
+            auth: string;
+            nodes: components["schemas"]["EasyDNSNodeAddress"][];
+            recursive: string;
+            upstream_rid: string;
+            zone: string;
+        };
+        EasyDNSBGPBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/EasyDNSBGPBody.json
+             */
+            readonly $schema?: string;
+            /** @description EasyDNS's active node: its sessions with the core and its routes back to the UE pools */
+            easydns: components["schemas"]["EasyDNSBGPView"];
+            /** @description Every core node's session with every EasyDNS node, from the core nodes' own FRR */
+            sessions: components["schemas"]["EasyDNSBGPSession"][];
+        };
+        EasyDNSBGPNeighbor: {
+            /**
+             * Format: int64
+             * @description Routes accepted
+             */
+            accepted: number;
+            address: string;
+            /** @description The BFD session's state; empty when BFD is off */
+            bfd?: string;
+            description: string;
+            /**
+             * Format: int64
+             * @description Routes received, before the import policy
+             */
+            received: number;
+            /** Format: int32 */
+            remote_as: number;
+            /** Format: int64 */
+            sent: number;
+            /** @description Established, Active, Connect, OpenSent, OpenConfirm or Idle */
+            state: string;
+            /**
+             * Format: int64
+             * @description How long the session has been up (ms)
+             */
+            up_ms: number;
+        };
+        EasyDNSBGPPeer: {
+            /** @description The EasyDNS node's loopback (its name server address) */
+            address: string;
+            /**
+             * Format: int32
+             * @description EasyDNS's AS
+             */
+            asn: number;
+            bfd: boolean;
+            /** Format: int64 */
+            multihop: number;
+            /** @enum {string} */
+            node: "a" | "b";
+            /** @description The core's BGP loopback (each core node uses its own) */
+            update_source: string;
+        };
+        EasyDNSBGPSession: {
+            /** @description The EasyDNS node's loopback (the neighbor) */
+            address: string;
+            /** @description The BFD session's state */
+            bfd?: string;
+            /** @description The core node: a or b (empty on a single core) */
+            core: string;
+            /**
+             * @description The EasyDNS node
+             * @enum {string}
+             */
+            easydns: "a" | "b";
+            /** @description Why the core node could not be read */
+            error?: string;
+            /**
+             * Format: int64
+             * @description Prefixes it receives (none: EasyDNS announces nothing over BGP)
+             */
+            received: number;
+            /**
+             * Format: int64
+             * @description Prefixes the core node announces on it (the UE pools)
+             */
+            sent: number;
+            /** @description Established, Active, Connect, OpenSent, OpenConfirm, Idle; Unknown when the core node could not be read */
+            state: string;
+            /**
+             * Format: int64
+             * @description How long the session has been up (ms)
+             */
+            up_ms: number;
+        };
+        EasyDNSBGPSpeaker: {
+            /** @description Its BGP loopback */
+            address: string;
+            /** @description The core node: a or b (empty on a single core) */
+            node: string;
+        };
+        EasyDNSBGPView: {
+            /**
+             * Format: int32
+             * @description EasyDNS's AS (0: it runs no BGP)
+             */
+            asn: number;
+            core: components["schemas"]["EasyDNSCoreBGP"];
+            /** @description Why EasyDNS could not be read */
+            error?: string;
+            /** @description The EasyDNS node read (the active one) */
+            node: string;
+            /** @description Its routes to the UE pools the core announces */
+            routes: components["schemas"]["EasyDNSPoolRoute"][];
+            /** @description Its sessions with the core nodes */
+            sessions: components["schemas"]["EasyDNSBGPNeighbor"][];
+        };
+        EasyDNSChange: {
+            after: string[];
+            now: string[];
+        };
+        EasyDNSCheck: {
+            detail?: string;
+            /** @description source, dns_status, pair, lookup <server> */
+            name: string;
+            ok: boolean;
+        };
+        EasyDNSCodeInfo: {
+            /** @description The EasyDNS node's management address */
+            address?: string;
+            /** @description Why the paste is not a code: paste all of it again */
+            error?: string;
+            /** @description SHA-256 of its HTTPS certificate: compare it with the EasyDNS page (System, Certificate) */
+            fingerprint?: string;
+            /** @description A code was pasted for this node */
+            given: boolean;
+            /** @enum {string} */
+            node: "a" | "b";
+            /**
+             * Format: int64
+             * @description Its web/API port
+             */
+            port?: number;
+            valid: boolean;
+        };
+        EasyDNSCodes: {
+            /** @description EasyDNS A's owner code (edns-owner1:...); white space is ignored */
+            a?: string;
+            /** @description EasyDNS B's owner code: on a core pair only */
+            b?: string;
+        };
+        EasyDNSCoreBGP: {
+            /**
+             * Format: int32
+             * @description The core's local AS
+             */
+            asn: number;
+            /** @description The EasyDNS nodes in the core plan in force (dns.bgp) */
+            peers: components["schemas"]["EasyDNSBGPPeer"][];
+            /** @description The UE pools announced to EasyDNS: the announced ones and every pool whose phones get the core's DNS or EasyDNS's */
+            pools: string[];
+            /** @description The core nodes' BGP loopbacks: each peers with every EasyDNS node from it */
+            speakers: components["schemas"]["EasyDNSBGPSpeaker"][];
+            /** @description Why the core cannot peer (no BGP loopback) */
+            why?: string;
+        };
+        EasyDNSDNSRec: {
+            changed?: boolean;
+            /** Format: int64 */
+            job_id?: number;
+            status?: string;
+        };
+        EasyDNSFloating: {
+            /** @description The authoritative floating /32 */
+            auth?: string;
+            /** @description The recursive floating /32 */
+            recursive?: string;
+        };
+        EasyDNSHACheck: {
+            detail?: string;
+            name: string;
+            ok: boolean;
+            warning?: boolean;
+        };
+        EasyDNSHASwitchoverResult: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/EasyDNSHASwitchoverResult.json
+             */
+            readonly $schema?: string;
+            accepted: boolean;
+            reason: string;
+        };
+        EasyDNSHandoverApplyInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/EasyDNSHandoverApplyInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description Must be true: the core's names move to EasyDNS and BIND on the core nodes only forwards to it */
+            confirm: boolean;
+        };
+        EasyDNSHandoverPreview: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/EasyDNSHandoverPreview.json
+             */
+            readonly $schema?: string;
+            /** @description EasyDNS takes over the core's DNS /32 (L3) as a floating address, so the phones keep their DNS address */
+            adopt: boolean;
+            /** @description What stops the handover now */
+            blockers: string[];
+            /** @description Take DNS Back can run (easydns mode, nothing running) */
+            can_back: boolean;
+            /** @description EasyDNS's checks and the lookups from the core nodes, now */
+            checks: components["schemas"]["EasyDNSCheck"][];
+            /**
+             * @description The core plan's DNS mode now
+             * @enum {string}
+             */
+            mode: "local" | "easydns";
+            /** @description The core nodes whose BIND becomes a forward-only cache of ns1/ns2 for its own host (127.0.0.1, no zones) */
+            named: string[];
+            /** @description What changes on the core */
+            plan: components["schemas"]["EasyDNSPlanDNS"];
+            /** @description Hand Over can run: nothing blocks and every check passes */
+            ready: boolean;
+            record: components["schemas"]["EasyDNSHandoverRec"];
+            /** @description The EasyDNS name servers the core moves to */
+            servers: components["schemas"]["EasyDNSNameServer"][];
+            /** @description The steps Hand Over runs, in order */
+            steps: string[];
+        };
+        EasyDNSHandoverRec: {
+            address?: string;
+            adopt_interface?: string;
+            adopted?: string;
+            by?: string;
+            checks?: components["schemas"]["EasyDNSCheck"][];
+            /** Format: int64 */
+            deploy_job?: number;
+            /** Format: date-time */
+            done_at?: string;
+            /** Format: int64 */
+            job_id?: number;
+            last_error?: components["schemas"]["EasyDNSStepError"];
+            /** Format: int64 */
+            plan_after?: number;
+            /** Format: int64 */
+            plan_before?: number;
+            recursive?: string;
+            rollback?: components["schemas"]["EasyDNSRollbackRec"];
+            servers?: string[];
+            /** Format: date-time */
+            started_at?: string;
+            state?: string;
+            steps?: components["schemas"]["EasyDNSStepRec"][];
+        };
+        EasyDNSHandoverView: {
+            /** @description The core's DNS /32 EasyDNS serves */
+            adopted?: string;
+            /** Format: int64 */
+            job_id?: number;
+            /**
+             * @description empty: never run; running; done: the EasyDNS servers answer the core's names; rolled_back: a step failed and the rollback worked; failed: the rollback failed too; reverting; reverted: taken back to BIND
+             * @enum {string}
+             */
+            state: "" | "running" | "done" | "rolled_back" | "failed" | "reverting" | "reverted";
+        };
+        EasyDNSInspectBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/EasyDNSInspectBody.json
+             */
+            readonly $schema?: string;
+            /** @description Node a, then node b: what each pasted code names (parsed here; nothing is contacted) */
+            codes: components["schemas"]["EasyDNSCodeInfo"][];
+            /** @description This core is an HA pair: it needs codes for EasyDNS A and B */
+            core_paired: boolean;
+            prefill: components["schemas"]["EasyDNSPrefill"];
+        };
+        EasyDNSInspectInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/EasyDNSInspectInputBody.json
+             */
+            readonly $schema?: string;
+            codes: components["schemas"]["EasyDNSCodes"];
+        };
+        EasyDNSLiveAddr: {
+            cidr: string;
+            /** Format: int64 */
+            family: number;
+            scope: string;
+        };
+        EasyDNSLiveLink: {
+            addresses: components["schemas"]["EasyDNSLiveAddr"][];
+            kind: string;
+            name: string;
+            oper_state?: string;
+            up?: boolean;
+        };
+        EasyDNSLookupRR: {
+            class?: string;
+            data: string;
+            name: string;
+            /** Format: int64 */
+            ttl: number;
+            type: string;
+        };
+        EasyDNSLookupRequest: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/EasyDNSLookupRequest.json
+             */
+            readonly $schema?: string;
+            /** @description The server's IP address, with server address */
+            address?: string;
+            /** @description Ask for DNSSEC records (the DO bit) */
+            dnssec?: boolean;
+            /**
+             * @description The name to look up
+             * @example amf.5gc.mnc001.mcc001.3gppnetwork.org
+             */
+            name: string;
+            /** @description Ask without recursion (what the server holds itself) */
+            norec?: boolean;
+            /**
+             * @description Where to ask: ns1 (node a's loopback), ns2 (node b's), auth (the floating authoritative address), recursive (the floating recursive address), dns (the core's DNS address EasyDNS took over), address (the address given); default ns1
+             * @enum {string}
+             */
+            server?: "" | "ns1" | "ns2" | "auth" | "recursive" | "dns" | "address";
+            /** @description Over TCP instead of UDP */
+            tcp?: boolean;
+            /**
+             * @description The record type (A, AAAA, NS, SOA, SRV, NAPTR, CNAME, TXT, PTR, ANY); default A
+             * @example A
+             */
+            type?: string;
+        };
+        EasyDNSLookupResponse: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/EasyDNSLookupResponse.json
+             */
+            readonly $schema?: string;
+            additional: components["schemas"]["EasyDNSLookupRR"][];
+            /** @description Its address */
+            address: string;
+            answer: components["schemas"]["EasyDNSLookupRR"][];
+            authority: components["schemas"]["EasyDNSLookupRR"][];
+            /** @description Why nothing answered (time-out, refused connection) */
+            error?: string;
+            /** @description The header flags: qr (a response), aa (authoritative), rd (recursion asked), ra (recursion available), ad (DNSSEC verified), tc (truncated) */
+            flags: string[];
+            /**
+             * @description The EasyDNS node that sent the query (the active node of a pair)
+             * @enum {string}
+             */
+            node: "a" | "b";
+            /**
+             * Format: int64
+             * @description Round-trip time in milliseconds
+             */
+            rtt_ms: number;
+            /** @description Which server was asked (ns1, ns2, auth, recursive, dns or address) */
+            server: string;
+            /** @description The DNS response code: NOERROR, NXDOMAIN, SERVFAIL, REFUSED...; empty when nothing answered */
+            status: string;
+        };
+        EasyDNSNameServer: {
+            /** @description The node's loopback */
+            address: string;
+            /** @description ns1 or ns2 (the name server of a standalone EasyDNS is ns1) */
+            name: string;
+            /** @enum {string} */
+            node: "a" | "b";
+        };
+        EasyDNSNetAdvert: {
+            description?: string;
+            interface?: string;
+            kind?: string;
+            prefix: string;
+            /** @description ospf, bgp or both */
+            via: string[];
+        };
+        EasyDNSNetChangeRec: {
+            /** Format: date-time */
+            at?: string;
+            by?: string;
+            error?: string;
+            /** Format: int64 */
+            job_id?: number;
+            /** @description The node that applied it (the active node) */
+            node?: string;
+            /**
+             * @description running; unchanged (nothing to apply); applied (confirmed and kept); failed (EasyDNS reverted it or refused it: error says why)
+             * @enum {string}
+             */
+            outcome?: "" | "running" | "unchanged" | "applied" | "failed";
+            /** @description On a pair: the standby's render after the change (done, or why not) */
+            standby?: string;
+            /** @description EasyDNS's network transaction */
+            tx_id?: string;
+        };
+        EasyDNSNetFile: {
+            after?: string;
+            before?: string;
+            path: string;
+            /** @description new, changed, deleted or unchanged */
+            status: string;
+        };
+        EasyDNSNetIface: {
+            /** @description Static addresses with their prefix length */
+            addresses: string[];
+            description?: string;
+            dhcp4: boolean;
+            enabled: boolean;
+            gateway4?: string;
+            /** @description ethernet, dummy, vlan, bond or bridge */
+            kind: string;
+            /** Format: int64 */
+            mtu?: number;
+            name: string;
+        };
+        EasyDNSNetNeighbor: {
+            address: string;
+            bfd: boolean;
+            description?: string;
+            /** Format: int64 */
+            remote_asn: number;
+            shutdown: boolean;
+            update_source?: string;
+        };
+        EasyDNSNetNode: {
+            /** @description Its public role endpoint answered just now */
+            answering: boolean;
+            /** @description Its pair-link (ha0) address; never announced */
+            link?: string;
+            /** @description Its node loopback /32: the name server it answers on */
+            loopback?: string;
+            /** @description Its management address (web UI and API) */
+            management: string;
+            /** @enum {string} */
+            node: "a" | "b";
+            /** @description The name server it serves (ns1 on node a, ns2 on node b) */
+            ns_name?: string;
+            /** @description active, standby, single, promoting, demoting, fault or unknown */
+            role: string;
+            /** @description Its transit address with the prefix length (its OSPF router ID) */
+            transit?: string;
+        };
+        EasyDNSNetPreview: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/EasyDNSNetPreview.json
+             */
+            readonly $schema?: string;
+            /** @description The model differs from what the node runs: an apply changes something */
+            changed: boolean;
+            /** @description The files the change rewrites on the node */
+            files: components["schemas"]["EasyDNSNetFile"][];
+            /**
+             * @description The node that previewed it (the active node of a pair)
+             * @enum {string}
+             */
+            node: "a" | "b";
+            /** @description What EasyDNS refuses (and what the core refuses: a model that moves the address the core reaches the node at) */
+            problems: string[];
+            /** @description EasyDNS takes over files it did not write before (netplan) */
+            takeover: boolean;
+            /** @description What EasyDNS warns about; the apply acknowledges them */
+            warnings: string[];
+        };
+        EasyDNSNetRec: {
+            auth_interface?: string;
+            outcome?: string;
+            recursive_interface?: string;
+            tx_id?: string;
+        };
+        EasyDNSNetRoute: {
+            description?: string;
+            destination: string;
+            gateway?: string;
+            interface?: string;
+            /** Format: int64 */
+            metric?: number;
+        };
+        EasyDNSNetSummary: {
+            advertise: components["schemas"]["EasyDNSNetAdvert"][];
+            /**
+             * Format: int64
+             * @description The BGP AS number; 0: no BGP
+             */
+            asn?: number;
+            /** @description The routes accepted from the network: all, default-only or none (and the accept/reject lists) */
+            import?: string;
+            interfaces: components["schemas"]["EasyDNSNetIface"][];
+            neighbors: components["schemas"]["EasyDNSNetNeighbor"][];
+            /** @description The OSPF/BGP router ID; on a pair each node uses its own transit address */
+            router_id?: string;
+            routes: components["schemas"]["EasyDNSNetRoute"][];
+            transits: components["schemas"]["EasyDNSNetTransit"][];
+        };
+        EasyDNSNetTransit: {
+            area?: string;
+            /** @description none, md5 or hmac-sha256 */
+            auth?: string;
+            bfd: boolean;
+            /**
+             * Format: int64
+             * @description 0: FRR's default
+             */
+            cost: number;
+            /**
+             * Format: int64
+             * @description Seconds; 0: the default
+             */
+            dead: number;
+            /**
+             * Format: int64
+             * @description Seconds; 0: the default
+             */
+            hello: number;
+            interface: string;
+            mtu_ignore: boolean;
+            /** @description broadcast or point-to-point */
+            network?: string;
+            /** @description OSPF runs on the link */
+            ospf: boolean;
+            /**
+             * Format: int64
+             * @description The DR election priority (0: never DR, as a pair needs)
+             */
+            priority: number;
+        };
+        EasyDNSNetworkInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/EasyDNSNetworkInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description The whole network model as GET /easydns/network gives it (every field: what is left out is removed on EasyDNS) */
+            model: {
+                [key: string]: unknown;
+            };
+        };
+        EasyDNSNetworkTx: {
+            deadline: string;
+            errors?: string[];
+            id: string;
+            reason?: string;
+            status: string;
+        };
+        EasyDNSNetworkView: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/EasyDNSNetworkView.json
+             */
+            readonly $schema?: string;
+            /** @description This core owns EasyDNS servers */
+            adopted: boolean;
+            /** @description Why the model could not be read */
+            error?: string;
+            /**
+             * @description The node that answered (the active node of a pair)
+             * @enum {string}
+             */
+            from?: "" | "a" | "b";
+            /** @description The last network change the core made */
+            last?: components["schemas"]["EasyDNSNetChangeRec"];
+            /** @description The answering node's interfaces as they are now */
+            live: components["schemas"]["EasyDNSLiveLink"][];
+            /** @description The network model exactly as EasyDNS keeps it (every field; POST /easydns/network/preview and /apply take it back) */
+            model?: {
+                [key: string]: unknown;
+            };
+            /** @description Each node's identity: role, management, transit, loopback (its name server) and pair link */
+            nodes: components["schemas"]["EasyDNSNetNode"][];
+            /** @description The EasyDNS servers are a formed pair: one network model, kept on the active node and rendered by each node with its own identity */
+            pair: boolean;
+            /** @description A change on EasyDNS waiting for its confirmation */
+            pending?: components["schemas"]["EasyDNSNetworkTx"];
+            summary: components["schemas"]["EasyDNSNetSummary"];
+            /** @description EasyDNS's own warnings about its network */
+            warnings: string[];
+        };
+        EasyDNSNodeAddress: {
+            link: string;
+            loopback: string;
+            management: string;
+            node: string;
+            transit: string;
+            transit_interface: string;
+        };
+        EasyDNSNodeStatus: {
+            /** @description It answered the last live read */
+            answering?: boolean;
+            claimed: boolean;
+            /** Format: date-time */
+            claimed_at?: string;
+            detail?: string;
+            /** @description The pinned certificate fingerprint */
+            fingerprint: string;
+            hostname?: string;
+            /** @description The node's interface names (its network model) */
+            interfaces: string[];
+            /**
+             * Format: date-time
+             * @description When the active node last heard this one (the standby)
+             */
+            last_heard?: string;
+            /** @description Its ha0 pair-link address */
+            link?: string;
+            /** @description Its node loopback (the name server address) */
+            loopback?: string;
+            /** @description The management address (from its owner code) */
+            management: string;
+            /** @description Node b after the join: its own token is gone, the pair works with node a's */
+            merged: boolean;
+            /** @enum {string} */
+            node: "a" | "b";
+            /** @description The name server it serves (ns1 on node a, ns2 on node b; pair only) */
+            ns_name?: string;
+            /** Format: int64 */
+            port: number;
+            /** @description active, standby, single (no pair), promoting, demoting, fault or unknown */
+            role: string;
+            /** @description The owner token's prefix (the token itself is never shown) */
+            token_prefix?: string;
+            transit?: string;
+            version?: string;
+        };
+        EasyDNSPairStatus: {
+            /** @enum {string} */
+            active?: "" | "a" | "b";
+            /** @description The session's checks */
+            checks: components["schemas"]["EasyDNSHACheck"][];
+            /** @description The standby does not serve the version in force */
+            degraded: boolean;
+            error?: string;
+            formed: boolean;
+            /**
+             * Format: date-time
+             * @description When the active node last heard the standby's heartbeat
+             */
+            last_pulse?: string;
+            /** @description Node a's pairing steps */
+            local: components["schemas"]["EasyDNSProgressStep"][];
+            /** @description The pairing session's phase on node a: checked, running, failed, done, cancelled */
+            phase?: string;
+            reason?: string;
+            /** @description Node b's join steps */
+            remote: components["schemas"]["EasyDNSProgressStep"][];
+            /** Format: int64 */
+            retries: number;
+            /** @description adopt, bundle, send, join */
+            stage?: string;
+            /**
+             * Format: int64
+             * @description The DNS version deployed on the active node
+             */
+            version?: number;
+        };
+        EasyDNSPlanDNS: {
+            /** @description The core's DNS /32 (network.l3.dns_address) that EasyDNS takes over; empty in L2 (BIND answers on an interface address that stays) */
+            address: string;
+            /** @description Where the core's BIND answers phones and EasyIMS now */
+            bind: string;
+            /** @description Why the core cannot deploy now: a deployment runs, or a network change waits */
+            busy?: string;
+            /** @description The core plan has been deployed */
+            deployed: boolean;
+            /**
+             * @description The plan in force's DNS mode
+             * @enum {string}
+             */
+            mode: "local" | "easydns";
+            /** @description On an L2 core (no DNS /32 to move): EasyDNS's floating recursive address, which takes the place of the core's DNS address in the data networks' DNS servers, so the phones use a floating address; empty on L3 (the phones keep the core's DNS /32) and in local mode before the handover */
+            recursive: string;
+            /** @description The core resolver's DNS servers for the core's zones (the drop-in) */
+            resolver: components["schemas"]["EasyDNSChange"];
+            /** @description The EasyDNS servers of the plan in force (easydns mode) */
+            servers: string[];
+            /** @description The SMF's one DNS list (all data networks combined): it hands UEs the first two IPv4 servers */
+            smf: components["schemas"]["EasyDNSSMFChange"];
+            /** @description Each data network's DNS servers, now and after */
+            ue: components["schemas"]["EasyDNSUEDNS"][];
+            /** @description The UE pools whose phones will ask ns1 and ns2, each with its gateway address (the UE-source check sends from it) */
+            ue_sources: components["schemas"]["EasyDNSUESource"][];
+            /**
+             * Format: int64
+             * @description The core plan version in force
+             */
+            version?: number;
+        };
+        EasyDNSPoolRoute: {
+            /** @description Where the route goes (the core nodes' loopbacks, through the router) */
+            next_hops: string[];
+            /** @description A BGP route to the pool is installed on EasyDNS's active node */
+            ok: boolean;
+            pool: string;
+        };
+        EasyDNSPrefill: {
+            /** @description This core is an HA pair: paste codes for EasyDNS A and B (the core forms the EasyDNS pair) */
+            core_paired: boolean;
+            /** @description The upstream OSPF router the core uses (its pair's upstream router, or the DR it is adjacent to) */
+            upstream_rid: string;
+            /** @description The zone proposed for the pair's name servers (the core's first zone) */
+            zone: string;
+            /** @description The core's zones */
+            zones: string[];
+        };
+        EasyDNSProgressStep: {
+            name: string;
+            state: string;
+        };
+        EasyDNSReleaseRequest: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/EasyDNSReleaseRequest.json
+             */
+            readonly $schema?: string;
+            /** @description Keep this core as an EasyDNS source (EasyDNS keeps serving the core's names, unowned); default: unpair it first */
+            keep_source?: boolean;
+        };
+        EasyDNSRetryRequest: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/EasyDNSRetryRequest.json
+             */
+            readonly $schema?: string;
+            /** @description The confirmed addresses (all of them): needed while the run waits for them */
+            addresses?: components["schemas"]["EasyDNSAddresses"];
+            /** @description New owner codes, for a node that must be claimed again (code_needed) */
+            codes?: components["schemas"]["EasyDNSCodes"];
+        };
+        EasyDNSRollbackRec: {
+            /** Format: date-time */
+            at?: string;
+            ok: boolean;
+            reason: string;
+            steps: components["schemas"]["EasyDNSStepRec"][];
+        };
+        EasyDNSSMFChange: {
+            after: string[];
+            /** @description IPv4 servers past the SMF's two slots after the handover: Open5GS ignores them */
+            dropped: string[];
+            now: string[];
+        };
+        EasyDNSSourceNode: {
+            answering: boolean;
+            last_error?: string;
+            node: string;
+            pin_state: string;
+            role: string;
+            url: string;
+        };
+        EasyDNSSourceStatus: {
+            /** Format: int64 */
+            accepted_revision: number;
+            /** @description Where the core's EasyDNS link token works from */
+            allowed_sources: string[];
+            /** Format: int64 */
+            conflicts: number;
+            /** @description EasyDNS sees this core as a pair */
+            ha: boolean;
+            held: boolean;
+            held_reason?: string;
+            id: string;
+            last_error?: string;
+            /** @description The core nodes as EasyDNS follows them */
+            nodes: components["schemas"]["EasyDNSSourceNode"][];
+            policy?: string;
+            /** Format: int64 */
+            records: number;
+            /** Format: int64 */
+            revision: number;
+            /** @description linked, unreachable, unlinked, trust_failed, error */
+            state: string;
+            /** Format: int64 */
+            zones: number;
+        };
+        EasyDNSStartRequest: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/EasyDNSStartRequest.json
+             */
+            readonly $schema?: string;
+            /** @description The L3 addresses, all or some; absent or partial: the run claims the nodes, reads what their networks already give, and waits for you to confirm the addresses (POST /easydns/retry with addresses) */
+            addresses?: components["schemas"]["EasyDNSAddresses"];
+            /** @description The owner codes: a only on a single core, a and b on a core pair. Never stored or logged */
+            codes: components["schemas"]["EasyDNSCodes"];
+        };
+        EasyDNSStartResult: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/EasyDNSStartResult.json
+             */
+            readonly $schema?: string;
+            /**
+             * Format: int64
+             * @description The core job (GET /jobs/{id})
+             */
+            job_id: number;
+            state: string;
+        };
+        EasyDNSStatus: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/EasyDNSStatus.json
+             */
+            readonly $schema?: string;
+            /** @description The L3 addresses: what you gave, completed from the EasyDNS nodes' networks and the core */
+            addresses: components["schemas"]["EasyDNSAddresses"];
+            /** @description This core owns EasyDNS servers (an adoption exists and is not released) */
+            adopted: boolean;
+            /** @description You confirmed the addresses */
+            confirmed: boolean;
+            /** @description This core is an HA pair (paste codes for EasyDNS A and B) */
+            core_paired: boolean;
+            dns: components["schemas"]["EasyDNSDNSRec"];
+            /** Format: date-time */
+            done_at?: string;
+            /** @description The floating DNS addresses (the active node holds them) */
+            floating: components["schemas"]["EasyDNSFloating"];
+            /** @description The handover of the core's DNS to these servers (GET /easydns/handover has the whole of it) */
+            handover?: components["schemas"]["EasyDNSHandoverView"];
+            /**
+             * Format: int64
+             * @description The core job of the current or last run
+             */
+            job_id?: number;
+            /** @description Why the run stopped (state failed or needs_input) */
+            last_error?: components["schemas"]["EasyDNSStepError"];
+            /**
+             * Format: date-time
+             * @description When roles, pair and source were last read live
+             */
+            live_at?: string;
+            /** @description Address fields still to give (while state is needs_input) */
+            missing: string[];
+            /**
+             * @description standalone: one EasyDNS server (a single core); pair: two, formed into an EasyDNS pair (a core pair)
+             * @enum {string}
+             */
+            mode?: "" | "standalone" | "pair";
+            network: components["schemas"]["EasyDNSNetRec"];
+            /** @description The EasyDNS nodes, a first */
+            nodes: components["schemas"]["EasyDNSNodeStatus"][];
+            /** @description The EasyDNS pair (pair mode) */
+            pair?: components["schemas"]["EasyDNSPairStatus"];
+            /** @description A run is in progress on this core node */
+            running: boolean;
+            /** @description This core as an EasyDNS source */
+            source?: components["schemas"]["EasyDNSSourceStatus"];
+            /** Format: date-time */
+            started_at?: string;
+            started_by?: string;
+            /**
+             * @description none: never adopted; running: a run works on it; needs_input: waiting for you (the addresses, or a new owner code: last_error says which); failed: a step failed (retry); done: adopted and verified; releasing; released
+             * @enum {string}
+             */
+            state: "none" | "running" | "needs_input" | "failed" | "done" | "releasing" | "released";
+            /** @description The steps in order: claim, addresses, network, pair and token (pair only), source, dns, verify (release while releasing); state pending, running, done, failed, waiting or skipped */
+            steps: components["schemas"]["EasyDNSStepRec"][];
+            /** @description The check after the last change of the core's DNS manifest (this core node, since its API started): EasyDNS took the revision and answers the changed records */
+            sync?: components["schemas"]["EasyDNSSyncView"];
+            /** Format: date-time */
+            updated_at?: string;
+            verify: components["schemas"]["EasyDNSVerifyRec"];
+        };
+        EasyDNSStepError: {
+            /** Format: date-time */
+            at: string;
+            code: string;
+            detail: string;
+            node?: string;
+            step: string;
+        };
+        EasyDNSStepRec: {
+            detail?: string;
+            /** Format: date-time */
+            finished?: string;
+            name: string;
+            /** Format: date-time */
+            started?: string;
+            state: string;
+        };
+        EasyDNSSyncView: {
+            /**
+             * Format: double
+             * @description Seconds EasyDNS took to accept the revision
+             */
+            accepted_in?: number;
+            /** @description The records that changed (name and type), at most 16 */
+            changed: string[];
+            /** @description EasyDNS took the revision; then each changed record at each name server */
+            checks: components["schemas"]["EasyDNSCheck"][];
+            /** Format: date-time */
+            done_at?: string;
+            /**
+             * Format: int64
+             * @description The DNS manifest revision checked
+             */
+            revision: number;
+            /** Format: date-time */
+            started_at: string;
+            /**
+             * @description checking: waiting for EasyDNS; ok: EasyDNS took the revision and answers every changed record; failed: see checks
+             * @enum {string}
+             */
+            state: "checking" | "ok" | "failed";
+        };
+        EasyDNSUEDNS: {
+            after: string[];
+            dnn: string;
+            now: string[];
+        };
+        EasyDNSUESource: {
+            /** @description The pool's gateway (on the UPF's TUN) */
+            address: string;
+            dnn: string;
+            pool: string;
+        };
+        EasyDNSVerifyRec: {
+            /** Format: date-time */
+            at?: string;
+            checks?: components["schemas"]["EasyDNSCheck"][];
+            ok: boolean;
+        };
         Entry: {
             aliases?: string[];
             default?: string;
@@ -6392,6 +9250,7 @@ export interface components {
             kind: string;
             multi?: boolean;
             name: string;
+            options?: components["schemas"]["Option"][];
             pattern?: boolean;
             range?: string;
             roles?: string[];
@@ -6616,6 +9475,849 @@ export interface components {
             error?: string;
             up: boolean;
             version?: string;
+        };
+        HAActionStatus: {
+            /** Format: date-time */
+            deadline: string;
+            kind: string;
+            reason: string;
+            /** Format: date-time */
+            started: string;
+        };
+        HAAlert: {
+            key: string;
+            level: string;
+            /** Format: date-time */
+            since: string;
+            text: string;
+        };
+        HAAlertDelivery: {
+            /** @description Notification channels of this product that carry HA alerts (none yet) */
+            channels: string[];
+            /** @description Where the alerts can be read */
+            where: string[];
+        };
+        HAArchive: {
+            /** Format: date-time */
+            at: string;
+            /** Format: int64 */
+            bytes: number;
+            /** @description data (a re-seed replaced the data; the newest three are kept), dissolve or leave (the identity and keys taken off the node; kept) */
+            kind: string;
+            name: string;
+            path: string;
+            reason: string;
+            /** @description The dissolve or leave that made it stopped half-way: run it again to finish it */
+            unfinished?: boolean;
+        };
+        HAArchivesBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/HAArchivesBody.json
+             */
+            readonly $schema?: string;
+            archives: components["schemas"]["HAArchive"][];
+        };
+        HACheck: {
+            detail?: string;
+            name: string;
+            ok: boolean;
+            warning?: boolean;
+        };
+        HAClusterReportSigned: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/HAClusterReportSigned.json
+             */
+            readonly $schema?: string;
+            /** @description HMAC-SHA256 over the report's bytes with a key derived from the pair key (hex) */
+            mac: string;
+            /** @description The node's report (JSON) */
+            report: unknown;
+        };
+        HADiagramBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/HADiagramBody.json
+             */
+            readonly $schema?: string;
+            /** @description As GET /ha/ims: each node's BGP sessions with EasyIMS and the EasyIMS pair as last reported; absent when it cannot be read */
+            ims?: components["schemas"]["HAIMSBody"];
+            /** @description Why ims is absent */
+            ims_error?: string;
+            /** @description As GET /ha/settings node: both nodes' identities; absent when the agent cannot be read */
+            node?: components["schemas"]["HANode"];
+            /** @description As GET /network/routing/status; absent when it cannot be read */
+            routing?: components["schemas"]["NetworkRoutingStatus"];
+            /** @description As GET /ha/status: this node's HA status with its view of the peer */
+            status: components["schemas"]["HAStatusBody"];
+        };
+        HADissolveInput: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/HADissolveInput.json
+             */
+            readonly $schema?: string;
+            /** @description Without dry_run: the typed confirmation "dissolve the pair" */
+            confirm?: string;
+            /** @description List the steps only */
+            dry_run: boolean;
+        };
+        HAEndpoint: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/HAEndpoint.json
+             */
+            readonly $schema?: string;
+            /** @description The node's appliance CA certificate (PEM): its HTTPS certificate chains to it */
+            ca_pem: string;
+            hostname?: string;
+            /** @description HMAC-SHA256 over the record with a key derived from the pair key (hex) */
+            mac?: string;
+            /**
+             * @description The node: a or b
+             * @enum {string}
+             */
+            node: "a" | "b";
+            /** @description https://host:port of the node's API */
+            url: string;
+        };
+        HAEvent: {
+            actor?: string;
+            /** Format: date-time */
+            at: string;
+            /** @description The audit record's details */
+            data?: unknown;
+            detail?: string;
+            /** @description The alert's key */
+            key?: string;
+            /**
+             * @description role: a role change of this node; alert / alert_cleared: a controller alert raised or cleared; action: an HA action from the audit log
+             * @enum {string}
+             */
+            kind: "role" | "alert" | "alert_cleared" | "action";
+            /** @enum {string} */
+            level: "info" | "warning" | "critical";
+            result?: string;
+            title: string;
+        };
+        HAEventsBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/HAEventsBody.json
+             */
+            readonly $schema?: string;
+            detail?: string;
+            events: components["schemas"]["HAEvent"][];
+            journal: boolean;
+        };
+        HAFile: {
+            note: string;
+            /**
+             * @description controller: only the HA controller writes it (hand edits are put back); pairing: written by adopt/join, change it with the page or the CLI; shared: hand edits win as for every file, except the lines named in note
+             * @enum {string}
+             */
+            owner: "controller" | "pairing" | "shared";
+            path: string;
+        };
+        HAForceInput: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/HAForceInput.json
+             */
+            readonly $schema?: string;
+            /**
+             * @description release: this active node gives the core up now, with no successor needed (a forced promotion runs on the node to promote, as root: it has no web UI while it is not active)
+             * @enum {string}
+             */
+            action: "release";
+            /** @description The typed confirmation: "release node <this node's id>" */
+            confirm: string;
+            /** @description Never for a release */
+            override_routing?: boolean;
+        };
+        HAHealth: {
+            detail?: string;
+            failing?: string[];
+            guard?: string;
+            invariants?: string[];
+            ok: boolean;
+        };
+        HAHeartbeatPath: {
+            /** @enum {string} */
+            id: "link" | "management";
+            interface: string;
+            label: string;
+            local: string;
+            note: string;
+            peer: string;
+            /** Format: int64 */
+            port: number;
+        };
+        HAHostLink: {
+            addresses: string[];
+            name: string;
+        };
+        HAIMSBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/HAIMSBody.json
+             */
+            readonly $schema?: string;
+            link?: components["schemas"]["HAIMSLink"];
+            /** @description An EasyIMS is linked to this core */
+            linked: boolean;
+            /** @description Both nodes' sessions with EasyIMS, node a first (empty when not linked or not paired) */
+            nodes: components["schemas"]["HAIMSNode"][];
+            /** @description This node is one node of a pair */
+            paired: boolean;
+        };
+        HAIMSLink: {
+            /** @description EasyIMS's BGP address (its loopback): the neighbor both nodes peer with */
+            bgp_address?: string;
+            /** Format: int32 */
+            bgp_as?: number;
+            /** @description When bgp_address is empty because several BGP neighbors of the core plan could be EasyIMS: their addresses */
+            bgp_candidates?: string[];
+            /**
+             * @description Where bgp_address comes from: link (the IMS manifest the link carries), heartbeat (an address EasyIMS reported that matches a neighbor of the core plan) or plan (the only BGP neighbor of the core plan)
+             * @enum {string}
+             */
+            bgp_source?: "" | "link" | "heartbeat" | "plan";
+            id: string;
+            /**
+             * Format: date-time
+             * @description When EasyIMS last called a link endpoint (manifest, heartbeat, subscribers...)
+             */
+            last_contact_at?: string;
+            /** @description The address EasyIMS made that call from */
+            last_contact_from?: string;
+            /**
+             * @description The core node that answered that call
+             * @enum {string}
+             */
+            last_contact_node?: "" | "a" | "b";
+            /** @description EasyIMS's name (its host name) */
+            name: string;
+            /** @description EasyIMS's own high-availability pair, as its last heartbeat reported it (absent for a single EasyIMS node) */
+            pair?: components["schemas"]["HAIMSPair"];
+            /** Format: date-time */
+            paired_at: string;
+            ui_url?: string;
+            version?: string;
+        };
+        HAIMSNode: {
+            /**
+             * Format: date-time
+             * @description When the node read FRR
+             */
+            at?: string;
+            detail?: string;
+            /** @description The node's interface names by role, as it reported them */
+            interfaces?: components["schemas"]["HANodeInterfaces"];
+            /** @description The node that answered this request */
+            local: boolean;
+            /** @enum {string} */
+            node: "a" | "b";
+            /** @description When EasyIMS is a pair: this node's session with each EasyIMS node, a first */
+            peers?: components["schemas"]["HAIMSPeerSession"][];
+            /** @description False when the node could not be asked or could not read FRR: session is then absent and detail says why */
+            reported: boolean;
+            /** @description Absent when the node has no BGP neighbor for EasyIMS (or did not report) */
+            session?: components["schemas"]["HAIMSSession"];
+        };
+        HAIMSPair: {
+            /**
+             * Format: date-time
+             * @description When that heartbeat arrived
+             */
+            at?: string;
+            health?: components["schemas"]["HAIMSPairHealth"];
+            /**
+             * @description The EasyIMS node that sent the last heartbeat (the one calling the link)
+             * @enum {string}
+             */
+            node: "a" | "b";
+            /** @description Both EasyIMS nodes, a first */
+            nodes: components["schemas"]["HAIMSPairNode"][];
+            /** @description The EasyIMS pair's service /32s: the floating addresses its active node announces */
+            service?: string[];
+        };
+        HAIMSPairHealth: {
+            /** @description The EasyIMS nodes hear each other */
+            heartbeat_up?: boolean;
+            /** @description The EasyIMS pair link (WireGuard) is up */
+            link_up?: boolean;
+            /**
+             * @description The EasyIMS node the data is copied from
+             * @enum {string}
+             */
+            replication_from?: "" | "a" | "b";
+            /** Format: double */
+            replication_lag_seconds?: number;
+            /** @description The standby's databases follow the active's */
+            replication_ok?: boolean;
+        };
+        HAIMSPairNode: {
+            /** @description The node's own BGP loopback: the neighbor the core nodes peer with */
+            bgp_address?: string;
+            /** @description The node announces the EasyIMS service /32s now; absent when EasyIMS cannot tell */
+            holds?: boolean;
+            hostname?: string;
+            /**
+             * @description The EasyIMS node: a or b
+             * @enum {string}
+             */
+            id: "a" | "b";
+            /** @description The node's address on the EasyIMS pair link (ha0); empty when EasyIMS does not report it */
+            link?: string;
+            /** @description The node's management address */
+            management?: string;
+            /** @description active, standby, fault or another role word EasyIMS uses; empty when unknown */
+            role?: string;
+            /** @description The node's own address on the L3 transit (its OSPF interface); empty when EasyIMS does not report it */
+            transit?: string;
+            version?: string;
+        };
+        HAIMSPeerSession: {
+            /** @description That node's BGP loopback */
+            address: string;
+            /**
+             * @description The EasyIMS node
+             * @enum {string}
+             */
+            ims: "a" | "b";
+            /** @description Absent when this core node has no BGP neighbor for that address */
+            session?: components["schemas"]["HAIMSSession"];
+        };
+        HAIMSReportSigned: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/HAIMSReportSigned.json
+             */
+            readonly $schema?: string;
+            /** @description HMAC-SHA256 over the report's bytes with a key derived from the pair key (hex) */
+            mac: string;
+            /** @description The node's report (JSON) */
+            report: unknown;
+        };
+        HAIMSSession: {
+            /** @description Why the session last went down */
+            cause?: string;
+            /**
+             * Format: int64
+             * @description Prefixes EasyIMS announces to this node
+             */
+            received: number;
+            /**
+             * Format: int64
+             * @description Prefixes this node announces to EasyIMS: the UE pools on the active node, none on the standby
+             */
+            sent: number;
+            /** @description Established, Active, Connect, OpenSent, OpenConfirm or Idle */
+            state: string;
+            /** Format: int64 */
+            up_seconds: number;
+        };
+        HAIMSViewReportSigned: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/HAIMSViewReportSigned.json
+             */
+            readonly $schema?: string;
+            /** @description HMAC-SHA256 over the report's bytes with a key derived from the pair key (hex) */
+            mac: string;
+            /** @description The node's report (JSON) */
+            report: unknown;
+        };
+        HAIdentity: {
+            hostname: string;
+            /** @description a or b */
+            id: string;
+            /** @description The node's address inside the encrypted pair link (WireGuard ha0); never announced */
+            link: string;
+            /** @description The node's BGP loopback /32, announced into OSPF */
+            loopback: string;
+            /** @description The node's own management address (its web UI and API; heartbeats' second path) */
+            management: string;
+            /** @description The node's address on the OSPF transit network; also its OSPF router ID */
+            transit: string;
+            /** @description The node's WireGuard public key (not a secret) */
+            wireguard_public_key?: string;
+        };
+        HALocal: {
+            /** @description SHA-256 fingerprint of this node's HTTPS certificate */
+            fingerprint: string;
+            hostname: string;
+            identity: components["schemas"]["HANode"];
+            interfaces: components["schemas"]["HAHostLink"][];
+            /** @description The address this page was opened at (the wizard's default for this node's management address) */
+            management: string;
+            node?: string;
+            paired: boolean;
+            wireguard_public_key?: string;
+        };
+        HAMaintenanceInput: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/HAMaintenanceInput.json
+             */
+            readonly $schema?: string;
+            /** @description True: no automatic failover and no promotion while you work on the pair (upgrades). False: back to normal. */
+            on: boolean;
+            /** @description Why (kept in the audit log with the change; the High availability page shows it while maintenance is on) */
+            reason?: string;
+        };
+        HAModelBFD: {
+            /** @description BFD runs on this node: the routing setting and transit_bfd are both on */
+            effective: boolean;
+            /** @description BFD is on for OSPF on the transit interface in the routing settings */
+            enabled: boolean;
+            interface: string;
+            /** Format: int64 */
+            multiplier: number;
+            /** @description OSPF runs on the transit interface */
+            ospf: boolean;
+            /** Format: int64 */
+            rx_ms: number;
+            /** Format: int64 */
+            tx_ms: number;
+        };
+        HANode: {
+            hostname: string;
+            interfaces: components["schemas"]["HAHostLink"][];
+            paired: boolean;
+            peer: components["schemas"]["HAIdentity"];
+            self: components["schemas"]["HAIdentity"];
+            transit_bfd: boolean;
+            transit_interface?: string;
+            upstream_rid: string;
+            wireguard_public_key?: string;
+        };
+        HANodeInterfaces: {
+            /** @description The BGP loopback interface EasyIMS peers with */
+            bgp?: string;
+            /** @description The WireGuard pair-link interface (ha0) */
+            link?: string;
+            /** @description The interface holding the management address */
+            management?: string;
+            /** @description The L3 transit interface to the upstream router (OSPF) */
+            transit?: string;
+        };
+        HANodeReportSigned: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/HANodeReportSigned.json
+             */
+            readonly $schema?: string;
+            /** @description HMAC-SHA256 over the report's bytes with a key derived from the pair key (hex) */
+            mac: string;
+            /** @description The node's report (JSON) */
+            report: unknown;
+        };
+        HAOffer: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/HAOffer.json
+             */
+            readonly $schema?: string;
+            /** Format: date-time */
+            accepted?: string;
+            /** @description The one-time join code: shown once, in the answer that made it */
+            code?: string;
+            /** Format: date-time */
+            created: string;
+            /** Format: date-time */
+            expires: string;
+            /**
+             * Format: int64
+             * @description Wrong proofs so far; the code burns at 5
+             */
+            failures: number;
+            /** @description SHA-256 fingerprint of this node's HTTPS certificate: node a's operator confirms it */
+            fingerprint: string;
+            /** Format: date-time */
+            hello_at?: string;
+            hello_from?: components["schemas"]["NodeInfo"];
+            hostname: string;
+            id: string;
+            management: string;
+            /** @description waiting, contacted (node a proved the code), accepted (the bundle came; the join runs), expired or burnt */
+            state: string;
+            wireguard_public_key: string;
+        };
+        HAPairLink: {
+            carries: string;
+            interface: string;
+            local: string;
+            peer: string;
+            /**
+             * Format: int64
+             * @description WireGuard's UDP port, on the transit network
+             */
+            port: number;
+        };
+        HAPairSession: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/HAPairSession.json
+             */
+            readonly $schema?: string;
+            checks: components["schemas"]["HACheck"][];
+            /** Format: date-time */
+            created: string;
+            error?: string;
+            fingerprint: string;
+            id: string;
+            local?: components["schemas"]["Progress"];
+            /** @description pair (make a pair from this single node) or replace (the active node pairs with the replacement of its failed peer) */
+            mode: string;
+            own: components["schemas"]["HAIdentity"];
+            peer: components["schemas"]["NodeInfo"];
+            peer_address: string;
+            peer_identity: components["schemas"]["HAIdentity"];
+            phase: string;
+            plan: components["schemas"]["Progress"];
+            remote?: components["schemas"]["Progress"];
+            stage?: string;
+            /** Format: date-time */
+            updated: string;
+            upstream_rid: string;
+        };
+        HAPairStartInput: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/HAPairStartInput.json
+             */
+            readonly $schema?: string;
+            /** @description The joining node's one-time join code */
+            code: string;
+            /** @description The SHA-256 fingerprint the joining node's page shows, as confirmed by the operator */
+            fingerprint: string;
+            /**
+             * @description pair: make a pair from this single node (it becomes node a); replace: this active node pairs with the replacement of its failed peer
+             * @enum {string}
+             */
+            mode: "pair" | "replace";
+            /** @description pair: this node's management, transit, loopback and link addresses */
+            own?: components["schemas"]["HAIdentity"];
+            /** @description pair: the joining node's management, transit, loopback and link addresses */
+            peer?: components["schemas"]["HAIdentity"];
+            /**
+             * @description The joining node's management IPv4 address as its page shows it (no port: the agent uses this product's web UI port; the certificate probe's refusals apply)
+             * @example 198.51.100.11
+             */
+            peer_address: string;
+            /** @description pair: the upstream router's OSPF router ID */
+            upstream_rid?: string;
+        };
+        HAPairingBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/HAPairingBody.json
+             */
+            readonly $schema?: string;
+            join?: components["schemas"]["Progress"];
+            local: components["schemas"]["HALocal"];
+            offer?: components["schemas"]["HAOffer"];
+            session?: components["schemas"]["HAPairSession"];
+        };
+        HAPeerSettings: {
+            /** @description False when the peer is not heard or runs a version that does not report them */
+            known: boolean;
+            transit_bfd: boolean;
+            upstream_rid: string;
+        };
+        HAPeerView: {
+            attached: boolean;
+            bad_mac: boolean;
+            caught_up: boolean;
+            /** Format: int64 */
+            data_term: number;
+            doing?: string;
+            eligible: boolean;
+            health: components["schemas"]["HAHealth"];
+            identity_ok: boolean;
+            lost: boolean;
+            maintenance: boolean;
+            management: string;
+            /** Format: double */
+            max_stall_s?: number;
+            /** Format: int64 */
+            need_reseed?: number;
+            node: string;
+            position: components["schemas"]["HAPosition"];
+            released: boolean;
+            role: string;
+            /** Format: date-time */
+            seen_link: string;
+            /** Format: date-time */
+            seen_mgmt: string;
+            /** Format: int64 */
+            term: number;
+            transit_bfd: boolean;
+            unseeded?: boolean;
+            upstream?: string;
+            watchdog?: components["schemas"]["HAWatchdogStatus"];
+        };
+        HAPosition: {
+            mariadb: string;
+            /** Format: date-time */
+            mongo: string;
+            /** Format: int32 */
+            mongo_inc?: number;
+            /** Format: int64 */
+            mongo_term?: number;
+        };
+        HARekeyInput: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/HARekeyInput.json
+             */
+            readonly $schema?: string;
+            /** @description List the steps only: nothing is changed and the other node is not contacted */
+            dry_run?: boolean;
+            /**
+             * @description Whose WireGuard key is replaced: both nodes (default), this node only, or the other node only
+             * @default both
+             * @enum {string}
+             */
+            node: "both" | "this" | "peer";
+        };
+        HARoleInfo: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/HARoleInfo.json
+             */
+            readonly $schema?: string;
+            /** @description This node's id in the pair: a or b. */
+            node: string;
+            /** @description True when this host is one node of a high-availability pair (it has a node identity). A single node answers false and the rest is empty. */
+            paired: boolean;
+            /** @description True when this node's controller hears its peer on neither heartbeat path (false when the status is stale). */
+            peer_lost: boolean;
+            /** @description The other node's management address (its web UI and API), where the active node is when this one is standby. */
+            peer_management: string;
+            /**
+             * Format: int64
+             * @description Seconds since this node's controller last heard its peer on either path; absent when it never did since it started, or the status is stale.
+             */
+            peer_silent_seconds?: number;
+            /** @description The WireGuard public key this node accepts from its peer (public; never the private key). A node that leaves the pair compares it with its own: another key means this node replaced it. */
+            peer_wireguard_key?: string;
+            /** @description active, standby, promoting, demoting or fault; unknown when the controller's status is missing or older than five seconds (a node in that state is treated as not active). */
+            role: string;
+            /**
+             * Format: int64
+             * @description The pair's term: raised by every promotion.
+             */
+            term: number;
+        };
+        HARoutingStatus: {
+            attached: boolean;
+            dr?: string;
+            exclusive: boolean;
+            floating?: string[];
+            foreign?: string[];
+            known: boolean;
+            local?: string[];
+            /** Format: int64 */
+            own_cost?: number;
+            /** Format: int64 */
+            peer_cost?: number;
+            peer_holds: boolean;
+            peer_routed: boolean;
+            /** Format: date-time */
+            read_at?: string;
+            upstream: string;
+        };
+        HASettingsBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/HASettingsBody.json
+             */
+            readonly $schema?: string;
+            alert_delivery: components["schemas"]["HAAlertDelivery"];
+            files: components["schemas"]["HAFile"][];
+            heartbeat_paths: components["schemas"]["HAHeartbeatPath"][];
+            /** @description This node's identity file (node.yaml) and the host's interfaces */
+            node: components["schemas"]["HANode"];
+            /** @description Remarks per field (why a value is read-only) */
+            notes?: {
+                [key: string]: string[];
+            };
+            pair_link: components["schemas"]["HAPairLink"];
+            paired: boolean;
+            /** @description The peer's settings as its heartbeats report them */
+            peer_reported: components["schemas"]["HAPeerSettings"];
+            /** @description The routing settings' BFD for the transit interface (Network > Routing) */
+            routing_bfd: components["schemas"]["HAModelBFD"];
+            timers: components["schemas"]["HATimer"][];
+        };
+        HAStatus: {
+            action?: components["schemas"]["HAActionStatus"];
+            alerts?: components["schemas"]["HAAlert"][];
+            /** Format: double */
+            confirmed_s?: number;
+            /** Format: int64 */
+            cost: number;
+            /** Format: int64 */
+            data_term: number;
+            detail?: string;
+            eligible: boolean;
+            health: components["schemas"]["HAHealth"];
+            isolated: boolean;
+            last_transition: components["schemas"]["HATransition"];
+            maintenance: boolean;
+            /** Format: double */
+            max_stall_s: number;
+            /** Format: int64 */
+            need_reseed?: number;
+            node: string;
+            not_eligible?: string;
+            peer: components["schemas"]["HAPeerView"];
+            position: components["schemas"]["HAPosition"];
+            /** Format: int64 */
+            reseed_ask?: number;
+            role: string;
+            routing: components["schemas"]["HARoutingStatus"];
+            /** Format: int64 */
+            served_term: number;
+            /** Format: int64 */
+            term: number;
+            trigger?: string;
+            unseeded?: boolean;
+            /** Format: date-time */
+            updated: string;
+            watchdog: components["schemas"]["HAWatchdogStatus"];
+        };
+        HAStatusBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/HAStatusBody.json
+             */
+            readonly $schema?: string;
+            /** @description Why the status is missing or stale. */
+            detail?: string;
+            /** @description False on a single node: there is no status. */
+            paired: boolean;
+            /** @description True when the controller did not answer and the status is the last one it published (or none): the figures may be old. */
+            stale: boolean;
+            /** @description This node's own view, including what it last heard from its peer. */
+            status: components["schemas"]["HAStatus"];
+        };
+        HASwitchoverResult: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/HASwitchoverResult.json
+             */
+            readonly $schema?: string;
+            /** @description True when the controller started the switchover. The standby takes over within seconds; follow it on GET /ha/status. */
+            accepted: boolean;
+            /** @description Why a switchover was refused (peer not caught up or not eligible, not active...), or a note when accepted. */
+            reason: string;
+        };
+        HATimer: {
+            /** @description The timer's name in the controller */
+            key: string;
+            label: string;
+            /** @description What the timer does */
+            meaning: string;
+            /** Format: double */
+            seconds: number;
+            /** @description Why it is fixed (the safety argument it is part of) */
+            why: string;
+        };
+        HATransitBFDInput: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/HATransitBFDInput.json
+             */
+            readonly $schema?: string;
+            dry_run?: boolean;
+            /** @description OSPF BFD on this node's transit interface (the routing settings' BFD must be on too) */
+            enabled: boolean;
+        };
+        HATransition: {
+            /** Format: date-time */
+            at: string;
+            from: string;
+            reason: string;
+            to: string;
+        };
+        HAUpstreamInput: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/HAUpstreamInput.json
+             */
+            readonly $schema?: string;
+            dry_run?: boolean;
+            /**
+             * @description The upstream router's OSPF router ID (IPv4); the walk from this node must reach it
+             * @example 198.51.100.1
+             */
+            upstream_rid: string;
+        };
+        HAWatchdogStatus: {
+            feeding: boolean;
+            softdog: string;
+            starved?: string;
+        };
+        Hello: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/Hello.json
+             */
+            readonly $schema?: string;
+            from: components["schemas"]["NodeInfo"];
+            mac?: string;
+            nonce: string;
+            product: string;
+            /** Format: date-time */
+            time: string;
+            /** Format: int64 */
+            v: number;
+        };
+        HelloReply: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/HelloReply.json
+             */
+            readonly $schema?: string;
+            mac?: string;
+            node: components["schemas"]["NodeInfo"];
+            nonce: string;
+            product: string;
+            server_nonce: string;
+            /** Format: date-time */
+            time: string;
+            /** Format: int64 */
+            v: number;
         };
         HistoryCheck: {
             command: string;
@@ -6921,6 +10623,109 @@ export interface components {
             ipv6?: string[];
         } & {
             [key: string]: unknown;
+        };
+        IMSSwitchCommand: {
+            /**
+             * Format: int64
+             * @description Seconds left to run it; a command taken later is dropped
+             */
+            expires_in_s: number;
+            /** @description The command's ID (hex): EasyIMS posts its result with it and runs it once */
+            id: string;
+            /**
+             * @description The EasyIMS node to make active
+             * @enum {string}
+             */
+            node: "a" | "b";
+            /** @description The product and host the request started on */
+            origin: string;
+            /**
+             * @description Always ims
+             * @enum {string}
+             */
+            pair: "ims";
+            /** @description Who asked */
+            user: string;
+        };
+        IPInfoBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/IPInfoBody.json
+             */
+            readonly $schema?: string;
+            /** Format: date-time */
+            at: string;
+            groups: components["schemas"]["IPInfoGroup"][];
+            links: components["schemas"]["IPInfoLink"][];
+            /** @enum {string} */
+            local_node?: "" | "a" | "b";
+            /** @description What is this node's live view and what comes from the pair's identity */
+            notes: string[];
+            paired: boolean;
+        };
+        IPInfoGroup: {
+            hostname?: string;
+            /** @enum {string} */
+            kind: "host" | "floating" | "ims";
+            /** @description The node that answered this request */
+            local?: boolean;
+            /**
+             * @description Host groups of a pair: which node
+             * @enum {string}
+             */
+            node?: "" | "a" | "b";
+            note?: string;
+            /**
+             * @description Host groups: the node's role
+             * @enum {string}
+             */
+            role?: "" | "active" | "standby" | "single" | "unknown";
+            sections: components["schemas"]["IPInfoSection"][];
+            /** @description Node A, Node B, This Node, Service Addresses (Floating), Linked EasyIMS */
+            title: string;
+        };
+        IPInfoLink: {
+            /** @description What crosses the link (prefixes) */
+            announces?: string;
+            /** @description Area, role, AS numbers, ports */
+            detail: string;
+            from_address: string;
+            from_host: string;
+            /** @enum {string} */
+            kind: "pair" | "heartbeat" | "ospf" | "bgp";
+            /** @description OSPF, BGP, WireGuard, Heartbeat, BFD */
+            protocol: string;
+            purpose: string;
+            /** @enum {string} */
+            source: "Live" | "Pair Identity" | "Core Plan" | "Routing" | "Heartbeat" | "EasyIMS Link";
+            state: string;
+            to_address: string;
+            to_host: string;
+            /** @enum {string} */
+            tone: "ok" | "warn" | "bad" | "idle";
+        };
+        IPInfoRow: {
+            /** @description The address, with its prefix when known (a service /32), or with its port for a metrics endpoint */
+            address: string;
+            /** @description The interface that carries it; empty when it is not known (the peer's management interface) */
+            interface?: string;
+            /** @description The network function it belongs to (AMF, UPF...), when it belongs to one */
+            nf?: string;
+            /** @description What the address is for, in plain words */
+            purpose: string;
+            /**
+             * @description Where this node got the row
+             * @enum {string}
+             */
+            source: "Live" | "Pair Identity" | "Core Plan" | "Routing" | "Heartbeat" | "EasyIMS Link";
+            /** @description A short state chip: Held Now, Not Held, Announced... */
+            state?: string;
+        };
+        IPInfoSection: {
+            note?: string;
+            rows: components["schemas"]["IPInfoRow"][];
+            title: string;
         };
         IPerfCell: {
             /** @enum {string} */
@@ -7688,6 +11493,23 @@ export interface components {
             /** @description Absent when this host was never restored */
             restore?: components["schemas"]["RestoreStatus"];
         };
+        Line: {
+            args: string[];
+            directive: string;
+            driver_options?: components["schemas"]["Opt"][];
+            /** Format: int64 */
+            form?: number;
+            options?: components["schemas"]["Opt"][];
+        };
+        LineChange: {
+            expect?: string;
+            file?: string;
+            /** Format: int64 */
+            line?: number;
+            /** @enum {string} */
+            op: "set" | "add" | "remove" | "enable" | "disable";
+            value?: components["schemas"]["Line"];
+        };
         LinkApplyRequest: {
             /**
              * Format: uri
@@ -7849,6 +11671,49 @@ export interface components {
             /** @example BGP to EasyIMS */
             title: string;
         };
+        LinkClusterSwitchoverInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/LinkClusterSwitchoverInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description The peer node's host name, for the audit log */
+            host: string;
+            /**
+             * Format: date-time
+             * @description When the peer sent it: refused when more than 2 minutes from the core's clock
+             */
+            issued_at: string;
+            /**
+             * @description The node to make active
+             * @enum {string}
+             */
+            node: "a" | "b";
+            /** @description 16 to 32 random bytes, hex: a request is taken once */
+            nonce: string;
+            /**
+             * @description The pair to switch over
+             * @enum {string}
+             */
+            pair: "core" | "ims" | "epdg" | "dns";
+            /** @description The user signed in on the peer who asked (the peer checked their ha.write) */
+            user: string;
+        };
+        LinkCoreAPINode: {
+            /** @description The node's appliance CA certificate (PEM): pin it for this URL */
+            ca_pem: string;
+            hostname?: string;
+            /** @enum {string} */
+            node: "a" | "b";
+            /**
+             * @description The node's role when the manifest was built (status: not part of the content hash)
+             * @enum {string}
+             */
+            role: "active" | "standby" | "promoting" | "demoting" | "fault" | "unknown";
+            /** @description https://host:port of the node's API */
+            url: string;
+        };
         LinkCoreBGP: {
             /** @description The UE pools announced to EasyIMS */
             announced: string[];
@@ -7859,8 +11724,10 @@ export interface components {
              */
             local_asn: number;
             neighbors: components["schemas"]["LinkCoreBGPPeer"][];
+            /** @description The core's BGP speakers EasyIMS peers with, one per node: both nodes of a high-availability pair (each sources its session from its own address, and only the active node announces the UE pools), or the single node. EasyIMS adds a neighbor for each. Empty when the core has no BGP session to EasyIMS */
+            nodes: components["schemas"]["LinkCoreBGPNode"][];
             /**
-             * @description The core's addresses EasyIMS peers with
+             * @description The core's addresses EasyIMS peers with: one per node (nodes has the details), node a's first
              * @example [
              *       "192.0.2.20"
              *     ]
@@ -7868,6 +11735,36 @@ export interface components {
             peering_addresses: string[];
             /** @example 192.0.2.20 */
             router_id: string;
+        };
+        LinkCoreBGPNode: {
+            /**
+             * @description The address this node's session with EasyIMS comes from (its update source): EasyIMS's neighbor address for this node
+             * @example 192.0.2.20
+             */
+            address: string;
+            /**
+             * Format: int32
+             * @description The node's AS: the core's (both nodes of a pair share it)
+             * @example 64513
+             */
+            asn: number;
+            /**
+             * @description The node's host name (pairs only)
+             * @example core-a
+             */
+            hostname?: string;
+            /**
+             * @description The node's id in a high-availability pair; empty on a single node (and for a floating source address)
+             * @example a
+             * @enum {string}
+             */
+            node: "" | "a" | "b";
+            /**
+             * @description single: not a pair. floating: the address floats to the active node (one session, whichever node is active). Otherwise the node's high-availability role as the answering node knows it now; unknown when its status is stale or the peer is not heard. Status, not content: a change does not raise the revision
+             * @example active
+             * @enum {string}
+             */
+            role: "single" | "floating" | "active" | "standby" | "promoting" | "demoting" | "fault" | "unknown";
         };
         LinkCoreBGPPeer: {
             /** @example 192.0.2.10 */
@@ -7907,6 +11804,13 @@ export interface components {
         };
         LinkCoreDNS: {
             delegations: components["schemas"]["LinkDelegation"][];
+            /** @description The EasyDNS this core owns (absent: none) */
+            easydns?: components["schemas"]["LinkEasyDNSInfo"];
+            /**
+             * @description The core's own DNS mode: local (its BIND serves the zones) or easydns (handed over: EasyDNS alone serves them, BIND is a forward-only cache)
+             * @enum {string}
+             */
+            mode: "local" | "easydns";
             /** @description Where EasyIMS forwards the epc/5gc zones: the IMS-facing address in L2, BIND's own /32 (network.l3.dns_address, advertised into OSPF) in L3; empty: the core's DNS answers only itself (EasyIMS keeps its own copies with this manifest's addresses) */
             servers: string[];
             zones: string[];
@@ -7931,8 +11835,12 @@ export interface components {
              * @example /api/v1/schemas/LinkCoreManifest.json
              */
             readonly $schema?: string;
+            /** @description A high-availability pair's nodes: where each node's API answers and the CA its certificate chains to, so the link can follow the active node (only the active one serves the link API; the standby answers 503 ha.standby). Empty on a single node, and the peer is listed once this node has read and verified its record. */
+            api_nodes: components["schemas"]["LinkCoreAPINode"][];
             bgp: components["schemas"]["LinkCoreBGP"];
             capabilities: components["schemas"]["LinkCapabilities"];
+            /** @description The EasyCore cluster as this core sees it: the core, EasyIMS, ePDG and EasyDNS pairs with their nodes, roles and floating addresses, for every product's HA page (status: not part of the content hash or the ETag) */
+            cluster?: components["schemas"]["ClusterModel"];
             /** @enum {string} */
             core_type: "4g" | "5g" | "both";
             dashboards: components["schemas"]["LinkDashboard"][];
@@ -7955,6 +11863,10 @@ export interface components {
             /** @enum {string} */
             mode: "l2" | "l3";
             n5: components["schemas"]["LinkCoreN5"];
+            /** @description The core's NTP service: EasyIMS's hosts take their time from it */
+            ntp: components["schemas"]["LinkCoreNTP"];
+            /** @description A high-availability pair: both nodes' roles, the pair's link, heartbeat and replication, and its service /32s with the node that announces them (status: not part of the content hash). Absent on a single node. */
+            pair?: components["schemas"]["LinkPairReport"];
             pending: components["schemas"]["LinkPending"];
             plmn: components["schemas"]["LinkPLMN"];
             product: components["schemas"]["LinkCoreProduct"];
@@ -7991,6 +11903,10 @@ export interface components {
              */
             qos_references: string[];
             scp: components["schemas"]["LinkSBIPeer"];
+        };
+        LinkCoreNTP: {
+            /** @description The NTP service addresses; empty when the plan has none */
+            servers: string[];
         };
         LinkCoreProduct: {
             core_build: components["schemas"]["CoreBuildInfo"];
@@ -8055,6 +11971,8 @@ export interface components {
              * @example 203.0.113.101
              */
             next_hop: string;
+            /** @description The core is a high-availability pair: next_hop is a floating address that only the active node holds and announces (OSPF). A fallback route to the pools must reach it through the routing table (resolved recursively), never through one node's own address. False on a single node */
+            next_hop_floating: boolean;
             /** @description Every DNN's IPv4 UE pool, in the DNN order */
             pools: string[];
         };
@@ -8085,6 +12003,274 @@ export interface components {
              *     ]
              */
             voice_qci?: number[];
+        };
+        LinkDNNServers: {
+            /** @example internet */
+            dnn: string;
+            /**
+             * @example [
+             *       "203.0.113.13",
+             *       "9.9.9.9"
+             *     ]
+             */
+            servers: string[];
+        };
+        LinkDNSDNN: {
+            /**
+             * @example [
+             *       "9.9.9.9"
+             *     ]
+             */
+            dns: string[];
+            /** @example 10.45.0.0/24 */
+            ipv4_pool: string;
+            /**
+             * @description Empty: the core hands out IPv4 only
+             * @example
+             */
+            ipv6_pool: string;
+            /** @example internet */
+            name: string;
+            /**
+             * @description empty: data; ims: IMS signalling; ut: XCAP/Ut
+             * @enum {string}
+             */
+            purpose: "" | "ims" | "ut";
+        };
+        LinkDNSFacts: {
+            dnns: components["schemas"]["LinkDNSDNN"][];
+            ims: components["schemas"]["LinkDNSIMS"];
+            /** @description The plan's local records (dns.records) */
+            local_records: components["schemas"]["CoreDNSRecord"][];
+            /** @description Every network function EasyOpen5GS knows, enabled or not */
+            nfs: components["schemas"]["LinkDNSNF"][];
+            /** @description The RAN-facing listeners (S1-MME, S1-U, N2, N3) */
+            ran_bindings: components["schemas"]["LinkDNSRANBinding"][];
+        };
+        LinkDNSIMS: {
+            /**
+             * @description EasyIMS's DNS server (the ims subdomain's delegation); empty while off
+             * @example 192.0.2.72
+             */
+            dns: string;
+            enabled: boolean;
+            /**
+             * @description The ePDG's address (epdg.epc.mnc<MNC>.mcc<MCC>.pub.3gppnetwork.org); empty while off
+             * @example 192.0.2.50
+             */
+            epdg: string;
+        };
+        LinkDNSManifest: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/LinkDNSManifest.json
+             */
+            readonly $schema?: string;
+            /** @description A high-availability pair's nodes: where each node's API answers and the CA it chains to, so EasyDNS can follow the active node (as in GET /link/manifest; not part of the content hash). Empty on a single node */
+            api_nodes: components["schemas"]["LinkCoreAPINode"][];
+            /**
+             * @description Every address this core may send DNS queries from (management, transit, the NF and DNS /32s, BGP peering, L2 bindings, the host's interfaces): a central server answers host-local records only to these. On a high-availability pair: both nodes' management, transit, loopback and pair-link addresses (node a first), then the pair's service /32s, BGP update sources and L2 bindings, the same list in the same order on both nodes
+             * @example [
+             *       "198.51.100.20",
+             *       "192.0.2.20",
+             *       "203.0.113.1"
+             *     ]
+             */
+            client_addresses: string[];
+            /** @description The EasyCore cluster as this core sees it (core, EasyIMS, ePDG and EasyDNS pairs), for every product's HA page (status: not part of the content hash or the ETag) */
+            cluster?: components["schemas"]["ClusterModel"];
+            /** @description A core plan has been deployed. false: dns, zones, facts and client_addresses are empty (BIND serves nothing of the core yet) */
+            deployed: boolean;
+            dns: components["schemas"]["LinkDNSService"];
+            domains: components["schemas"]["LinkCoreDomains"];
+            facts: components["schemas"]["LinkDNSFacts"];
+            /** @example 2026-12-17T08:00:00Z */
+            generated_at: string;
+            /**
+             * @description This core's stable instance ID
+             * @example 8d0c5a8e-3c1e-4a8e-9a43-1f0d6f5b2c11
+             */
+            instance_id: string;
+            /**
+             * @description The core's network mode
+             * @enum {string}
+             */
+            mode: "l2" | "l3";
+            plmn: components["schemas"]["LinkPLMN"];
+            product: components["schemas"]["LinkDNSProduct"];
+            /**
+             * Format: int64
+             * @description Increases whenever the content changes (generated_at is not content); also every zone's SOA serial
+             * @example 7
+             */
+            revision: number;
+            /**
+             * @description The manifest's schema
+             * @example easyopen5gs.dns/v1
+             */
+            schema: string;
+            /** @description Exactly the zones BIND serves, in the order named.conf.local lists them */
+            zones: components["schemas"]["LinkDNSZone"][];
+        };
+        LinkDNSNF: {
+            /**
+             * @description Where it listens (empty: none in the plan)
+             * @example 203.0.113.8
+             */
+            address: string;
+            /** @description The core type runs it */
+            enabled: boolean;
+            /** @example amf.5gc.mnc001.mcc001.3gppnetwork.org */
+            fqdn: string;
+            /** @example amf */
+            nf: string;
+        };
+        LinkDNSProduct: {
+            core_build: components["schemas"]["CoreBuildInfo"];
+            /** @example EasyOpen5GS */
+            name: string;
+            /** @example 1.0.0 */
+            version: string;
+        };
+        LinkDNSRANBinding: {
+            /** @example 203.0.113.8 */
+            address: string;
+            /** @example n2.amf.5gc.mnc001.mcc001.3gppnetwork.org */
+            fqdn: string;
+            /**
+             * @description S1-MME, S1-U, N2 or N3
+             * @example N2
+             */
+            interface: string;
+            /** @example amf */
+            nf: string;
+        };
+        LinkDNSRR: {
+            /**
+             * @description The owner (FQDN with a trailing dot)
+             * @example amf.5gc.mnc001.mcc001.3gppnetwork.org.
+             */
+            name: string;
+            /**
+             * @description Presentation form; names are absolute (trailing dot)
+             * @example 203.0.113.8
+             */
+            rdata: string;
+            /**
+             * @description Why, in words, with the plan field it comes from
+             * @example AMF address (network.l3.nf_addresses.amf)
+             */
+            reason: string;
+            /**
+             * @description The stable ID of what made the record: nf.address, nf.ran-binding, nf.metrics, mme.gummei, amf.guami, epc.apn, epc.gw-alias, ims.delegation, epdg.name, local.record, zone.ns (the zone's name server and its glue), zone.child (a core zone inside a PLMN parent), ims.zone (a record EasyIMS published), local.override (a local record that answers one of the core's own names with another address), nf.hand-edit (a name a hand edit of an NF file needs)
+             * @example nf.address
+             */
+            rule: string;
+            /**
+             * @description host-local: the address is a loopback (127.0.0.0/8, ::1), meaningful only on this core: answer it only to client_addresses
+             * @example global
+             * @enum {string}
+             */
+            scope: "global" | "host-local";
+            /**
+             * Format: int64
+             * @example 300
+             */
+            ttl: number;
+            /**
+             * @example A
+             * @enum {string}
+             */
+            type: "A" | "AAAA" | "NS" | "CNAME" | "SRV" | "NAPTR" | "TXT" | "MX" | "PTR";
+        };
+        LinkDNSRecursion: {
+            /**
+             * @description The clients ACL BIND renders (dns.clients, then the UE pools of the DNNs that hand out BIND's address, then the ePDG)
+             * @example [
+             *       "198.51.100.128/25",
+             *       "10.45.0.0/24"
+             *     ]
+             */
+            clients: string[];
+            /** @description BIND recurses: for this host and the clients, or for this host only to follow the IMS delegation */
+            enabled: boolean;
+            /** @description The DNS servers each DNN hands its UEs */
+            ue_dns: components["schemas"]["LinkDNNServers"][];
+        };
+        LinkDNSSOA: {
+            /**
+             * Format: int64
+             * @example 604800
+             */
+            expire: number;
+            /**
+             * Format: int64
+             * @description The negative-caching TTL
+             * @example 300
+             */
+            minimum: number;
+            /** @example ns.5gc.mnc001.mcc001.3gppnetwork.org. */
+            mname: string;
+            /**
+             * Format: int64
+             * @example 3600
+             */
+            refresh: number;
+            /**
+             * Format: int64
+             * @example 900
+             */
+            retry: number;
+            /** @example hostmaster.5gc.mnc001.mcc001.3gppnetwork.org. */
+            rname: string;
+            /**
+             * Format: int64
+             * @description The manifest's revision: increases whenever any zone's content changes (this core's own BIND numbers its files YYYYMMDDnn)
+             * @example 7
+             */
+            serial: number;
+        };
+        LinkDNSService: {
+            /** @description NS delegations of the IMS zones to EasyIMS's DNS (as in the core manifest) */
+            delegations: components["schemas"]["LinkDelegation"][];
+            /**
+             * @description Addresses BIND listens on besides the loopback (127.0.0.1, ::1); none in easydns mode
+             * @example [
+             *       "203.0.113.13"
+             *     ]
+             */
+            listen: string[];
+            /**
+             * @description The plan's DNS mode (dns.mode): local, this core's BIND serves the zones; easydns, after the DNS page's handover, EasyDNS alone serves them and BIND is a forward-only cache for the core's own host (127.0.0.1, no zones)
+             * @example local
+             * @enum {string}
+             */
+            mode: "local" | "easydns";
+            recursion: components["schemas"]["LinkDNSRecursion"];
+            /** @description easydns mode: the EasyDNS name servers (ns1, ns2) the UEs get and BIND forwards to */
+            servers?: string[];
+        };
+        LinkDNSZone: {
+            /**
+             * @description The zone (no trailing dot)
+             * @example 5gc.mnc001.mcc001.3gppnetwork.org
+             */
+            name: string;
+            /**
+             * @description core-5gc and core-epc: the core's 3GPP zones; plmn-parent and plmn-pub-parent: the PLMN domains that delegate ims to EasyIMS; local: a zone of a local record; ims: an IMS zone from the records EasyIMS published (PUT /link/ims/dns), served by EasyDNS
+             * @enum {string}
+             */
+            purpose: "core-5gc" | "core-epc" | "plmn-parent" | "plmn-pub-parent" | "local" | "ims";
+            /** @description Every record the zone file holds (the SOA aside), in its order */
+            records: components["schemas"]["LinkDNSRR"][];
+            soa: components["schemas"]["LinkDNSSOA"];
+            /**
+             * Format: int64
+             * @description The zone's default TTL (seconds)
+             * @example 300
+             */
+            ttl: number;
         };
         LinkDashboard: {
             title: string;
@@ -8249,6 +12435,20 @@ export interface components {
              */
             paths: string[];
         };
+        LinkEasyDNSInfo: {
+            /** @description The floating authoritative address */
+            auth: string;
+            /** @description The core serves the IMS zones EasyIMS published through EasyDNS */
+            ims_zones: boolean;
+            /** @description The name servers' names (ns1.<zone>., ns2.<zone>.) */
+            names: string[];
+            /** @description This core owns an EasyDNS server or pair (adopted, not released) */
+            owned: boolean;
+            /** @description The floating recursive address */
+            recursive: string;
+            /** @description The name servers' addresses: ns1 (node a's loopback), ns2 (node b's) */
+            servers: string[];
+        };
         LinkHeartbeat: {
             /**
              * Format: int64
@@ -8271,16 +12471,16 @@ export interface components {
             readonly $schema?: string;
             /**
              * Format: int64
-             * @description The revision of EasyIMS's current IMS manifest
+             * @description EasyIMS: the revision of its current IMS manifest. EasyDNS: 0 or absent
              * @example 17
              */
-            ims_revision: number;
+            ims_revision?: number;
             /**
              * Format: date-time
-             * @description EasyIMS's clock when it sent this (time.skew)
+             * @description The peer's clock when it sent this (time.skew)
              */
             sent_at: string;
-            /** @description EasyIMS's status: deployed, registered_ues, calls_active, rx, n5, bgp, dns_forward, checks[] (kept as sent and shown on the core's IMS card) */
+            /** @description The peer's status, kept as sent and shown on the core's IMS & voice page. EasyIMS: deployed, registered_ues, calls_active, rx, n5, bgp, dns_forward, checks[], version (its running version; the core keeps it as the link's peer version); EasyDNS: its own summary (zones served, checks[]) */
             status?: {
                 [key: string]: unknown;
             };
@@ -8302,6 +12502,13 @@ export interface components {
             link_api: number[];
             /** @description The core is linked to an EasyIMS */
             linked: boolean;
+            /**
+             * @description The peer kinds the core is linked to (easyims, easydns): one link per kind
+             * @example [
+             *       "easyims"
+             *     ]
+             */
+            linked_kinds: string[];
             /** @description An unexpired pairing code exists */
             pairing_open: boolean;
             /** @example EasyOpen5GS */
@@ -8427,6 +12634,103 @@ export interface components {
             zones?: string[];
         } & {
             [key: string]: unknown;
+        };
+        LinkIMSDNSDoc: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/LinkIMSDNSDoc.json
+             */
+            readonly $schema?: string;
+            /**
+             * @description EasyIMS's own DNS: local (its BIND serves the zones) or easydns (handed over)
+             * @enum {string}
+             */
+            mode: "local" | "easydns";
+            /** @example easyims.dns/v1 */
+            schema: string;
+            zones: components["schemas"]["LinkIMSDNSZone"][];
+        };
+        LinkIMSDNSRecord: {
+            /**
+             * @description The owner, absolute (trailing dot), inside the zone
+             * @example pcscf.ims.mnc001.mcc001.3gppnetwork.org.
+             */
+            name: string;
+            /**
+             * @description Presentation form; names inside it absolute
+             * @example 192.0.2.71
+             */
+            rdata: string;
+            /** @description Why EasyIMS publishes it, in words */
+            reason?: string;
+            /**
+             * Format: int64
+             * @description Seconds; 0: the zone's TTL
+             * @example 300
+             */
+            ttl: number;
+            /**
+             * @example A
+             * @enum {string}
+             */
+            type: "A" | "AAAA" | "CNAME" | "SRV" | "NAPTR" | "TXT" | "MX" | "PTR";
+        };
+        LinkIMSDNSResult: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/LinkIMSDNSResult.json
+             */
+            readonly $schema?: string;
+            /**
+             * @description The core's own DNS mode (dns.mode)
+             * @enum {string}
+             */
+            core_mode: "local" | "easydns";
+            /** @description The stored publication's entity tag */
+            etag: string;
+            /** @description What the core noted */
+            notes: string[];
+            /** @description The core serves the zones to EasyDNS now (it owns EasyDNS) */
+            published: boolean;
+            /**
+             * Format: int64
+             * @description Records stored
+             */
+            records: number;
+            /** @description The core stored the publication */
+            stored: boolean;
+        };
+        LinkIMSDNSStored: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/LinkIMSDNSStored.json
+             */
+            readonly $schema?: string;
+            /** @enum {string} */
+            core_mode: "local" | "easydns";
+            /** @description The last publication (absent: none) */
+            doc?: components["schemas"]["LinkIMSDNSDoc"];
+            etag: string;
+            published: boolean;
+            stored: boolean;
+            /** Format: date-time */
+            stored_at?: string;
+        };
+        LinkIMSDNSZone: {
+            /**
+             * @description The zone (no trailing dot): the IMS domain, the IMS home domain of one of the core's Additional PLMNs with IMS on (ims.mnc<MNC>.mcc<MCC>.3gppnetwork.org), or one under them
+             * @example ims.mnc001.mcc001.3gppnetwork.org
+             */
+            name: string;
+            records: components["schemas"]["LinkIMSDNSRecord"][];
+            /**
+             * Format: int64
+             * @example 300
+             */
+            ttl: number;
         };
         LinkIMSEPDG: {
             /** @description The AAA servers the HSS (SWx) and SMF (S6b) peer with */
@@ -8674,6 +12978,60 @@ export interface components {
             /** @description IMSIs the core doesn't have */
             missing: string[];
         };
+        LinkLookupRR: {
+            data: string;
+            name: string;
+            /** Format: int64 */
+            ttl: number;
+            type: string;
+        };
+        LinkLookupRequest: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/LinkLookupRequest.json
+             */
+            readonly $schema?: string;
+            /**
+             * @description The name to look up
+             * @example pcscf.ims.mnc001.mcc001.3gppnetwork.org
+             */
+            name: string;
+            /** @description Ask without recursion (what the server holds itself) */
+            norec?: boolean;
+            /**
+             * @description ns1 (EasyDNS node a), ns2 (node b), auth or recursive (the floating addresses); default ns1
+             * @enum {string}
+             */
+            server?: "" | "ns1" | "ns2" | "auth" | "recursive";
+            /**
+             * @description A, AAAA, NS, SOA, SRV, NAPTR, CNAME, TXT, PTR or MX; default A
+             * @example A
+             */
+            type?: string;
+        };
+        LinkLookupResult: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/LinkLookupResult.json
+             */
+            readonly $schema?: string;
+            /** @description Its address */
+            address: string;
+            answer: components["schemas"]["LinkLookupRR"][];
+            authority: components["schemas"]["LinkLookupRR"][];
+            /** @description Why nothing answered */
+            error?: string;
+            /** @description qr, aa (authoritative), rd, ra, ad, tc */
+            flags: string[];
+            /** Format: int64 */
+            rtt_ms: number;
+            /** @description ns1, ns2, auth or recursive */
+            server: string;
+            /** @description NOERROR, NXDOMAIN, SERVFAIL, REFUSED...; empty when nothing answered */
+            status: string;
+        };
         LinkManifestNote: {
             /** @example link.metrics_unavailable */
             code: string;
@@ -8693,14 +13051,20 @@ export interface components {
              */
             readonly $schema?: string;
             /**
-             * @description host[:port] EasyIMS reaches this core at (in the pairing link); absent: the address this request came to
+             * @description host[:port] the peer reaches this core at (in the pairing link); absent: the address this request came to
              * @example core.example.net:8443
              */
             host?: string;
-            /** @description What EasyIMS may apply on its own; absent: auto_apply brief, no core approval, metrics shared */
+            /**
+             * @description The peer the code pairs: easyims (absent: the default) or easydns. Only that kind's POST /link/pair accepts it
+             * @example easyims
+             * @enum {string}
+             */
+            peer_kind?: "easyims" | "easydns";
+            /** @description EasyIMS only: what it may apply on its own; absent: auto_apply brief, no core approval, metrics shared. Ignored for EasyDNS (it applies nothing) */
             policy?: components["schemas"]["LinkPolicy"] | null;
             /**
-             * @description Optional scopes granted on top of link.peer: subscribers.read, subscribers.keys (SIM keys; off unless listed), subscribers.ims_access, core.restart_mobility. Absent: the defaults (all but subscribers.keys)
+             * @description Optional scopes granted on top of link.peer. EasyIMS: subscribers.read, subscribers.keys (SIM keys; off unless listed), subscribers.ims_access, core.restart_mobility; absent: the defaults (all but subscribers.keys). EasyDNS: dns.read, always granted
              * @example [
              *       "subscribers.read",
              *       "subscribers.ims_access",
@@ -8730,10 +13094,16 @@ export interface components {
             /** Format: date-time */
             expires_at: string;
             /**
-             * @description Paste on EasyIMS's Packet core page
+             * @description Paste on EasyIMS's Packet core page (EasyDNS: its core pairing; the link then ends in &kind=easydns)
              * @example eo5glink://core.example.net:8443?v=1&code=K7QF-9MZD-2WXC-HT4N-PV8R-6JLA&pin=sha256:3q2-7wQ9uYdM0kW1Z1o1n7b6q6m1e9cX0kq2b3b4d5c&exp=2026-12-17T08:15:00Z
              */
             pairing_link: string;
+            /**
+             * @description The peer the code pairs
+             * @example easyims
+             * @enum {string}
+             */
+            peer_kind: "easyims" | "easydns";
             /** @example sha256:3q2-7wQ9uYdM0kW1Z1o1n7b6q6m1e9cX0kq2b3b4d5c */
             pin: string;
             policy: components["schemas"]["LinkPolicy"];
@@ -8760,6 +13130,49 @@ export interface components {
              */
             mnc: string;
         };
+        LinkPairReport: {
+            /** @description The pair's own links as the reporting node sees them */
+            health?: components["schemas"]["LinkPairReportHealth"];
+            /**
+             * @description The node that built this report
+             * @enum {string}
+             */
+            node: "a" | "b";
+            /** @description Both nodes, a first */
+            nodes: components["schemas"]["LinkPairReportNode"][];
+            /** @description The pair's service /32s: the floating addresses its active node announces */
+            service?: string[];
+        };
+        LinkPairReportHealth: {
+            /** @description The management heartbeat is heard */
+            heartbeat_up?: boolean;
+            /** @description The pair link (WireGuard) is up */
+            link_up?: boolean;
+            /**
+             * @description The node the data is copied from (the active one)
+             * @enum {string}
+             */
+            replication_from?: "" | "a" | "b";
+            /** Format: double */
+            replication_lag_seconds?: number;
+            /** @description The standby's databases follow the active's */
+            replication_ok?: boolean;
+        };
+        LinkPairReportNode: {
+            /** @description The node's BGP loopback: the address the linked product peers with */
+            bgp_address?: string;
+            /** @description The node announces the service /32s now; absent when the reporting node cannot tell */
+            holds?: boolean;
+            hostname?: string;
+            /** @enum {string} */
+            id: "a" | "b";
+            /** @description The node's management address */
+            management?: string;
+            /** @description The node's role (an HA role word), unknown when the reporting node cannot tell */
+            role: string;
+            /** @description The node's product version; empty when unknown */
+            version?: string;
+        };
         LinkPairRequest: {
             /**
              * Format: uri
@@ -8772,7 +13185,7 @@ export interface components {
              * @example K7QF-9MZD-2WXC-HT4N-PV8R-6JLA
              */
             code: string;
-            /** @description Optional: stored as the first intent; the answer then carries its plan */
+            /** @description EasyIMS only, optional: stored as the first intent; the answer then carries its plan */
             ims_manifest?: components["schemas"]["LinkIMSManifest"] | null;
             peer: components["schemas"]["LinkPeer"];
         };
@@ -8807,11 +13220,25 @@ export interface components {
             token_prefix: string;
             warnings: components["schemas"]["LinkWarning"][];
         };
+        LinkPairStateAnswer: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/LinkPairStateAnswer.json
+             */
+            readonly $schema?: string;
+            /** @description A switchover of the EasyIMS pair the core holds for this node (EasyIMS that sent X-EasyCore-Features: switchover only) */
+            switchover?: components["schemas"]["IMSSwitchCommand"];
+        };
         LinkPeer: {
             /** @example 2b7f1e0a-58e4-4f0f-8a5e-0d4b1f6c9e77 */
             instance_id: string;
-            /** @example easyims */
-            kind: string;
+            /**
+             * @description easyims or easydns: the pairing code's peer kind (a mismatch answers 401 link.code_invalid)
+             * @example easyims
+             * @enum {string}
+             */
+            kind: "easyims" | "easydns";
             /**
              * @example [
              *       1
@@ -8819,7 +13246,7 @@ export interface components {
              */
             link_api: number[];
             /**
-             * @description EasyIMS's name (its host name); the link's principal is link:<name>
+             * @description The peer's name (its host name); the link's principal is link:<name> (EasyDNS: link:dns-<name>)
              * @example ims.example.net
              */
             name: string;
@@ -8892,7 +13319,7 @@ export interface components {
              * @example restart
              * @enum {string}
              */
-            action: "start" | "restart" | "stop" | "none";
+            action: "start" | "restart" | "reload" | "stop" | "none";
             /**
              * @example disruptive
              * @enum {string}
@@ -9069,6 +13496,17 @@ export interface components {
              */
             core_revision: number;
             core_status: components["schemas"]["LinkCoreStatus"];
+            /**
+             * @description EasyDNS link: the DNS manifest's ETag; empty for EasyIMS
+             * @example "d7-4e1f0a2b"
+             */
+            dns_etag: string;
+            /**
+             * Format: int64
+             * @description EasyDNS link: the DNS manifest's revision (GET /link/dns when it changed); null for EasyIMS
+             * @example 7
+             */
+            dns_revision: number | null;
             drift: components["schemas"]["LinkDrift"] | null;
             /**
              * Format: int64
@@ -9090,6 +13528,12 @@ export interface components {
              */
             link_state: "pairing" | "linked" | "subscribers_only" | "out_of_step" | "unreachable" | "overridden" | "unlinked";
             overridden: boolean;
+            /**
+             * @description The linked peer's kind
+             * @example easyims
+             * @enum {string}
+             */
+            peer_kind: "easyims" | "easydns";
             pending: components["schemas"]["LinkPendingView"];
             /** @description Changes running or waiting for the core's approval */
             pending_changes: components["schemas"]["LinkChangeSummary"][];
@@ -9140,6 +13584,25 @@ export interface components {
              */
             total: number;
         };
+        LinkSwitchoverResultInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/LinkSwitchoverResultInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description The switchover started */
+            accepted: boolean;
+            /**
+             * @description started; already_active (the target was active); not_active (this EasyIMS node is not active); refused (the target cannot take over: the reason says why); error (the controller did not answer)
+             * @enum {string}
+             */
+            code: "started" | "already_active" | "not_active" | "refused" | "error";
+            /** @description The command's ID */
+            id: string;
+            /** @description Why, in words */
+            reason: string;
+        };
         LinkTACName: {
             /** Format: date-time */
             last_seen: string;
@@ -9169,7 +13632,7 @@ export interface components {
             /** @description remove: the reviewed plan's expect */
             expect?: string;
             /**
-             * @description detach: the core keeps its IMS settings (now managed by hand) and the token is revoked at once; remove: a plan that turns the IMS settings off (disruptive): sent without acknowledge_impact it is returned for review, with it the change runs and the token is revoked when it finishes
+             * @description detach: the core keeps its IMS settings (now managed by hand) and the token is revoked at once; remove: a plan that turns the IMS settings off (disruptive): sent without acknowledge_impact it is returned for review, with it the change runs and the token is revoked when it finishes. EasyDNS: every mode unlinks at once (it owns nothing on the core)
              * @example detach
              * @enum {string}
              */
@@ -9208,7 +13671,7 @@ export interface components {
             /** Format: date-time */
             created_at: string | null;
             intent: components["schemas"]["LinkIntentRef"] | null;
-            /** @description EasyIMS's last status report */
+            /** @description The peer's last status report */
             last_heartbeat: components["schemas"]["LinkHeartbeat"] | null;
             link_id?: string;
             overridden: boolean;
@@ -9219,6 +13682,12 @@ export interface components {
             pairing_expires_at: string | null;
             pairing_open: boolean;
             peer: components["schemas"]["LinkPeer"] | null;
+            /**
+             * @description The peer kind this view is about (GET /link?kind=)
+             * @example easyims
+             * @enum {string}
+             */
+            peer_kind: "easyims" | "easydns";
             policy: components["schemas"]["LinkPolicy"];
             scopes: string[];
             /** @enum {string} */
@@ -9583,6 +14052,51 @@ export interface components {
             total: number;
             /** @description Services with crashes nobody acknowledged yet */
             units: string[];
+        };
+        NTSCert: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/NTSCert.json
+             */
+            readonly $schema?: string;
+            cert_path: string;
+            dns_names: string[];
+            ips: string[];
+            issuer: string;
+            key_ok: boolean;
+            key_path: string;
+            name: string;
+            /** Format: date-time */
+            not_after: string;
+            /** Format: date-time */
+            not_before: string;
+            subject: string;
+        };
+        NTSCertRequest: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/NTSCertRequest.json
+             */
+            readonly $schema?: string;
+            cert: string;
+            key: string;
+            name: string;
+        };
+        NTSIssueRequest: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/NTSIssueRequest.json
+             */
+            readonly $schema?: string;
+            /** @description Names clients use for the NTS-KE server */
+            dns_names?: string[];
+            /** @description Addresses clients use (an NTS client checks the name or address it was given) */
+            ips?: string[];
+            /** @description File name: <name>.crt and <name>.key in /etc/chrony/nts */
+            name: string;
         };
         NetAddr: {
             cidr: string;
@@ -10398,6 +14912,14 @@ export interface components {
             summary: string;
             takeover: boolean;
         };
+        NodeInfo: {
+            hostname: string;
+            interfaces?: string[];
+            management: string;
+            product: string;
+            version: string;
+            wireguard_public_key?: string;
+        };
         OSUpdateUnit: {
             /** @description True for a unit EasyOpen5GS manages. */
             managed: boolean;
@@ -10476,6 +14998,22 @@ export interface components {
             rel: string;
             /** @description The live file changed since the draft was made: applying the draft would revert that change; rebase or discard it */
             stale: boolean;
+        };
+        Opt: {
+            name: string;
+            value?: string;
+        };
+        Option: {
+            arg?: string;
+            default_text?: string;
+            description?: string;
+            name: string;
+            sub?: components["schemas"]["Option"][];
+        };
+        OptionSpec: {
+            name: string;
+            repeat?: boolean;
+            value?: components["schemas"]["Arg"];
         };
         OverviewEPC: {
             /**
@@ -10670,6 +15208,18 @@ export interface components {
              */
             qci: number;
         };
+        PairInBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/PairInBody.json
+             */
+            readonly $schema?: string;
+            /** @description The EasyIMS pair, in the heartbeat's status.pair shape (node, nodes, health, service) */
+            pair: {
+                [key: string]: unknown;
+            };
+        };
         Passkey: {
             /**
              * Format: uri
@@ -10800,6 +15350,24 @@ export interface components {
              * @example urn:easyopen5gs:problem:link.stale_plan
              */
             type: string;
+        };
+        Progress: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/Progress.json
+             */
+            readonly $schema?: string;
+            dry_run?: boolean;
+            error?: string;
+            kind: string;
+            /** Format: date-time */
+            started?: string;
+            state: string;
+            steps: components["schemas"]["Step"][];
+            title?: string;
+            /** Format: date-time */
+            updated?: string;
         };
         PrometheusStatus: {
             error?: string;
@@ -11134,6 +15702,11 @@ export interface components {
             /** Format: date-time */
             ts: string;
         };
+        Ref: {
+            file: string;
+            /** Format: int64 */
+            line: number;
+        };
         RefreshInBody: {
             /**
              * Format: uri
@@ -11146,6 +15719,40 @@ export interface components {
              * @enum {string}
              */
             direction: "in" | "out";
+        };
+        RekeyMsg: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/RekeyMsg.json
+             */
+            readonly $schema?: string;
+            /** Format: int64 */
+            apply_in_ms?: number;
+            /** Format: date-time */
+            at: string;
+            from: string;
+            id: string;
+            mac: string;
+            nonce: string;
+            op: string;
+            rotate_peer?: boolean;
+            sender_key?: string;
+        };
+        RekeyReply: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/RekeyReply.json
+             */
+            readonly $schema?: string;
+            error?: string;
+            id: string;
+            mac: string;
+            new_key?: string;
+            nonce: string;
+            ok: boolean;
+            op: string;
         };
         RenamePasskeyInputBody: {
             /**
@@ -11223,6 +15830,21 @@ export interface components {
             /** @enum {string} */
             state: "running" | "awaiting_deploy" | "deploying" | "done" | "failed" | "deploy_failed";
             warnings: string[];
+        };
+        Retry: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/Retry.json
+             */
+            readonly $schema?: string;
+            mac?: string;
+            nonce: string;
+            product: string;
+            /** Format: date-time */
+            time: string;
+            /** Format: int64 */
+            v: number;
         };
         Review: {
             /**
@@ -11694,7 +16316,7 @@ export interface components {
             disabled: boolean;
             /** Format: int64 */
             id: number;
-            /** @description The EasyIMS link's principal: created at pairing, removed at unlink; manage it on the IMS page */
+            /** @description A link's principal (EasyIMS: link:<name>, EasyDNS: link:dns-<name>): created at pairing, removed at unlink; manage it on the IMS page */
             link: boolean;
             /** @example provisioning-bot */
             name: string;
@@ -12224,6 +16846,12 @@ export interface components {
         Status: {
             grafana: components["schemas"]["GrafanaStatus"];
             prometheus: components["schemas"]["PrometheusStatus"];
+        };
+        Step: {
+            disrupts?: string;
+            name: string;
+            notes?: string[];
+            state: string;
         };
         Subscriber: {
             /**
@@ -14673,6 +19301,250 @@ export interface operations {
             };
         };
     };
+    getChronyConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChronyConfigView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    changeChronyConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChronyChangesRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChronyConfigView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    listNTSCerts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NTSCert"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    uploadNTSCert: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NTSCertRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NTSCert"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    issueNTSCert: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NTSIssueRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NTSCert"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    removeNTSCert: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getChronySpec: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChronySpec"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getChronyStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChronyStatus"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     getCatalog: {
         parameters: {
             query?: {
@@ -16332,6 +21204,1692 @@ export interface operations {
             };
         };
     };
+    getEasyDNS: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EasyDNSStatus"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    adoptEasyDNS: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EasyDNSStartRequest"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EasyDNSStartResult"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getEasyDNSBGP: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EasyDNSBGPBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    inspectEasyDNSCodes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EasyDNSInspectInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EasyDNSInspectBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getEasyDNSHandover: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EasyDNSHandoverPreview"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    applyEasyDNSHandover: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EasyDNSHandoverApplyInputBody"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EasyDNSStartResult"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    rollbackEasyDNSHandover: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EasyDNSStartResult"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    lookupEasyDNS: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EasyDNSLookupRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EasyDNSLookupResponse"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getEasyDNSNetwork: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EasyDNSNetworkView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    applyEasyDNSNetwork: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EasyDNSNetworkInputBody"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EasyDNSStartResult"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    previewEasyDNSNetwork: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EasyDNSNetworkInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EasyDNSNetPreview"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    releaseEasyDNS: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EasyDNSReleaseRequest"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EasyDNSStartResult"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    retryEasyDNS: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EasyDNSRetryRequest"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EasyDNSStartResult"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    switchoverEasyDNS: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EasyDNSHASwitchoverResult"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    listHAArchives: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HAArchivesBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getHACluster: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClusterModel"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getHAClusterReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HAClusterReportSigned"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getHAClusterEPDG: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClusterEPDGView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    putHAClusterEPDG: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClusterEPDGSettings"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClusterEPDGSettings"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    setHAEPDGSwitchoverKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EPDGSwitchoverKeyInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClusterEPDGView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    deleteHAEPDGSwitchoverKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClusterEPDGView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    switchoverHACluster: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClusterSwitchoverInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HASwitchoverResult"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getHADiagram: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HADiagramBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    dissolveHAPair: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HADissolveInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Progress"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getHAEndpoint: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HAEndpoint"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    listHAEvents: {
+        parameters: {
+            query?: {
+                /** @description Only one kind of event */
+                kind?: "all" | "role" | "alert" | "action";
+                limit?: number;
+                /** @description How far back */
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HAEventsBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    forceHARelease: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HAForceInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HASwitchoverResult"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getHAIMS: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HAIMSBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getHAIMSReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HAIMSReportSigned"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getHAIMSViewReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HAIMSViewReportSigned"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    finishHALeave: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Progress"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    setHAMaintenance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HAMaintenanceInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HAStatusBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getHANodeReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HANodeReportSigned"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getHAOperation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Progress"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getHAPairing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HAPairingBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    createHAJoinCode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HAOffer"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    cancelHAJoinCode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getHAPeerCertificate: {
+        parameters: {
+            query: {
+                /** @description The joining node's management IPv4 address (no port: the port is this product's web UI port) */
+                address: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CertSummary"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    haPeerBundle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BundleMsg"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BundleReply"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    haPeerHello: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Hello"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HelloReply"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    haPeerRekey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RekeyMsg"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RekeyReply"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    haPeerRetry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Retry"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    haJoinProgress: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Progress"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    startHAPairing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HAPairStartInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HAPairSession"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    cancelHAPairing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    confirmHAPairing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HAPairSession"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    retryHAPairing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HAPairSession"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    rekeyHAPairLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HARekeyInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Progress"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    reseedHAStandby: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HASwitchoverResult"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getHARole: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HARoleInfo"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getHASettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HASettingsBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    setHATransitBFD: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HATransitBFDInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Progress"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    setHAUpstream: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HAUpstreamInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Progress"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getHAStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HAStatusBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    switchoverHA: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HASwitchoverResult"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     listHistory: {
         parameters: {
             query?: never;
@@ -17159,7 +23717,10 @@ export interface operations {
     };
     getLink: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The link's peer kind: easyims (the default) or easydns */
+                kind?: "easyims" | "easydns";
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -17189,7 +23750,9 @@ export interface operations {
     deleteLink: {
         parameters: {
             query?: {
-                /** @description detach: keep the IMS settings (now managed by hand); remove: turn them off (a disruptive plan; review it first without acknowledge_impact) */
+                /** @description The link's peer kind: easyims (the default) or easydns */
+                kind?: "easyims" | "easydns";
+                /** @description detach: keep the IMS settings (now managed by hand); remove: turn them off (a disruptive plan; review it first without acknowledge_impact). EasyDNS: both just unlink */
                 mode?: "detach" | "remove";
                 /** @description remove: accept the removal's impact */
                 acknowledge_impact?: "" | "disruptive";
@@ -17357,7 +23920,10 @@ export interface operations {
     };
     runLinkChecks: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The link's peer kind: easyims (the default) or easydns */
+                kind?: "easyims" | "easydns";
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -17371,6 +23937,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LinkStatusResult"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    postLinkClusterSwitchover: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkClusterSwitchoverInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HASwitchoverResult"];
                 };
             };
             /** @description Error */
@@ -17441,6 +24040,104 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LinkDevicesResult"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getLinkDNS: {
+        parameters: {
+            query?: {
+                /** @description Long poll: wait up to this many seconds for the revision to change (a core deployment wakes it at once); 0: answer at once */
+                wait?: number;
+            };
+            header?: {
+                /** @description The ETag of the DNS manifest held: 304 when unchanged (after wait, when given) */
+                "If-None-Match"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkDNSManifest"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    linkDNSLookup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkLookupRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkLookupResult"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getLinkHA: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HADiagramBody"];
                 };
             };
             /** @description Error */
@@ -17628,6 +24325,68 @@ export interface operations {
             };
         };
     };
+    getLinkIMSDNS: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkIMSDNSStored"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    putLinkIMSDNS: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkIMSDNSDoc"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkIMSDNSResult"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     previewLinkIMS: {
         parameters: {
             query?: {
@@ -17731,6 +24490,42 @@ export interface operations {
             };
         };
     };
+    postLinkPairState: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description What the posting EasyIMS node does with the answer, comma-separated: switchover (it takes the core's switchover of its pair). Older nodes send none */
+                "X-EasyCore-Features"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PairInBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkPairStateAnswer"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     linkMintPairingCode: {
         parameters: {
             query?: never;
@@ -17766,7 +24561,10 @@ export interface operations {
     };
     linkRevokePairingCodes: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Revoke only this peer kind's pairing links; absent: every kind's */
+                kind?: "easyims" | "easydns";
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -17795,7 +24593,10 @@ export interface operations {
     };
     putLinkSettings: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The link's peer kind: easyims (the default) or easydns */
+                kind?: "easyims" | "easydns";
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -17828,7 +24629,10 @@ export interface operations {
     };
     getLinkStatus: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The link's peer kind: easyims (the default) or easydns */
+                kind?: "easyims" | "easydns";
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -17947,6 +24751,37 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["LinkKeysResult"];
                 };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    postLinkSwitchoverResult: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkSwitchoverResultInputBody"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Error */
             default: {
@@ -18518,6 +25353,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NetworkState"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getNetworkAddresses: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IPInfoBody"];
                 };
             };
             /** @description Error */

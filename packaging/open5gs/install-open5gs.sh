@@ -7,7 +7,7 @@
 #     kept for a rollback);
 #   - our systemd units (open5gs-<nf>d.service, easyopen5gs-dns-ready,
 #     easyopen5gs-mongo-ready), /usr/bin/open5gs-<nf>d links, the open5gs
-#     account, /var/log/open5gs and its logrotate file;
+#     account, /var/log/open5gs and its logrotate file, /var/lib/open5gs;
 #   - per-host TLS certificates for freeDiameter, only where none exist, and
 #     /etc/open5gs/hnet for the SUCI keys the agent generates (the packages'
 #     sample keys no configuration names are removed: hnet-samples.sh);
@@ -26,6 +26,27 @@
 # the packages are removed with their services left running and their
 # configuration kept, then each NF that was running is restarted once.
 set -euo pipefail
+
+# apt_update [apt-get update args]: DPkg::Lock::Timeout covers only the dpkg
+# lock, not the apt lists lock, so another apt (the apt-daily timer) updating
+# at the same moment fails "apt-get update" at once. Wait for it (10 s steps,
+# up to 15 minutes); any other failure fails at once.
+# shellcheck disable=SC2120
+apt_update() {
+	local out rc=0 waited=0 step="${APT_LOCK_WAIT:-10}" pid
+	while :; do
+		rc=0
+		out=$(apt-get -q -o DPkg::Lock::Timeout=900 update "$@" 2>&1) || rc=$?
+		[ -z "$out" ] || printf '%s\n' "$out"
+		[ "$rc" -ne 0 ] || return 0
+		printf '%s' "$out" | grep -Eq 'Could not get lock|Unable to lock' || return "$rc"
+		[ "$waited" -lt 900 ] || return "$rc"
+		pid=$(printf '%s' "$out" | sed -n 's/.*held by process \([0-9][0-9]*\).*/\1/p' | head -n 1)
+		echo "waiting for another apt process (${pid:+pid $pid: $(ps -o args= -p "$pid" 2>/dev/null || true)})" >&2
+		sleep "$step"
+		waited=$((waited + step))
+	done
+}
 
 here=$(cd "$(dirname "$0")" && pwd)
 # Bump when the build steps change in a way that needs a rebuild.
@@ -148,7 +169,7 @@ build() {
 	before_pkgs=$(dpkg-query -W -f='${db:Status-Abbrev} ${Package}\n' | awk '$1 ~ /^.i/ {print $2}' | LC_ALL=C sort)
 	trap purge_build_deps EXIT
 	"${APT[@]}" install "${BUILD_DEPS[@]}" >>"$LOG" 2>&1 ||
-		{ apt-get -q -o DPkg::Lock::Timeout=900 update >>"$LOG" 2>&1 && "${APT[@]}" install "${BUILD_DEPS[@]}" >>"$LOG" 2>&1; } ||
+		{ apt_update >>"$LOG" 2>&1 && "${APT[@]}" install "${BUILD_DEPS[@]}" >>"$LOG" 2>&1; } ||
 		die "installing the build dependencies failed (see $LOG)"
 
 	# Exactly the pinned commit, checked after the fetch.
@@ -319,6 +340,10 @@ getent group open5gs >/dev/null || groupadd --system open5gs
 getent passwd open5gs >/dev/null ||
 	useradd --system --gid open5gs --home-dir /var/run/open5gs --no-create-home --shell /usr/sbin/nologin open5gs
 mkdir_new 0755 open5gs:open5gs /var/log/open5gs
+# The GTP-C restart counters (MME, SGW-C, SMF: <nf>-gtpc-restart-counter):
+# without the directory each start logs an error and counts from its start
+# time instead.
+mkdir_new 0750 open5gs:open5gs /var/lib/open5gs
 mkdir_new 0755 root:root /etc/open5gs /etc/freeDiameter /etc/open5gs/tls /etc/open5gs/hnet
 
 # TLS for freeDiameter, which requires a certificate whose owner is the NF's

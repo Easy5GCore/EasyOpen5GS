@@ -161,6 +161,7 @@ the bottom bar stores it.
 | | Tracking area codes (TAC) | `1` |
 | | Network name | `DHI` |
 | | Short network name | `DHI` |
+| Circuit-switched domain (4G) | Combined attach as EPS only | off (turn it on once phones get IMS voice: the core has no SGs link, so CS fallback fails) |
 | Advanced: core identifiers and slices | MME group ID | `2` |
 | | MME code | `1` |
 | | AMF region ID | `2` |
@@ -208,6 +209,8 @@ network function with its own /32:
 (Avoid **Re-assign**: it hands the addresses out again from the start of the block.) The RAN-facing
 addresses follow: S1-MME is the MME's /32, S1-U the SGW-U's, N2 the AMF's and N3 the UPF's. The block
 `10.0.51.0/26` covers `.30` to `.47`, including the BGP loopback you add in step 6.
+
+An optional **NTP address** for the base stations is not part of this table. To add one, press its button in the planner (it proposes the first free address after the functions' and BIND's, here beyond the table above; make sure it does not collide with the BGP loopback), then deploy. It becomes `dummy-ntp` and is advertised by OSPF; the firewall opens UDP 123 (and TCP 4460 for NTS) on it and chrony serves time on it. Point the radios' time-server setting at it, and check with `chronyc -n clients` on the core.
 
 The core's own traffic toward the routed network leaves from the **SCP** address (`10.0.51.35`).
 
@@ -539,13 +542,14 @@ it instead. After network changes, compare `vtysh -c 'show ip route ospf'` with
 The `set src 10.0.52.30` line makes every OSPF-learned route carry the ePDG's /32 as source, which the
 same SA problem needs. The `mtu-ignore` is for the 3000 versus 9000 MTU mismatch with the router.
 
-**4. The ePDG and AAA** ([EasyCore-ePDG](https://github.com/Easy5GCore/EasyCore-ePDG) and VectorCore's AAA in containers): their own
+**4. The ePDG and AAA** ([EasyCore-ePDG](https://github.com/Easy5GCore/EasyCore-ePDG) and VectorCore's AAA in containers, or osmo-epdg): their own
 guides cover the build and install. The addresses to give them:
 
 | Service | Address | Ports |
 |---|---|---|
 | EasyCore-ePDG | 10.0.52.30 | UDP 500 and 4500 (SWu), UDP 2123 and 2152 (S2b), TCP 8080 (API) |
 | VectorCore's AAA | 10.0.52.31 | TCP 3868 (SWm, SWx, S6b), identity `aaa.epc.mnc001.mcc001.3gppnetwork.org` |
+| osmo-epdg and its AAA | 10.0.52.32 | identity `aaa-osmo.epc.mnc001.mcc001.3gppnetwork.org` |
 
 The ePDG's S2b peer is the core's SMF at `10.0.51.37` and its user plane the UPF at `10.0.51.33`; the
 AAA's SWx peer is the core's HSS at `10.0.51.36`. EasyIMS's
@@ -651,12 +655,14 @@ step so you can reproduce it by hand or compare.
 | `core_type` | `both` | Step 1: Core type |
 | `identity.mcc`, `mnc`, `tacs` | `001`, `01`, `[1]` | Step 1: Network identity |
 | `identity.network_full`, `network_short` | `DHI` | Step 1: Network name |
+| `identity.eps_only_combined_attach` | off (absent) | Step 1: Circuit-switched domain (4G) |
 | `identity.mme_gid`, `mme_code` | `2`, `1` | Step 1: Advanced |
 | `identity.amf_region`, `amf_set`, `amf_pointer` | `2`, `1`, `0` | Step 1: Advanced |
 | `identity.slices` | SST 1 SD `19cde1`; SST 1 | Step 1: Advanced |
 | `network.mode` | `l3` | Step 2: L3 — routed |
 | `network.nat_interface` | `eth0` | Step 3: Internet access |
 | `l3.transit_interface`, `transit_address`, `area` | `ens19`, `192.0.2.11/24`, `0.0.0.0` | Step 2: Transit link |
+| `l3.ntp_address` | optional, an unused address of the block | Step 2: the planner's NTP address |
 | `l3.block`, `nf_addresses`, `dns_address` | `10.0.51.0/26`, the table in step 2, `10.0.51.39` | Step 2: Network function addresses |
 | `l3.ospf_priority`, `hello`, `dead`, `auth`, `mtu_ignore` | `0`, `10`, `40`, none, off | Step 2: Advanced: OSPF details |
 | `l3.source_nf` | `scp` | Fixed by the wizard (the core's routed traffic leaves from the SCP's /32) |

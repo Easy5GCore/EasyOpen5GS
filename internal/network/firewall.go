@@ -340,6 +340,12 @@ func join(parts ...string) string {
 
 // RenderFirewall returns the nftables ruleset, or "" when the firewall is off.
 func RenderFirewall(m Model, bindings []Binding, auto map[string][]string) string {
+	return RenderFirewallHA(m, bindings, auto, nil)
+}
+
+// RenderFirewallHA is RenderFirewall for a node of an HA pair (h nil: a
+// single node): the pair link's rules are added.
+func RenderFirewallHA(m Model, bindings []Binding, auto map[string][]string, h *HA) string {
 	f := m.Firewall
 	if f == nil || f.Mode == FirewallOff {
 		return ""
@@ -412,6 +418,9 @@ func RenderFirewall(m Model, bindings []Binding, auto map[string][]string) strin
 		}
 	}
 	renderRoutingRules(m, f.Mode, w)
+	if h != nil {
+		renderHARules(h, w)
+	}
 	for i, r := range f.Rules {
 		c := r.Description
 		if c == "" {

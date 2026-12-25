@@ -12,7 +12,7 @@
 // acl "easyims": EasyIMS's addresses (its P-CSCF, Rx, DNS and the other
 // sources it declared). Only they, and this host, may ask; the firewall
 // opens UDP and TCP 53 on 10.0.50.113 to the same addresses.
-acl "easyims" { 192.0.2.70; 192.0.2.74; 192.168.253.210; 192.0.2.72; };
+acl "easyims" { 192.0.2.70; 192.0.2.74; 203.0.113.210; 192.0.2.72; };
 
 options {
 	directory "/var/cache/bind";

@@ -28,10 +28,10 @@ import {
 
 const facts: HostFacts = {
   default_interface: "ens18",
-  mgmt_address: "172.16.0.232/24",
+  mgmt_address: "198.51.100.232/24",
   interfaces: [
     { name: "lo", kind: "loopback", mac: "", addresses: ["127.0.0.1/8"], up: true },
-    { name: "ens18", kind: "ethernet", mac: "aa", addresses: ["172.16.0.232/24", "172.16.0.233/24"], up: true },
+    { name: "ens18", kind: "ethernet", mac: "aa", addresses: ["198.51.100.232/24", "198.51.100.233/24"], up: true },
     { name: "ens19", kind: "ethernet", mac: "bb", addresses: [], up: true },
   ],
 };
@@ -46,9 +46,9 @@ function site(over: Partial<Site> = {}): Site {
     network: {
       mode: "l2",
       l2: {
-        s1mme: { interface: "ens18", address: "172.16.0.232/24" },
-        s1u: { interface: "ens18", address: "172.16.0.232/24" },
-        n2: { interface: "ens18", address: "172.16.0.232/24" },
+        s1mme: { interface: "ens18", address: "198.51.100.232/24" },
+        s1u: { interface: "ens18", address: "198.51.100.232/24" },
+        n2: { interface: "ens18", address: "198.51.100.232/24" },
         n3: { interface: "ens18", address: "" },
       },
       nat_interface: "ens18",
@@ -106,21 +106,21 @@ test("IPv4 helpers", () => {
 });
 
 test("suggestAddress skips the host's own and avoided addresses", () => {
-  assert.equal(suggestAddress(facts, "ens18"), "172.16.0.234/24");
-  assert.equal(suggestAddress(facts, "ens18", ["172.16.0.234/24"]), "172.16.0.235/24");
+  assert.equal(suggestAddress(facts, "ens18"), "198.51.100.234/24");
+  assert.equal(suggestAddress(facts, "ens18", ["198.51.100.234/24"]), "198.51.100.235/24");
   assert.equal(suggestAddress(facts, "ens19"), "");
 });
 
 test("a fresh 4G+5G L2 draft gets a second address for N3", () => {
   const s = withRanBindings(site(), facts);
-  assert.equal(s.network.l2?.n3?.address, "172.16.0.234/24");
+  assert.equal(s.network.l2?.n3?.address, "198.51.100.234/24");
   assert.equal(l2Clash(s), "");
   const clash = site();
-  clash.network.l2!.n3 = { interface: "ens18", address: "172.16.0.232/24" };
+  clash.network.l2!.n3 = { interface: "ens18", address: "198.51.100.232/24" };
   assert.match(l2Clash(clash), /UDP port 2152/);
   // 5G only: N3 may share the management address.
   const five = withRanBindings(site({ core_type: "5g" }), facts);
-  assert.equal(five.network.l2?.n3?.address, "172.16.0.232/24");
+  assert.equal(five.network.l2?.n3?.address, "198.51.100.232/24");
 });
 
 test("toBody drops bindings and /32s the core type doesn't use", () => {

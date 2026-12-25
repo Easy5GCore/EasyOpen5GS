@@ -1630,7 +1630,8 @@
         port: 9090
   wizard: true
   desc: >-
-    Prometheus metrics HTTP server of this NF (AMF, SMF, UPF, PCF, MME, HSS, PCRF). It answers GET /
+    Prometheus metrics HTTP server of this NF (every NF; in Globex5GS also the SGW-U, which exports its
+    native relay counters globex5gs_sgwu_relay_*). It answers GET /
     with "OK" (health check) and GET /metrics with Prometheus text-format counters and gauges (UEs,
     sessions, gNBs/eNBs, procedures). Some NFs add JSON pages, paged with ?page=N&page_size=M
     (default size 100): AMF /gnb-info and /ue-info, MME /enb-info and /ue-info, SMF /pdu-info.

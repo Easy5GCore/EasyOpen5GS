@@ -98,6 +98,10 @@ func (s *Server) Serve(ctx context.Context, socketPath string, socketGID int) er
 	mux.HandleFunc("POST /v1/host/time/sync", s.handleTimeSync)
 	mux.HandleFunc("POST /v1/host/time/set", s.handleTimeSet)
 	mux.HandleFunc("GET /v1/host/timezones", s.handleTimezones)
+	mux.HandleFunc("GET /v1/host/chrony/status", s.handleChronyStatus)
+	mux.HandleFunc("GET /v1/host/chrony/nts", s.handleNTSList)
+	mux.HandleFunc("POST /v1/host/chrony/nts", s.handleNTSInstall)
+	mux.HandleFunc("DELETE /v1/host/chrony/nts", s.handleNTSRemove)
 	mux.HandleFunc("POST /v1/host/settings", s.handleHostSettings)
 	mux.HandleFunc("GET /v1/host/os-updates", s.handleOSUpdates)
 	mux.HandleFunc("POST /v1/host/reboot", s.handleReboot)
@@ -109,7 +113,9 @@ func (s *Server) Serve(ctx context.Context, socketPath string, socketGID int) er
 	// A block in effect is re-applied at start and re-checked every 30 s.
 	s.block.Log = func(msg string, kv ...any) { s.log.Info(msg, kv...) }
 	go s.block.Run(ctx, 30*time.Second)
+	go s.rekeyWatchdog(ctx)
 	s.backupRoutes(mux)
+	s.haPairRoutes(mux)
 
 	srv := &http.Server{
 		Handler:           s.authorize(mux),

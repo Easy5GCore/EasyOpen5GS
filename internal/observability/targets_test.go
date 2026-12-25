@@ -12,7 +12,7 @@ import (
 
 func TestOpen5GSTargets(t *testing.T) {
 	ls := []core.ListenerBinding{
-		{NF: "amf", Role: "ngap", Proto: "sctp", Port: 38412, Address: "172.16.0.235"},
+		{NF: "amf", Role: "ngap", Proto: "sctp", Port: 38412, Address: "198.51.100.235"},
 		{NF: "amf", Role: "metrics", Proto: "tcp", Port: 9090, Address: "10.0.50.104"},
 		{NF: "smf", Role: "metrics", Proto: "tcp", Port: 9090, Address: "fd00::4"},
 		{NF: "upf", Role: "metrics", Proto: "tcp", Port: 9090, Address: ""},
@@ -83,5 +83,70 @@ func TestMongoExposition(t *testing.T) {
 	}
 	if strings.Count(out, "# HELP mongodb_connections ") != 1 {
 		t.Errorf("HELP repeated:\n%s", out)
+	}
+}
+
+// TestCoreFilesIncludeSGWU: the SGW-U's metrics server is a Prometheus target
+// (nf="sgwu", unit open5gs-sgwud.service) in a 4G or dual core.
+func TestCoreFilesIncludeSGWU(t *testing.T) {
+	for _, ct := range []string{"4g", "both"} {
+		fs := CoreFiles(core.Site{CoreType: ct})
+		var groups []TargetGroup
+		if err := json.Unmarshal([]byte(fs[0].Content), &groups); err != nil {
+			t.Fatal(err)
+		}
+		found := false
+		for _, g := range groups {
+			if g.Labels["nf"] == "sgwu" {
+				found = true
+				if g.Labels["unit"] != "open5gs-sgwud.service" || len(g.Targets) != 1 || !strings.HasSuffix(g.Targets[0], ":9090") {
+					t.Errorf("%s: %+v", ct, g)
+				}
+			}
+		}
+		if !found {
+			t.Errorf("%s: no sgwu target in %s", ct, fs[0].Content)
+		}
+	}
+	for _, g := range func() []TargetGroup {
+		var gs []TargetGroup
+		_ = json.Unmarshal([]byte(CoreFiles(core.Site{CoreType: "5g"})[0].Content), &gs)
+		return gs
+	}() {
+		if g.Labels["nf"] == "sgwu" {
+			t.Errorf("a 5G core has an sgwu target: %+v", g)
+		}
+	}
+}
+
+// TestCoreFilesIncludeEveryNF: every NF in the plan is a Prometheus target on
+// 127.0.9.<order>:9090 with its unit; the 4G-only core has no 5G NFs.
+func TestCoreFilesIncludeEveryNF(t *testing.T) {
+	octet := map[string]string{"sgwc": "127.0.9.2", "nrf": "127.0.9.9", "scp": "127.0.9.10", "ausf": "127.0.9.11", "udm": "127.0.9.12", "udr": "127.0.9.13", "nssf": "127.0.9.15", "bsf": "127.0.9.16"}
+	only4G := map[string]bool{"sgwc": true}
+	only5G := map[string]bool{"ausf": true, "udm": true, "udr": true, "nssf": true, "bsf": true}
+	for _, ct := range []string{"4g", "5g", "both"} {
+		var groups []TargetGroup
+		if err := json.Unmarshal([]byte(CoreFiles(core.Site{CoreType: ct})[0].Content), &groups); err != nil {
+			t.Fatal(err)
+		}
+		got := map[string]TargetGroup{}
+		for _, g := range groups {
+			got[g.Labels["nf"]] = g
+		}
+		for nf := range octet {
+			g, ok := got[nf]
+			want := !(ct == "5g" && only4G[nf]) && !(ct == "4g" && only5G[nf])
+			if nf == "nrf" || nf == "scp" {
+				want = true // NRF and SCP run in 4G (IMS discovery) and 5G
+			}
+			if ok != want {
+				t.Errorf("%s: %s target present=%v, want %v", ct, nf, ok, want)
+				continue
+			}
+			if ok && (g.Labels["unit"] != "open5gs-"+nf+"d.service" || len(g.Targets) != 1 || !strings.HasSuffix(g.Targets[0], ":9090")) {
+				t.Errorf("%s: %s %+v", ct, nf, g)
+			}
+		}
 	}
 }

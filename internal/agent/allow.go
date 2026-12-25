@@ -5,6 +5,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -48,6 +49,12 @@ var allowedPathPrefixes = []string{
 // allowedUnitPrefixes restricts /etc/systemd/system to EasyOpen5GS-related
 // units and drop-in directories.
 var allowedUnitPrefixes = []string{"easyopen5gs", "open5gs", "mongod", "chrony"}
+
+// allowedDropInDirs are the drop-in directories of other units the agent may
+// write in /etc/systemd/system: BIND serves the core's floating DNS address,
+// so on a pair its HA drop-in (hanet.DropInPath) ties it to the active
+// target. The unit file itself stays off limits.
+var allowedDropInDirs = []string{"named.service.d"}
 
 // allowedUnitPatterns are glob patterns for units the agent may query and control.
 var allowedUnitPatterns = []string{
@@ -169,7 +176,11 @@ func pathAllowed(p string) bool {
 }
 
 func systemdPathAllowed(rel string) bool {
-	first := strings.SplitN(rel, "/", 2)[0]
+	parts := strings.SplitN(rel, "/", 2)
+	first := parts[0]
+	if len(parts) == 2 && parts[1] != "" && !strings.Contains(parts[1], "/") && slices.Contains(allowedDropInDirs, first) {
+		return true
+	}
 	for _, pre := range allowedUnitPrefixes {
 		if strings.HasPrefix(first, pre) {
 			return true

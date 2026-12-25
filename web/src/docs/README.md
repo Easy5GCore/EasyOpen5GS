@@ -23,7 +23,7 @@ the rules below.
   - `network`: interfaces-and-addresses, firewall, changes-and-rollback, routing, dynamic-routing
   - `operations`: configuration-and-deploy, health, services, dashboards-and-metrics, logs,
     users-roles-and-tokens, audit, security-best-practices, secret-rotation, suci-keys,
-    backup-and-restore
+    backup-and-restore, high-availability
 - Section metadata: `web/src/docs/<section>/_section.md`, front matter only: `title`, `order`,
   `icon` (a lucide-react icon name from `web/src/lib/docs/icon-names.ts`; add new ones there and in
   `web/src/components/docs/icons.tsx`).

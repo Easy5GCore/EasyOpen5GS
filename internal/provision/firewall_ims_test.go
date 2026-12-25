@@ -75,7 +75,7 @@ func TestBindingsL3DNS(t *testing.T) {
 	ims := core.IMSDefaults(s)
 	ims.PCSCF = []string{"192.0.2.70"}
 	ims.PCSCFAddress, ims.DNS = "192.0.2.74", "192.0.2.72"
-	ims.BGP.Address = "192.168.253.210"
+	ims.BGP.Address = "203.0.113.210"
 	core.ApplyIMS(&s, ims)
 	core.Resolve(&s, h)
 	core.Normalize(&s)
@@ -118,5 +118,19 @@ func TestBindingsDNSClients(t *testing.T) {
 	s.DNNs[0].DNS = []string{s.Network.L3.DNSAddress}
 	if open, _ := count(); open != 2 {
 		t.Errorf("automatic client: %d bindings, want 2", open)
+	}
+}
+
+// In easydns mode BIND is stopped: port 53 closes on every address.
+func TestBindingsEasyDNSMode(t *testing.T) {
+	h := labHost()
+	s := siteL3(h)
+	s.DNS.Clients = []string{"198.51.100.0/24"}
+	s = core.WithEasyDNS(s, []string{"192.0.2.30", "192.0.2.31"}, "192.0.2.40")
+	core.Normalize(&s)
+	for _, b := range Bindings(s) {
+		if b.Ports == "53" {
+			t.Errorf("53 still open: %+v", b)
+		}
 	}
 }

@@ -20,7 +20,7 @@ func siteL3IMS(h core.HostFacts) core.Site {
 	ims := core.IMSDefaults(s)
 	ims.PCSCF = []string{"192.0.2.70"}
 	ims.PCSCFAddress, ims.DNS = "192.0.2.74", "192.0.2.72"
-	ims.BGP.Address = "192.168.253.210"
+	ims.BGP.Address = "203.0.113.210"
 	core.ApplyIMS(&s, ims)
 	core.Resolve(&s, h)
 	core.Normalize(&s)
@@ -41,7 +41,7 @@ func TestL3DNSGolden(t *testing.T) {
 		t.Fatal(err)
 	}
 	m.Firewall = network.DefaultFirewall()
-	m.Firewall.MgmtSources = []string{"172.16.0.0/24"}
+	m.Firewall.MgmtSources = []string{"198.51.100.0/24"}
 	m.Normalize()
 	files := map[string]string{
 		"l3-dns-firewall.nft": network.RenderFirewall(m, Bindings(s), map[string][]string{"core": core.IMSPeers(s)}),

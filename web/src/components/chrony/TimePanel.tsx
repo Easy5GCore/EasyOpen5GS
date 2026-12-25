@@ -8,7 +8,7 @@ import { PhonesUtcHint, PhonesZoneRestart } from "@/components/chrony/NetworkZon
 import { browserZone, utcHint } from "@/lib/timezone";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, ChevronRight, Clock, Globe, Plus, RefreshCw, Save, Search, Trash2, Undo2 } from "lucide-react";
+import { Activity, ChevronDown, ChevronRight, Clock, Globe, Plus, RefreshCw, Save, Search, SlidersHorizontal, Trash2, Undo2 } from "lucide-react";
 import { api, unwrap, type Schemas } from "@/lib/api";
 import { useCan } from "@/lib/auth";
 import { cn, fmtRelative } from "@/lib/utils";
@@ -36,11 +36,12 @@ type HostTime = Schemas["HostTime"];
 type HostSettingsResult = Schemas["HostSettingsResult"];
 type Server = TimeSettings["servers"][number];
 
-/** The two views of the Chrony page: this panel, or its files. */
-export type ChronyView = "time" | "files";
+/** The views of the Chrony page: this panel, chronyc's status, every
+ * directive as a form, or the files. */
+export type ChronyView = "time" | "status" | "settings" | "files";
 
-/** ChronyViewSwitch is the Chrony page's centred Time | Configuration
- * files strip. */
+/** ChronyViewSwitch is the Chrony page's centred Time | Status | Settings |
+ * Configuration files strip. */
 export function ChronyViewSwitch({ value, onChange }: { value: ChronyView; onChange: (v: ChronyView) => void }) {
   return (
     <div className="flex justify-center border-b border-line px-4 py-2">
@@ -49,6 +50,8 @@ export function ChronyViewSwitch({ value, onChange }: { value: ChronyView; onCha
         onChange={onChange}
         options={[
           { value: "time", label: <><Clock className="size-3.5" /> Time</> },
+          { value: "status", label: <><Activity className="size-3.5" /> Status</> },
+          { value: "settings", label: <><SlidersHorizontal className="size-3.5" /> Settings</> },
           { value: "files", label: <><Globe className="size-3.5" /> Configuration files</> },
         ]}
       />
@@ -65,14 +68,25 @@ export function fmtOffset(s?: number) {
   return `${sign}${a.toFixed(3)} s`;
 }
 
-const sourceState: Record<string, { label: string; tone: "ok" | "info" | "neutral" | "warn" | "err"; tip: string }> = {
+export const sourceState: Record<string, { label: string; tone: "ok" | "info" | "neutral" | "warn" | "err"; tip: string }> = {
   "*": { label: "in use", tone: "ok", tip: "The source chrony follows right now." },
   "+": { label: "combined", tone: "info", tip: "Good, and averaged with the one in use." },
   "-": { label: "standby", tone: "neutral", tip: "Good, but left out of the average." },
-  "?": { label: "unreachable", tone: "warn", tip: "No usable answer yet: unreachable, or still being measured." },
+  "?": { label: "unreachable", tone: "warn", tip: "No answer lately: unreachable, or still starting." },
   x: { label: "wrong time", tone: "err", tip: "Disagrees with the other sources (a falseticker): ignored." },
   "~": { label: "unstable", tone: "warn", tip: "Its time varies too much to be used." },
 };
+
+/** stateOf is a source's state for display. chronyc's "?" covers both a
+ * source that doesn't answer and one whose answers don't pass chrony's
+ * tests yet (fewer than three samples, too far, noselect): the reach
+ * register (octal) tells which. */
+export function stateOf(state: string, reach?: string | number | null): { label: string; tone: "ok" | "info" | "neutral" | "warn" | "err"; tip: string } {
+  if (state === "?" && reach != null && reach !== "" && Number.parseInt(String(reach), 8) > 0) {
+    return { label: "not usable", tone: "neutral", tip: "It answers, but chrony doesn't use it: still being measured, its answers fail chrony's tests, or it is marked noselect." };
+  }
+  return sourceState[state] ?? { label: state, tone: "neutral", tip: "" };
+}
 
 /** Presets for the server list: what most hosts use. */
 const presets: { label: string; tip: string; server: Server }[] = [
@@ -381,7 +395,7 @@ export function ChronyTimePanel({ bar }: { bar?: ReactNode }) {
                     {draft.servers.map((s, i) => {
                       const live = liveOf(s.host.trim());
                       const best = live.find((x) => x.state === "*") ?? live[0];
-                      const ss = best ? sourceState[best.state] : undefined;
+                      const ss = best ? stateOf(best.state, best.reach) : undefined;
                       return (
                         <tr key={i} className="border-t border-line/60">
                           <td className="px-3 py-1.5">
@@ -558,7 +572,7 @@ export function ChronyTimePanel({ bar }: { bar?: ReactNode }) {
                 </thead>
                 <tbody>
                   {st.sources.map((s) => {
-                    const ss = sourceState[s.state] ?? { label: s.state, tone: "neutral" as const, tip: "" };
+                    const ss = stateOf(s.state, s.reach);
                     const reach = parseInt(s.reach, 8);
                     const answered = Number.isNaN(reach) ? undefined : reach.toString(2).replace(/0/g, "").length;
                     return (
@@ -662,7 +676,7 @@ export function ChronyTimePanel({ bar }: { bar?: ReactNode }) {
   );
 }
 
-function fmtAgo(s: number) {
+export function fmtAgo(s: number) {
   if (s < 120) return `${s}s`;
   if (s < 7200) return `${Math.round(s / 60)}m`;
   return `${Math.round(s / 3600)}h`;

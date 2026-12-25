@@ -50,5 +50,8 @@ test("used-by strings parse into owner, role and EasyIMS", () => {
   assert.equal(listenerText("Open5GS AMF metrics (EasyIMS)"), "Open5GS AMF metrics, open to EasyIMS");
   assert.equal(listenerText("Open5GS UPF N3 (GTPU)"), "Open5GS UPF N3 (GTP-U)");
   assert.equal(listenerText("Dynamic routing (BGP)"), "Dynamic routing (BGP)");
+  // The NTP service address's rule (UDP 123): its own owner, not EasyIMS's.
+  assert.deepEqual(listener("Chrony NTP (RAN time)"), { owner: "Chrony NTP (RAN time)", role: "", easyims: false });
+  assert.deepEqual(listener("Chrony NTS-KE (RAN time)"), { owner: "Chrony NTS-KE (RAN time)", role: "", easyims: false });
   assert.equal(listenerText(""), "");
 });

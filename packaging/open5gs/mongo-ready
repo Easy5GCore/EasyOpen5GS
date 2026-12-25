@@ -5,6 +5,10 @@
 #
 #   mongo-ready [TIMEOUT_SECONDS]   (default 120)
 #
+# On a node of a high-availability pair the URI carries directConnection=true:
+# the check then waits until this node's MongoDB is the writable primary (the
+# NFs only run on the active node, and a secondary would refuse their writes).
+#
 # Exits 0 after the timeout too, with a warning: the NFs then start and
 # systemd restarts them until MongoDB answers; nothing waits forever.
 set -u
@@ -21,12 +25,20 @@ if ! command -v mongosh >/dev/null; then
 	echo "warning: mongosh is not installed; not waiting for MongoDB" >&2
 	exit 0
 fi
+expr='db.runCommand({ ping: 1 }).ok'
+want=1
+case "$uri" in
+*directConnection=true*)
+	expr='db.hello().isWritablePrimary'
+	want=true
+	;;
+esac
 deadline=$((SECONDS + timeout))
-until timeout 10 mongosh "$uri" --norc --quiet --eval 'db.runCommand({ ping: 1 }).ok' 2>/dev/null | grep -qx 1; do
+until timeout 10 mongosh "$uri" --norc --quiet --eval "$expr" 2>/dev/null | grep -qx "$want"; do
 	if [ "$SECONDS" -ge "$deadline" ]; then
 		echo "warning: MongoDB does not answer after ${timeout}s; starting anyway" >&2
 		exit 0
 	fi
 	sleep 2
 done
-echo "MongoDB answers"
+if [ "$want" = true ]; then echo "MongoDB is the writable primary"; else echo "MongoDB answers"; fi

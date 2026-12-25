@@ -18,8 +18,9 @@ import {
   changeStatusInfo,
   fieldDiff,
   impactInfo,
-  linkStateInfo,
+  peerStateInfo,
   type LinkCheck,
+  type PeerKind,
 } from "@/lib/link";
 import { cn } from "@/lib/utils";
 import { Badge, Button, Dialog, Spinner, Tip } from "@/components/ui";
@@ -40,17 +41,23 @@ export function diffLanguage(path: string): string {
 }
 
 /** useLink is GET /link, shared by the panel, the badge and the dialogs. */
-export function useLink() {
+export function useLink(kind: PeerKind = "easyims") {
   return useQuery({
-    queryKey: ["link"],
-    queryFn: () => unwrap(api.GET("/link")),
+    queryKey: ["link", kind],
+    queryFn: () => unwrap(api.GET("/link", { params: { query: { kind } } })),
     refetchInterval: 10_000,
     retry: false,
   });
 }
 
-export function StateBadge({ state }: { state?: string }) {
-  const s = linkStateInfo(state);
+export function StateBadge({
+  state,
+  kind,
+}: {
+  state?: string;
+  kind?: PeerKind;
+}) {
+  const s = peerStateInfo(kind, state);
   return (
     <Tip content={s.explain}>
       <Badge tone={s.tone}>{s.word}</Badge>

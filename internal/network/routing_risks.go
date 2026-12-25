@@ -198,6 +198,9 @@ func routingRisks(st *agentapi.NetState, old, m Model, admin Admin, impacts []Ro
 		w = append(w, "FRR restarts to start or stop a protocol daemon: every BGP session and OSPF adjacency drops and re-establishes.")
 	}
 	for _, i := range impacts {
+		if (i.Class == ImpactBGPReset || i.Class == ImpactBGPResetMaybe) && newBGPSession(st, old, m, i.Target) {
+			continue // nothing is reset: the session does not exist yet
+		}
 		if i.Disruptive() && i.Class != ImpactProcess {
 			w = append(w, fmt.Sprintf("Applying %s (%s).", i.Text, strings.Join(i.Lines, "; ")))
 		}
@@ -214,4 +217,24 @@ func oldAdvertised(old Model) []Advertised {
 		return nil
 	}
 	return old.Routing.Advertise
+}
+
+// newBGPSession reports whether peer is a BGP neighbor this change adds:
+// in the new model, but in neither the committed model nor the running
+// FRR configuration. Applying cannot reset a session that does not exist.
+func newBGPSession(st *agentapi.NetState, old, m Model, peer string) bool {
+	if m.Routing == nil || m.Routing.BGP == nil || !slices.ContainsFunc(m.Routing.BGP.Neighbors, func(n Neighbor) bool { return n.Address == peer }) {
+		return false
+	}
+	if oldNeighbor(old, peer) != nil {
+		return false
+	}
+	if st != nil {
+		for _, l := range strings.Split(st.Routing.FRRConf, "\n") {
+			if f := strings.Fields(l); len(f) >= 2 && f[0] == "neighbor" && f[1] == peer {
+				return false
+			}
+		}
+	}
+	return true
 }

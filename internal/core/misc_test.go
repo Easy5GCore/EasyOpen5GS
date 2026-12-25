@@ -36,7 +36,7 @@ func TestDefaults(t *testing.T) {
 		DNS: []string{"8.8.8.8", "1.1.1.1"}, MTU: 1400, NAT: true}) {
 		t.Errorf("DNN defaults: %+v", s.DNNs)
 	}
-	mgmt := Binding{Interface: "ens18", Address: "172.16.0.225/24"}
+	mgmt := Binding{Interface: "ens18", Address: "198.51.100.225/24"}
 	l2 := s.Network.L2
 	if s.Network.Mode != ModeL2 || *l2.S1MME != mgmt || *l2.S1U != mgmt || *l2.N2 != mgmt || *l2.N3 != (Binding{Interface: "ens18"}) {
 		t.Errorf("L2 defaults: %+v %+v %+v %+v", l2.S1MME, l2.S1U, l2.N2, l2.N3)
@@ -128,13 +128,13 @@ func TestNetworkIntent(t *testing.T) {
 	if len(n.Dummies) != 0 || n.Transit != nil || len(n.Advertise) != 0 || len(n.ExtraAddresses) != 2 {
 		t.Fatalf("L2 intent %+v", n)
 	}
-	if got := n.Pending(h); !reflect.DeepEqual(got, []Binding{{Interface: "eth0", Address: "172.16.0.226/24"}}) {
+	if got := n.Pending(h); !reflect.DeepEqual(got, []Binding{{Interface: "eth0", Address: "198.51.100.226/24"}}) {
 		t.Errorf("Pending %+v", got)
 	}
 
 	s3, _ := siteL3Both()
 	n3 := Network(s3)
-	if n3.Transit.RouterID != "192.168.253.225" || n3.Transit.Interface != "ens19" || len(n3.ExtraAddresses) != 0 {
+	if n3.Transit.RouterID != "203.0.113.225" || n3.Transit.Interface != "ens19" || len(n3.ExtraAddresses) != 0 {
 		t.Errorf("L3 transit %+v", n3.Transit)
 	}
 	// OSPF carries exactly the NF /32s and BIND's (the next free one, last),
@@ -318,5 +318,29 @@ func TestBGPUpdateSourceOnAdminLoopback(t *testing.T) {
 	}
 	if _, err := Render(s); err != nil {
 		t.Errorf("Render refused an update source on an admin loopback: %v", err)
+	}
+}
+
+// The HA link and the BGP loopback sit inside the service block on purpose:
+// no overlap warning for them, still one for any other interface.
+func TestBlockOverlapIgnoresHALinkAndLoopback(t *testing.T) {
+	s, h := siteL3Both()
+	s.Network.L3.Block = "192.0.2.96/27"
+	has := func(ps []Problem) bool {
+		for _, p := range ps {
+			if p.Field == "network.l3.block" && p.Severity == SeverityWarning {
+				return true
+			}
+		}
+		return false
+	}
+	h.Interfaces = append(h.Interfaces, HostIf{Name: "ha0", Kind: "wireguard", Addresses: []string{"192.0.2.110/32"}, Up: true},
+		HostIf{Name: "dummy-bgp", Kind: "dummy", Addresses: []string{"192.0.2.111/24"}, Up: true})
+	if ps := Validate(s, h); has(ps) {
+		t.Errorf("HA link / BGP loopback raised an overlap warning: %v", ps)
+	}
+	h.Interfaces = append(h.Interfaces, HostIf{Name: "ens20", Kind: "ethernet", Addresses: []string{"192.0.2.112/24"}, Up: true})
+	if ps := Validate(s, h); !has(ps) {
+		t.Errorf("an ordinary interface in the block raised no warning: %v", ps)
 	}
 }

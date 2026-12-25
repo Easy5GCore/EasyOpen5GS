@@ -42,7 +42,7 @@ var hitlessUnits = []string{"named", "bind9", "systemd-resolved", "frr", "nftabl
 // UnitImpact classifies a unit action. Unknown units are disruptive (fail
 // safe).
 func UnitImpact(unit, action string) string {
-	if action == "" || action == provision.ActNone {
+	if action == "" || action == provision.ActNone || action == provision.ActReapply {
 		return ImpactNone
 	}
 	name := strings.TrimSuffix(unit, ".service")
@@ -91,7 +91,7 @@ type Change struct {
 // PlanUnit is a service the plan acts on, with its impact.
 type PlanUnit struct {
 	Unit   string `json:"unit" example:"open5gs-smfd.service"`
-	Action string `json:"action" enum:"start,restart,stop,none" example:"restart"`
+	Action string `json:"action" enum:"start,restart,reload,stop,none" example:"restart"`
 	Impact string `json:"impact" enum:"none,hitless,brief,disruptive" example:"disruptive"`
 	Reason string `json:"reason"`
 }
@@ -137,7 +137,7 @@ func planFromPreview(pv *provision.Preview, expect string, diffs bool) *Plan {
 		pl.ID = "lp_" + expect[:10]
 	}
 	for _, u := range pv.Units {
-		if u.Action == provision.ActNone {
+		if u.Action == provision.ActNone || u.Action == provision.ActReapply {
 			continue
 		}
 		imp := UnitImpact(u.Unit, u.Action)

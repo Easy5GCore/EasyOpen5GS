@@ -10,12 +10,40 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Easy5GCore/EasyCore-HA/hanode"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/agentapi"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/configengine"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/core"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/hanet"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/network"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/observability"
 )
+
+// haNodePath is where the HA node identity is read from (tests change it).
+var haNodePath = hanode.Path
+
+// haUnitFiles are the unit files an HA node needs for a site (none on a
+// single node).
+func haUnitFiles(s core.Site) ([]core.File, error) {
+	node, err := hanode.LoadOrNil(haNodePath)
+	if err != nil || node == nil {
+		return nil, err
+	}
+	enable, _ := core.Units(s)
+	return hanet.UnitFiles(enable), nil
+}
+
+// renderOptions are the node-local inputs of the core's rendering: on a node
+// of an HA pair the NFs read their own node's MongoDB directly (no replica
+// set discovery that could follow a primary to the peer). A single node
+// renders as before.
+func renderOptions() (core.RenderOptions, error) {
+	node, err := hanode.LoadOrNil(haNodePath)
+	if err != nil || node == nil {
+		return core.RenderOptions{}, err
+	}
+	return core.RenderOptions{DBURI: core.HADBURI}, nil
+}
 
 // File statuses in a preview.
 const (
@@ -31,6 +59,12 @@ const (
 	ActRestart = "restart"
 	ActStop    = "stop"
 	ActNone    = "none"
+	// ActReload: the unit re-reads its changed configuration and keeps
+	// running.
+	ActReload = "reload"
+	// ActReapply: every deployment re-applies or re-checks this, with no
+	// traffic impact (not a change: "nothing to deploy" still holds).
+	ActReapply = "reapply"
 )
 
 // PreviewFile is one file a deployment writes, with the live file (secrets
@@ -63,7 +97,7 @@ const (
 // UnitAction is what a deployment does with a service.
 type UnitAction struct {
 	Unit   string `json:"unit"`
-	Action string `json:"action" enum:"start,restart,stop,none"`
+	Action string `json:"action" enum:"start,restart,reload,stop,reapply,none"`
 	Reason string `json:"reason"`
 }
 
@@ -132,19 +166,28 @@ func (pv *Preview) NoteDrafts(drafts []configengine.OpenDraft) {
 
 // plan is a computed deployment: the preview plus what the job needs.
 type plan struct {
-	site     core.Site
-	host     core.HostFacts
-	files    []core.File
-	changed  map[string]bool // rendered paths whose live content differs
-	units    []UnitAction
-	enable   []string
-	disable  []string
-	model    *network.Model // nil: no network change
-	before   network.Model  // the model in force
-	owned    NetOwned
-	netAuto  bool // the network change may be kept without confirmation
-	preview  *Preview
-	netFiles []network.FileChange
+	// site is the plan as this host runs it: resolved, and on a node of an
+	// HA pair with the node's own addresses (halocal.go).
+	site core.Site
+	// saved is site as a deployment stores it: without this node's
+	// localization (the pair's plan keeps the addresses it was planned
+	// with; each node localizes it).
+	saved   core.Site
+	host    core.HostFacts
+	files   []core.File
+	changed map[string]bool // rendered paths whose live content differs
+	units   []UnitAction
+	enable  []string
+	disable []string
+	model   *network.Model // nil: no network change
+	before  network.Model  // the model in force
+	owned   NetOwned
+	netAuto bool // the network change may be kept without confirmation
+	// netAutoWhy is why a change with risks is kept without confirmation
+	// (DeployRequest.AutoKeepNetwork); "" otherwise.
+	netAutoWhy string
+	preview    *Preview
+	netFiles   []network.FileChange
 	// rendered is each file's rendering before the admin's edits were
 	// merged in: the base the next deployment merges against.
 	rendered map[string]string
@@ -211,10 +254,21 @@ func (p *Provisioner) plan(ctx context.Context, s core.Site, st stored, admin ne
 		return nil, err
 	}
 	core.Resolve(&s, h)
+	saved := s.Clone()
+	// On a node of an HA pair the plan runs with this node's own addresses
+	// (halocal.go): it is validated, rendered and given its host network
+	// as localized.
+	node, nodeErr := haNode()
+	localizeSite(&s, node)
+	st.Owned = localizeOwned(st.Owned, node)
 	pv := &Preview{Files: []PreviewFile{}, Units: []UnitAction{}, Listeners: []core.ListenerBinding{}, Problems: []core.Problem{},
 		Network: NetworkPlan{Summary: []string{}, Files: []PreviewFile{}, Risks: []Risk{}}}
-	pl := &plan{site: s, host: h, changed: map[string]bool{}, preview: pv, rendered: map[string]string{}}
-	pv.Problems = nonNil(core.Validate(s, h))
+	pl := &plan{site: s, saved: saved, host: h, changed: map[string]bool{}, preview: pv, rendered: map[string]string{}}
+	if nodeErr != nil {
+		pv.Problems = append(pv.Problems, core.Problem{Field: "", Severity: core.SeverityError, Message: nodeErr.Error()})
+	}
+	pv.Problems = append(pv.Problems, core.Validate(s, localHost(h, s, node))...)
+	pv.Problems = append(pv.Problems, haProblems(s, node)...)
 	pv.Problems = append(pv.Problems, p.suciProblems(ctx, s)...)
 	// Software the plan needs (BIND, FRR, the Diameter certificate helper):
 	// refused here rather than crash-looping after the files are written.
@@ -227,13 +281,26 @@ func (p *Provisioner) plan(ctx context.Context, s core.Site, st stored, admin ne
 	if core.HasErrors(pv.Problems) {
 		return pl, nil
 	}
-	files, err := core.Render(s)
+	opts, err := renderOptions()
+	if err != nil {
+		pv.Problems = append(pv.Problems, core.Problem{Field: "", Message: err.Error(), Severity: core.SeverityError})
+		return pl, nil
+	}
+	files, err := core.RenderWith(s, opts)
 	if err != nil {
 		pv.Problems = append(pv.Problems, core.Problem{Field: "", Message: err.Error(), Severity: core.SeverityError})
 		return pl, nil
 	}
 	// Prometheus's list of the NFs' metrics endpoints follows the plan.
 	files = append(files, observability.CoreFiles(s)...)
+	// On a node of an HA pair the services run only while the node is
+	// active: the active target and the HA drop-in of every managed unit.
+	haf, err := haUnitFiles(s)
+	if err != nil {
+		pv.Problems = append(pv.Problems, core.Problem{Field: "", Message: err.Error(), Severity: core.SeverityError})
+		return pl, nil
+	}
+	files = append(files, haf...)
 	pl.files = files
 	pv.Listeners = nonNil(core.Listeners(s))
 
@@ -269,11 +336,18 @@ func (p *Provisioner) plan(ctx context.Context, s core.Site, st stored, admin ne
 				liveContent, liveOK = live.Content, true
 			}
 		}
-		adopted := ""
-		if liveOK && perfNF(component(f.Path), f.Path) != "" {
-			adopted = p.appliedRendering(ctx, st, h, f.Path)
+		// A standby node of an HA pair takes the active node's files, hand
+		// edits included, and keeps its own (standbymerge.go).
+		var e editOutcome
+		if sb := standbyOf(ctx); sb != nil {
+			e, err = p.standbyEdits(ctx, sb, f, liveContent, liveOK)
+		} else {
+			adopted := ""
+			if liveOK && perfNF(component(f.Path), f.Path) != "" {
+				adopted = p.appliedRendering(ctx, st, h, f.Path)
+			}
+			e, err = p.mergeEdits(ctx, f, liveContent, liveOK, slices.Contains(overwrite, f.Path), now, adopted)
 		}
-		e, err := p.mergeEdits(ctx, f, liveContent, liveOK, slices.Contains(overwrite, f.Path), now, adopted)
 		if err != nil {
 			return nil, err
 		}
@@ -321,6 +395,15 @@ func (p *Provisioner) plan(ctx context.Context, s core.Site, st stored, admin ne
 // unitPlan decides what happens to each service: enabled NFs whose files
 // changed restart, stopped ones start; the NFs the core type doesn't use
 // stop.
+// ntpRestartReason is why chrony restarts when the NTP service file
+// changed: it starts serving the plan's address, or stops serving one.
+func ntpRestartReason(s core.Site) string {
+	if x := core.NTPServiceAddress(s); x != "" {
+		return "serves the NTP service address " + x + " (" + core.NTPChronyFile + ")"
+	}
+	return "stops serving the NTP service address (" + core.NTPChronyFile + ")"
+}
+
 func (p *Provisioner) unitPlan(ctx context.Context, pl *plan) ([]UnitAction, error) {
 	all := slices.Concat(pl.enable, pl.disable)
 	all = append(all, "systemd-sysctl.service")
@@ -344,6 +427,16 @@ func (p *Provisioner) unitPlan(ctx context.Context, pl *plan) ([]UnitAction, err
 	var out []UnitAction
 	for _, u := range pl.enable {
 		st := byName[u]
+		// The UE NAT is reloaded by every deployment (see "Load the UE NAT").
+		if u == core.NATUnit && st.ActiveState == "active" {
+			const how = "the NAT table is replaced in one nftables transaction, with no gap"
+			if len(why[u]) > 0 {
+				out = append(out, UnitAction{Unit: u, Action: ActReload, Reason: "configuration changed: " + strings.Join(why[u], ", ") + "; " + how})
+			} else {
+				out = append(out, UnitAction{Unit: u, Action: ActReapply, Reason: "reloaded by every deployment: " + how})
+			}
+			continue
+		}
 		switch {
 		case st.LoadState == "not-found":
 			out = append(out, UnitAction{Unit: u, Action: ActStart, Reason: "installed by this deployment"})
@@ -366,9 +459,18 @@ func (p *Provisioner) unitPlan(ctx context.Context, pl *plan) ([]UnitAction, err
 	if len(why[core.ResolvedUnit]) > 0 {
 		out = append(out, UnitAction{Unit: core.ResolvedUnit, Action: ActRestart, Reason: "routes the core's 3GPP zones to BIND (" + core.ResolvedDropIn + ")"})
 	}
+	if len(why[core.NTPUnit]) > 0 {
+		out = append(out, UnitAction{Unit: core.NTPUnit, Action: ActRestart, Reason: ntpRestartReason(pl.site)})
+	}
+	// Every deployment applies the kernel settings and checks the core's
+	// names resolve through BIND (the NFs' start gate): neither touches
+	// traffic.
 	if len(why["systemd-sysctl.service"]) > 0 {
 		out = append(out, UnitAction{Unit: "systemd-sysctl.service", Action: ActRestart, Reason: "applies " + core.SysctlPath})
+	} else {
+		out = append(out, UnitAction{Unit: "systemd-sysctl.service", Action: ActReapply, Reason: "every deployment re-applies " + core.SysctlPath + " (kernel settings only, no traffic impact)"})
 	}
+	out = append(out, UnitAction{Unit: core.DNSReadyUnit, Action: ActReapply, Reason: "every deployment checks the core's names resolve through BIND (a one-shot check, no traffic impact)"})
 	for _, u := range pl.disable {
 		st := byName[u]
 		if st.LoadState == "not-found" || st.LoadState == "" {
