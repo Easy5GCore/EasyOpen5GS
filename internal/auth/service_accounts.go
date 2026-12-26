@@ -305,6 +305,12 @@ func (s *Service) SetTokenExpiry(ctx context.Context, tokenID uint64, at time.Ti
 // AuthenticateAPITokenFrom resolves a bearer token used from ip. Failures
 // are *TokenError (which matches ErrUnauthenticated).
 func (s *Service) AuthenticateAPITokenFrom(ctx context.Context, tok, ip string) (*Principal, error) {
+	return s.authenticateAPIToken(ctx, tok, ip, true)
+}
+
+// authenticateAPIToken resolves a bearer token; touch records its use
+// (never on an HA standby, whose database is a read-only replica).
+func (s *Service) authenticateAPIToken(ctx context.Context, tok, ip string, touch bool) (*Principal, error) {
 	if !strings.HasPrefix(tok, tokenPrefix) {
 		return nil, &TokenError{Reason: "invalid"}
 	}
@@ -359,6 +365,8 @@ func (s *Service) AuthenticateAPITokenFrom(ctx context.Context, tok, ip string) 
 			p.TokenPerms = perms
 		}
 	}
-	_, _ = s.db.ExecContext(ctx, `UPDATE api_tokens SET last_used_at = ?, last_used_ip = ? WHERE id = ?`, time.Now().UTC(), ip, id)
+	if touch {
+		_, _ = s.db.ExecContext(ctx, `UPDATE api_tokens SET last_used_at = ?, last_used_ip = ? WHERE id = ?`, time.Now().UTC(), ip, id)
+	}
 	return p, nil
 }

@@ -27,6 +27,7 @@ import (
 	"github.com/Easy5GCore/EasyOpen5GS/internal/auth"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/configengine"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/easydns"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/haendpoint"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/iperflog"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/iperfrun"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/jobs"
@@ -91,8 +92,8 @@ type Deps struct {
 	// Endpoints is this node's API endpoint record and its HA peer's
 	// (the link manifest's api_nodes, GET /ha/endpoint); nil: none.
 	Endpoints *Endpoints
-	// StandbyAuth checks an administrator's credentials on a standby node
-	// (its Leave the pair dialog; nil: the standby cannot check any).
+	// StandbyAuth checks an administrator's credentials, or an API token, on a standby node
+	// (its Leave the pair dialog and node scope; nil: the standby cannot check any).
 	StandbyAuth StandbyVerifier
 	// EasyDNS is the EasyDNS servers this core owns (nil: /easydns answers 503).
 	EasyDNS *easydns.Service
@@ -105,6 +106,13 @@ type Deps struct {
 // (auth.StandbyCheck).
 type StandbyVerifier interface {
 	Verify(ctx context.Context, username, password, code, ip string, perm auth.Permission) (*auth.Principal, error)
+	VerifyToken(ctx context.Context, token, ip string, perm auth.Permission) (*auth.Principal, error)
+}
+
+// StandbyOwner is a StandbyVerifier that also reads the owner record from
+// the replica: an owned node leaves only with the owner token.
+type StandbyOwner interface {
+	OwnerRecord(ctx context.Context) (*owner.Record, error)
 }
 
 // Server holds the router and dependencies.
@@ -128,6 +136,13 @@ type Server struct {
 	linkNonces nonceSet
 	// secrets overrides Deps.Secrets for the ePDG switchover key (tests).
 	secrets secretKV
+	// standby: this server is the standby node scope's copy (see
+	// standby_scope.go): it writes no database, and audits to the queue.
+	standby bool
+	// auditKick wakes the standby audit forwarder (nil: none).
+	auditKick chan struct{}
+	// peerAudit are the ids of the standby audit entries imported lately.
+	peerAudit peerAuditSeen
 }
 
 func init() {
@@ -203,6 +218,9 @@ func annotateOperation(_ *huma.OpenAPI, op *huma.Operation) {
 		op.Extensions["x-public"] = true
 		return
 	}
+	if standbyScopeOp(op.OperationID) {
+		op.Extensions["x-standby"] = true
+	}
 	op.Extensions["x-permission"] = strings.Join(a.Permissions, " ")
 	if len(a.Conditional) > 0 {
 		op.Extensions["x-permission-conditional"] = strings.Join(a.Conditional, " ")
@@ -257,80 +275,7 @@ func (s *Server) handler() http.Handler {
 			http.Redirect(w, r, "/docs/api", http.StatusFound)
 		})
 
-		cfg := huma.DefaultConfig("EasyOpen5GS API", version.Version)
-		cfg.Info.Description = "Management API for EasyOpen5GS, the wizard-driven Open5GS 4G/5G core appliance. The web UI uses only this API."
-		cfg.Servers = []*huma.Server{{URL: "/api/v1"}}
-		cfg.OpenAPIPath = "/openapi"
-		cfg.DocsPath = "" // see the /docs redirect above
-		cfg.SchemasPath = "/schemas"
-		cfg.Components.SecuritySchemes = map[string]*huma.SecurityScheme{
-			"session": {Type: "apiKey", In: "cookie", Name: SessionCookie},
-			"bearer":  {Type: "http", Scheme: "bearer", Description: "API token (eo5g_...)"},
-		}
-		cfg.Security = []map[string][]string{{"session": {}}, {"bearer": {}}}
-		// Types from the network package get a "Network" prefix so their
-		// short names (Model, Preview, State...) don't clash with others.
-		cfg.Components.Schemas = huma.NewMapRegistry("#/components/schemas/", func(t reflect.Type, hint string) string {
-			name := huma.DefaultSchemaNamer(t, hint)
-			for t.Kind() == reflect.Pointer || t.Kind() == reflect.Slice {
-				t = t.Elem()
-			}
-			if strings.HasSuffix(t.PkgPath(), "/internal/network") {
-				return "Network" + name
-			}
-			if strings.HasSuffix(t.PkgPath(), "/internal/logs") && !strings.HasPrefix(name, "Log") {
-				return "Log" + name
-			}
-			// The core plan (internal/core) and its provisioner: CoreSite,
-			// CoreProblem, CorePreview, CoreState...
-			if (strings.HasSuffix(t.PkgPath(), "/internal/core") || strings.HasSuffix(t.PkgPath(), "/internal/provision")) && !strings.HasPrefix(name, "Core") {
-				return "Core" + name
-			}
-			// The EasyIMS link: LinkPlan, LinkPolicy, LinkCoreManifest...
-			if strings.HasSuffix(t.PkgPath(), "/internal/link") && !strings.HasPrefix(name, "Link") {
-				return "Link" + name
-			}
-			// The speed-test results: SpeedTestResult, SpeedTestUE, SpeedTestPlane...
-			if strings.HasSuffix(t.PkgPath(), "/internal/speedlog") && !strings.HasPrefix(name, "SpeedTest") {
-				return "SpeedTest" + name
-			}
-			// The iperf3 tests: IPerfResult, IPerfTest, IPerfInterval...
-			if strings.HasSuffix(t.PkgPath(), "/internal/iperflog") && !strings.HasPrefix(name, "IPerf") {
-				return "IPerf" + name
-			}
-			// The core's iperf3 client: IPerfRunRequest...
-			if strings.HasSuffix(t.PkgPath(), "/internal/iperfrun") && !strings.HasPrefix(name, "IPerf") {
-				return "IPerf" + name
-			}
-			// The high-availability pair: HAStatus, HAHealth, HAOSPF...
-			if strings.HasSuffix(t.PkgPath(), "/EasyCore-HA/ha") && !strings.HasPrefix(name, "HA") {
-				return "HA" + name
-			}
-			// Backups (ADR-0032/0034): BackupManifest, SshHostKeyInfo...
-			if strings.HasSuffix(t.PkgPath(), "/internal/sshkeys") {
-				return "Ssh" + name
-			}
-			if strings.HasSuffix(t.PkgPath(), "/internal/backupfmt") && !strings.HasPrefix(name, "Backup") {
-				return "Backup" + name
-			}
-			// The EasyDNS servers the core owns: EasyDNSStatus, EasyDNSNodeStatus...
-			if strings.HasSuffix(t.PkgPath(), "/internal/easydns") && !strings.HasPrefix(name, "EasyDNS") {
-				return "EasyDNS" + name
-			}
-			// The EasyManager that owns the core: OwnerStatus, OwnerRecord, OwnerCodeInfo...
-			if (strings.HasSuffix(t.PkgPath(), "/internal/owner") || strings.HasSuffix(t.PkgPath(), "/EasyCore-HA/ownerclaim")) && !strings.HasPrefix(name, "Owner") {
-				return "Owner" + name
-			}
-			// The cluster model: ClusterModel, ClusterPair, ClusterNode...
-			if strings.HasSuffix(t.PkgPath(), "/internal/cluster") && !strings.HasPrefix(name, "Cluster") {
-				return "Cluster" + name
-			}
-			// The CPU & NUMA view: CpuTopology, CpuNode, CpuThread...
-			if strings.HasSuffix(t.PkgPath(), "/internal/cputopo") && !strings.HasPrefix(name, "CPU") {
-				return "Cpu" + name
-			}
-			return name
-		})
+		cfg := humaConfig()
 		s.api = humachi.New(ar, cfg)
 		s.api.OpenAPI().OnAddOperation = append(s.api.OpenAPI().OnAddOperation, annotateOperation, s.guardOwned)
 
@@ -372,6 +317,7 @@ func (s *Server) handler() http.Handler {
 		s.registerEasyDNS()
 		s.registerCluster()
 		s.registerClusterSwitchover()
+		s.registerHAPeerAudit()
 		s.registerOwner()
 		s.registerOwnerNodes()
 		s.registerUINav()
@@ -455,6 +401,12 @@ func (s *Server) authenticate(next http.Handler) http.Handler {
 		ctx := r.Context()
 		if isInternal(ctx) { // a status:* producer (live.go), never a network request
 			next.ServeHTTP(w, r.WithContext(context.WithValue(ctx, principalKey, internalPrincipal())))
+			return
+		}
+		if r.URL.Path == haendpoint.PeerAuditPath {
+			// The standby's audit batch carries a MAC under the pair key,
+			// not an API token: checked by the handler (takePeerAudit).
+			next.ServeHTTP(w, r)
 			return
 		}
 		var p *auth.Principal
@@ -551,6 +503,13 @@ func (s *Server) sessionCookie(token string, expires time.Time) http.Cookie {
 }
 
 func (s *Server) auditWrite(ctx context.Context, e audit.Entry) {
+	if s.standby {
+		if e.Actor.Type == "" {
+			e.Actor = actorOf(ctx)
+		}
+		s.standbyQueueAudit(ctx, e)
+		return
+	}
 	if s.onAudit != nil {
 		s.onAudit(e)
 	}
@@ -646,4 +605,85 @@ func contentSecurityPolicy(extraScript string, embed bool) string {
 	}
 	// Monaco needs blob: workers and inline styles; the Dashboards page frames /grafana/ (frame-src 'self').
 	return "default-src 'self'; script-src " + script + "; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; frame-src 'self'; frame-ancestors " + ancestors + "; base-uri 'self'; form-action 'self'"
+}
+
+// humaConfig is the API's huma configuration: the main API's and the
+// standby scope's alike, so both name the schemas the same way.
+func humaConfig() huma.Config {
+	cfg := huma.DefaultConfig("EasyOpen5GS API", version.Version)
+	cfg.Info.Description = "Management API for EasyOpen5GS, the wizard-driven Open5GS 4G/5G core appliance. The web UI uses only this API."
+	cfg.Servers = []*huma.Server{{URL: "/api/v1"}}
+	cfg.OpenAPIPath = "/openapi"
+	cfg.DocsPath = "" // see the /docs redirect above
+	cfg.SchemasPath = "/schemas"
+	cfg.Components.SecuritySchemes = map[string]*huma.SecurityScheme{
+		"session":  {Type: "apiKey", In: "cookie", Name: SessionCookie},
+		"bearer":   {Type: "http", Scheme: "bearer", Description: "API token (eo5g_...)"},
+		"pair-mac": {Type: "http", Scheme: "bearer", Description: "No header: the body is signed with a MAC under the pair's endpoint key (the standby's audit batch)"},
+	}
+	cfg.Security = []map[string][]string{{"session": {}}, {"bearer": {}}}
+	// Types from the network package get a "Network" prefix so their
+	// short names (Model, Preview, State...) don't clash with others.
+	cfg.Components.Schemas = huma.NewMapRegistry("#/components/schemas/", func(t reflect.Type, hint string) string {
+		name := huma.DefaultSchemaNamer(t, hint)
+		for t.Kind() == reflect.Pointer || t.Kind() == reflect.Slice {
+			t = t.Elem()
+		}
+		if strings.HasSuffix(t.PkgPath(), "/internal/network") {
+			return "Network" + name
+		}
+		if strings.HasSuffix(t.PkgPath(), "/internal/logs") && !strings.HasPrefix(name, "Log") {
+			return "Log" + name
+		}
+		// The core plan (internal/core) and its provisioner: CoreSite,
+		// CoreProblem, CorePreview, CoreState...
+		if (strings.HasSuffix(t.PkgPath(), "/internal/core") || strings.HasSuffix(t.PkgPath(), "/internal/provision")) && !strings.HasPrefix(name, "Core") {
+			return "Core" + name
+		}
+		// The EasyIMS link: LinkPlan, LinkPolicy, LinkCoreManifest...
+		if strings.HasSuffix(t.PkgPath(), "/internal/link") && !strings.HasPrefix(name, "Link") {
+			return "Link" + name
+		}
+		// The speed-test results: SpeedTestResult, SpeedTestUE, SpeedTestPlane...
+		if strings.HasSuffix(t.PkgPath(), "/internal/speedlog") && !strings.HasPrefix(name, "SpeedTest") {
+			return "SpeedTest" + name
+		}
+		// The iperf3 tests: IPerfResult, IPerfTest, IPerfInterval...
+		if strings.HasSuffix(t.PkgPath(), "/internal/iperflog") && !strings.HasPrefix(name, "IPerf") {
+			return "IPerf" + name
+		}
+		// The core's iperf3 client: IPerfRunRequest...
+		if strings.HasSuffix(t.PkgPath(), "/internal/iperfrun") && !strings.HasPrefix(name, "IPerf") {
+			return "IPerf" + name
+		}
+		// The high-availability pair: HAStatus, HAHealth, HAOSPF...
+		if strings.HasSuffix(t.PkgPath(), "/EasyCore-HA/ha") && !strings.HasPrefix(name, "HA") {
+			return "HA" + name
+		}
+		// Backups (ADR-0032/0034): BackupManifest, SshHostKeyInfo...
+		if strings.HasSuffix(t.PkgPath(), "/internal/sshkeys") {
+			return "Ssh" + name
+		}
+		if strings.HasSuffix(t.PkgPath(), "/internal/backupfmt") && !strings.HasPrefix(name, "Backup") {
+			return "Backup" + name
+		}
+		// The EasyDNS servers the core owns: EasyDNSStatus, EasyDNSNodeStatus...
+		if strings.HasSuffix(t.PkgPath(), "/internal/easydns") && !strings.HasPrefix(name, "EasyDNS") {
+			return "EasyDNS" + name
+		}
+		// The EasyManager that owns the core: OwnerStatus, OwnerRecord, OwnerCodeInfo...
+		if (strings.HasSuffix(t.PkgPath(), "/internal/owner") || strings.HasSuffix(t.PkgPath(), "/EasyCore-HA/ownerclaim")) && !strings.HasPrefix(name, "Owner") {
+			return "Owner" + name
+		}
+		// The cluster model: ClusterModel, ClusterPair, ClusterNode...
+		if strings.HasSuffix(t.PkgPath(), "/internal/cluster") && !strings.HasPrefix(name, "Cluster") {
+			return "Cluster" + name
+		}
+		// The CPU & NUMA view: CpuTopology, CpuNode, CpuThread...
+		if strings.HasSuffix(t.PkgPath(), "/internal/cputopo") && !strings.HasPrefix(name, "CPU") {
+			return "Cpu" + name
+		}
+		return name
+	})
+	return cfg
 }

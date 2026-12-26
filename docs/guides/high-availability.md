@@ -299,7 +299,32 @@ It serves only the web UI's standby page, `GET /healthz`, `GET /api/v1/ha/role` 
 terms, health, heartbeat ages, replication positions, the peer's management address). It also
 serves the end of a pairing from the web UI: `GET /api/v1/ha/pairing/progress` (the join's steps,
 no secret) and `POST /api/v1/ha/pairing/peer/retry` (authenticated by the join code), and
-`GET /api/v1/ha/endpoint` (below). Every other API path answers 503 with the code `ha.standby`.
+`GET /api/v1/ha/endpoint` (below). Every other API path answers 503 with the code `ha.standby`,
+except the **standby node scope**, which only the owner (EasyManager) can use.
+
+### The standby node scope
+
+So that EasyManager can manage a standby node without switching the pair over, the standby serves a
+defined set of the active node's own operations to the **owner's API token only** (no session, no
+other token however privileged; the caller must be one of the owner record's caller addresses; an
+unowned node answers 409 `standby.not_owner`; a wrong token 401 or 403 with a `standby.*` code):
+
+| Area | Operations |
+|---|---|
+| Status | `GET /system`, `GET /system/versions` |
+| Services and logs | `GET /services`, `GET /services/{unit}/logs`, `POST /services/{unit}/action` (restart only, and never of a unit that belongs to the active target: a standby runs none of those) |
+| Time, host name, reboot | `GET /system/time`, `PUT /system/time`, `POST /system/time/sync`, `POST /system/time/set`, `GET /system/timezones`, `PUT /system/host`, `POST /system/reboot`, `GET /system/os-updates` |
+| TLS | `GET /system/tls`, `POST /system/tls/issue`, `PUT /system/tls`, `GET /system/tls/ca.pem` |
+| Leave the pair | `POST /ha/leave` with the owner token (no credentials, no CSRF token) |
+
+Every one of them is marked `x-standby` in the OpenAPI document. The standby writes nothing to its
+replica: each audit entry goes to `standby-audit.jsonl` in the state directory and is sent to the active
+node over the pair as a MAC-signed batch (`POST /ha/peer/audit`, a MAC under the pair's endpoint key). While the
+pair is unreachable the entries stay queued and go in order when it is back; the active node writes them to its
+audit log with `details.at`, `details.standby` and `details.forwarded`, and a node promoted first imports its own queue.
+Refused requests are audited too (`standby.auth_denied`). A time change made on a standby is not recorded in the
+configuration history (it has none to write); its audit entry is.
+
 When the node becomes active the API restarts itself in normal mode, and the other way round.
 
 ### A linked EasyIMS follows the active node

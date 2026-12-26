@@ -43,7 +43,7 @@ func (s *Server) registerSystem() {
 			if _, err := require(ctx, auth.PermSystemRead); err != nil {
 				return nil, err
 			}
-			out := SystemInfo{Version: versionString(), DBOK: s.d.DB.PingContext(ctx) == nil}
+			out := SystemInfo{Version: versionString(), DBOK: s.d.DB != nil && s.d.DB.PingContext(ctx) == nil}
 			if h, err := s.d.Agent.Host(ctx); err != nil {
 				out.AgentErr = err.Error()
 			} else {
@@ -109,7 +109,11 @@ var extraUnits = map[string][3]string{
 
 func (s *Server) knownUnits() map[string][3]string {
 	out := map[string][3]string{}
-	for _, c := range s.d.Config2.Components() {
+	comps := configengine.DefaultComponents()
+	if s.d.Config2 != nil {
+		comps = s.d.Config2.Components()
+	}
+	for _, c := range comps {
 		for _, u := range c.Units {
 			out[u] = [3]string{c.Name, c.Title, c.Group}
 		}
@@ -174,6 +178,9 @@ func (s *Server) registerServices() {
 				return nil, huma.Error404NotFound("not a managed service")
 			}
 			if why := unitActionRefused(in.Unit, in.Body.Action); why != "" {
+				return nil, huma.Error409Conflict(why)
+			}
+			if why := s.standbyUnitRefused(in.Unit, in.Body.Action); why != "" {
 				return nil, huma.Error409Conflict(why)
 			}
 			res, err := s.d.Agent.UnitAction(ctx, in.Unit, in.Body.Action)

@@ -113,7 +113,7 @@ var exemptOps = map[string]string{
 	"setCoreRANBlock": exOps, "restartCoreMobility": exOps, "serviceAction": exOps, "restartOSUpdateServices": exOps,
 	"rebootHost": exOps,
 	// Peer protocols.
-	"haPeerBundle": exPeer, "haPeerHello": exPeer, "haPeerRekey": exPeer, "haPeerRetry": exPeer,
+	"haPeerBundle": exPeer, "postHAPeerAudit": exPeer, "haPeerHello": exPeer, "haPeerRekey": exPeer, "haPeerRetry": exPeer,
 	"postLinkClusterSwitchover": exPeer, "linkRestartMobility": exPeer, "linkDevices": exPeer, "linkHeartbeat": exPeer,
 	"putLinkIMS": exPeer, "applyLinkIMS": exPeer, "putLinkIMSDNS": exPeer, "previewLinkIMS": exPeer, "linkPair": exPeer,
 	"postLinkPairState": exPeer, "linkSubscribersIMSAccess": exPeer, "linkSubscriberKeys": exPeer,

@@ -118,7 +118,16 @@ lost, before you Replace it. It asks the other node first and refuses while it s
 node. The node then serves nothing, starts no core at boot and offers a join code again; its
 identity and keys go to `/var/lib/easyopen5gs/ha/left/`, and its databases keep their contents
 until a new pairing re-seeds them. The page has no sign-in: enter an administrator's username,
-password and one-time code (checked with the sign-in's limits). Audited as `ha.leave`.
+password and one-time code (checked with the sign-in's limits). An API client, EasyManager, leaves with
+its API token instead (no credentials, no CSRF token; an owned node leaves only with the owner's token). Audited
+as `ha.leave`.
+
+## Managing a standby node from EasyManager
+
+A standby node has no sign-in, but the owner (EasyManager) can use its API token there for the node's own
+operations: status, services (restart only) and their logs, time, host name and reboot, TLS, and Leave the pair.
+Everything else on a standby stays `503 ha.standby`. The standby's audit entries are queued and sent to the active
+node, so they appear in the active node's audit log (`details.standby` names the node), also after a link outage.
 
 ## Alerts
 

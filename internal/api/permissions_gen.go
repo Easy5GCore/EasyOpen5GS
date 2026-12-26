@@ -248,6 +248,7 @@ var operationAuth = map[string]opAuth{
 	"ownerClaimHello":              {Public: true},
 	"passkeySignIn":                {Public: true},
 	"passkeySignInOptions":         {Public: true},
+	"postHAPeerAudit":              {Public: true},
 	"postLinkClusterSwitchover":    {Permissions: []string{"link.peer"}},
 	"postLinkPairState":            {Permissions: []string{"link.peer"}},
 	"postLinkSwitchoverResult":     {Permissions: []string{"link.peer"}},

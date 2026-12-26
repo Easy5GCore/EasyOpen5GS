@@ -36,7 +36,7 @@ type StandbyCheck struct {
 
 // Errors of the standby check besides Login's.
 var (
-	ErrStandbyPasskeyOnly = errors.New("this account signs in with a passkey, which the standby cannot check: run easyopen5gs-agent ha leave as root on this node, or add an authenticator app to the account")
+	ErrStandbyPasskeyOnly = errors.New("this account signs in with a passkey, which the standby cannot check: run easyopen5gs-agent ha leave as root on this node, use an API token, or add an authenticator app to the account")
 	ErrStandbyNeeds2FA    = errors.New("two-factor sign-in is required and this account has no second factor: set one up on the active node first")
 	ErrStandbyNotAllowed  = errors.New("this account may not do this (it needs the ha.write permission: the admin role)")
 )
@@ -140,6 +140,24 @@ func (c *StandbyCheck) Verify(ctx context.Context, username, password, code, ip 
 		return nil, ErrStandbyNotAllowed
 	}
 	return u.Principal, nil
+}
+
+// VerifyToken checks an API token (a service account's, or a user's) used
+// from ip against the replica, without recording its use, and that it
+// carries perm: the API-driven Leave the pair and the standby node scope.
+// Rate limited per source address like a sign-in.
+func (c *StandbyCheck) VerifyToken(ctx context.Context, token, ip string, perm Permission) (*Principal, error) {
+	if !c.s.allow("ip:" + ip) {
+		return nil, ErrRateLimited
+	}
+	p, err := c.s.authenticateAPIToken(ctx, token, ip, false)
+	if err != nil {
+		return nil, err
+	}
+	if !p.Can(perm) {
+		return nil, ErrStandbyNotAllowed
+	}
+	return p, nil
 }
 
 func (c *StandbyCheck) fail(id uint64) {

@@ -172,6 +172,12 @@ func run(cfgPath string) error {
 		importSpool(n, err)
 	}
 	go audit.WatchSpool(ctx, audit.SpoolPath(cfg.StateDir), 30*time.Second, auditLog.Write, importSpool)
+	// What this node, as a standby, could not send to the active node (its
+	// owner-token scope's audit entries): written to its own log now.
+	if n, err := auditLog.ImportSpool(ctx, audit.QueuePath(cfg.StateDir)); n > 0 || err != nil {
+		importSpool(n, err)
+	}
+	go audit.WatchSpool(ctx, audit.QueuePath(cfg.StateDir), 30*time.Second, auditLog.Write, importSpool)
 	hub := ws.NewHub(log)
 	liveStatus := api.NewLive(hub) // the status:* topics (internal/live)
 	runner := jobs.NewRunner(database, hub, log)
@@ -463,6 +469,8 @@ func runStandby(ctx context.Context, cfg appconfig.Config, log *slog.Logger, ctl
 	apiSrv := api.NewServer(api.Deps{Config: cfg, Log: log, HA: ctl, Agent: agent, StandbyAuth: &standbyAuth{cfg: cfg}, TLS: tlsStore,
 		Endpoints: api.NewEndpoints(cfg.HTTP.Listen, tlsStore, ctl, agent)})
 	handler := apiSrv.StandbyHandler()
+	// The owner-token scope's audit entries go to the active node.
+	go apiSrv.RunStandbyAuditForwarder(ctx)
 	srv := &http.Server{
 		Addr:              cfg.HTTP.Listen,
 		Handler:           handler,
@@ -524,32 +532,58 @@ type standbyAuth struct {
 	cfg   appconfig.Config
 	mu    sync.Mutex
 	check *auth.StandbyCheck
+	owner *owner.Service
+}
+
+func (a *standbyAuth) get(ctx context.Context) (*auth.StandbyCheck, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.check != nil {
+		return a.check, nil
+	}
+	kek, err := secrets.LoadKEK(a.cfg.Secrets.KEKCredential, a.cfg.Secrets.KEKFile)
+	if err != nil {
+		return nil, fmt.Errorf("load key-encryption key: %w", err)
+	}
+	box, err := secrets.New(kek)
+	clear(kek)
+	if err != nil {
+		return nil, err
+	}
+	database, err := db.Open(ctx, a.cfg.Database)
+	if err != nil {
+		return nil, fmt.Errorf("database: %w", err)
+	}
+	a.check = auth.NewService(database, box, a.cfg.Auth).StandbyCheck()
+	a.owner = owner.New(owner.Options{DB: database, Box: box})
+	return a.check, nil
+}
+
+// OwnerRecord reads the owner record from the replica (nil: no owner).
+func (a *standbyAuth) OwnerRecord(ctx context.Context) (*owner.Record, error) {
+	if _, err := a.get(ctx); err != nil {
+		return nil, err
+	}
+	a.mu.Lock()
+	o := a.owner
+	a.mu.Unlock()
+	return o.Current(ctx)
 }
 
 func (a *standbyAuth) Verify(ctx context.Context, username, password, code, ip string, perm auth.Permission) (*auth.Principal, error) {
-	a.mu.Lock()
-	if a.check == nil {
-		kek, err := secrets.LoadKEK(a.cfg.Secrets.KEKCredential, a.cfg.Secrets.KEKFile)
-		if err != nil {
-			a.mu.Unlock()
-			return nil, fmt.Errorf("load key-encryption key: %w", err)
-		}
-		box, err := secrets.New(kek)
-		clear(kek)
-		if err != nil {
-			a.mu.Unlock()
-			return nil, err
-		}
-		database, err := db.Open(ctx, a.cfg.Database)
-		if err != nil {
-			a.mu.Unlock()
-			return nil, fmt.Errorf("database: %w", err)
-		}
-		a.check = auth.NewService(database, box, a.cfg.Auth).StandbyCheck()
+	c, err := a.get(ctx)
+	if err != nil {
+		return nil, err
 	}
-	c := a.check
-	a.mu.Unlock()
 	return c.Verify(ctx, username, password, code, ip, perm)
+}
+
+func (a *standbyAuth) VerifyToken(ctx context.Context, token, ip string, perm auth.Permission) (*auth.Principal, error) {
+	c, err := a.get(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return c.VerifyToken(ctx, token, ip, perm)
 }
 
 // setupToken guards first-run administrator creation: while no user exists

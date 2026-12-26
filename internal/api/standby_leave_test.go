@@ -21,6 +21,7 @@ import (
 	"github.com/Easy5GCore/EasyOpen5GS/internal/auth"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/hajoin"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/hapair"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/owner"
 )
 
 // fakeVerifier knows admin / pw.
@@ -32,6 +33,19 @@ func (f *fakeVerifier) Verify(_ context.Context, user, pw, _, _ string, perm aut
 		return nil, auth.ErrInvalidCredentials
 	}
 	return &auth.Principal{UserID: 1, Username: "admin"}, nil
+}
+
+// VerifyToken knows eo5g_good (a service account with ha.write) and
+// eo5g_ro (one without).
+func (f *fakeVerifier) VerifyToken(_ context.Context, tok, _ string, perm auth.Permission) (*auth.Principal, error) {
+	f.calls++
+	switch {
+	case tok == "eo5g_good" && perm == auth.PermHAWrite:
+		return &auth.Principal{UserID: 7, Username: "easymanager", Via: "token", Kind: auth.KindService}, nil
+	case tok == "eo5g_ro":
+		return nil, auth.ErrStandbyNotAllowed
+	}
+	return nil, &auth.TokenError{Reason: "invalid"}
 }
 
 // leaveAgent answers POST /v1/ha/leave with progress (and records the requests).
@@ -255,5 +269,59 @@ func TestStandbyLeaveOutlivesTheRestart(t *testing.T) {
 	s.WaitLeaves(short)
 	if short.Err() != nil {
 		t.Fatal("WaitLeaves waited with no leave in flight")
+	}
+}
+
+// EasyManager (the owner) leaves with its API token: no credentials, no CSRF
+// token; a wrong token is a token problem, a token without ha.write is
+// forbidden; the leave is audited as the token's.
+func TestStandbyLeaveWithAPIToken(t *testing.T) {
+	r := newLeaveRig(t, ha.RoleStandby, hajoin.Progress{State: hajoin.StateDone})
+	bearer := func(tok string) func(*http.Request) {
+		return func(req *http.Request) { req.Header.Set("Authorization", "Bearer "+tok) }
+	}
+	if w := r.post(`{}`, "", bearer("eo5g_bad")); w.Code != http.StatusUnauthorized || !strings.Contains(w.Body.String(), "auth.token_invalid") || len(r.agent) != 0 {
+		t.Fatalf("bad token: %d %s", w.Code, w.Body)
+	}
+	if w := r.post(`{}`, "", bearer("eo5g_ro")); w.Code != http.StatusForbidden || len(r.agent) != 0 {
+		t.Fatalf("read-only token: %d %s", w.Code, w.Body)
+	}
+	if w := r.post(`{"force":true,"confirm":"leave the pair"}`, "", bearer("eo5g_good")); w.Code != 200 {
+		t.Fatalf("token leave: %d %s", w.Code, w.Body)
+	}
+	if len(r.agent) != 1 || !r.agent[0].Force {
+		t.Fatalf("agent %+v", r.agent)
+	}
+	last := r.audits[len(r.audits)-1]
+	if last.Action != "ha.leave" || last.Actor.Type != "token" || last.Actor.Name != "easymanager" {
+		t.Errorf("audit %+v", last)
+	}
+	// Without a token the CSRF token is still needed.
+	if w := r.post(goodLeave, "", nil); w.Code != http.StatusForbidden {
+		t.Errorf("no token, no CSRF: %d", w.Code)
+	}
+}
+
+// An owned node leaves only with the owner's token.
+func TestStandbyLeaveOwnedNeedsTheOwnerToken(t *testing.T) {
+	var calls []string
+	var agent []agentapi.HALeaveRequest
+	v := &scopeVerifier{rec: &owner.Record{Name: "manager", AccountID: 7}}
+	s := &Server{d: Deps{Log: slog.New(slog.DiscardHandler), HA: haFixture(t, ha.RoleStandby, &calls), StandbyAuth: v,
+		Agent: leaveAgent(t, hajoin.Progress{State: hajoin.StateDone}, &agent), Config: appconfig.Config{StateDir: t.TempDir()}}}
+	h := s.StandbyHandler()
+	post := func(tok string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest("POST", PathLeave, strings.NewReader(`{}`))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Authorization", "Bearer "+tok)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		return w
+	}
+	if w := post("edns_other"); w.Code != http.StatusConflict || len(agent) != 0 {
+		t.Fatalf("another account's token: %d %s", w.Code, w.Body)
+	}
+	if w := post("edns_owner"); w.Code != 200 || len(agent) != 1 {
+		t.Fatalf("owner token: %d %s", w.Code, w.Body)
 	}
 }

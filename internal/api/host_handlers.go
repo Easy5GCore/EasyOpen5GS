@@ -67,11 +67,14 @@ func (s *Server) registerHost() {
 			}
 			// The chrony files are a component of the configuration editor:
 			// hold it while they change and record the change as a version.
-			release, err := s.d.Config2.Reserve(chronyComponent)
-			if err != nil {
-				return nil, huma.Error409Conflict(err.Error())
+			// (A standby has no configuration history to hold or record into.)
+			if s.d.Config2 != nil {
+				release, err := s.d.Config2.Reserve(chronyComponent)
+				if err != nil {
+					return nil, huma.Error409Conflict(err.Error())
+				}
+				defer release()
 			}
-			defer release()
 			// The Chrony page edits the same two files: the view's lines
 			// change in place, everything else in them stays.
 			cur, err := s.d.Agent.TimeState(ctx)
@@ -336,6 +339,9 @@ var chronyTimeFiles = []string{
 // removed. A failure is logged, not returned: the time settings were
 // applied either way.
 func (s *Server) recordChrony(ctx context.Context, source string, actor audit.Actor, reason string) {
+	if s.d.Config2 == nil {
+		return
+	}
 	st, err := s.d.Agent.StatFiles(ctx, chronyTimeFiles)
 	if err != nil {
 		s.d.Log.Warn("time settings: history", "err", err)
