@@ -7,6 +7,7 @@ import (
 	"crypto/tls"
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -14,6 +15,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -35,12 +37,13 @@ func TestMain(m *testing.M) { os.Exit(testdb.Main(m)) }
 // owner services and an administrator's token; the fake EasyManager is
 // ownerclaim.EasyOpen5GS's Claimer running the real proof.
 type ownerEnv struct {
-	t     *testing.T
-	ts    *httptest.Server
-	db    *sql.DB
-	admin string
-	fp    string
-	http  *http.Client
+	t        *testing.T
+	ts       *httptest.Server
+	db       *sql.DB
+	admin    string
+	ownerSvc *owner.Service
+	fp       string
+	http     *http.Client
 }
 
 func newOwnerEnv(t *testing.T) *ownerEnv {
@@ -78,8 +81,9 @@ func newOwnerEnv(t *testing.T) *ownerEnv {
 	log := slog.New(slog.DiscardHandler)
 	al := audit.New(d)
 	ow := owner.New(owner.Options{DB: d, Box: box, Accounts: as, Audit: al, Version: "test", Log: log})
-	e := &ownerEnv{t: t, db: d, admin: tok.Token, fp: ci.Fingerprint}
-	h := New(Deps{DB: d, Auth: as, Audit: al, TLS: store, Owner: ow, Log: log})
+	e := &ownerEnv{t: t, db: d, admin: tok.Token, fp: ci.Fingerprint, ownerSvc: ow}
+	cfg := appconfig.Defaults()
+	h := New(Deps{Config: cfg, DB: d, Auth: as, Audit: al, TLS: store, Owner: ow, Log: log})
 	e.ts = httptest.NewUnstartedServer(h)
 	kp, err := tls.LoadX509KeyPair(cert, key)
 	if err != nil {
@@ -252,7 +256,7 @@ func TestOwnedEndToEnd(t *testing.T) {
 	if cookie == nil {
 		t.Fatal("no session cookie")
 	}
-	if resp, _ = e.do("GET", link, "", nil, nil); resp.StatusCode != http.StatusGone {
+	if resp, _ = e.do("GET", link, "", nil, nil); resp.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("second use: %d", resp.StatusCode)
 	}
 	// The session: via owner, the role's permissions, the SSO name.
@@ -337,3 +341,144 @@ func (e *ownerEnv) tokenFor(user, password string) string {
 }
 
 var settingsBody = map[string]any{"keep_full": 3, "upload_limit_mb": 100}
+
+func TestOwnerNodesAndRelays(t *testing.T) {
+	e := newOwnerEnv(t)
+	res := e.claim()
+
+	// Not for a normal administrator.
+	if st, out := e.call("GET", "/owner/nodes", e.admin, nil); st != 409 || pcode(out) != "managed_by_easymanager" {
+		t.Fatalf("admin nodes: %d %v", st, out["_raw"])
+	}
+	// The owner token reads this node's row (colon-hex uppercase pin of its own certificate).
+	st, out := e.call("GET", "/owner/nodes", res.Token, nil)
+	nodes, _ := out["nodes"].([]any)
+	if st != 200 || len(nodes) != 1 {
+		t.Fatalf("nodes: %d %v", st, out["_raw"])
+	}
+	n := nodes[0].(map[string]any)
+	if n["letter"] != "a" || n["url"] != "https://127.0.0.1:8443" || n["fingerprint"] != e.fp || !regexp.MustCompile(`^([0-9A-F]{2}:){31}[0-9A-F]{2}$`).MatchString(n["fingerprint"].(string)) {
+		t.Fatalf("this node's row: %v", out["_raw"])
+	}
+	// The other node's row, as the active node writes it, is served by either node.
+	owner2 := e.ownerSvc
+	if _, err := owner2.PutNode(context.Background(), owner.NodePin{Letter: "b", Name: "core-b", URL: "https://127.0.0.2:8443", Fingerprint: n["fingerprint"].(string)}); err != nil {
+		t.Fatal(err)
+	}
+	st, out = e.call("GET", "/owner/nodes", res.Token, nil)
+	if nodes, _ = out["nodes"].([]any); st != 200 || len(nodes) != 2 || nodes[1].(map[string]any)["letter"] != "b" {
+		t.Fatalf("two nodes: %d %v", st, out["_raw"])
+	}
+
+	// The DNS relay is for the owner token only; this core owns no EasyDNS here.
+	body := map[string]any{"user": "alice", "role": "admin"}
+	if st, out = e.call("POST", "/owner/dns/sso", e.admin, body); st != 409 || pcode(out) != "managed_by_easymanager" {
+		t.Fatalf("admin dns sso: %d %v", st, out["_raw"])
+	}
+	if st, out = e.call("POST", "/owner/dns/sso", res.Token, map[string]any{"user": "alice", "role": "admin", "node": "c"}); st != 422 {
+		t.Fatalf("bad node: %d %v", st, out["_raw"])
+	}
+	if st, out = e.call("POST", "/owner/dns/sso", res.Token, body); st != 503 {
+		t.Fatalf("no easydns: %d %v", st, out["_raw"])
+	}
+
+	// The nav manifest follows the caller's permissions: an SSO viewer sees no Administration.
+	st, out = e.call("POST", "/owner/sso", res.Token, map[string]any{"user": "vera", "role": "viewer"})
+	if st != 201 {
+		t.Fatalf("sso: %d %v", st, out["_raw"])
+	}
+	resp, _ := e.do("GET", out["url"].(string), "", nil, nil)
+	var cookie string
+	for _, c := range resp.Cookies() {
+		if c.Name == SessionCookie {
+			cookie = c.String()
+		}
+	}
+	_, nav := e.do("GET", "/api/v1/ui/nav", "", nil, map[string]string{"Cookie": cookie})
+	raw := nav["_raw"].(string)
+	if !strings.Contains(raw, `"/health"`) || strings.Contains(raw, `"/users"`) || strings.Contains(raw, `"/owner"`) {
+		t.Fatalf("viewer nav: %s", raw)
+	}
+	_, adminNav := e.do("GET", "/api/v1/ui/nav", e.admin, nil, nil)
+	if !strings.Contains(adminNav["_raw"].(string), `"/users"`) {
+		t.Fatalf("admin nav: %v", adminNav["_raw"])
+	}
+}
+
+// A sign-in EasyManager opened is the role it names: an administrator does
+// everything a local administrator does (users, full backups, Advanced
+// configuration), except act on the owner's own account.
+func TestViaOwnerAdminIsFullAdminButNotOnTheOwnerAccount(t *testing.T) {
+	e := newOwnerEnv(t)
+	res := e.claim()
+	st, out := e.call("POST", "/owner/sso", res.Token, map[string]any{"user": "alice", "role": "admin"})
+	if st != 201 {
+		t.Fatalf("sso: %d %v", st, out["_raw"])
+	}
+	resp, _ := e.do("GET", out["url"].(string), "", nil, nil)
+	var cookie *http.Cookie
+	for _, c := range resp.Cookies() {
+		if c.Name == SessionCookie {
+			cookie = c
+		}
+	}
+	if cookie == nil {
+		t.Fatal("no session cookie")
+	}
+	_, me := e.do("GET", "/api/v1/auth/me", "", nil, map[string]string{"Cookie": cookie.String()})
+	h := map[string]string{"Cookie": cookie.String(), "X-CSRF-Token": me["csrf_token"].(string)}
+	via := func(method, path string, body any) (int, map[string]any) {
+		r, o := e.do(method, "/api/v1"+path, "", body, h)
+		return r.StatusCode, o
+	}
+	allowed := func(what string, st int, o map[string]any) {
+		t.Helper()
+		if st == 401 || st == 403 || (st == 409 && pcode(o) == "managed_by_easymanager") {
+			t.Errorf("%s refused to a via-owner administrator: %d %v", what, st, o["_raw"])
+		}
+	}
+
+	// A users write, a full backup, an Advanced configuration write.
+	st, o := via("POST", "/users", map[string]any{"username": "bob", "display_name": "Bob", "password": "correct horse battery 42", "roles": []string{"viewer"}})
+	if st != 201 {
+		t.Errorf("create user: %d %v", st, o["_raw"])
+	}
+	st, o = via("POST", "/backups/full", map[string]any{})
+	allowed("full backup", st, o)
+	st, o = via("PUT", "/config/components/amf/draft/file", map[string]any{"path": "amf.yaml", "content": "x: 1\n"})
+	allowed("Advanced config write", st, o)
+
+	// The owner account: refused, with its own code, in every way.
+	_, accts := e.do("GET", "/api/v1/service-accounts", "", nil, h)
+	var id string
+	var list []map[string]any
+	_ = json.Unmarshal([]byte(accts["_raw"].(string)), &list)
+	for _, m := range list {
+		if m["name"] == "easymanager-owner" {
+			id = fmt.Sprint(uint64(m["id"].(float64)))
+		}
+	}
+	if id == "" {
+		t.Fatalf("owner account not listed: %v", accts["_raw"])
+	}
+	for _, c := range []struct {
+		method, path string
+		body         any
+	}{
+		{"POST", "/service-accounts/" + id + "/tokens", map[string]any{"name": "x"}},
+		{"PATCH", "/service-accounts/" + id, map[string]any{"disabled": true}},
+		{"PATCH", "/service-accounts/" + id, map[string]any{"roles": []string{"viewer"}}},
+		{"DELETE", "/service-accounts/" + id, nil},
+	} {
+		if st, o = via(c.method, c.path, c.body); st != 403 || pcode(o) != "owner.sso_session" {
+			t.Errorf("%s %s: %d %v", c.method, c.path, st, o["_raw"])
+		}
+	}
+	// Other service accounts stay manageable; a local admin gets the usual answer for the owner account.
+	if st, o = via("POST", "/service-accounts", map[string]any{"name": "ci", "roles": []string{"viewer"}}); st != 201 {
+		t.Errorf("other service account: %d %v", st, o["_raw"])
+	}
+	if st, o = e.call("DELETE", "/service-accounts/"+id, e.admin, nil); st != 409 || pcode(o) != "managed_by_easymanager" {
+		t.Errorf("local admin on the owner account: %d %v", st, o["_raw"])
+	}
+}

@@ -120,7 +120,7 @@ var exemptOps = map[string]string{
 	"postLinkSwitchoverResult": exPeer, "rotateLinkToken": exPeer, "linkUnpair": exPeer,
 	// Ownership.
 	"createOwnerCode": exOwner, "revokeOwnerCode": exOwner, "ownerClaimHello": exOwner, "ownerClaim": exOwner,
-	"updateOwner": exOwner, "rotateOwnerToken": exOwner, "createOwnerSSO": exOwner, "releaseOwner": exOwner,
+	"updateOwner": exOwner, "createOwnerDNSSSO": exOwner, "rotateOwnerToken": exOwner, "createOwnerSSO": exOwner, "releaseOwner": exOwner,
 }
 
 // guardOwned is an OnAddOperation hook: it attaches the owned check to

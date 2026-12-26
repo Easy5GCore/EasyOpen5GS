@@ -1,11 +1,13 @@
 package api
 
 import (
+	"bufio"
 	"bytes"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"io/fs"
+	"net"
 	"net/http"
 	"os"
 	"path"
@@ -40,7 +42,10 @@ func (s *Server) staticHandler() http.Handler {
 		h := w.Header()
 		h.Set("Content-Type", "text/html; charset=utf-8")
 		h.Set("Cache-Control", "no-cache")
-		h.Set("Content-Security-Policy", contentSecurityPolicy("'sha256-"+hash+"'"))
+		if embed {
+			h.Set("X-Frame-Options", "SAMEORIGIN")
+		}
+		h.Set("Content-Security-Policy", contentSecurityPolicy("'sha256-"+hash+"'", embed))
 		_, _ = w.Write(page)
 		return true
 	}
@@ -109,4 +114,51 @@ func injectApp(index []byte, prefix string, embed bool) ([]byte, string) {
 	i += len("<head>")
 	out := append(append(append([]byte{}, index[:i]...), tag...), index[i:]...)
 	return out, base64.StdEncoding.EncodeToString(sum[:])
+}
+
+// prefixWriter adds the proxy prefix to an absolute-path Location, so a
+// redirect stays inside EasyManager's /p/<node> (the proxy does not
+// rewrite headers). It passes hijacking (websockets) and flushing through.
+type prefixWriter struct {
+	http.ResponseWriter
+	prefix string
+	done   bool
+}
+
+func (w *prefixWriter) WriteHeader(code int) {
+	if !w.done {
+		w.done = true
+		h := w.Header()
+		if loc := h.Get("Location"); strings.HasPrefix(loc, "/") && !strings.HasPrefix(loc, "//") && !strings.HasPrefix(loc, w.prefix+"/") && loc != w.prefix {
+			h.Set("Location", w.prefix+loc)
+		}
+	}
+	w.ResponseWriter.WriteHeader(code)
+}
+
+func (w *prefixWriter) Write(b []byte) (int, error) {
+	if !w.done {
+		w.WriteHeader(http.StatusOK)
+	}
+	return w.ResponseWriter.Write(b)
+}
+
+// Unwrap lets http.ResponseController reach the real writer (Hijack, Flush).
+func (w *prefixWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
+func (w *prefixWriter) Flush() { _ = http.NewResponseController(w.ResponseWriter).Flush() }
+
+func (w *prefixWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	return http.NewResponseController(w.ResponseWriter).Hijack()
+}
+
+// withPrefix is the middleware: behind a proxy prefix (X-Forwarded-Prefix),
+// absolute redirects carry it.
+func (s *Server) withPrefix(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if prefix, _ := appBase(r); prefix != "" {
+			w = &prefixWriter{ResponseWriter: w, prefix: prefix}
+		}
+		next.ServeHTTP(w, r)
+	})
 }

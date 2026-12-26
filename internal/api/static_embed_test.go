@@ -49,10 +49,10 @@ func TestIndexCarriesTheBasePathAndEmbedMode(t *testing.T) {
 	if w.Code != 200 || !strings.Contains(body, `<base href="/">`) || m == nil || m[1] != `window.__EASY__={"base":"","embed":false};` {
 		t.Fatalf("standalone: %d %s", w.Code, body)
 	}
-	if csp := w.Header().Get("Content-Security-Policy"); !strings.Contains(csp, hashOf(m[1])) || !strings.Contains(csp, "frame-ancestors 'self'") {
+	if csp := w.Header().Get("Content-Security-Policy"); !strings.Contains(csp, hashOf(m[1])) || !strings.Contains(csp, "frame-ancestors 'none'") {
 		t.Errorf("csp: %s", csp)
 	}
-	if w.Header().Get("X-Frame-Options") != "SAMEORIGIN" {
+	if w.Header().Get("X-Frame-Options") != "DENY" {
 		t.Errorf("X-Frame-Options: %q", w.Header().Get("X-Frame-Options"))
 	}
 
@@ -61,6 +61,9 @@ func TestIndexCarriesTheBasePathAndEmbedMode(t *testing.T) {
 	m = scriptRe.FindStringSubmatch(body)
 	if !strings.Contains(body, `<base href="/p/core-a/">`) || m == nil || m[1] != `window.__EASY__={"base":"/p/core-a","embed":true};` {
 		t.Fatalf("embedded: %s", body)
+	}
+	if csp := w.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "frame-ancestors 'self'") || w.Header().Get("X-Frame-Options") != "SAMEORIGIN" {
+		t.Errorf("embedded may be framed by its own origin: %s %q", csp, w.Header().Get("X-Frame-Options"))
 	}
 	if !strings.Contains(w.Header().Get("Content-Security-Policy"), hashOf(m[1])) {
 		t.Errorf("csp does not allow the injected script: %s", w.Header().Get("Content-Security-Policy"))
@@ -77,5 +80,22 @@ func TestIndexCarriesTheBasePathAndEmbedMode(t *testing.T) {
 	_, body = get("/", map[string]string{"X-Forwarded-Prefix": "/p/ims-b/"})
 	if !strings.Contains(body, `<base href="/p/ims-b/">`) {
 		t.Errorf("trailing slash: %s", body)
+	}
+}
+
+// Behind the proxy prefix a redirect's Location carries the prefix; the
+// /sso redirect and the /api/v1/docs redirect are two of them.
+func TestRedirectsCarryTheProxyPrefix(t *testing.T) {
+	h := New(Deps{Config: appconfig.Defaults(), Log: slog.New(slog.DiscardHandler)})
+	for _, tc := range []struct{ prefix, want string }{{"/p/core-a", "/p/core-a/docs/api"}, {"", "/docs/api"}, {"/p/core-a/", "/p/core-a/docs/api"}} {
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/docs", nil)
+		if tc.prefix != "" {
+			req.Header.Set("X-Forwarded-Prefix", tc.prefix)
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		if got := w.Header().Get("Location"); w.Code != http.StatusFound || got != tc.want {
+			t.Errorf("prefix %q: %d Location %q, want %q", tc.prefix, w.Code, got, tc.want)
+		}
 	}
 }

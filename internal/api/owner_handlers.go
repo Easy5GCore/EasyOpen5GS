@@ -46,6 +46,9 @@ func (s *Server) ownerAccountGuard(ctx context.Context, userID uint64) error {
 	if rec == nil || rec.AccountID != userID {
 		return nil
 	}
+	if p := principalFrom(ctx); p != nil && p.ViaOwner {
+		return problem(http.StatusForbidden, "owner.sso_session", "a sign-in EasyManager opened cannot act on the easymanager-owner account (its tokens, role or existence); only a local administrator can, by releasing the ownership")
+	}
 	return managedProblem(rec, "its service account belongs to the ownership (release the ownership under Administration → Owner first)")
 }
 
@@ -397,7 +400,7 @@ func (s *Server) ssoRedeem(w http.ResponseWriter, r *http.Request) {
 	}
 	id, err := s.d.Owner.RedeemSSO(r.URL.Query().Get("ticket"))
 	if err != nil {
-		fail(http.StatusGone, err.Error())
+		fail(http.StatusUnauthorized, err.Error())
 		return
 	}
 	rec, err := s.d.Owner.Current(ctx)
@@ -407,7 +410,7 @@ func (s *Server) ssoRedeem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if rec == nil {
-		fail(http.StatusGone, "this core has no owner any more")
+		fail(http.StatusUnauthorized, "this core has no owner any more")
 		return
 	}
 	res, err := s.d.Auth.CreateOwnerSession(ctx, rec.AccountID, id.User, id.DisplayName, id.Role, ip, r.UserAgent())

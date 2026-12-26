@@ -4514,6 +4514,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/owner/dns/sso": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The core relays a sign-in link for an EasyDNS node (owner token only)
+         * @description EasyDNS is owned by this core, not by EasyManager. The core calls the node's own /owner/sso with the DNS owner token it holds and returns that node's one-time link (a path on the node: /sso?ticket=..., 60 seconds, once) and the node with the pin the core holds for it: {url, node: {name, letter, url, fingerprint}}. Body: {user, display_name, role, return_to, node}; node (a or b) is optional (absent: the pair's active node). 409 managed_by_easymanager for any other caller, 409 easydns.not_adopted when this core owns no EasyDNS, 502 easydns.peer_error or easydns.unreachable.
+         */
+        post: operations["createOwnerDNSSSO"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/owner/nodes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Both nodes of this core with their pins (owner token or an owner sign-in)
+         * @description Each node writes its own row into the replicated management database at startup and whenever its certificate changes, so either node answers for both: letter (a or b), host name, API URL and the SHA-256 of its own API leaf certificate (colon-hex uppercase). EasyManager calls it over its pinned connection to the claimed node, pins the other node from the answer and calls that node's own /owner/sso directly. 409 managed_by_easymanager for any other caller.
+         */
+        get: operations["getOwnerNodes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/owner/release": {
         parameters: {
             query?: never;
@@ -9245,6 +9285,27 @@ export interface components {
             /** @description IPv4 servers past the SMF's two slots after the handover: Open5GS ignores them */
             dropped: string[];
             now: string[];
+        };
+        EasyDNSSSONode: {
+            /** @description The node's HTTPS leaf certificate pin (SHA-256, colon-hex uppercase) */
+            fingerprint: string;
+            /** @enum {string} */
+            letter: "a" | "b";
+            /** @description The node's host name, or EasyDNS a / EasyDNS b */
+            name: string;
+            /** @description https://address:port of the node */
+            url: string;
+        };
+        EasyDNSSSOResult: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/EasyDNSSSOResult.json
+             */
+            readonly $schema?: string;
+            node: components["schemas"]["EasyDNSSSONode"];
+            /** @description A path on that node: /sso?ticket=..., one use, 60 seconds */
+            url: string;
         };
         EasyDNSSourceNode: {
             answering: boolean;
@@ -15471,6 +15532,23 @@ export interface components {
             product: string;
             version: string;
         };
+        OwnerDNSSSO: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/OwnerDNSSSO.json
+             */
+            readonly $schema?: string;
+            display_name?: string;
+            /**
+             * @description The EasyDNS node to sign in to (absent: the pair's active node)
+             * @enum {string}
+             */
+            node?: "a" | "b";
+            return_to?: string;
+            role: string;
+            user: string;
+        };
         OwnerHello: {
             /**
              * Format: uri
@@ -15536,6 +15614,29 @@ export interface components {
             /** @description The EasyDNS instance ID (both nodes of an EasyDNS HA pair report the same one) */
             instance_id: string;
             version: string;
+        };
+        OwnerNodePin: {
+            /** @description SHA-256 of the node's own API leaf certificate, colon-hex uppercase */
+            fingerprint: string;
+            /**
+             * @description The node: a or b (a single core is a)
+             * @enum {string}
+             */
+            letter: "a" | "b";
+            /** @description The node's host name */
+            name: string;
+            /** @description https://address:port of the node's API */
+            url: string;
+        };
+        OwnerNodes: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/OwnerNodes.json
+             */
+            readonly $schema?: string;
+            /** @description Both nodes of the pair (one for a single core), a first */
+            nodes: components["schemas"]["OwnerNodePin"][];
         };
         OwnerRecord: {
             /**
@@ -26611,6 +26712,68 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    createOwnerDNSSSO: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OwnerDNSSSO"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EasyDNSSSOResult"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getOwnerNodes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnerNodes"];
+                };
             };
             /** @description Error */
             default: {

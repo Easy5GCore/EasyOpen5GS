@@ -30,3 +30,7 @@ Open **Administration → Owner** and choose **Release**. The owner's token and 
 ## Reference
 
 The endpoints and exact request and response shapes are in the guide docs/guides/easymanager-ownership.md and in the [API reference](/docs/api).
+
+## Embedded in EasyManager's console
+
+EasyManager can show this core's pages inside its own console. The page then has no sidebar or top bar: the console draws them from `GET /api/v1/ui/nav`. A sign-in EasyManager opens takes the role it names (an administrator is a full administrator) but can never change the `easymanager-owner` account.

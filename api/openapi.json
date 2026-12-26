@@ -9362,6 +9362,63 @@
         ],
         "type": "object"
       },
+      "EasyDNSSSONode": {
+        "additionalProperties": false,
+        "properties": {
+          "fingerprint": {
+            "description": "The node's HTTPS leaf certificate pin (SHA-256, colon-hex uppercase)",
+            "type": "string"
+          },
+          "letter": {
+            "enum": [
+              "a",
+              "b"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "description": "The node's host name, or EasyDNS a / EasyDNS b",
+            "type": "string"
+          },
+          "url": {
+            "description": "https://address:port of the node",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "letter",
+          "url",
+          "fingerprint"
+        ],
+        "type": "object"
+      },
+      "EasyDNSSSOResult": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/EasyDNSSSOResult.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "node": {
+            "$ref": "#/components/schemas/EasyDNSSSONode"
+          },
+          "url": {
+            "description": "A path on that node: /sso?ticket=..., one use, 60 seconds",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "node"
+        ],
+        "type": "object"
+      },
       "EasyDNSSourceNode": {
         "additionalProperties": false,
         "properties": {
@@ -25541,6 +25598,45 @@
         ],
         "type": "object"
       },
+      "OwnerDNSSSO": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/OwnerDNSSSO.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "node": {
+            "description": "The EasyDNS node to sign in to (absent: the pair's active node)",
+            "enum": [
+              "a",
+              "b"
+            ],
+            "type": "string"
+          },
+          "return_to": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "user": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "user",
+          "role"
+        ],
+        "type": "object"
+      },
       "OwnerHello": {
         "additionalProperties": false,
         "properties": {
@@ -25714,6 +25810,63 @@
           "version",
           "address",
           "fingerprint"
+        ],
+        "type": "object"
+      },
+      "OwnerNodePin": {
+        "additionalProperties": false,
+        "properties": {
+          "fingerprint": {
+            "description": "SHA-256 of the node's own API leaf certificate, colon-hex uppercase",
+            "type": "string"
+          },
+          "letter": {
+            "description": "The node: a or b (a single core is a)",
+            "enum": [
+              "a",
+              "b"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "description": "The node's host name",
+            "type": "string"
+          },
+          "url": {
+            "description": "https://address:port of the node's API",
+            "type": "string"
+          }
+        },
+        "required": [
+          "letter",
+          "name",
+          "url",
+          "fingerprint"
+        ],
+        "type": "object"
+      },
+      "OwnerNodes": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/OwnerNodes.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "nodes": {
+            "description": "Both nodes of the pair (one for a single core), a first",
+            "items": {
+              "$ref": "#/components/schemas/OwnerNodePin"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "nodes"
         ],
         "type": "object"
       },
@@ -44510,6 +44663,83 @@
           "owner"
         ],
         "x-permission": "users.manage"
+      }
+    },
+    "/owner/dns/sso": {
+      "post": {
+        "description": "EasyDNS is owned by this core, not by EasyManager. The core calls the node's own /owner/sso with the DNS owner token it holds and returns that node's one-time link (a path on the node: /sso?ticket=..., 60 seconds, once) and the node with the pin the core holds for it: {url, node: {name, letter, url, fingerprint}}. Body: {user, display_name, role, return_to, node}; node (a or b) is optional (absent: the pair's active node). 409 managed_by_easymanager for any other caller, 409 easydns.not_adopted when this core owns no EasyDNS, 502 easydns.peer_error or easydns.unreachable.",
+        "operationId": "createOwnerDNSSSO",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OwnerDNSSSO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EasyDNSSSOResult"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The core relays a sign-in link for an EasyDNS node (owner token only)",
+        "tags": [
+          "owner"
+        ],
+        "x-owner-token": true,
+        "x-permission": "system.read"
+      }
+    },
+    "/owner/nodes": {
+      "get": {
+        "description": "Each node writes its own row into the replicated management database at startup and whenever its certificate changes, so either node answers for both: letter (a or b), host name, API URL and the SHA-256 of its own API leaf certificate (colon-hex uppercase). EasyManager calls it over its pinned connection to the claimed node, pins the other node from the answer and calls that node's own /owner/sso directly. 409 managed_by_easymanager for any other caller.",
+        "operationId": "getOwnerNodes",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnerNodes"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Both nodes of this core with their pins (owner token or an owner sign-in)",
+        "tags": [
+          "owner"
+        ],
+        "x-permission": "system.read"
       }
     },
     "/owner/release": {

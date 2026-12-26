@@ -232,6 +232,7 @@ func (s *Server) Handler() http.Handler {
 func (s *Server) handler() http.Handler {
 	r := chi.NewRouter()
 	r.Use(middleware.Recoverer)
+	r.Use(s.withPrefix)
 	r.Use(s.securityHeaders)
 	r.Use(s.withClientIP)
 	r.Use(s.requestLog)
@@ -368,6 +369,7 @@ func (s *Server) handler() http.Handler {
 		s.registerCluster()
 		s.registerClusterSwitchover()
 		s.registerOwner()
+		s.registerOwnerNodes()
 		s.registerUINav()
 	})
 
@@ -390,8 +392,13 @@ func (s *Server) securityHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
 		h.Set("X-Content-Type-Options", "nosniff")
-		// EasyManager's console frames the pages through its proxy (same origin).
-		h.Set("X-Frame-Options", "SAMEORIGIN")
+		// Only EasyManager's console (X-Easy-Embed: 1, through its proxy) may frame the pages, and only same-origin.
+		_, embed := appBase(r)
+		if embed {
+			h.Set("X-Frame-Options", "SAMEORIGIN")
+		} else {
+			h.Set("X-Frame-Options", "DENY")
+		}
 		h.Set("Referrer-Policy", "no-referrer")
 		h.Set("Cross-Origin-Opener-Policy", "same-origin")
 		h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
@@ -402,7 +409,7 @@ func (s *Server) securityHeaders(next http.Handler) http.Handler {
 		} else {
 			// Monaco needs blob: workers and inline styles; the Dashboards
 			// page frames /grafana/ (frame-src 'self').
-			h.Set("Content-Security-Policy", contentSecurityPolicy(""))
+			h.Set("Content-Security-Policy", contentSecurityPolicy("", embed))
 		}
 		if r.TLS != nil {
 			h.Set("Strict-Transport-Security", "max-age=31536000")
@@ -617,11 +624,15 @@ func compressConfig(next http.Handler) http.Handler {
 
 // contentSecurityPolicy is the UI's policy; extraScript (a 'sha256-...'
 // source) allows the one inline script index.html carries.
-func contentSecurityPolicy(extraScript string) string {
+func contentSecurityPolicy(extraScript string, embed bool) string {
+	ancestors := "'none'"
+	if embed {
+		ancestors = "'self'"
+	}
 	script := "'self'"
 	if extraScript != "" {
 		script += " " + extraScript
 	}
 	// Monaco needs blob: workers and inline styles; the Dashboards page frames /grafana/ (frame-src 'self').
-	return "default-src 'self'; script-src " + script + "; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; frame-src 'self'; frame-ancestors 'self'; base-uri 'self'; form-action 'self'"
+	return "default-src 'self'; script-src " + script + "; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; frame-src 'self'; frame-ancestors " + ancestors + "; base-uri 'self'; form-action 'self'"
 }

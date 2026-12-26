@@ -39,6 +39,9 @@ and rate limited per address (a burst of 6, then one every 10 seconds).
 | `PUT /api/v1/owner` | owner token | update the record |
 | `POST /api/v1/owner/rotate` | owner token | rotate the token |
 | `POST /api/v1/owner/sso` | owner token | one-time sign-in link |
+| `GET /api/v1/owner/nodes` | owner token or owner sign-in | both nodes with their pins |
+| `POST /api/v1/owner/dns/sso` | owner token | the core relays a sign-in link for an EasyDNS node |
+| `GET /api/v1/ui/nav` | any signed-in user | the navigation the caller may open |
 | `GET /sso?ticket=` | the browser | spend a ticket (not under /api/v1) |
 
 Any other caller of an owner-only endpoint gets `409 managed_by_easymanager`.
@@ -94,10 +97,12 @@ no backslash, no control character, not `/sso`.
 
 Response 201: `{"url": "/sso?ticket=...", "expires_at": "..."}`. The URL is relative to the core's origin. It works once,
 within 60 seconds. `GET /sso?ticket=...` spends it, opens a normal web session (cookie `easyopen5gs_session`) and
-answers `303` to `return_to`. A used, expired or unknown ticket answers `410`; opening links is rate limited (429).
+answers `303` to `return_to`. A used, expired or unknown ticket answers `401`; opening links is rate limited (429).
 The session is marked via-owner (`GET /auth/me` has `via_owner: true`), takes the given role, shows as
 `<user> via EasyManager` in the audit log, passes the owned-write check, lasts at most 8 hours and ends when the
-ownership does. It has no password, second factor, passkeys or API tokens of its own (`403 sso.personal_scope`).
+ownership does. The role decides the permissions: a via-owner `admin` is the full built-in admin (users, full backups,
+Advanced editing, power), `operator` and `viewer` likewise. It can never act on the `easymanager-owner` account
+(tokens, edit, disable, delete, role: `403 owner.sso_session`). It has no password, second factor, passkeys or API tokens of its own (`403 sso.personal_scope`).
 
 ### POST /owner/release
 
@@ -131,6 +136,28 @@ peer protocols. The list is `internal/api/owned.go`; a test fails when a new wri
 `GET /api/v1/ha/cluster` carries `manager` while owned:
 `{name, version, management, transit, address, url, health, seen_at}`. `health` is `ok` when the owner token was used in
 the last 2 minutes, `unknown` up to 10 minutes and `failing` after. `seen_at` is the last use (the claim, at least).
+
+## The nodes and the console
+
+`GET /owner/nodes` answers `{"nodes":[{"letter":"a","name":"...","url":"https://...:port","fingerprint":"AA:BB:..."}]}`:
+each node writes its own row into the replicated management database at startup and whenever its certificate changes
+(the active node also records its peer's, verified against the peer's CA), so either node answers for both. Pin the
+other node from the answer and call its own `/owner/sso`.
+
+`POST /owner/dns/sso` (owner token) takes `{user, display_name, role, return_to, node?}` (`node` is `a` or `b`; absent: the
+active EasyDNS node), calls that node's `/owner/sso` with the DNS owner token the core holds and answers 201
+`{"url":"/sso?ticket=...","node":{"name","letter","url","fingerprint"}}`, using the pin the core already holds.
+
+`GET /ui/nav` is the sidebar as data (`{product, sections:[{id,title,items:[{path,label,icon,permission,scope,exact,children}]}]}`),
+only the items the caller's role allows. `scope` is `pair` (the active node serves it) or `node` (each node has its own).
+Component groups have `path: ""` and `children`.
+
+Embedded (EasyManager's proxy sends `X-Forwarded-Prefix: /p/<node>` and `X-Easy-Embed: 1`): `index.html` carries
+`<base href>` and `window.__EASY__ = {base, embed}` (its hash is in the CSP), absolute redirects include the prefix, the
+page has no sidebar, top bar or sign-in page, and framing by the same origin is allowed (`X-Frame-Options: SAMEORIGIN`,
+`frame-ancestors 'self'`; without `X-Easy-Embed` it stays `DENY` / `'none'`). A `401` posts `{source:"easy-app",type:"auth"}`
+to the parent; the page posts `{source:"easy-app",type:"ready"|"route",path,title}`; the console may post
+`{source:"easymanager",type:"navigate",path}` (same origin only).
 
 ## Ending it
 
