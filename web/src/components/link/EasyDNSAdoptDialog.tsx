@@ -8,7 +8,7 @@
 // addresses (POST /easydns/retry with addresses) and takes a new owner code
 // (POST /easydns/retry with codes) when the run waits for them.
 import { useEffect, useMemo, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
   CheckCircle2,
@@ -19,6 +19,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { api, unwrap, type Schemas } from "@/lib/api";
+import { useLiveQuery } from "@/lib/live";
 import {
   addressDraft,
   addressesMissing,
@@ -46,13 +47,10 @@ type Inspect = Schemas["EasyDNSInspectBody"];
 
 /** useEasyDNS is GET /easydns, shared by the card and the dialog. */
 export function useEasyDNS(enabled = true) {
-  return useQuery({
+  return useLiveQuery({
+    topic: "status:easydns",
     queryKey: ["easydns"],
     queryFn: () => unwrap(api.GET("/easydns")),
-    refetchInterval: (q) =>
-      q.state.data?.running || q.state.data?.state === "releasing"
-        ? 2_000
-        : 10_000,
     retry: false,
     enabled,
   });

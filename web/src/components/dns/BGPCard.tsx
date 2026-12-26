@@ -3,14 +3,14 @@
 // FRR; and EasyDNS's active node's routes back to the UE pools the core
 // announces. The phones ask EasyDNS by their own addresses: without
 // these routes EasyDNS's answers would be lost.
-import { useQuery } from "@tanstack/react-query";
 import { api, unwrap } from "@/lib/api";
+import { useLiveQuery } from "@/lib/live";
 import { fmtUptime, stateTone } from "@/lib/routing";
 import { bgpRouteText, nodeLabel } from "@/lib/dnspage";
 import { Badge, Card, CardHeader, Dot, Empty, ErrorBox, Table, Td, Th, Tip } from "@/components/ui";
 
 export function BGPCard() {
-  const q = useQuery({ queryKey: ["easydns-bgp"], queryFn: () => unwrap(api.GET("/easydns/bgp")), refetchInterval: 10_000, retry: false });
+  const q = useLiveQuery({ topic: "status:easydns-bgp", queryKey: ["easydns-bgp"], queryFn: () => unwrap(api.GET("/easydns/bgp")), retry: false });
   const b = q.data;
   const pools = b?.easydns.routes ?? [];
   return (
