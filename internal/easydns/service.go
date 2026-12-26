@@ -602,9 +602,7 @@ func (s *Service) Switchover(ctx context.Context, actor string) (*HASwitchoverRe
 	if rec == nil || rec.State == StateReleased {
 		return nil, errf(404, "easydns.not_adopted", "this core owns no EasyDNS server")
 	}
-	if err := delegated(rec, "switch the EasyDNS pair over"); err != nil {
-		return nil, err
-	}
+	// A delegate switches too (EasyDNS's delegate scope holds the switchover only).
 	if rec.Mode != "pair" || !rec.Pairing.Formed {
 		return nil, errf(409, "easydns.not_paired", "the EasyDNS servers are not a pair")
 	}

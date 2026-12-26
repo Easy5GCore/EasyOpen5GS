@@ -167,11 +167,13 @@ codes); EasyManager then takes it over:
    `pairs[dns].owner: {product: "easymanager", name, url}`.
 
 As a delegate the core keeps the DNS plan, the appliances and telecom DNS, its link and the lookups. It no longer
-adopts, retries, releases, switches over, changes the servers' network or runs the handover and its rollback: each
+adopts, retries, releases, changes the servers' network or runs the handover and its rollback: each
 answers `409 managed_by_easymanager` with `manager_url` (the DNS page shows **Managed by EasyManager** and **Open
 EasyManager**), and `POST /owner/dns/sso` answers the same: EasyManager signs in to EasyDNS directly with EasyDNS's own
-`/owner/sso`, so the DNS console proxy goes straight to EasyDNS. The EasyDNS pair's Make Active is EasyManager's too
-(`switch.available` is false on the core's diagram, reason "EasyDNS Managed By EasyManager").
+`/owner/sso`, so the DNS console proxy goes straight to EasyDNS. The EasyDNS pair's Make Active still works from the core's diagram
+(and from EasyIMS's, which reaches it through the core): the switchover is an operation, not configuration, and
+EasyDNS's delegate scope holds it and nothing else of high availability. EasyManager switches the pair directly with its
+owner token.
 
 If EasyManager releases EasyDNS, ownership goes back to this core with the token it kept; the next live read clears the
 delegate state and the core owns EasyDNS again.

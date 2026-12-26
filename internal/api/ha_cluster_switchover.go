@@ -443,9 +443,8 @@ func (s *Server) switchFor(ctx context.Context, p cluster.Pair) cluster.Switch {
 		if p.Source != "owner" {
 			return cluster.NoSwitch("EasyDNS Not Owned By This Core")
 		}
-		if p.Owner != nil {
-			return cluster.NoSwitch("EasyDNS Managed By EasyManager")
-		}
+		// EasyManager owning EasyDNS (p.Owner set) does not stop this core: as the delegate it still switches the pair
+		// over, an operation EasyDNS's delegate scope allows, so Make Active works from this diagram too.
 		if !p.Paired {
 			return cluster.NoSwitch(cluster.SwitchSingle)
 		}

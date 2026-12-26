@@ -54,7 +54,7 @@ func TestDelegateAfterTransfer(t *testing.T) {
 
 	// The delegate's refusals: 409 managed_by_easymanager with the URL,
 	// nothing sent to EasyDNS.
-	before := an.count("POST /network/apply") + an.count("POST /ha/switchover") + an.count("POST /owner/sso") + an.count("POST /owner/release")
+	before := an.count("POST /network/apply") + an.count("POST /owner/sso") + an.count("POST /owner/release")
 	refused := func(what string, err error) {
 		t.Helper()
 		var e *Error
@@ -64,13 +64,6 @@ func TestDelegateAfterTransfer(t *testing.T) {
 	}
 	_, err = h.s.ApplyNetwork(ctx, []byte(`{"interfaces":[],"routes":[]}`), "admin")
 	refused("network", err)
-	_, err = h.s.Switchover(ctx, "admin")
-	refused("switchover", err)
-	_, err = h.s.ClusterSwitchover(ctx, "b", SwitchOrigin{Product: "EasyIMS"})
-	var se *Error
-	if !errors.As(err, &se) || se.Code != SwitchoverCode || se.Status != http.StatusConflict || se.ManagerURL != "https://203.0.113.9:8443" {
-		t.Errorf("cluster switchover: %v", err)
-	}
 	_, err = h.s.Release(ctx, ReleaseRequest{}, "admin")
 	refused("release", err)
 	_, err = h.s.Retry(ctx, RetryRequest{}, "admin")
@@ -87,8 +80,19 @@ func TestDelegateAfterTransfer(t *testing.T) {
 	if !IsErr(err, "easydns.already_transferred") {
 		t.Errorf("second transfer: %v", err)
 	}
-	if after := an.count("POST /network/apply") + an.count("POST /ha/switchover") + an.count("POST /owner/sso") + an.count("POST /owner/release"); after != before {
+	if after := an.count("POST /network/apply") + an.count("POST /owner/sso") + an.count("POST /owner/release"); after != before {
 		t.Errorf("a refused call reached EasyDNS: %d -> %d", before, after)
+	}
+	// The switchover is the delegate's operation: both paths reach EasyDNS with the core's token.
+	res2, err := h.s.ClusterSwitchover(ctx, "b", SwitchOrigin{Product: "EasyIMS"})
+	if err != nil || !res2.Accepted {
+		t.Errorf("a delegate's Make Active: %+v %v", res2, err)
+	}
+	if an.count("POST /ha/switchover") != 1 {
+		t.Errorf("the switchover reached EasyDNS %d times: %v", an.count("POST /ha/switchover"), an.calls)
+	}
+	if _, err := h.s.Switchover(ctx, "admin"); err != nil {
+		t.Errorf("a delegate's plain switchover: %v", err)
 	}
 	// The core keeps working with its token: the live read still runs, the
 	// status needs no owner write.

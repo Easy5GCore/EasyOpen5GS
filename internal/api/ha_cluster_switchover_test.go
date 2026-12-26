@@ -246,6 +246,7 @@ func TestClusterSwitchAvailability(t *testing.T) {
 		{cluster.Pair{Kind: cluster.KindDNS, State: "ok", Source: "owner"}, cluster.SwitchSingle},
 		{cluster.Pair{Kind: cluster.KindDNS, State: "unknown", Source: "owner", Paired: true, Nodes: []cluster.Node{{ID: "a", Answering: cluster.Bool(false)}}}, "EasyDNS Not Answering"},
 		{cluster.Pair{Kind: cluster.KindDNS, State: "ok", Source: "owner", Paired: true, Nodes: []cluster.Node{{ID: "a", Answering: cluster.Bool(true)}}}, ""},
+		{cluster.Pair{Kind: cluster.KindDNS, State: "ok", Source: "owner", Paired: true, Owner: &cluster.Owner{Product: "easymanager", Name: "mgr"}, Nodes: []cluster.Node{{ID: "a", Answering: cluster.Bool(true)}}}, ""}, // a delegate still switches
 	} {
 		if sw := s.switchFor(ctx, tc.p); sw.Reason != tc.want || sw.Available != (tc.want == "") {
 			t.Errorf("dns %+v: %+v", tc.p, sw)

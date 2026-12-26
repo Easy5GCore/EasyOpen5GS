@@ -34,7 +34,8 @@ type clusterSwitchIn struct {
 // with the owner token on the active node, so EasyDNS audits who asked;
 // an older EasyDNS without it gets POST /ha/switchover. The caller audits
 // the request (ha.cluster_switchover). Refusals are *Error with code
-// SwitchoverCode.
+// SwitchoverCode. Once EasyManager owns the servers this core is the delegate and switches the same way: EasyDNS's delegate scope
+// holds the switchover (and nothing else of high availability).
 func (s *Service) ClusterSwitchover(ctx context.Context, node string, origin SwitchOrigin) (*HASwitchoverResult, error) {
 	rec, err := s.d.Store.Load(ctx)
 	if err != nil {
@@ -43,10 +44,8 @@ func (s *Service) ClusterSwitchover(ctx context.Context, node string, origin Swi
 	if rec == nil || rec.State == StateReleased {
 		return nil, errf(http.StatusNotFound, SwitchoverCode, "this core owns no EasyDNS server")
 	}
-	if rec.Delegate != nil {
-		return nil, &Error{Status: http.StatusConflict, Code: SwitchoverCode, ManagerURL: rec.Delegate.ManagerURL,
-			Detail: "EasyDNS is managed by EasyManager " + rec.Delegate.Manager + ": switch the EasyDNS pair there"}
-	}
+	// A delegate (EasyManager owns the servers) still switches the pair over: Make Active is an operation, not
+	// configuration, and EasyDNS lets its delegate do it, so it works from every host's diagram.
 	if rec.Mode != "pair" || !rec.Pairing.Formed {
 		return nil, errf(http.StatusConflict, SwitchoverCode, "the EasyDNS servers are not a pair: there is nothing to switch")
 	}
