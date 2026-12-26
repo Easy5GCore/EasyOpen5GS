@@ -58,6 +58,25 @@ var standbyScopeOps = map[string]bool{
 	"putHostSettings": true,
 	"rebootHost":      true,
 	"getOSUpdates":    true,
+	// The OS settings: shutdown, update run and policy, storage, swap,
+	// kernel parameters, SSH access, and the jobs behind them.
+	"shutdownHost":      true,
+	"applyOSUpdates":    true,
+	"getOSUpdatePolicy": true,
+	"putOSUpdatePolicy": true,
+	"getOSStorage":      true,
+	"growStorage":       true,
+	"getSwap":           true,
+	"putSwap":           true,
+	"getSysctl":         true,
+	"putSysctl":         true,
+	"getAccess":         true,
+	"putAccess":         true,
+	"listOSJobs":        true,
+	"getOSJob":          true,
+	"confirmOSJob":      true,
+	"revertOSJob":       true,
+	"cancelOSJob":       true,
 	// TLS: the certificate, a new one from the appliance CA, an uploaded one.
 	"getTLS":     true,
 	"issueTLS":   true,
@@ -106,7 +125,7 @@ type principalHolder struct{ p *auth.Principal }
 // operations in standbyScopeOps (served by a copy of the server that knows
 // it is a standby). A request outside the scope falls through (503).
 func (s *Server) standbyScopeHandler() http.Handler {
-	ns := &Server{d: s.d, onAudit: s.onAudit, standby: true, auditKick: s.auditKick}
+	ns := &Server{d: s.d, onAudit: s.onAudit, standby: true, auditKick: s.auditKick, osWaitFor: s.osWaitFor}
 	gate := &standbyauth.Gate{
 		Verifier: standbyauth.VerifierFunc(ns.standbyVerify),
 		Owners:   standbyauth.OwnerSourceFunc(ns.standbyOwner),
@@ -141,6 +160,7 @@ func (s *Server) standbyScopeHandler() http.Handler {
 		ns.registerSystem()
 		ns.registerOSUpdates()
 		ns.registerHostReboot()
+		ns.registerOSNode()
 		ns.registerReleases()
 		ns.registerServices()
 		ns.registerHost()

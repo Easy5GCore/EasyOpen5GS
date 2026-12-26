@@ -391,6 +391,17 @@ type NetApplyRequest struct {
 	Firewall *string `json:"firewall,omitempty"`
 	// Routing is the new FRR configuration: nil leaves FRR alone.
 	Routing *NetRouting `json:"routing,omitempty"`
+	// ListenFollow moves the API's listen address in the same transaction:
+	// the agent writes http.listen and the listener state, and puts both back
+	// when the change is reverted.
+	ListenFollow *ListenFollow `json:"listen_follow,omitempty"`
+}
+
+// ListenFollow is a change of the address the API listens on.
+type ListenFollow struct {
+	// From and To are host:port.
+	From string `json:"from"`
+	To   string `json:"to"`
 }
 
 // NetTx is a network transaction.
@@ -413,6 +424,9 @@ type NetTx struct {
 	// RoutingResidual are lines frr-reload.py still wanted to change after
 	// the apply (from the Advanced snippet only; anything else rolls back).
 	RoutingResidual []string `json:"routing_residual,omitempty"`
+	// ListenFollow is the API address change this transaction carries: the
+	// confirm must arrive on To.
+	ListenFollow *ListenFollow `json:"listen_follow,omitempty"`
 }
 
 // TimeState is the host's clock: chrony's state, EasyOpen5GS's chrony files,

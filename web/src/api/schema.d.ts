@@ -5319,6 +5319,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/system/access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * SSH access: whether it is on, where it listens, who may log in
+         * @description The SSH daemon's settings (enabled, listen mgmt/all/address, password login, allowed source networks) and the break-glass keys of local users. A node nobody has set reports the defaults (on, management address, keys only); a change is made by PUT. pending is a change waiting for its confirm. Works on a standby with the owner token. Needs system.read.
+         */
+        get: operations["getAccess"];
+        /**
+         * Set the SSH access (a job with a confirm window)
+         * @description The root job os.access writes the sshd drop-in (root never logs in; password login off unless allowed; listen address; allowed sources), the ssh.socket drop-in and the break-glass key files, then restarts or stops the daemon. A change can cut the way into the shell, so it waits for POST /system/os-jobs/{id}/confirm for 2m0s (the state is awaiting_confirm, with confirm_deadline) and reverts by itself if the confirm does not come, or if the node reboots first. Keys of a user the node does not have are refused; a key with `expires` is removed by the node when its time passes. Audited as os.access. Needs system.write; works on a standby with the owner token.
+         */
+        put: operations["putAccess"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/system/cpu": {
         parameters: {
             query?: never;
@@ -5359,6 +5383,106 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/system/os-jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Recent OS jobs, newest first
+         * @description The root jobs of this node's OS settings (swap, sysctl, access, updates, storage, shutdown), read from the job files: it works on a standby and across a restart. Needs system.read.
+         */
+        get: operations["listOSJobs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/system/os-jobs/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One OS job: state, step, log tail, result
+         * @description state is queued, running, awaiting_confirm (confirm_deadline says until when), succeeded, failed, reverted or canceled. Needs system.read.
+         */
+        get: operations["getOSJob"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/system/os-jobs/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel a queued job
+         * @description Cancels a job that has not started; one that is waiting for its confirm is reverted instead. The root agent applies it on its next sweep (within seconds); this call waits a few seconds for the outcome. Audited as os.job.cancel. Needs system.write; works on a standby with the owner token.
+         */
+        post: operations["cancelOSJob"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/system/os-jobs/{id}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Keep a change that is waiting for its confirm
+         * @description Keeps the change of a job in the awaiting_confirm state (the SSH access): the revert timer is stopped and the job succeeds. The root agent applies it on its next sweep (within seconds); this call waits a few seconds for the outcome. Audited as os.job.confirm. Needs system.write; works on a standby with the owner token.
+         */
+        post: operations["confirmOSJob"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/system/os-jobs/{id}/revert": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Revert a change that is waiting for its confirm now
+         * @description Puts the old settings back at once instead of waiting for the window to end. The root agent applies it on its next sweep (within seconds); this call waits a few seconds for the outcome. Audited as os.job.revert. Needs system.write; works on a standby with the owner token.
+         */
+        post: operations["revertOSJob"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/system/os-updates": {
         parameters: {
             query?: never;
@@ -5372,6 +5496,50 @@ export interface paths {
          */
         get: operations["getOSUpdates"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/system/os-updates/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Install OS updates now (a detached job)
+         * @description Runs the root job os.updates.apply in its own unit: `apt-get update`, then unattended-upgrade (scope security) or `apt-get dist-upgrade` (scope all), non-interactively and keeping the node's own config files (--force-confold). The packages the product pins (the database, FRR, Kamailio, BIND, depending on the node) are held first, so an update cannot break them. Nothing is restarted and the node is never rebooted: GET /system/os-updates lists the services on old libraries and whether a reboot is due, and EasyManager reboots the pair one node after the other. Audited as os.updates.apply. Needs system.write; works on a standby with the owner token.
+         */
+        post: operations["applyOSUpdates"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/system/os-updates/policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The automatic update policy
+         * @description Whether Ubuntu security updates install by themselves. A reboot is never automatic and needrestart only lists the services on old libraries. Works on a standby with the owner token. Needs system.read.
+         */
+        get: operations["getOSUpdatePolicy"];
+        /**
+         * Set the automatic update policy (a job)
+         * @description Writes the unattended-upgrades and needrestart files (root job os.updates.policy). Audited as os.updates.policy. Needs system.write; works on a standby with the owner token.
+         */
+        put: operations["putOSUpdatePolicy"];
         post?: never;
         delete?: never;
         options?: never;
@@ -5410,7 +5578,7 @@ export interface paths {
         put?: never;
         /**
          * Reboot the host (scheduled five seconds out)
-         * @description Schedules a reboot of the whole host with a transient systemd unit (easyopen5gs-reboot) that runs `systemctl reboot` five seconds later, so the audit entry and this answer are written first. Every phone loses its data sessions and calls, every eNB and gNB reconnects, and the web UI is unavailable until the host is back, usually one to two minutes. acknowledge must be true. A second request while one is pending is answered with success and schedules nothing more. Audited as os.reboot with the reason and whether a reboot was pending. Needs system.power (admin role only).
+         * @description Schedules a reboot of the whole host with a transient systemd unit (easyopen5gs-reboot) that runs `systemctl reboot` five seconds later, so the audit entry and this answer are written first. Every phone loses its data sessions and calls, every eNB and gNB reconnects, and the web UI is unavailable until the host is back, usually one to two minutes. acknowledge must be true. A second request while one is pending is answered with success and schedules nothing more. On the ACTIVE node of a pair the call is refused (409 power.active_node) unless switch_first (switch over, wait until the peer is active, then reboot) or force is set. Audited as os.reboot with the reason and whether a reboot was pending. Needs system.power (admin role only); works on a standby with the owner token.
          */
         post: operations["rebootHost"];
         delete?: never;
@@ -5458,6 +5626,114 @@ export interface paths {
          * @description Removes a staged release from disk. The installed release and the previous one (the rollback target) are refused: 409 release.in_use. Audited as release.delete. Needs system.power (admin role only); works on a standby with the owner token.
          */
         delete: operations["deleteRelease"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/system/shutdown": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Power the host off (scheduled five seconds out)
+         * @description Like reboot, but the node stays off: only the hypervisor (EasyManager's provider) can start it again. On the ACTIVE node of a pair the call is refused (409 power.active_node) unless switch_first (switch over, wait until the peer is active, then shut down) or force is set; switch_first on a single node is refused (422-style 409 power.no_peer). acknowledge must be true. Audited as os.shutdown. Needs system.power (admin role only); works on a standby with the owner token.
+         */
+        post: operations["shutdownHost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/system/storage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Disks, file systems and what growing the root file system would do
+         * @description The file systems that hold the node's data (/, /var/lib, /var/log), lsblk's tree, and the commands POST /system/storage/grow would run (growpart, then pvresize and lvextend on LVM, then the file system's own resize). Works on a standby with the owner token. Needs system.read.
+         */
+        get: operations["getOSStorage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/system/storage/grow": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Grow the root file system into the disk's free space (a job)
+         * @description Runs the root job storage.grow: growpart on the partition that holds /, then pvresize and lvextend on LVM, then resize2fs, xfs_growfs or btrfs resize. Resize the virtual disk first. Nothing happens when the partition already fills the disk. A layout that is not plain partition, LVM, ext4/xfs/btrfs (RAID, encryption) is refused. Audited as os.storage.grow. Needs system.write; works on a standby with the owner token.
+         */
+        post: operations["growStorage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/system/swap": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The swap file
+         * @description The configured size and whether the kernel uses the node's swap file (/easycore.swapfile, a systemd swap unit). Off by default. Works on a standby with the owner token. Needs system.read.
+         */
+        get: operations["getSwap"];
+        /**
+         * Set the swap file size (a job)
+         * @description size_mb 0 removes the swap; otherwise 128 to 131072 MiB. The root job os.swap switches the old file off, makes the new one (fallocate, mkswap) and starts a swap unit; it refuses a size that would leave less than 1 GiB free. Audited as os.swap. Needs system.write; works on a standby with the owner token.
+         */
+        put: operations["putSwap"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/system/sysctl": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The operator's kernel parameter overrides
+         * @description The overrides in the operator's sysctl file (it loads after the plan's own), the kernel's value of each now, the key prefixes that may be set and the keys the network plan owns. The kernel command line and isolcpus are not settable here. Works on a standby with the owner token. Needs system.read.
+         */
+        get: operations["getSysctl"];
+        /**
+         * Replace the kernel parameter overrides (a job)
+         * @description The whole list of overrides: what is not in it is no longer overridden (the kernel keeps the value it has until the next boot). Keys are checked against an allow-list (net.*, vm.*, fs.file-max, fs.nr_open, fs.inotify.*, kernel.pid_max, kernel.threads-max) and the keys the network plan owns (forwarding, rp_filter) are refused. The root job os.sysctl writes the operator's file and runs `sysctl --system`. Audited as os.sysctl. Needs system.write; works on a standby with the owner token.
+         */
+        put: operations["putSysctl"];
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -5865,6 +6141,34 @@ export interface components {
             /** @description The SHA256 fingerprint the administrator verified */
             fingerprint: string;
         };
+        Access: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/Access.json
+             */
+            readonly $schema?: string;
+            /** @description Public keys of local users, for emergencies. Each may expire; an expired key is removed by the node itself. */
+            break_glass_keys?: components["schemas"]["BreakGlassKey"][];
+            ssh: components["schemas"]["SSHAccess"];
+        };
+        AccessInfo: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/AccessInfo.json
+             */
+            readonly $schema?: string;
+            /** @description Public keys of local users, for emergencies. Each may expire; an expired key is removed by the node itself. */
+            break_glass_keys: components["schemas"]["BreakGlassKey"][];
+            /** @description The address listen=mgmt resolves to. */
+            mgmt_address?: string;
+            /** Format: date-time */
+            next_expiry?: string;
+            /** @description A change waiting for its confirm. */
+            pending?: components["schemas"]["OSJob"];
+            ssh: components["schemas"]["SSHAccess"];
+        };
         AcknowledgeCoreCrashesResponse: {
             /**
              * Format: uri
@@ -5958,6 +6262,23 @@ export interface components {
              * @default 180
              */
             timeout_sec: number;
+        };
+        ApplyInBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/ApplyInBody.json
+             */
+            readonly $schema?: string;
+            /** @description Must be true: updated libraries need the services restarted, and a new kernel needs a reboot, both of which drop the phones. */
+            acknowledge: boolean;
+            /** @description Recorded in the audit log. */
+            reason?: string;
+            /**
+             * @description security: the Ubuntu security pocket only (unattended-upgrade); all: every package update (dist-upgrade).
+             * @enum {string}
+             */
+            scope: "security" | "all";
         };
         ApplyInputBody: {
             /**
@@ -6412,6 +6733,19 @@ export interface components {
              */
             value: number;
         };
+        Block: {
+            children?: components["schemas"]["Block"][];
+            fstype: string;
+            mountpoint: string;
+            name: string;
+            /** Format: int64 */
+            partn: number;
+            path: string;
+            pkname: string;
+            /** Format: int64 */
+            size: number;
+            type: string;
+        };
         BlockState: {
             /**
              * Format: uri
@@ -6425,6 +6759,17 @@ export interface components {
             "5g": components["schemas"]["RATState"];
             /** @description The nftables table the block lives in (inet) */
             table: string;
+        };
+        BreakGlassKey: {
+            /**
+             * Format: date-time
+             * @description After this time (UTC) the key is removed.
+             */
+            expires?: string;
+            /** @description The public key line: type, base64 key and an optional comment. */
+            key: string;
+            /** @description An existing local user other than root. */
+            user: string;
         };
         BulkInBody: {
             /**
@@ -10031,6 +10376,16 @@ export interface components {
             up: boolean;
             version?: string;
         };
+        GrowInBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/GrowInBody.json
+             */
+            readonly $schema?: string;
+            /** @description Must be true: the partition table of the root disk is changed. */
+            acknowledge: boolean;
+        };
         HAActionStatus: {
             /** Format: date-time */
             deadline: string;
@@ -11080,8 +11435,12 @@ export interface components {
             readonly $schema?: string;
             /** @description Must be true: confirms you know every phone loses its data sessions and calls, every eNB and gNB reconnects, and the web UI is unavailable until the host is back. */
             acknowledge: boolean;
+            /** @description On the ACTIVE node of a pair, reboot without switching over first: the service is down until the standby takes over. Ignored with switch_first. */
+            force?: boolean;
             /** @description Recorded in the audit log. */
             reason?: string;
+            /** @description On the ACTIVE node of a pair: switch over first, wait until the peer is active, then reboot. A single node has no peer to hand over to (409 power.no_peer). */
+            switch_first?: boolean;
         };
         HostRebootResult: {
             /**
@@ -11100,6 +11459,8 @@ export interface components {
              * @description When the reboot was scheduled (UTC).
              */
             scheduled_at: string;
+            /** @description The pair was switched over before the reboot. */
+            switched_first: boolean;
         };
         HostSettingsResult: {
             /**
@@ -15478,6 +15839,40 @@ export interface components {
             version: string;
             wireguard_public_key?: string;
         };
+        OSJob: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/OSJob.json
+             */
+            readonly $schema?: string;
+            actor: components["schemas"]["ReleaseActor"];
+            /**
+             * Format: date-time
+             * @description awaiting_confirm: confirm before this time or the change is reverted.
+             */
+            confirm_deadline?: string;
+            error?: string;
+            /** Format: date-time */
+            finished?: string;
+            job_id: string;
+            /** @description os.swap, os.sysctl, os.access, os.updates.apply, os.updates.policy, os.shutdown or storage.grow. */
+            kind: string;
+            log_tail?: string[];
+            /**
+             * Format: int64
+             * @description 0 to 100.
+             */
+            progress: number;
+            result?: {
+                [key: string]: unknown;
+            };
+            /** Format: date-time */
+            started?: string;
+            /** @enum {string} */
+            state: "queued" | "running" | "awaiting_confirm" | "succeeded" | "failed" | "reverted" | "canceled";
+            step?: string;
+        };
         OSUpdateUnit: {
             /** @description True for a unit EasyOpen5GS manages. */
             managed: boolean;
@@ -16265,6 +16660,22 @@ export interface components {
             passkey_signin: boolean;
             /** @description Every user must sign in with a passkey or an authenticator app. Users without one set it up at their next sign-in. */
             require_2fa: boolean;
+        };
+        PowerBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/PowerBody.json
+             */
+            readonly $schema?: string;
+            /** @description Must be true: confirms you know every phone loses its data sessions and calls, every eNB and gNB reconnects, and the web UI is unavailable until the node is back. */
+            acknowledge: boolean;
+            /** @description On the ACTIVE node of a pair, act without switching over first: the service is down until the standby takes over. Ignored with switch_first. */
+            force?: boolean;
+            /** @description Recorded in the audit log. */
+            reason?: string;
+            /** @description On the ACTIVE node of a pair: switch over first, wait until the peer is active, then act. A single node has no peer to hand over to (422). */
+            switch_first?: boolean;
         };
         ProblemDetails: {
             /**
@@ -17173,6 +17584,19 @@ export interface components {
              */
             kind: "full";
         };
+        SSHAccess: {
+            /** @description Source networks (CIDR) that may log in; empty: every source. */
+            allow_from?: string[];
+            /** @description false stops and disables the SSH daemon: the hypervisor console is then the only shell. */
+            enabled: boolean;
+            /**
+             * @description mgmt (the management address only), all, or one address of this node.
+             * @default mgmt
+             */
+            listen: string;
+            /** @description Allow password logins (default off: keys only). */
+            password_auth?: boolean;
+        };
         SUCIGenerateRequest: {
             /**
              * Format: uri
@@ -17552,6 +17976,21 @@ export interface components {
             readonly $schema?: string;
             needs_setup: boolean;
             version: string;
+        };
+        ShutdownOutBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/ShutdownOutBody.json
+             */
+            readonly $schema?: string;
+            job: components["schemas"]["OSJob"];
+            /** @description Only the hypervisor can start the node again. */
+            power_on_with: string;
+            /** Format: int64 */
+            shutdown_in_seconds: number;
+            /** @description The pair was switched over before the shutdown. */
+            switched_first: boolean;
         };
         SignInOptionsBody: {
             /**
@@ -17977,6 +18416,30 @@ export interface components {
             name: string;
             notes?: string[];
             state: string;
+        };
+        StorageFS: {
+            /** Format: int64 */
+            free_bytes: number;
+            mount: string;
+            /** Format: int64 */
+            total_bytes: number;
+        };
+        StorageInfo: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/StorageInfo.json
+             */
+            readonly $schema?: string;
+            /** @description lsblk's tree: disks, partitions, LVM volumes. */
+            disks: components["schemas"]["Block"][];
+            filesystems: components["schemas"]["StorageFS"][];
+            grow_error?: string;
+            /** @description The commands POST /system/storage/grow would run, in order; empty with grow_error when the layout is not supported. */
+            grow_plan: string[];
+            last_grow?: components["schemas"]["OSJob"];
+            /** @description Resize the virtual disk first (EasyManager does that through the hypervisor), then grow. */
+            note: string;
         };
         Subscriber: {
             /**
@@ -18433,6 +18896,72 @@ export interface components {
             /** Format: int64 */
             subscriber_status: number;
         };
+        Swap: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/Swap.json
+             */
+            readonly $schema?: string;
+            /**
+             * Format: int64
+             * @description Size of the swap file in MiB; 0 removes it. Off by default: swapping hurts the database and the user plane.
+             */
+            size_mb: number;
+        };
+        SwapInfo: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/SwapInfo.json
+             */
+            readonly $schema?: string;
+            /** @description The kernel is using the node's swap file. */
+            active: boolean;
+            /**
+             * Format: int64
+             * @description The configured size; 0: no swap.
+             */
+            size_mb: number;
+            /** Format: int64 */
+            total_mb: number;
+            /** Format: int64 */
+            used_mb: number;
+        };
+        Sysctl: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/Sysctl.json
+             */
+            readonly $schema?: string;
+            /** @description Kernel parameters to set, for example {"net.core.rmem_max":"26214400"}. Only networking, memory and file limit keys are accepted; the kernel command line and isolcpus are not settable here. */
+            values?: {
+                [key: string]: string;
+            };
+        };
+        SysctlInfo: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/SysctlInfo.json
+             */
+            readonly $schema?: string;
+            /** @description Keys an operator may set. */
+            allowed_prefixes: string[];
+            /** @description Keys the network plan owns, with the reason. */
+            denied: {
+                [key: string]: string;
+            };
+            /** @description The kernel's value of each override right now. */
+            effective: {
+                [key: string]: string;
+            };
+            /** @description The operator's overrides. */
+            values: {
+                [key: string]: string;
+            };
+        };
         SystemInfo: {
             /**
              * Format: uri
@@ -18785,6 +19314,16 @@ export interface components {
             managed?: boolean;
             reason?: string;
             set_in?: string;
+        };
+        UpdatePolicy: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/UpdatePolicy.json
+             */
+            readonly $schema?: string;
+            /** @description Install Ubuntu security updates by themselves (default on). A reboot is never automatic, and the product's own packages stay held. */
+            security_auto: boolean;
         };
         UpdateUserInputBody: {
             /**
@@ -28983,6 +29522,68 @@ export interface operations {
             };
         };
     };
+    getAccess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessInfo"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    putAccess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Access"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OSJob"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     getSystemCPU: {
         parameters: {
             query?: never;
@@ -29045,6 +29646,163 @@ export interface operations {
             };
         };
     };
+    listOSJobs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OSJob"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getOSJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A job id from a 202 answer. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OSJob"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    cancelOSJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A job id from a 202 answer. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OSJob"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    confirmOSJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A job id from a 202 answer. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OSJob"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    revertOSJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A job id from a 202 answer. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OSJob"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     getOSUpdates: {
         parameters: {
             query?: never;
@@ -29061,6 +29819,101 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OSUpdates"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    applyOSUpdates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApplyInBody"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OSJob"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getOSUpdatePolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpdatePolicy"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    putOSUpdatePolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdatePolicy"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OSJob"];
                 };
             };
             /** @description Error */
@@ -29226,6 +30079,225 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    shutdownHost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PowerBody"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShutdownOutBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getOSStorage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StorageInfo"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    growStorage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GrowInBody"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OSJob"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getSwap: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SwapInfo"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    putSwap: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Swap"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OSJob"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getSysctl: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SysctlInfo"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    putSysctl: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Sysctl"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OSJob"];
+                };
             };
             /** @description Error */
             default: {
