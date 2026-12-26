@@ -11,6 +11,10 @@ type NodePin struct {
 	Name        string `json:"name" doc:"The node's host name"`
 	URL         string `json:"url" doc:"https://address:port of the node's API"`
 	Fingerprint string `json:"fingerprint" doc:"SHA-256 of the node's own API leaf certificate, colon-hex uppercase"`
+	// SPKI and the next pin are read live, not stored: the key survives renewals, the fingerprint does not.
+	SPKI            string `json:"spki,omitempty" required:"false" doc:"SHA-256 of the node's API public key: pin this one, it survives the automatic renewals"`
+	NextSPKI        string `json:"next_spki,omitempty" required:"false" doc:"The staged key (POST /system/tls/stage), not served yet: record it and acknowledge it with POST /owner/pins/ack"`
+	NextFingerprint string `json:"next_fingerprint,omitempty" required:"false" doc:"SHA-256 of the staged leaf certificate"`
 }
 
 // PutNode records this node's own row (idempotent; it reports whether the row changed).
@@ -21,7 +25,7 @@ func (s *Service) PutNode(ctx context.Context, n NodePin) (bool, error) {
 	var cur NodePin
 	err := s.o.DB.QueryRowContext(ctx, `SELECT letter, name, url, fingerprint FROM owner_nodes WHERE letter = ?`, n.Letter).
 		Scan(&cur.Letter, &cur.Name, &cur.URL, &cur.Fingerprint)
-	if err == nil && cur == n {
+	if err == nil && cur.Letter == n.Letter && cur.Name == n.Name && cur.URL == n.URL && cur.Fingerprint == n.Fingerprint {
 		return false, nil
 	}
 	_, err = s.o.DB.ExecContext(ctx, `REPLACE INTO owner_nodes (letter, name, url, fingerprint, updated_at) VALUES (?,?,?,?,?)`,

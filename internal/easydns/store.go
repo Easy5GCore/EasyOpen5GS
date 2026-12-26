@@ -7,6 +7,8 @@ import (
 	"errors"
 	"sync"
 	"time"
+
+	"github.com/Easy5GCore/EasyOpen5GS/internal/tlsutil"
 )
 
 // The adoption record: what the core knows of the EasyDNS servers it owns.
@@ -94,6 +96,8 @@ type NodeRec struct {
 	Address     string `json:"address"`
 	Port        int    `json:"port"`
 	Fingerprint string `json:"fingerprint"`
+	// Pin is the node's key as learned over the pinned connection (SPKI, and a staged next key).
+	Pin *tlsutil.Pin `json:"pin,omitempty"`
 	// Claim: the owner token (its prefix; the token is in the secret
 	// store under Secret).
 	Claimed     bool       `json:"claimed"`
@@ -112,7 +116,7 @@ type NodeRec struct {
 
 // Endpoint is the node's pinned endpoint.
 func (n NodeRec) Endpoint() Endpoint {
-	return Endpoint{Node: n.Node, Address: n.Address, Port: n.Port, Fingerprint: n.Fingerprint}
+	return Endpoint{Node: n.Node, Address: n.Address, Port: n.Port, Fingerprint: n.Fingerprint, Pin: n.Pin}
 }
 
 // Addresses are the L3 inputs of the adoption.

@@ -3,6 +3,7 @@ package easydns
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -14,9 +15,11 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Easy5GCore/EasyCore-HA/ownerclaim"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/tlsutil"
 )
 
 // ProblemError is one entry of an EasyDNS problem's errors[] (a field and
@@ -101,6 +104,8 @@ type Endpoint struct {
 	Address     string `json:"address"`
 	Port        int    `json:"port"`
 	Fingerprint string `json:"fingerprint"`
+	// Pin is what the core learned about the node's key (nil: only the fingerprint of the code is known).
+	Pin *tlsutil.Pin `json:"pin,omitempty"`
 }
 
 // Base is the node's API base URL (https://address:port/api/v1).
@@ -126,9 +131,35 @@ const DefaultTimeout = 30 * time.Second
 // Dialer makes the HTTP client of an endpoint (tests replace it).
 type Dialer func(ep Endpoint, timeout time.Duration) (*http.Client, error)
 
-// PinnedDialer is the real dialer: HTTPS pinned to the endpoint's leaf.
+// pinSink stores what a pinned connection learned (the Service sets it).
+var pinSink atomic.Pointer[func(node string, p tlsutil.Pin)]
+
+// PinnedDialer is the real dialer: HTTPS pinned to the node's public key
+// (SPKI), so a renewal that keeps the key goes unnoticed. A pin that holds
+// only the certificate fingerprint of the owner code learns the SPKI on the
+// first good connection; a staged next key is accepted next to the current
+// one until the node serves it.
 func PinnedDialer(ep Endpoint, timeout time.Duration) (*http.Client, error) {
-	return ownerclaim.EasyDNS.PinnedClient(ep.Fingerprint, timeout)
+	fp, err := ownerclaim.NormFingerprint(ep.Fingerprint)
+	if err != nil {
+		return nil, err
+	}
+	p := tlsutil.Pin{Fingerprint: fp}
+	if ep.Pin != nil {
+		p = *ep.Pin
+		if p.Fingerprint == "" {
+			p.Fingerprint = fp
+		}
+	}
+	pinned := tlsutil.NewPinned(p, func(np tlsutil.Pin) {
+		if f := pinSink.Load(); f != nil {
+			go (*f)(ep.Node, np)
+		}
+	})
+	pinned.Err = ownerclaim.EasyDNS.FingerprintError()
+	cfg := &tls.Config{MinVersion: tls.VersionTLS12, InsecureSkipVerify: true, //nolint:gosec // replaced by the pin below
+		VerifyPeerCertificate: pinned.Verify}
+	return &http.Client{Timeout: timeout, Transport: &http.Transport{TLSClientConfig: cfg, Proxy: nil}}, nil
 }
 
 // NewClient is a client of ep with the token ("" for public calls).
