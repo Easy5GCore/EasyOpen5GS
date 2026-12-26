@@ -314,6 +314,7 @@ router ospf
  ospf router-id 203.0.113.232
  log-adjacency-changes
  max-metric router-lsa administrative
+ timers throttle lsa all 100
 exit
 !
 ip protocol ospf route-map EASYOPEN5GS-IN
