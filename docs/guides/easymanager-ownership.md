@@ -197,3 +197,7 @@ to the parent; the page posts `{source:"easy-app",type:"ready"|"route",path,titl
 
 A local administrator releases from **Administration → Owner** (confirmation, audited), or `POST /owner/release`. The
 owner's service account cannot be edited, deleted or given tokens while the core is owned.
+
+## TLS key changes
+
+The API certificate renews itself 30 days before it ends and keeps its key, so a pin on the key (the `spki` in `GET /api/v1/owner/nodes`) survives every renewal. A deliberate key change is made in two steps: `POST /api/v1/system/tls/stage` (source `issue`, or `upload` with `certificate` and `key`) makes the next key and shows `next_spki`; the owner records it and acknowledges it with `POST /api/v1/owner/pins/ack {"spki"}`; `POST /api/v1/system/tls/activate {"spki"}` serves it, and answers `409 tls.not_acknowledged` before the acknowledgement unless `"force": true`. EasyManager does all three in one call (`POST /api/v1/cluster/pins/roll`).

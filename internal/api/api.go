@@ -13,6 +13,7 @@ import (
 	"reflect"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -127,6 +128,8 @@ type Server struct {
 	leaveTokens standbyTokens
 	// leaveRuns counts the Leave the pair runs in flight (WaitLeaves).
 	leaveRuns sync.WaitGroup
+	// peerSPKI is the HA peer API key as the last handshake showed it (GET /owner/nodes).
+	peerSPKI atomic.Pointer[string]
 	// clusterBGP keeps this node's BGP neighbors a few seconds for the cluster view.
 	clusterBGP localBGP
 	// imsSwitch holds the switchover waiting for the EasyIMS pair's active

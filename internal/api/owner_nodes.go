@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"errors"
 	"net"
 	"net/http"
 	"net/netip"
@@ -19,6 +20,7 @@ import (
 	"github.com/Easy5GCore/EasyOpen5GS/internal/auth"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/easydns"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/owner"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/tlsutil"
 )
 
 // ownerOrSSO returns the owner record when the caller is the owner's token
@@ -51,7 +53,7 @@ func (s *Server) ownNode() (owner.NodePin, bool) {
 	if err != nil {
 		return owner.NodePin{}, false
 	}
-	n := owner.NodePin{Letter: "a", Fingerprint: fp}
+	n := owner.NodePin{Letter: "a", Fingerprint: fp, SPKI: ci.SPKI, NextSPKI: ci.NextSPKI, NextFingerprint: ci.NextFingerprint}
 	n.Name, _ = os.Hostname()
 	var mgmt netip.Addr
 	if mode, err := s.d.HA.Mode(); err == nil && mode.Paired {
@@ -104,7 +106,9 @@ func (s *Server) peerNode() (owner.NodePin, bool) {
 	if _, err := certs[0].Verify(x509.VerifyOptions{Roots: pool, Intermediates: inter, DNSName: u.Hostname()}); err != nil {
 		return owner.NodePin{}, false
 	}
-	return owner.NodePin{Letter: rec.Node, Name: rec.Hostname, URL: strings.TrimRight(rec.URL, "/"), Fingerprint: ownerclaim.Fingerprint(certs[0].Raw)}, true
+	sp := tlsutil.SPKI(certs[0])
+	s.peerSPKI.Store(&sp)
+	return owner.NodePin{Letter: rec.Node, Name: rec.Hostname, URL: strings.TrimRight(rec.URL, "/"), Fingerprint: ownerclaim.Fingerprint(certs[0].Raw), SPKI: tlsutil.SPKI(certs[0])}, true
 }
 
 // RecordOwnNode writes this node's row (GET /owner/nodes), and, on the
@@ -181,7 +185,53 @@ func (s *Server) registerOwnerNodes() {
 			if err != nil {
 				return nil, s.internal(err)
 			}
+			// The keys are read live: this node's own, and the peer's as the last handshake showed it.
+			if me, ok := s.ownNode(); ok {
+				for i := range ns {
+					if ns[i].Letter == me.Letter {
+						ns[i].SPKI, ns[i].NextSPKI, ns[i].NextFingerprint = me.SPKI, me.NextSPKI, me.NextFingerprint
+					} else if p := s.peerSPKI.Load(); p != nil {
+						ns[i].SPKI = *p
+					}
+				}
+			}
 			return &struct{ Body OwnerNodes }{Body: OwnerNodes{Nodes: ns}}, nil
+		})
+
+	type pinAckIn struct {
+		Body struct {
+			SPKI string `json:"spki" doc:"The staged key (next_spki of GET /owner/nodes or POST /system/tls/stage) that the owner has recorded as the next pin"`
+		}
+	}
+	huma.Register(s.api, huma.Operation{OperationID: "createOwnerPinAck", Extensions: ownerTokenOnly, Method: http.MethodPost, Path: "/owner/pins/ack", Tags: tags,
+		Summary: "The owner confirms it recorded the staged TLS key as the next pin (owner token only)",
+		Description: "After POST /system/tls/stage the node shows next_spki. The owner (EasyManager) records it as the next pin of this node and acknowledges here; " +
+			"POST /system/tls/activate switches only after the acknowledgement (or with force). 404 owner.not_owned, 409 tls.not_staged, 422 for another SPKI than the staged one."},
+		func(ctx context.Context, in *pinAckIn) (*struct{ Body tlsutil.Staged }, error) {
+			if _, err := require(ctx, auth.PermSystemRead); err != nil {
+				return nil, err
+			}
+			if err := s.ownerReady(); err != nil {
+				return nil, err
+			}
+			if _, err := s.ownerOnly(ctx, "acknowledge a staged TLS key"); err != nil {
+				return nil, err
+			}
+			if s.d.TLS == nil {
+				return nil, huma.Error409Conflict("the UI is served without TLS")
+			}
+			st, err := s.d.TLS.Ack(in.Body.SPKI, "owner")
+			switch {
+			case errors.Is(err, tlsutil.ErrNotStaged):
+				return nil, problem(http.StatusConflict, "tls.not_staged", err.Error())
+			case errors.Is(err, tlsutil.ErrStageMismatch):
+				return nil, huma.Error422UnprocessableEntity(err.Error())
+			case err != nil:
+				return nil, s.internal(err)
+			}
+			s.auditWrite(ctx, audit.Entry{Action: "owner.pin_ack", TargetType: "certificate", TargetID: st.Fingerprint, Result: audit.ResultSuccess,
+				Details: map[string]any{"next_spki": st.SPKI}})
+			return &struct{ Body tlsutil.Staged }{Body: *st}, nil
 		})
 
 	huma.Register(s.api, huma.Operation{OperationID: "createOwnerDNSSSO", Extensions: ownerTokenOnly, Method: http.MethodPost, Path: "/owner/dns/sso", Tags: tags,

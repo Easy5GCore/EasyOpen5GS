@@ -59,7 +59,7 @@ var ownedOps = map[string]owner.Area{
 	"setSecret": owner.AreaConfig, "rotateSecret": owner.AreaConfig,
 	// Host settings, time, TLS, log shipping.
 	"putHostSettings": owner.AreaSystem, "putHostTime": owner.AreaSystem, "setHostTime": owner.AreaSystem,
-	"syncHostTime": owner.AreaSystem, "uploadTLS": owner.AreaSystem, "issueTLS": owner.AreaSystem,
+	"syncHostTime": owner.AreaSystem, "uploadTLS": owner.AreaSystem, "issueTLS": owner.AreaSystem, "stageTLS": owner.AreaSystem, "activateTLS": owner.AreaSystem, "discardStagedTLS": owner.AreaSystem,
 	"createLogDestination": owner.AreaSystem, "deleteLogDestination": owner.AreaSystem, "updateLogDestination": owner.AreaSystem,
 	"acceptLogDestinationHostKey": owner.AreaSystem, "rotateLogDestinationKey": owner.AreaSystem,
 }
@@ -120,7 +120,7 @@ var exemptOps = map[string]string{
 	"postLinkSwitchoverResult": exPeer, "rotateLinkToken": exPeer, "linkUnpair": exPeer,
 	// Ownership.
 	"createOwnerCode": exOwner, "revokeOwnerCode": exOwner, "ownerClaimHello": exOwner, "ownerClaim": exOwner,
-	"updateOwner": exOwner, "createOwnerDNSSSO": exOwner, "createOwnerDNSTransfer": exOwner, "rotateOwnerToken": exOwner, "createOwnerSSO": exOwner, "releaseOwner": exOwner,
+	"updateOwner": exOwner, "createOwnerDNSSSO": exOwner, "createOwnerDNSTransfer": exOwner, "rotateOwnerToken": exOwner, "createOwnerSSO": exOwner, "releaseOwner": exOwner, "createOwnerPinAck": exOwner,
 }
 
 // guardOwned is an OnAddOperation hook: it attaches the owned check to

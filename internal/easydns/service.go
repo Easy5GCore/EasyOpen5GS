@@ -227,7 +227,12 @@ func New(d Deps) *Service {
 	if d.ClaimBurst == 0 {
 		d.ClaimBurst = 6
 	}
-	return &Service{d: d, limiters: map[string]*rate.Limiter{}}
+	svc := &Service{d: d, limiters: map[string]*rate.Limiter{}}
+	if d.Dial == nil {
+		f := svc.recordPin
+		pinSink.Store(&f)
+	}
+	return svc
 }
 
 func (s *Service) now() time.Time { return s.d.Now().UTC() }
@@ -557,6 +562,7 @@ func (s *Service) Run(ctx context.Context) {
 	for {
 		s.resume(ctx)
 		s.refreshLive(ctx)
+		s.SyncPins(ctx)
 		select {
 		case <-ctx.Done():
 			return
