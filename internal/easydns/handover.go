@@ -411,6 +411,11 @@ func (s *Service) peerChecks(ctx context.Context, servers []NameServer, names []
 
 // Handover starts the handover job (POST /easydns/handover/apply).
 func (s *Service) Handover(ctx context.Context, actor string) (*StartResult, error) {
+	if rec, err := s.d.Store.Load(ctx); err == nil {
+		if err := delegated(rec, "hand the core's DNS over (it changes the servers' network)"); err != nil {
+			return nil, err
+		}
+	}
 	pv, err := s.HandoverPreview(ctx)
 	if err != nil {
 		return nil, err
@@ -431,6 +436,9 @@ func (s *Service) Handover(ctx context.Context, actor string) (*StartResult, err
 func (s *Service) Revert(ctx context.Context, actor string) (*StartResult, error) {
 	rec, err := s.adopted(ctx)
 	if err != nil {
+		return nil, err
+	}
+	if err := delegated(rec, "take the core's DNS back (it changes the servers' network)"); err != nil {
 		return nil, err
 	}
 	if s.d.Plan == nil {

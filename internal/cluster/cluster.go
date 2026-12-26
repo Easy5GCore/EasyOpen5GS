@@ -96,9 +96,19 @@ type Pair struct {
 	// Source and At say where and when the entry was read.
 	Source string     `json:"source" enum:"local,link,owner,poll,none" doc:"local: this core's own HA controller; link: the peer's link heartbeat; owner: the EasyDNS API (the core owns EasyDNS); poll: the nodes' public role endpoints; none: nothing to read"`
 	At     *time.Time `json:"at,omitempty" required:"false" doc:"When the entry's data was read"`
+	// Owner is who owns the pair when it is not the core: EasyManager, after
+	// it took the pair over.
+	Owner *Owner `json:"owner,omitempty" required:"false" doc:"Who owns the pair, when it is not this core: EasyManager (product easymanager) after an owner transfer; absent while this core owns it (or the pair is not owned)"`
 	// Switch says whether the host serving the model can switch the pair
 	// over (every product sets its own: the path is the host's).
 	Switch Switch `json:"switch" doc:"Whether the host serving this model can switch the pair over now (POST /ha/cluster/switchover with this pair's kind); each product sets it for its own path"`
+}
+
+// Owner is the owner of a pair.
+type Owner struct {
+	Product string `json:"product" example:"easymanager" doc:"The owner's product: easymanager"`
+	Name    string `json:"name,omitempty" required:"false" doc:"The owner's name"`
+	URL     string `json:"url,omitempty" required:"false" doc:"Where the owner's web UI is"`
 }
 
 // Switch is whether the host serving the model has a working path to

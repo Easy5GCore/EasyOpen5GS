@@ -428,6 +428,9 @@ func (s *Service) ApplyNetwork(ctx context.Context, model json.RawMessage, actor
 	if err != nil {
 		return nil, err
 	}
+	if err := delegated(rec, "change the EasyDNS servers' network"); err != nil {
+		return nil, err
+	}
 	if rec.State == StateRunning || rec.State == StateReleasing {
 		return nil, errf(409, "easydns.busy", "the EasyDNS setup is %s: wait for it to stop", rec.State)
 	}

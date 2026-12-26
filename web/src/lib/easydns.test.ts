@@ -8,6 +8,7 @@ import {
   adoptionState,
   adoptionStates,
   checkInfo,
+  isDelegate,
   codeExplain,
   codeNodes,
   codesBody,
@@ -230,4 +231,12 @@ test("what the card offers", () => {
   );
   assert.ok(rel.retry && rel.releaseFailed);
   assert.ok(!actions(status({ state: "running", running: true })).release);
+});
+
+test("isDelegate: only EasyManager's ownership makes this core a delegate", () => {
+  assert.equal(isDelegate(undefined), false);
+  assert.equal(isDelegate({ owner: { role: "core", product: "easyopen5gs" } }), false);
+  assert.equal(isDelegate({ owner: { role: "delegate", product: "easymanager", name: "mgr", manager_url: "https://203.0.113.9:8443" } }), true);
+  assert.ok(codeExplain("managed_by_easymanager"));
+  assert.ok(codeExplain("easydns.already_transferred"));
 });

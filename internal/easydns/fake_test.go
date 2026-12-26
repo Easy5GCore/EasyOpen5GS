@@ -93,6 +93,11 @@ type fakeWorld struct {
 	// switchIns are its bodies. peerIneligible says the peer is not eligible.
 	clusterSwitch, peerIneligible bool
 	switchIns                     []json.RawMessage
+	// manager is the EasyManager that took EasyDNS over (an owner transfer
+	// claimed): GET /owner/role says delegate for the core's token. noRole
+	// makes the node an older EasyDNS without GET /owner/role.
+	manager *struct{ name, url string }
+	noRole  bool
 }
 
 func selfSigned(t *testing.T, ip string) (tls.Certificate, string) {
@@ -289,6 +294,21 @@ func (n *fakeNode) serve(w http.ResponseWriter, r *http.Request) {
 	case key == "GET /owner":
 		st := OwnerStatus{Owned: n.db.owner != nil, Owner: n.db.owner, InstanceID: n.db.instanceID}
 		writeJSON(w, 200, st)
+	case key == "GET /owner/role" && !n.w.noRole:
+		role := map[string]any{"role": "owner", "owned": true, "owner_product": "easyopen5gs", "owner_name": "core", "manages": []string{"network"}, "managed_by_owner": []string{}}
+		if m := n.w.manager; m != nil {
+			role = map[string]any{"role": "delegate", "owned": true, "owner_product": "easymanager", "owner_name": m.name, "manager_url": m.url,
+				"manages": []string{"sources"}, "managed_by_owner": []string{"network", "ha", "handover"}}
+		}
+		writeJSON(w, 200, role)
+	case key == "POST /owner/transfer":
+		if n.w.manager != nil {
+			problem(w, 409, "owner.transfer_unavailable", "an owner transfer needs an owner that is not the new owner yet")
+			return
+		}
+		n.calls = append(n.calls, "transfer:"+string(raw))
+		writeJSON(w, 201, map[string]any{"code": "edns-owner1:TRANSFER", "info": map[string]any{"address": "127.0.0.1:" + strings.TrimPrefix(n.srv.URL[strings.LastIndex(n.srv.URL, ":"):], ":"),
+			"fingerprint": n.fp, "expires_at": time.Now().Add(time.Hour), "transfer_to": "easymanager"}})
 	case key == "POST /owner/sso":
 		var in SSORequest
 		b, _ := json.Marshal(raw)

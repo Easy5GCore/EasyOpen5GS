@@ -35,6 +35,8 @@ type Problem struct {
 	Detail     string
 	Errors     []ProblemError
 	RetryAfter int
+	// ManagerURL is EasyDNS's manager_url on managed_by_easymanager.
+	ManagerURL string
 }
 
 // Error names the status, the code, the title and detail, and every
@@ -216,9 +218,10 @@ func (c *Client) Do(ctx context.Context, call Call) error {
 			Title      string         `json:"title"`
 			RetryAfter int            `json:"retry_after"`
 			Errors     []ProblemError `json:"errors"`
+			ManagerURL string         `json:"manager_url"`
 		}
 		_ = json.Unmarshal(rb, &p)
-		pr := &Problem{Status: resp.StatusCode, Code: p.Code, Title: p.Title, Detail: p.Detail, Errors: p.Errors, RetryAfter: p.RetryAfter}
+		pr := &Problem{Status: resp.StatusCode, Code: p.Code, Title: p.Title, Detail: p.Detail, Errors: p.Errors, RetryAfter: p.RetryAfter, ManagerURL: p.ManagerURL}
 		if pr.RetryAfter == 0 {
 			pr.RetryAfter, _ = strconv.Atoi(resp.Header.Get("Retry-After"))
 		}

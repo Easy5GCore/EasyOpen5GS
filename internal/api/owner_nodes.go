@@ -186,10 +186,11 @@ func (s *Server) registerOwnerNodes() {
 
 	huma.Register(s.api, huma.Operation{OperationID: "createOwnerDNSSSO", Extensions: ownerTokenOnly, Method: http.MethodPost, Path: "/owner/dns/sso", Tags: tags,
 		Summary: "The core relays a sign-in link for an EasyDNS node (owner token only)",
-		Description: "EasyDNS is owned by this core, not by EasyManager. The core calls the node's own /owner/sso with the DNS owner token it holds " +
+		Description: "For an EasyDNS this core still owns (it has not been transferred to EasyManager yet): the core calls the node's own /owner/sso with the DNS owner token it holds " +
 			"and returns that node's one-time link (a path on the node: /sso?ticket=..., 60 seconds, once) and the node with the pin the core holds for it: " +
 			"{url, node: {name, letter, url, fingerprint}}. Body: {user, display_name, role, return_to, node}; node (a or b) is optional (absent: the " +
-			"pair's active node). 409 managed_by_easymanager for any other caller, 409 easydns.not_adopted when this core owns no EasyDNS, " +
+			"pair's active node). Once EasyManager owns EasyDNS (POST /owner/dns/transfer, then its claim) this answers 409 managed_by_easymanager: EasyManager " +
+			"signs in to EasyDNS directly with EasyDNS's own /owner/sso. 409 managed_by_easymanager for any other caller, 409 easydns.not_adopted when this core owns no EasyDNS, " +
 			"502 easydns.peer_error or easydns.unreachable.",
 		DefaultStatus: http.StatusCreated},
 		func(ctx context.Context, in *struct{ Body OwnerDNSSSO }) (*struct{ Body *easydns.SSOResult }, error) {
@@ -213,5 +214,39 @@ func (s *Server) registerOwnerNodes() {
 			s.auditWrite(ctx, audit.Entry{Action: "owner.dns_sso_ticket", TargetType: "easydns", TargetID: res.Node.Letter,
 				Details: map[string]any{"user": in.Body.User, "role": in.Body.Role, "manager": rec.Name, "node": res.Node.Letter}})
 			return &struct{ Body *easydns.SSOResult }{Body: res}, nil
+		})
+
+	huma.Register(s.api, huma.Operation{OperationID: "createOwnerDNSTransfer", Extensions: ownerTokenOnly, Method: http.MethodPost, Path: "/owner/dns/transfer", Tags: tags,
+		Summary: "EasyManager takes over the EasyDNS servers this core owns: their transfer code (owner token only)",
+		Description: "EasyManager owns every subsystem itself, EasyDNS included. This asks the EasyDNS pair's active node, with the DNS owner token this core holds, " +
+			"for a transfer code to EasyManager (EasyDNS POST /owner/transfer) and returns it with EasyDNS's certificate fingerprint and management address: " +
+			"{code, fingerprint, address, node, expires_at}. EasyManager shows and pins the fingerprint, then claims EasyDNS directly with the code (the standard " +
+			"owner claim, product easymanager; valid one hour, one use). The claim makes EasyManager the owner of EasyDNS and this core its delegate: the same token with " +
+			"the role core-delegate, which keeps the DNS plan, the appliances and telecom DNS, and no longer changes EasyDNS's network, HA pair or handover (those " +
+			"answer 409 managed_by_easymanager with manager_url). GET /easydns then says owner.role delegate. If EasyManager releases EasyDNS, it goes back to " +
+			"this core. 409 managed_by_easymanager for any other caller, 409 easydns.not_adopted, easydns.not_ready (the adoption is not finished) or easydns.already_transferred, " +
+			"502 easydns.peer_error or easydns.unreachable.",
+		DefaultStatus: http.StatusCreated},
+		func(ctx context.Context, _ *struct{}) (*struct{ Body *easydns.TransferResult }, error) {
+			if _, err := require(ctx, auth.PermSystemRead); err != nil {
+				return nil, err
+			}
+			if err := s.ownerReady(); err != nil {
+				return nil, err
+			}
+			rec, err := s.ownerOnly(ctx, "hand EasyDNS to EasyManager")
+			if err != nil {
+				return nil, err
+			}
+			if s.d.EasyDNS == nil {
+				return nil, problem(http.StatusServiceUnavailable, "easydns.unavailable", "EasyDNS is not available on this core")
+			}
+			res, err := s.d.EasyDNS.Transfer(ctx, "EasyManager "+rec.Name)
+			if err != nil {
+				return nil, s.easydnsErr(err)
+			}
+			s.auditWrite(ctx, audit.Entry{Action: "owner.dns_transfer_code", TargetType: "easydns", TargetID: res.Node,
+				Details: map[string]any{"manager": rec.Name, "node": res.Node, "fingerprint": res.Fingerprint, "expires_at": res.ExpiresAt}})
+			return &struct{ Body *easydns.TransferResult }{Body: res}, nil
 		})
 }

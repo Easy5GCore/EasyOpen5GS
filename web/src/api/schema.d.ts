@@ -4525,9 +4525,29 @@ export interface paths {
         put?: never;
         /**
          * The core relays a sign-in link for an EasyDNS node (owner token only)
-         * @description EasyDNS is owned by this core, not by EasyManager. The core calls the node's own /owner/sso with the DNS owner token it holds and returns that node's one-time link (a path on the node: /sso?ticket=..., 60 seconds, once) and the node with the pin the core holds for it: {url, node: {name, letter, url, fingerprint}}. Body: {user, display_name, role, return_to, node}; node (a or b) is optional (absent: the pair's active node). 409 managed_by_easymanager for any other caller, 409 easydns.not_adopted when this core owns no EasyDNS, 502 easydns.peer_error or easydns.unreachable.
+         * @description For an EasyDNS this core still owns (it has not been transferred to EasyManager yet): the core calls the node's own /owner/sso with the DNS owner token it holds and returns that node's one-time link (a path on the node: /sso?ticket=..., 60 seconds, once) and the node with the pin the core holds for it: {url, node: {name, letter, url, fingerprint}}. Body: {user, display_name, role, return_to, node}; node (a or b) is optional (absent: the pair's active node). Once EasyManager owns EasyDNS (POST /owner/dns/transfer, then its claim) this answers 409 managed_by_easymanager: EasyManager signs in to EasyDNS directly with EasyDNS's own /owner/sso. 409 managed_by_easymanager for any other caller, 409 easydns.not_adopted when this core owns no EasyDNS, 502 easydns.peer_error or easydns.unreachable.
          */
         post: operations["createOwnerDNSSSO"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/owner/dns/transfer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * EasyManager takes over the EasyDNS servers this core owns: their transfer code (owner token only)
+         * @description EasyManager owns every subsystem itself, EasyDNS included. This asks the EasyDNS pair's active node, with the DNS owner token this core holds, for a transfer code to EasyManager (EasyDNS POST /owner/transfer) and returns it with EasyDNS's certificate fingerprint and management address: {code, fingerprint, address, node, expires_at}. EasyManager shows and pins the fingerprint, then claims EasyDNS directly with the code (the standard owner claim, product easymanager; valid one hour, one use). The claim makes EasyManager the owner of EasyDNS and this core its delegate: the same token with the role core-delegate, which keeps the DNS plan, the appliances and telecom DNS, and no longer changes EasyDNS's network, HA pair or handover (those answer 409 managed_by_easymanager with manager_url). GET /easydns then says owner.role delegate. If EasyManager releases EasyDNS, it goes back to this core. 409 managed_by_easymanager for any other caller, 409 easydns.not_adopted, easydns.not_ready (the adoption is not finished) or easydns.already_transferred, 502 easydns.peer_error or easydns.unreachable.
+         */
+        post: operations["createOwnerDNSTransfer"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6794,6 +6814,17 @@ export interface components {
             transit?: string;
             version?: string;
         };
+        ClusterOwner: {
+            /** @description The owner's name */
+            name?: string;
+            /**
+             * @description The owner's product: easymanager
+             * @example easymanager
+             */
+            product: string;
+            /** @description Where the owner's web UI is */
+            url?: string;
+        };
         ClusterPair: {
             /**
              * @description The node that serves now (holds the floating addresses); empty when none is known
@@ -6820,6 +6851,8 @@ export interface components {
             name?: string;
             /** @description The nodes, a first */
             nodes: components["schemas"]["ClusterNode"][];
+            /** @description Who owns the pair, when it is not this core: EasyManager (product easymanager) after an owner transfer; absent while this core owns it (or the pair is not owned) */
+            owner?: components["schemas"]["ClusterOwner"];
             /** @description Two nodes form a pair; false: a single node (nodes then lists one) */
             paired: boolean;
             /**
@@ -9167,6 +9200,19 @@ export interface components {
             transit?: string;
             version?: string;
         };
+        EasyDNSOwnerView: {
+            /** @description Where EasyManager's web UI is (delegate only) */
+            manager_url?: string;
+            /** @description The owner's name */
+            name?: string;
+            /** @description The owner's product: easyopen5gs (this core) or easymanager */
+            product: string;
+            /**
+             * @description core: this core owns the EasyDNS servers; delegate: EasyManager owns them and this core manages the DNS plan, the appliances and telecom DNS only
+             * @enum {string}
+             */
+            role: "core" | "delegate";
+        };
         EasyDNSPairStatus: {
             /** @enum {string} */
             active?: "" | "a" | "b";
@@ -9410,6 +9456,8 @@ export interface components {
             network: components["schemas"]["EasyDNSNetRec"];
             /** @description The EasyDNS nodes, a first */
             nodes: components["schemas"]["EasyDNSNodeStatus"][];
+            /** @description Who owns the EasyDNS servers: this core (role core), or EasyManager after an owner transfer (role delegate: this core manages the DNS plan, the appliances and telecom DNS only; the network, HA pair and handover are EasyManager's) */
+            owner?: components["schemas"]["EasyDNSOwnerView"];
             /** @description The EasyDNS pair (pair mode) */
             pair?: components["schemas"]["EasyDNSPairStatus"];
             /** @description A run is in progress on this core node */
@@ -9473,6 +9521,27 @@ export interface components {
              * @enum {string}
              */
             state: "checking" | "ok" | "failed";
+        };
+        EasyDNSTransferResult: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/EasyDNSTransferResult.json
+             */
+            readonly $schema?: string;
+            /** @description The management address and port the code names */
+            address: string;
+            /** @description EasyDNS's transfer code: one use, valid one hour (shown once) */
+            code: string;
+            /** Format: date-time */
+            expires_at: string;
+            /** @description The EasyDNS node's HTTPS certificate fingerprint (SHA-256): show it, pin it */
+            fingerprint: string;
+            /**
+             * @description The EasyDNS node that made the code (the pair's active node)
+             * @enum {string}
+             */
+            node: "a" | "b";
         };
         EasyDNSUEDNS: {
             after: string[];
@@ -26744,6 +26813,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EasyDNSSSOResult"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    createOwnerDNSTransfer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EasyDNSTransferResult"];
                 };
             };
             /** @description Error */

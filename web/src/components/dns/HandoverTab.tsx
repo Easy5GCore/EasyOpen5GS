@@ -12,7 +12,7 @@ import { ArrowRightLeft, RefreshCw, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import { api, unwrap } from "@/lib/api";
 import { useCan } from "@/lib/auth";
-import { codes, type EasyDNSStatus } from "@/lib/easydns";
+import { codes, isDelegate, type EasyDNSStatus } from "@/lib/easydns";
 import {
   changeText,
   checkLabel,
@@ -160,7 +160,8 @@ const running = (s?: string) => s === "running" || s === "reverting";
 export function HandoverTab({ status }: { status?: EasyDNSStatus }) {
   const can = useCan();
   const qc = useQueryClient();
-  const manage = can("easydns.manage");
+  // EasyManager owns the servers (the handover changes their network): read-only here.
+  const manage = can("easydns.manage") && !isDelegate(status);
   const [confirm, setConfirm] = useState<"" | "apply" | "back">("");
   const q = useQuery({
     queryKey: ["easydns-handover"],

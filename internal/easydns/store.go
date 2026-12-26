@@ -71,6 +71,12 @@ type Record struct {
 	NetChange *NetChangeRec `json:"net_change,omitempty"`
 	// Handover is the core's DNS handed over to EasyDNS (§6).
 	Handover HandoverRec `json:"handover"`
+	// Delegate is set while EasyManager owns the EasyDNS servers (an owner
+	// transfer): this core keeps its token as a scoped delegate (the DNS
+	// plan, the appliances and telecom DNS) and no longer changes the
+	// servers' network, HA pair or handover. It follows EasyDNS's own
+	// answer (GET /owner/role), read with every live refresh.
+	Delegate *DelegateRec `json:"delegate,omitempty"`
 	// JobID is the core job working on it now (or last).
 	JobID uint64 `json:"job_id,omitempty"`
 	// Runner holds the lease of the core node running it.

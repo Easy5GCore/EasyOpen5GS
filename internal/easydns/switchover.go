@@ -43,6 +43,10 @@ func (s *Service) ClusterSwitchover(ctx context.Context, node string, origin Swi
 	if rec == nil || rec.State == StateReleased {
 		return nil, errf(http.StatusNotFound, SwitchoverCode, "this core owns no EasyDNS server")
 	}
+	if rec.Delegate != nil {
+		return nil, &Error{Status: http.StatusConflict, Code: SwitchoverCode, ManagerURL: rec.Delegate.ManagerURL,
+			Detail: "EasyDNS is managed by EasyManager " + rec.Delegate.Manager + ": switch the EasyDNS pair there"}
+	}
 	if rec.Mode != "pair" || !rec.Pairing.Formed {
 		return nil, errf(http.StatusConflict, SwitchoverCode, "the EasyDNS servers are not a pair: there is nothing to switch")
 	}

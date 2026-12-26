@@ -37,6 +37,7 @@ var operationAuth = map[string]opAuth{
 	"createLogDestination":         {Permissions: []string{"system.write"}},
 	"createOwnerCode":              {Permissions: []string{"users.manage"}},
 	"createOwnerDNSSSO":            {Permissions: []string{"system.read"}},
+	"createOwnerDNSTransfer":       {Permissions: []string{"system.read"}},
 	"createOwnerSSO":               {Permissions: []string{"system.read"}},
 	"createRole":                   {Permissions: []string{"users.manage"}},
 	"createServiceAccount":         {Permissions: []string{"users.manage"}},

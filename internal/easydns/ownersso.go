@@ -41,6 +41,9 @@ func (s *Service) OwnerSSO(ctx context.Context, node string, in SSORequest) (*SS
 	if rec == nil || rec.State == StateReleased {
 		return nil, errf(http.StatusConflict, "easydns.not_adopted", "this core owns no EasyDNS servers")
 	}
+	if err := delegated(rec, "sign people in (EasyManager is the owner: it signs in to EasyDNS directly, with EasyDNS's own owner SSO)"); err != nil {
+		return nil, err
+	}
 	p, err := s.pairClient(ctx, rec)
 	if err != nil {
 		return nil, err

@@ -14,6 +14,7 @@ import { toast } from "sonner";
 import { Braces, Network } from "lucide-react";
 import { api, unwrap } from "@/lib/api";
 import { useCan } from "@/lib/auth";
+import { useDelegate } from "@/components/dns/DelegateNote";
 import { roleTone, roleWord } from "@/lib/easydns";
 import {
   modelChanged,
@@ -419,7 +420,9 @@ function ReviewDialog({
 
 export function NetworkTab() {
   const can = useCan();
-  const manage = can("easydns.manage");
+  // EasyManager owns the servers' network: read-only here.
+  const delegate = useDelegate().delegate;
+  const manage = can("easydns.manage") && !delegate;
   const qc = useQueryClient();
   const q = useQuery({
     queryKey: ["easydns-network"],
@@ -504,7 +507,7 @@ export function NetworkTab() {
       </Card>
       <PageActionBar>
         {dirty ? <Badge tone="warn">Unsaved Changes</Badge> : <Badge>No Changes</Badge>}
-        {!manage && <Badge>Read Only: Needs easydns.manage</Badge>}
+        {!manage && <Badge>{delegate ? "Read Only: Managed By EasyManager" : "Read Only: Needs easydns.manage"}</Badge>}
         <Button variant="ghost" disabled={!dirty} onClick={() => setText(null)}>
           Discard
         </Button>

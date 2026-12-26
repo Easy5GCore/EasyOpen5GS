@@ -85,6 +85,9 @@ func (s *Service) refreshLive(ctx context.Context) {
 	if p, err := s.pairClient(ctx, rec); err == nil {
 		if rec.Pairing.Formed {
 			p.FindActive(ctx)
+		}
+		s.syncRole(ctx, rec, p)
+		if rec.Pairing.Formed {
 			var hs HAStatusBody
 			cctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 			if err := p.Do(cctx, Call{Method: http.MethodGet, Path: "/ha/status", Out: &hs}); err == nil {
@@ -163,6 +166,7 @@ type Status struct {
 	DoneAt    *time.Time    `json:"done_at,omitempty" required:"false"`
 	LiveAt    *time.Time    `json:"live_at,omitempty" required:"false" doc:"When roles, pair and source were last read live"`
 	Handover  *HandoverView `json:"handover,omitempty" required:"false" doc:"The handover of the core's DNS to these servers (GET /easydns/handover has the whole of it)"`
+	Owner     *OwnerView    `json:"owner,omitempty" required:"false" doc:"Who owns the EasyDNS servers: this core (role core), or EasyManager after an owner transfer (role delegate: this core manages the DNS plan, the appliances and telecom DNS only; the network, HA pair and handover are EasyManager's)"`
 	Sync      *SyncView     `json:"sync,omitempty" required:"false" doc:"The check after the last change of the core's DNS manifest (this core node, since its API started): EasyDNS took the revision and answers the changed records"`
 }
 
@@ -260,6 +264,7 @@ func (s *Service) Status(ctx context.Context) (*Status, error) {
 	out.Floating = Floating{Auth: rec.Addresses.Auth, Recursive: rec.Addresses.Recursive}
 	out.StartedAt, out.StartedBy, out.DoneAt = &rec.StartedAt, rec.StartedBy, rec.DoneAt
 	out.Sync = s.syncView()
+	out.Owner = ownerView(rec)
 	if h := rec.Handover; h.State != "" {
 		out.Handover = &HandoverView{State: h.State, Adopted: h.Adopted, JobID: h.JobID}
 	}
@@ -345,6 +350,7 @@ func (s *Service) pairView(rec *Record, lv *Live) cluster.Pair {
 		return cluster.Absent(cluster.KindDNS, "EasyDNS")
 	}
 	p := cluster.Pair{Kind: cluster.KindDNS, Product: "EasyDNS", Paired: rec.Mode == "pair" && rec.Pairing.Formed, Source: "owner"}
+	p.Owner = clusterOwner(rec)
 	if a := rec.node("a"); a != nil {
 		p.Name = a.Hostname
 	}

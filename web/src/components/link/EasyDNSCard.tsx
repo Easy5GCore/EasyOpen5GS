@@ -28,6 +28,7 @@ import {
   adoptionState,
   checkInfo,
   codeExplain,
+  isDelegate,
   nodeTitle,
   roleTone,
   roleWord,
@@ -98,9 +99,10 @@ const yes = (v: boolean | undefined, good = "Yes", bad = "No") =>
 
 export function EasyDNSCard() {
   const can = useCan();
-  const manage = can("easydns.manage");
   const qc = useQueryClient();
   const q = useEasyDNS();
+  // EasyManager owns the servers: adopting, retrying, switching over and releasing are its.
+  const manage = can("easydns.manage") && !isDelegate(q.data);
   const [dialog, setDialog] = useState<AdoptMode | null>(null);
   const [releasing, setReleasing] = useState(false);
   const [keepSource, setKeepSource] = useState(false);
