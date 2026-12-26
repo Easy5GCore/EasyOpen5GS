@@ -4594,6 +4594,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/owner/pins/ack": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The owner confirms it recorded the staged TLS key as the next pin (owner token only)
+         * @description After POST /system/tls/stage the node shows next_spki. The owner (EasyManager) records it as the next pin of this node and acknowledges here; POST /system/tls/activate switches only after the acknowledgement (or with force). 404 owner.not_owned, 409 tls.not_staged, 422 for another SPKI than the staged one.
+         */
+        post: operations["createOwnerPinAck"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/owner/release": {
         parameters: {
             query?: never;
@@ -5530,6 +5550,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/system/tls/activate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Serve the staged certificate (after the owner acknowledged its key, or with force)
+         * @description Refused with 409 tls.not_acknowledged while the owner has not acknowledged the staged key (POST /owner/pins/ack), unless force is set; a forced switch answers a warning. Served immediately, no restart. Pinners accept the old or the new key until they have seen the new one; after that the old key is refused.
+         */
+        post: operations["activateTLS"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/system/tls/ca.pem": {
         parameters: {
             query?: never;
@@ -5559,6 +5599,27 @@ export interface paths {
         /** Replace the UI certificate with one from the appliance CA (served immediately, no restart) */
         post: operations["issueTLS"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/system/tls/stage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make the next certificate and key ahead of use (not served until activated)
+         * @description A deliberate key change is made in two steps so nobody that pins this node loses it: stage makes the next key and certificate and answers {next_spki, next_fingerprint} over the old, trusted connection; GET /owner/nodes shows next_spki, the owner records it and acknowledges it (POST /owner/pins/ack); POST /system/tls/activate then serves it. The automatic renewal never changes the key.
+         */
+        post: operations["stageTLS"];
+        /** Drop the staged certificate */
+        delete: operations["discardStagedTLS"];
         options?: never;
         head?: never;
         patch?: never;
@@ -5824,6 +5885,34 @@ export interface components {
             /** @enum {string} */
             action: "start" | "stop" | "restart" | "reload" | "enable" | "disable";
             reason?: string;
+        };
+        ActivateInBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/ActivateInBody.json
+             */
+            readonly $schema?: string;
+            /** @description Switch although the owner has not acknowledged the staged key: it stops trusting this node until it pins it again */
+            force?: boolean;
+            /** @description The staged key's SPKI (next_spki): a guard against activating another stage than the one the owner acknowledged */
+            spki: string;
+        };
+        ActivateOut: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/ActivateOut.json
+             */
+            readonly $schema?: string;
+            ca: components["schemas"]["CertInfo"];
+            certificate: components["schemas"]["CertInfo"];
+            /** @description A staged certificate: its key is announced as next_spki and served only after POST /system/tls/activate */
+            staged?: components["schemas"]["Staged"];
+            suggested_ips: string[];
+            suggested_names: string[];
+            /** @description Who was left without the new pin (a forced switch) */
+            warnings: string[];
         };
         AddPasskeyInputBody: {
             /**
@@ -6463,12 +6552,18 @@ export interface components {
             fingerprint: string;
             ips: string[];
             issuer: string;
+            /** @description SHA-256 of the staged leaf certificate */
+            next_fingerprint?: string;
+            /** @description SHA-256 of the staged public key: pin it before activating */
+            next_spki?: string;
             /** Format: date-time */
             not_after: string;
             /** Format: date-time */
             not_before: string;
             /** @enum {string} */
             source: "internal-ca" | "self-signed" | "uploaded";
+            /** @description SHA-256 of the certificate's public key (SubjectPublicKeyInfo): the pin that survives renewals, which keep the key */
+            spki: string;
             subject: string;
         };
         CertSummary: {
@@ -15855,6 +15950,12 @@ export interface components {
             letter: "a" | "b";
             /** @description The node's host name */
             name: string;
+            /** @description SHA-256 of the staged leaf certificate */
+            next_fingerprint?: string;
+            /** @description The staged key (POST /system/tls/stage), not served yet: record it and acknowledge it with POST /owner/pins/ack */
+            next_spki?: string;
+            /** @description SHA-256 of the node's API public key: pin this one, it survives the automatic renewals */
+            spki?: string;
             /** @description https://address:port of the node's API */
             url: string;
         };
@@ -16142,6 +16243,16 @@ export interface components {
         PermOut: {
             description: string;
             name: string;
+        };
+        PinAckInBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/PinAckInBody.json
+             */
+            readonly $schema?: string;
+            /** @description The staged key (next_spki of GET /owner/nodes or POST /system/tls/stage) that the owner has recorded as the next pin */
+            spki: string;
         };
         Policy: {
             /**
@@ -17772,6 +17883,54 @@ export interface components {
             message: string;
             ok: boolean;
         };
+        StageInBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/StageInBody.json
+             */
+            readonly $schema?: string;
+            /** @description For upload: PEM, the server certificate, then any intermediates */
+            certificate?: string;
+            /** @description For issue: the names (empty: those of the served certificate) */
+            dns_names?: string[];
+            /** @description For issue: the addresses (empty: those of the served certificate) */
+            ips?: string[];
+            /** @description For upload: PEM private key; stored on the host only, never returned */
+            key?: string;
+            /**
+             * @description issue: a new key and a certificate from the appliance CA; upload: your own certificate and key
+             * @enum {string}
+             */
+            source: "issue" | "upload";
+        };
+        Staged: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/Staged.json
+             */
+            readonly $schema?: string;
+            /** @description Who confirmed that they recorded the staged key (owner: the owner EasyManager or the core that owns the node) */
+            acks: {
+                [key: string]: string;
+            };
+            /** @description SHA-256 of the staged leaf certificate */
+            fingerprint: string;
+            /** @description False when the staged certificate has the key already served: nobody has to re-pin */
+            key_changed: boolean;
+            /** Format: date-time */
+            not_after: string;
+            /**
+             * @description How the staged certificate was made
+             * @enum {string}
+             */
+            source: "issue" | "upload";
+            /** @description SHA-256 of the staged public key: the pin to accept next */
+            spki: string;
+            /** Format: date-time */
+            staged_at: string;
+        };
         Stats: {
             /** Format: int64 */
             commands: number;
@@ -18308,6 +18467,8 @@ export interface components {
             readonly $schema?: string;
             ca: components["schemas"]["CertInfo"];
             certificate: components["schemas"]["CertInfo"];
+            /** @description A staged certificate: its key is announced as next_spki and served only after POST /system/tls/activate */
+            staged?: components["schemas"]["Staged"];
             suggested_ips: string[];
             suggested_names: string[];
         };
@@ -27245,6 +27406,39 @@ export interface operations {
             };
         };
     };
+    createOwnerPinAck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PinAckInBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Staged"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     releaseOwner: {
         parameters: {
             query?: never;
@@ -29259,6 +29453,39 @@ export interface operations {
             };
         };
     };
+    activateTLS: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ActivateInBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActivateOut"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     downloadCA: {
         parameters: {
             query?: never;
@@ -29298,6 +29525,68 @@ export interface operations {
                 "application/json": components["schemas"]["IssueInBody"];
             };
         };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TLSState"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    stageTLS: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StageInBody"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TLSState"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    discardStagedTLS: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description OK */
             200: {
