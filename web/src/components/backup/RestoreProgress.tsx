@@ -173,7 +173,7 @@ export function RestorePage() {
             The restored plan changes this host's network (it adds the addresses
             the plan uses, on a new host say).{" "}
             <a
-              href="/network"
+              href={withBase("/network")}
               target="_blank"
               rel="noreferrer"
               className="text-accent hover:underline"

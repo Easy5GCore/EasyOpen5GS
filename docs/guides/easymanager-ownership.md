@@ -153,7 +153,7 @@ only the items the caller's role allows. `scope` is `pair` (the active node serv
 Component groups have `path: ""` and `children`.
 
 Embedded (EasyManager's proxy sends `X-Forwarded-Prefix: /p/<node>` and `X-Easy-Embed: 1`): `index.html` carries
-`<base href>` and `window.__EASY__ = {base, embed}` (its hash is in the CSP), absolute redirects include the prefix, the
+`the prefixed asset URLs` and `window.__EASY__ = {base, embed}` (its hash is in the CSP), absolute redirects include the prefix, the
 page has no sidebar, top bar or sign-in page, and framing by the same origin is allowed (`X-Frame-Options: SAMEORIGIN`,
 `frame-ancestors 'self'`; without `X-Easy-Embed` it stays `DENY` / `'none'`). A `401` posts `{source:"easy-app",type:"auth"}`
 to the parent; the page posts `{source:"easy-app",type:"ready"|"route",path,title}`; the console may post

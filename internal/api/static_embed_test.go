@@ -20,7 +20,7 @@ import (
 // inline script, and the page may be framed by its own origin only.
 func TestIndexCarriesTheBasePathAndEmbedMode(t *testing.T) {
 	dir := t.TempDir()
-	const idx = `<!doctype html><html><head><meta charset="UTF-8" /><script type="module" src="./assets/a.js"></script></head><body><div id="root"></div></body></html>`
+	const idx = `<!doctype html><html><head><meta charset="UTF-8" /><link rel="icon" href="./favicon.svg" /><script type="module" src="./assets/a.js"></script><link rel="modulepreload" href="./assets/r.js"></head><body><div id="root"></div></body></html>`
 	if err := os.WriteFile(filepath.Join(dir, "index.html"), []byte(idx), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -46,7 +46,7 @@ func TestIndexCarriesTheBasePathAndEmbedMode(t *testing.T) {
 	// Standalone: base "/", embed false.
 	w, body := get("/", nil)
 	m := scriptRe.FindStringSubmatch(body)
-	if w.Code != 200 || !strings.Contains(body, `<base href="/">`) || m == nil || m[1] != `window.__EASY__={"base":"","embed":false};` {
+	if w.Code != 200 || strings.Contains(body, "<base") || !strings.Contains(body, `src="/assets/a.js"`) || m == nil || m[1] != `window.__EASY__={"base":"","embed":false};` {
 		t.Fatalf("standalone: %d %s", w.Code, body)
 	}
 	if csp := w.Header().Get("Content-Security-Policy"); !strings.Contains(csp, hashOf(m[1])) || !strings.Contains(csp, "frame-ancestors 'none'") {
@@ -59,7 +59,7 @@ func TestIndexCarriesTheBasePathAndEmbedMode(t *testing.T) {
 	// Behind the proxy, embedded, on a deep client route.
 	w, body = get("/config/amf", map[string]string{"X-Forwarded-Prefix": "/p/core-a", "X-Easy-Embed": "1"})
 	m = scriptRe.FindStringSubmatch(body)
-	if !strings.Contains(body, `<base href="/p/core-a/">`) || m == nil || m[1] != `window.__EASY__={"base":"/p/core-a","embed":true};` {
+	if strings.Contains(body, "<base") || !strings.Contains(body, `src="/p/core-a/assets/a.js"`) || !strings.Contains(body, `href="/p/core-a/favicon.svg"`) || !strings.Contains(body, `href="/p/core-a/assets/r.js"`) || strings.Contains(body, `"./`) || m == nil || m[1] != `window.__EASY__={"base":"/p/core-a","embed":true};` {
 		t.Fatalf("embedded: %s", body)
 	}
 	if csp := w.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "frame-ancestors 'self'") || w.Header().Get("X-Frame-Options") != "SAMEORIGIN" {
@@ -72,13 +72,13 @@ func TestIndexCarriesTheBasePathAndEmbedMode(t *testing.T) {
 	// A prefix that is not a plain path is ignored (nothing of it reaches the page).
 	for _, bad := range []string{"p/core", "//evil.example.com", "/a b", `/x"><script>alert(1)</script>`, "/a/../b/" + strings.Repeat("x", 80), "/"} {
 		_, body = get("/", map[string]string{"X-Forwarded-Prefix": bad})
-		if !strings.Contains(body, `<base href="/">`) || strings.Contains(body, "alert(1)") || strings.Contains(body, "evil") {
+		if !strings.Contains(body, `src="/assets/a.js"`) || strings.Contains(body, "alert(1)") || strings.Contains(body, "evil") {
 			t.Errorf("prefix %q reached the page: %s", bad, body)
 		}
 	}
 	// A trailing slash is fine.
 	_, body = get("/", map[string]string{"X-Forwarded-Prefix": "/p/ims-b/"})
-	if !strings.Contains(body, `<base href="/p/ims-b/">`) {
+	if !strings.Contains(body, `src="/p/ims-b/assets/a.js"`) {
 		t.Errorf("trailing slash: %s", body)
 	}
 }

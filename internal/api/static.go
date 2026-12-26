@@ -83,6 +83,8 @@ func (s *Server) staticHandler() http.Handler {
 
 // prefixRe is what X-Forwarded-Prefix may be: a path of at most 64 letters,
 // digits, / _ - (EasyManager's /p/<node>).
+var relURLRe = regexp.MustCompile(`\b(href|src)="\./`)
+
 var prefixRe = regexp.MustCompile(`^/[A-Za-z0-9/_-]{1,64}$`)
 
 // appBase is the path prefix the UI is served under (X-Forwarded-Prefix,
@@ -95,9 +97,9 @@ func appBase(r *http.Request) (prefix string, embed bool) {
 	return prefix, r.Header.Get("X-Easy-Embed") == "1"
 }
 
-// injectApp puts <base href> and window.__EASY__ = {base, embed} into
+// injectApp puts window.__EASY__ = {base, embed} into
 // index.html and returns the page with the inline script's CSP hash
-// (base64 SHA-256). The build uses relative URLs, so <base> makes the
+// (base64 SHA-256). The build uses relative URLs, so the prefix is put in front of them, and the
 // same files work at / and under a proxy prefix.
 func injectApp(index []byte, prefix string, embed bool) ([]byte, string) {
 	cfg, _ := json.Marshal(struct {
@@ -106,7 +108,10 @@ func injectApp(index []byte, prefix string, embed bool) ([]byte, string) {
 	}{prefix, embed})
 	script := "window.__EASY__=" + string(cfg) + ";"
 	sum := sha256.Sum256([]byte(script))
-	tag := []byte(`<base href="` + prefix + `/"><script>` + script + `</script>`)
+	tag := []byte(`<script>` + script + `</script>`)
+	// The build's URLs are relative (./assets/...): make them absolute under the prefix.
+	// No <base>: it would break SVG url(#id) references and #anchors.
+	index = relURLRe.ReplaceAll(index, []byte(`${1}="`+prefix+`/`))
 	i := bytes.Index(index, []byte("<head>"))
 	if i < 0 {
 		return append(tag, index...), base64.StdEncoding.EncodeToString(sum[:])
