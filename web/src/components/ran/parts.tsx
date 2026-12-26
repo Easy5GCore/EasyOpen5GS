@@ -1,7 +1,7 @@
 // Radio access building blocks shared by the Radio access, Subscribers and
 // Data networks pages: the live RAN query, the RAT badge, a UE's live state.
-import { useQuery } from "@tanstack/react-query";
 import { api, unwrap } from "@/lib/api";
+import { useLiveQuery } from "@/lib/live";
 import { useCan } from "@/lib/auth";
 import { RAT, ratOf, ratTip, sinceTip, ueIPs, ueState, wifiSourceTip, type RANUE } from "@/lib/ran";
 import { fmtRelative } from "@/lib/utils";
@@ -11,11 +11,10 @@ import { cn } from "@/lib/utils";
 /** useRAN reads GET /core/ran (radios, UEs, sessions per DNN), every 5 s. */
 export function useRAN(enabled = true) {
   const can = useCan();
-  return useQuery({
-    queryKey: ["core-ran"],
+  return useLiveQuery({
+    topic: "status:ran", queryKey: ["core-ran"],
     queryFn: () => unwrap(api.GET("/core/ran")),
     enabled: enabled && can("config.read"),
-    refetchInterval: 5000,
   });
 }
 

@@ -22,6 +22,7 @@ import (
 
 	"github.com/Easy5GCore/EasyOpen5GS/internal/agentapi"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/audit"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/live"
 )
 
 // RoutingStatus is the live routing state.
@@ -976,6 +977,13 @@ func (s *Service) observe(ctx context.Context, st *RoutingStatus) {
 		s.rt.events = slices.Clone(s.rt.events[over:])
 	}
 	s.rt.mu.Unlock()
+	if len(evs) > 0 {
+		// A neighbor changed state: the routing page, the core status
+		// (OSPF and BGP sessions) and the cluster view re-read now.
+		for _, t := range []string{"status:routing", "status:ospf-routes", "status:core", "status:cluster"} {
+			live.Changed(t)
+		}
+	}
 	for _, e := range evs {
 		msg := fmt.Sprintf("%s %s: %s → %s", strings.ToUpper(e.Protocol), e.Neighbor, e.From, e.To)
 		if e.Reason != "" {

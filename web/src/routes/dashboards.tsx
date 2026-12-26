@@ -1,7 +1,7 @@
-import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { ExternalLink, LineChart, RefreshCw } from "lucide-react";
 import { api, unwrap, type Schemas } from "@/lib/api";
+import { useLiveQuery } from "@/lib/live";
 import { withBase } from "@/lib/base";
 import { useTheme } from "@/lib/theme";
 import { cn, fmtRelative } from "@/lib/utils";
@@ -76,10 +76,9 @@ export function DashboardsPage() {
   const [theme] = useTheme();
   const search = useSearch({ strict: false }) as { board?: string };
   const navigate = useNavigate();
-  const q = useQuery({
-    queryKey: ["observability"],
+  const q = useLiveQuery({
+    topic: "status:observability", queryKey: ["observability"],
     queryFn: () => unwrap(api.GET("/observability")),
-    refetchInterval: 15_000,
   });
   const d = q.data;
   const board =

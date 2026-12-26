@@ -1,7 +1,14 @@
 import { BASE } from './base.ts'
 // A single shared WebSocket to /api/v1/ws with topic subscriptions and
 // automatic reconnect. Topics: "jobs", "job:<id>", "config:<component>",
-// "logs:<unit>", "logs:?<filter query>" (central log), "services".
+// "logs:<unit>", "logs:?<filter query>" (central log), "services", and the
+// live status topics "status:<name>" (see live.ts).
+
+/** wsUrl is the socket's URL: under EasyManager's proxy it carries the prefix (base, e.g. /p/core-a). */
+export function wsUrl(loc: { protocol: string; host: string }, base: string): string {
+  const proto = loc.protocol === 'https:' ? 'wss:' : 'ws:'
+  return `${proto}//${loc.host}${base}/api/v1/ws`
+}
 
 export type WsEvent = { topic: string; type: string; ts: string; data?: unknown }
 type Handler = (e: WsEvent) => void
@@ -23,8 +30,7 @@ class Socket {
   state: SocketState = 'idle'
 
   private url() {
-    const proto = location.protocol === 'https:' ? 'wss:' : 'ws:'
-    return `${proto}//${location.host}${BASE}/api/v1/ws`
+    return wsUrl(location, BASE)
   }
 
   private connect() {

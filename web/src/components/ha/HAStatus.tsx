@@ -1,7 +1,8 @@
 import { type CSSProperties, type ReactNode, useEffect, useState } from "react";
 import { Info } from "lucide-react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { api, unwrap, type Schemas } from "@/lib/api";
+import { useLiveQuery } from "@/lib/live";
 import { useCan } from "@/lib/auth";
 import { fmtTime } from "@/lib/utils";
 import { Badge, Callout, Card, CardHeader, Tip } from "@/components/ui";
@@ -181,7 +182,7 @@ export function ImsCard({ m }: { m: IMSModel }) {
  * pair of the stack, the same model every product's HA page draws.
  */
 export function useCluster() {
-  return useQuery({ queryKey: ["ha-cluster"], queryFn: () => unwrap(api.GET("/ha/cluster")), refetchInterval: 3_000, retry: false });
+  return useLiveQuery({ topic: "status:cluster", queryKey: ["ha-cluster"], queryFn: () => unwrap(api.GET("/ha/cluster")) });
 }
 
 /**

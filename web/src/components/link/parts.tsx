@@ -45,7 +45,7 @@ export function useLink(kind: PeerKind = "easyims") {
   return useQuery({
     queryKey: ["link", kind],
     queryFn: () => unwrap(api.GET("/link", { params: { query: { kind } } })),
-    refetchInterval: 10_000,
+    refetchInterval: 5_000,
     retry: false,
   });
 }

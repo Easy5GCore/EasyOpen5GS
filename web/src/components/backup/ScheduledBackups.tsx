@@ -19,6 +19,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { api, unwrap, type Schemas } from "@/lib/api";
+import { useLiveQuery } from "@/lib/live";
 import { fmtBytes, fmtRelative, fmtTime } from "@/lib/utils";
 import { useDraftSection } from "@/components/layout/PageDrafts";
 import {
@@ -104,10 +105,9 @@ export function ScheduledBackups() {
 
 function StatusCard() {
   const qc = useQueryClient();
-  const q = useQuery({
-    queryKey: statusKey,
+  const q = useLiveQuery({
+    topic: "status:backup", queryKey: statusKey,
     queryFn: () => unwrap(api.GET("/backup/status")),
-    refetchInterval: 15000,
   });
   const [jobs, setJobs] = useState<Partial<Record<Kind, number>>>({});
   const run = useMutation({
@@ -1388,10 +1388,9 @@ function TargetDialog({
 /* ---------- recent runs ---------- */
 
 function RunsCard() {
-  const q = useQuery({
-    queryKey: runsKey,
+  const q = useLiveQuery({
+    topic: "status:backup", mode: "invalidate", queryKey: runsKey,
     queryFn: () => unwrap(api.GET("/backup/runs")),
-    refetchInterval: 20000,
   });
   const runs: Run[] = q.data ?? [];
   if (runs.length === 0) return null;

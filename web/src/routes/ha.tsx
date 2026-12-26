@@ -5,6 +5,7 @@ import { Link2, ServerCog, UserPlus } from "lucide-react";
 import { useCan } from "@/lib/auth";
 import type { HAStatusLike } from "@/lib/ha";
 import { api, unwrap } from "@/lib/api";
+import { useLiveQuery } from "@/lib/live";
 import { ACTION_TEXT, HA_TAB_LABELS, haTabs, maintenanceReason, unfinishedTakeOut, type HATab } from "@/lib/hapage";
 import type { AuditEntry, AuditGroup } from "@/lib/systemhistory";
 import { Page } from "@/components/layout/AppShell";
@@ -45,8 +46,8 @@ function Unfinished() {
   const can = useCan();
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
-  const op = useQuery({ queryKey: ["ha-operation"], queryFn: () => unwrap(api.GET("/ha/operation")), refetchInterval: (q) => (q.state.data?.state === "running" ? 2_000 : 30_000) });
-  const archives = useQuery({ queryKey: ["ha-archives"], queryFn: () => unwrap(api.GET("/ha/archives")), refetchInterval: 10_000 });
+  const op = useLiveQuery({ topic: "status:ha-operation", queryKey: ["ha-operation"], queryFn: () => unwrap(api.GET("/ha/operation")) });
+  const archives = useQuery({ queryKey: ["ha-archives"], queryFn: () => unwrap(api.GET("/ha/archives")), refetchInterval: 5_000 });
   const finish = useMutation({
     mutationFn: (kind: "dissolve" | "leave") =>
       kind === "dissolve" ? unwrap(api.POST("/ha/dissolve", { body: { dry_run: false, confirm: "dissolve the pair" } })) : unwrap(api.POST("/ha/leave/finish")),

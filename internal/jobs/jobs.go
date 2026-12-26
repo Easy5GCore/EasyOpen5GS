@@ -24,6 +24,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Easy5GCore/EasyOpen5GS/internal/live"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/ws"
 )
 
@@ -264,7 +265,26 @@ func (r *Runner) create(ctx context.Context, spec Spec) (uint64, *Log, error) {
 	return id, l, nil
 }
 
+// afterJob are the status topics a finished job can have changed: a deploy,
+// a restart, a restore or a network change moves service, core, routing and
+// HA state.
+var afterJob = []string{"status:services", "status:core", "status:overview", "status:health", "status:network", "status:addresses",
+	"status:routing", "status:ospf-routes", "status:ha", "status:cluster", "status:backup", "status:system", "status:ran", "status:easydns"}
+
 func (r *Runner) publish(id uint64, typ string, data any) {
+	switch typ {
+	case "created", "step":
+		live.Changed("status:jobs")
+	case "status":
+		live.Changed("status:jobs")
+		if m, ok := data.(map[string]any); ok {
+			if st, _ := m["status"].(string); st != StatusRunning && st != StatusPending {
+				for _, t := range afterJob {
+					live.Changed(t)
+				}
+			}
+		}
+	}
 	if r.hub == nil {
 		return
 	}

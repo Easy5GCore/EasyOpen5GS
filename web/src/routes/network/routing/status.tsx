@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight, RefreshCw } from "lucide-react";
 import { api, unwrap, type Schemas } from "@/lib/api";
+import { useLiveQuery } from "@/lib/live";
 import { routeOrigin } from "@/lib/labels";
 import { cn, fmtRelative, fmtTime } from "@/lib/utils";
 import { alsoText, collapseRIB, fmtUptime, neighborHint, ospfNeighborUp, page, stateTone } from "@/lib/routing";
@@ -28,11 +29,12 @@ type Routing = Schemas["NetworkRouting"];
 
 /** The neighbor states, every few seconds (2 s while a change is pending). */
 export function useRoutingStatus(on: boolean, pending: boolean) {
-  return useQuery({
+  return useLiveQuery({
+    topic: "status:routing",
+    pollMs: pending ? 2000 : 5000,
     queryKey: ["routing-status"],
     queryFn: () => unwrap(api.GET("/network/routing/status")),
     enabled: on,
-    refetchInterval: pending ? 2000 : 5000,
   });
 }
 
@@ -598,13 +600,12 @@ export function LearnedCard() {
     queryKey: ["routing-rib", proto],
     queryFn: () => unwrap(api.GET("/network/routing/rib", { params: { query: { protocol: proto } } })),
     enabled: view === "rib",
-    refetchInterval: 15000,
+    refetchInterval: 5000,
   });
-  const ospf = useQuery({
-    queryKey: ["routing-ospf-routes"],
+  const ospf = useLiveQuery({
+    topic: "status:ospf-routes", queryKey: ["routing-ospf-routes"],
     queryFn: () => unwrap(api.GET("/network/routing/ospf/routes")),
     enabled: view === "ospf",
-    refetchInterval: 15000,
   });
   return (
     <Card>
@@ -700,10 +701,9 @@ export function LearnedCard() {
 
 /** EventsCard is the last neighbor transitions, linking to the logs. */
 export function EventsCard() {
-  const q = useQuery({
-    queryKey: ["routing-events"],
+  const q = useLiveQuery({
+    topic: "status:routing", mode: "invalidate", queryKey: ["routing-events"],
     queryFn: () => unwrap(api.GET("/network/routing/events", { params: { query: { limit: 50 } } })),
-    refetchInterval: 10000,
   });
   return (
     <Card>

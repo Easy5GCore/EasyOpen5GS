@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, unwrap } from "@/lib/api";
+import { useLiveQuery } from "@/lib/live";
 import { useCan } from "@/lib/auth";
 import { EPDG_KEY_COMMAND, epdgKeyError, epdgKeyState, epdgKeyValid, normEpdgKey } from "@/lib/hapage";
 import { Badge, Button, Card, CardHeader, Confirm, ErrorBox, Field, Input, Spinner } from "@/components/ui";
@@ -16,7 +17,7 @@ import { Code } from "@/components/ha/HAActions";
 export function EpdgKeyCard() {
   const qc = useQueryClient();
   const write = useCan()("ha.write");
-  const view = useQuery({ queryKey: ["ha-epdg"], queryFn: () => unwrap(api.GET("/ha/cluster/epdg")), refetchInterval: 10_000 });
+  const view = useLiveQuery({ topic: "status:epdg", queryKey: ["ha-epdg"], queryFn: () => unwrap(api.GET("/ha/cluster/epdg")) });
   const cluster = useCluster();
   const [key, setKey] = useState("");
   const [rm, setRm] = useState(false);

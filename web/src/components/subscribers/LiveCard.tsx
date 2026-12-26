@@ -30,7 +30,7 @@ export function LiveCard({ imsi }: { imsi: string }) {
   const q = useQuery({
     queryKey: ["core-ran-ue", imsi],
     queryFn: () => unwrap(api.GET("/core/ran/ues/{imsi}", { params: { path: { imsi } } })),
-    refetchInterval: 5000,
+    refetchInterval: 3000,
   });
   const d = q.data;
   const down = sourcesDown(d);

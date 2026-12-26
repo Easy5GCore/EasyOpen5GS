@@ -3,10 +3,10 @@
 // where base stations connect and the routing neighbours, then one card
 // per function grouped as in the sidebar.
 import { useEffect, useRef, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Clock, Gauge, HeartPulse, RefreshCw } from "lucide-react";
 import { api, unwrap, type Schemas } from "@/lib/api";
+import { useLiveQuery } from "@/lib/live";
 import { useCan } from "@/lib/auth";
 import { listenerTerm, ospfTone } from "@/lib/core";
 import { coreProblems, nfHealth } from "@/lib/corehealth";
@@ -21,8 +21,8 @@ import { normalizeStatus } from "@/components/overview/data";
 type Status = Schemas["CoreStatus"];
 
 export function useCoreHealth(enabled = true) {
-  return useQuery({
-    queryKey: ["core-health"],
+  return useLiveQuery({
+    topic: "status:health", queryKey: ["core-health"],
     queryFn: async (): Promise<Schemas["CoreHealth"]> => {
       const r = await api.GET("/core/health");
       if (r.response.status === 404) {
@@ -32,7 +32,6 @@ export function useCoreHealth(enabled = true) {
       }
       return unwrap(Promise.resolve(r));
     },
-    refetchInterval: 10_000,
     enabled,
   });
 }
@@ -48,17 +47,15 @@ function fmtOffset(s?: number) {
 
 function HostCard() {
   const can = useCan();
-  const sys = useQuery({
-    queryKey: ["system"],
+  const sys = useLiveQuery({
+    topic: "status:system", queryKey: ["system"],
     queryFn: () => unwrap(api.GET("/system")),
     enabled: can("system.read"),
-    refetchInterval: 10_000,
   });
-  const time = useQuery({
-    queryKey: ["host-time"],
+  const time = useLiveQuery({
+    topic: "status:time", queryKey: ["host-time"],
     queryFn: () => unwrap(api.GET("/system/time")),
     enabled: can("system.read"),
-    refetchInterval: 15_000,
   });
   if (!can("system.read")) return null;
   const h = sys.data?.host;

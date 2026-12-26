@@ -358,6 +358,8 @@ func topicAllowed(p *auth.Principal, topic string) bool {
 		return p.Can(auth.PermLogsRead)
 	case "services":
 		return p.Can(auth.PermServicesRead)
+	case "status":
+		return liveTopicAllowed(p, topic)
 	}
 	return false
 }
@@ -366,6 +368,10 @@ func (s *Server) serveWS(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r.Context())
 	if p == nil {
 		http.Error(w, "authentication required", http.StatusUnauthorized)
+		return
+	}
+	if s.d.Hub == nil { // a standby node has no hub: the pages poll
+		http.Error(w, "live updates are not available on this node", http.StatusServiceUnavailable)
 		return
 	}
 	s.d.Hub.Serve(w, r, func(topic string) bool { return topicAllowed(p, topic) })

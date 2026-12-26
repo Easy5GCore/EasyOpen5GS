@@ -52,7 +52,7 @@ export function HAActions({ status, maintenanceReason, onReplace }: { status: HA
   // Re-seed.
   const [rsOpen, setRsOpen] = useState(false);
   const reseed = useMutation({ mutationFn: () => unwrap(api.POST("/ha/reseed")), onSuccess: invalidate });
-  const archives = useQuery({ queryKey: ["ha-archives"], queryFn: () => unwrap(api.GET("/ha/archives")), refetchInterval: 30_000 });
+  const archives = useQuery({ queryKey: ["ha-archives"], queryFn: () => unwrap(api.GET("/ha/archives")), refetchInterval: 5_000 });
 
   // Forced release.
   const [frOpen, setFrOpen] = useState(false);

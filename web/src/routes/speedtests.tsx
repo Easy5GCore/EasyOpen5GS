@@ -5,6 +5,7 @@ import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { Download, Gauge, RefreshCw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { api, errorMessage, unwrap } from "@/lib/api";
+import { useLiveQuery } from "@/lib/live";
 import { useCan } from "@/lib/auth";
 import { Page } from "@/components/layout/AppShell";
 import { HistoryButton } from "@/components/history/SettingsHistory";
@@ -267,8 +268,8 @@ function ResultsTab({
   const [del, setDel] = useState<SpeedResult>();
   const key = JSON.stringify(query);
   useEffect(() => setPage(0), [key]);
-  const q = useQuery({
-    queryKey: ["speedtests", key, page],
+  const q = useLiveQuery({
+    topic: "status:speedtests", mode: "invalidate", queryKey: ["speedtests", key, page],
     queryFn: () =>
       unwrap(
         api.GET("/speedtests", {
@@ -276,7 +277,6 @@ function ResultsTab({
         }),
       ),
     placeholderData: (p) => p,
-    refetchInterval: 15_000,
   });
   const remove = useMutation({
     mutationFn: (id: number) => unwrap(api.DELETE("/speedtests/{id}", { params: { path: { id } } })),
@@ -529,10 +529,9 @@ function SummaryTab({
 }
 
 function useSummary(query: Record<string, string>) {
-  return useQuery({
-    queryKey: ["speedtests-summary", JSON.stringify(query)],
+  return useLiveQuery({
+    topic: "status:speedtests", mode: "invalidate", queryKey: ["speedtests-summary", JSON.stringify(query)],
     queryFn: () => unwrap(api.GET("/speedtests/summary", { params: { query: query as never } })),
-    refetchInterval: 30_000,
   });
 }
 

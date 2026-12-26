@@ -20,3 +20,9 @@ test("a valid X-Forwarded-Prefix becomes the base, an invalid one is ignored", a
   assert.equal(m2.BASE, "");
   delete g.window;
 });
+
+test("the live socket's URL carries the EasyManager prefix", async () => {
+  const { wsUrl } = await import("./ws.ts");
+  assert.equal(wsUrl({ protocol: "https:", host: "mgr.example" }, "/p/core-a"), "wss://mgr.example/p/core-a/api/v1/ws");
+  assert.equal(wsUrl({ protocol: "http:", host: "h:8080" }, ""), "ws://h:8080/api/v1/ws");
+});
