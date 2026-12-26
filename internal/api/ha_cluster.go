@@ -29,12 +29,12 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/Easy5GCore/EasyCore-HA/hanode"
-	"github.com/Easy5GCore/EasyCore-HA/ownerclaim"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/audit"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/auth"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/cluster"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/core"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/link"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/owner"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/version"
 )
 
@@ -649,20 +649,24 @@ func (s *Server) addManager(ctx context.Context, m *cluster.Model) {
 	}
 	seen, health := s.d.Owner.Seen(ctx, rec)
 	m.Manager = &cluster.Manager{Name: rec.Name, Version: rec.Version, Management: rec.Management, Transit: rec.Transit, Address: rec.Address,
-		URL: rec.ManagerURL(), Health: health, SeenAt: &seen, Nodes: managerNodes(rec.Nodes)}
+		URL: rec.ManagerURL(), Health: health, SeenAt: &seen, Nodes: managerNodes(rec.Nodes, rec.UpdatedAt, time.Now())}
 }
 
 // managerNodes is the EasyManager pair's nodes as the owner record names them
 // (PUT /owner nodes[]: name, API URL, pin; the first is node a, the second
-// node b). It gives none for fewer than two: a single EasyManager is drawn as
-// one node. The record carries no role, transit or loopback and no per-node
-// health, so the core says role "unknown" and health "unknown" for each node
-// (it cannot tell which one is active); EasyManager's own view has the roles.
-// A node's management address is the host its URL names.
-func managerNodes(in []ownerclaim.OwnerNode) []cluster.ManagerNode {
+// node b) with what EasyManager told about each: role (active or standby),
+// management, transit and loopback address and health. It gives none for
+// fewer than two: a single EasyManager is drawn as one node. A record older
+// than owner.StaleAfter (three resend intervals) says nothing about roles and
+// health any more: both are "unknown", so a stopped EasyManager is not drawn
+// as if its roles still held. A node the record does not describe (an older
+// EasyManager) is "unknown" too. A node's management address is its own, else
+// the host its URL names.
+func managerNodes(in []owner.ManagerNode, updated, now time.Time) []cluster.ManagerNode {
 	if len(in) < 2 {
 		return nil
 	}
+	stale := now.Sub(updated) > owner.StaleAfter
 	out := make([]cluster.ManagerNode, 0, 2)
 	for i, n := range in[:2] {
 		id := string(rune('a' + i))
@@ -670,9 +674,20 @@ func managerNodes(in []ownerclaim.OwnerNode) []cluster.ManagerNode {
 		if name == "" {
 			name = "Node " + strings.ToUpper(id)
 		}
-		mn := cluster.ManagerNode{ID: id, Name: name, Role: "unknown", Health: "unknown", URL: n.URL}
-		if u, err := url.Parse(n.URL); err == nil {
-			mn.Management = u.Hostname()
+		mn := cluster.ManagerNode{ID: id, Name: name, Role: "unknown", Health: "unknown", URL: n.URL,
+			Management: n.Management, Transit: n.Transit, Loopback: n.Loopback}
+		if !stale {
+			if n.Role == "active" || n.Role == "standby" {
+				mn.Role = n.Role
+			}
+			if n.Health == "ok" || n.Health == "failing" {
+				mn.Health = n.Health
+			}
+		}
+		if mn.Management == "" {
+			if u, err := url.Parse(n.URL); err == nil {
+				mn.Management = u.Hostname()
+			}
 		}
 		out = append(out, mn)
 	}

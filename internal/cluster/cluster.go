@@ -196,7 +196,7 @@ func Bool(b bool) *bool { return &b }
 type ManagerNode struct {
 	ID         string `json:"id" enum:"a,b" doc:"The node's letter: a or b"`
 	Name       string `json:"name" doc:"The node's name"`
-	Role       string `json:"role" enum:"active,standby,unknown" doc:"The node's role in the pair; unknown when the reporter cannot tell (the core's owner record carries no role)"`
+	Role       string `json:"role" enum:"active,standby,unknown" doc:"The node's role in the pair; unknown when the reporter cannot tell (an older EasyManager, or a stale owner record)"`
 	Management string `json:"management,omitempty" required:"false" doc:"The node's management address"`
 	Transit    string `json:"transit,omitempty" required:"false" doc:"The node's address on the transit"`
 	Loopback   string `json:"loopback,omitempty" required:"false" doc:"The node's loopback"`
