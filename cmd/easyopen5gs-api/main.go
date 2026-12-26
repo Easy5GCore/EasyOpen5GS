@@ -266,6 +266,8 @@ func run(cfgPath string) error {
 	}
 	apiServer := api.NewServer(deps)
 	handler := apiServer.Handler()
+	// This node's row for EasyManager (GET /owner/nodes): at startup and when its certificate changes.
+	go apiServer.RunOwnerNodes(ctx)
 
 	_ = auditLog.Write(ctx, audit.Entry{Actor: audit.SystemActor, Action: "system.start", Details: map[string]any{"version": version.Version}})
 

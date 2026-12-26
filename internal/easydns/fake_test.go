@@ -289,6 +289,12 @@ func (n *fakeNode) serve(w http.ResponseWriter, r *http.Request) {
 	case key == "GET /owner":
 		st := OwnerStatus{Owned: n.db.owner != nil, Owner: n.db.owner, InstanceID: n.db.instanceID}
 		writeJSON(w, 200, st)
+	case key == "POST /owner/sso":
+		var in SSORequest
+		b, _ := json.Marshal(raw)
+		_ = json.Unmarshal(b, &in)
+		n.calls = append(n.calls, "sso:"+in.User+":"+in.Role)
+		writeJSON(w, 201, map[string]any{"url": "/sso?ticket=t-" + n.id, "expires_at": time.Now().Add(time.Minute)})
 	case key == "POST /owner/release":
 		rec := n.db.owner
 		n.db.owner, n.db.tokens = nil, map[string]bool{}
