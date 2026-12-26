@@ -74,7 +74,7 @@ func TestIPerfRunNeedsItsOwnPermission(t *testing.T) {
 		for _, p := range role.Permissions {
 			has = has || p == auth.PermIPerfRun
 		}
-		if want := role.Name == "admin" || role.Name == "operator"; has != want {
+		if want := role.Name == "admin" || role.Name == "operator" || role.Name == auth.RoleManager; has != want {
 			t.Errorf("role %s has iperf.run = %v, want %v", role.Name, has, want)
 		}
 	}
