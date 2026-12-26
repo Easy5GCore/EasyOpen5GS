@@ -1,5 +1,6 @@
 import createClient, { type Middleware } from 'openapi-fetch'
 import type { components, paths } from '@/api/schema'
+import { withBase } from './base.ts'
 
 export type Schemas = components['schemas']
 export type Me = Schemas['MeBody']
@@ -90,7 +91,7 @@ const csrf: Middleware = {
   },
 }
 
-export const api = createClient<paths>({ baseUrl: '/api/v1', credentials: 'same-origin' })
+export const api = createClient<paths>({ baseUrl: withBase('/api/v1'), credentials: 'same-origin' })
 api.use(csrf)
 
 type Result<T> = { data?: T; error?: unknown; response: Response }

@@ -1,3 +1,5 @@
+import { BASE, EMBED, withBase } from "@/lib/base";
+import { notifyAuth } from "@/lib/embed";
 import { lazy, Suspense } from "react";
 import {
   createRootRoute,
@@ -122,10 +124,15 @@ export function makeRouter(qc: QueryClient) {
         staleTime: 60_000,
       });
       if (!me) {
+        // Framed by EasyManager: it signs in (owner SSO); there is no sign-in page here.
+        if (EMBED) {
+          notifyAuth();
+          throw redirect({ to: "/embed-signin" });
+        }
         const { data } = await api.GET("/setup/status");
         if (data?.needs_setup) throw redirect({ to: "/setup" });
         throw redirect({
-          href: `/login?next=${encodeURIComponent(location.href)}`,
+          href: withBase(`/login?next=${encodeURIComponent(location.href)}`),
         });
       }
       if (me.mfa_setup_required) throw redirect({ to: "/security-setup" });
@@ -149,7 +156,18 @@ export function makeRouter(qc: QueryClient) {
   const route = <P extends string>(path: P, component: () => React.ReactNode) =>
     createRoute({ getParentRoute: () => app, path, component });
 
+  const embedSignin = createRoute({
+    getParentRoute: () => root,
+    path: "/embed-signin",
+    component: () => (
+      <div className="grid h-full place-items-center p-8 text-sm text-fg-muted" data-embed-auth>
+        Waiting for EasyManager to sign you in…
+      </div>
+    ),
+  });
+
   const tree = root.addChildren([
+    embedSignin,
     login,
     setup,
     restore,
@@ -246,6 +264,7 @@ export function makeRouter(qc: QueryClient) {
 
   return createRouter({
     routeTree: tree,
+    basepath: BASE || undefined,
     defaultPreload: "intent",
     context: {},
   });

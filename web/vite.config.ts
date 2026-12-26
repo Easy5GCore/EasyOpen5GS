@@ -9,6 +9,9 @@ import { docsMeta } from './docs-meta-plugin'
 const target = process.env.EASYOPEN5GS_API ?? 'https://127.0.0.1:8443'
 
 export default defineConfig({
+  // Relative URLs: the server puts <base href> in index.html (the X-Forwarded-Prefix),
+  // so the same build works at / and behind EasyManager's /p/<node>/ proxy.
+  base: './',
   plugins: [react(), tailwindcss(), docsMeta()],
   resolve: {
     alias: [

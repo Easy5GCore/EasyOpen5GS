@@ -31,6 +31,7 @@ import {
   Th,
 } from "@/components/ui";
 import { validateSystemSearch, type SystemTab } from "@/lib/routesearch";
+import { withBase } from "@/lib/base";
 
 // The tabs and their URL validator live in lib/routesearch (the router
 // checks ?tab= before this page loads).
@@ -315,7 +316,7 @@ function TLSTab({ write }: { write: boolean }) {
           title="Appliance CA"
           c={d.ca}
           actions={
-            <a href="/api/v1/system/tls/ca.pem" download>
+            <a href={withBase("/api/v1/system/tls/ca.pem")} download>
               <Button size="sm">
                 <Download className="size-3.5" /> Download CA
               </Button>

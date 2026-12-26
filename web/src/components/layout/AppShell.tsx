@@ -40,6 +40,7 @@ import {
 } from "lucide-react";
 import { api, unwrap } from "@/lib/api";
 import { useCan, useLogout, useMe } from "@/lib/auth";
+import { EMBED } from "@/lib/base";
 import { useTheme } from "@/lib/theme";
 import { socket, type SocketState } from "@/lib/ws";
 import { BlockedBadges, RanBlockControls } from "@/components/ran/RanBlock";
@@ -48,6 +49,7 @@ import { groupComponents } from "@/lib/componentNav";
 import { navDef, navItems } from "@/lib/nav";
 import { Badge, Dot, Tip } from "@/components/ui";
 import { ManagedBadge, OwnedFence } from "@/components/owner/Managed";
+import { withBase } from "@/lib/base";
 
 type NavItem = {
   to: string;
@@ -112,18 +114,18 @@ export function Logo({
   const word = cn("w-auto", large ? "h-10" : "h-7");
   return (
     <span className={cn("inline-flex items-center gap-2", className)}>
-      <img src="/logo.svg" alt="" className={cn("shrink-0", mark)} />
+      <img src={withBase("/logo.svg")} alt="" className={cn("shrink-0", mark)} />
       {onDark ? (
-        <img src="/wordmark.svg" alt="EasyOpen5GS" className={word} />
+        <img src={withBase("/wordmark.svg")} alt="EasyOpen5GS" className={word} />
       ) : (
         <>
           <img
-            src="/wordmark.svg"
+            src={withBase("/wordmark.svg")}
             alt="EasyOpen5GS"
             className={cn("hidden dark:block", word)}
           />
           <img
-            src="/wordmark-light.svg"
+            src={withBase("/wordmark-light.svg")}
             alt="EasyOpen5GS"
             className={cn("dark:hidden", word)}
           />
@@ -377,7 +379,21 @@ function DocsButton({ active }: { active: boolean }) {
   );
 }
 
+/** AppShell is the page frame: the full app, or, when EasyManager's console frames the page, the page alone. */
 export function AppShell({ children }: { children: ReactNode }) {
+  return EMBED ? <EmbedShell>{children}</EmbedShell> : <FullShell>{children}</FullShell>;
+}
+
+/** EmbedShell: no sidebar, no top bar; EasyManager's console draws the chrome. */
+function EmbedShell({ children }: { children: ReactNode }) {
+  return (
+    <main id="main" className="h-full overflow-y-auto" data-embed>
+      <OwnedFence>{children}</OwnedFence>
+    </main>
+  );
+}
+
+function FullShell({ children }: { children: ReactNode }) {
   const { data: me } = useMe();
   const can = useCan();
   const logout = useLogout();

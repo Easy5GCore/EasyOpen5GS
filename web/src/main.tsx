@@ -8,6 +8,8 @@ import { makeRouter } from "@/router";
 import { StandbyGate } from "@/routes/standby";
 import { ApiError } from "@/lib/api";
 import { applyTheme, getStoredTheme, useTheme } from "@/lib/theme";
+import { EMBED, withBase } from "@/lib/base";
+import { notifyAuth, startEmbedBridge } from "@/lib/embed";
 import "./index.css";
 
 applyTheme(getStoredTheme());
@@ -23,10 +25,17 @@ const qc = new QueryClient({
 
 const router = makeRouter(qc);
 
+startEmbedBridge(router);
+
 window.addEventListener("easyopen5gs:unauthorized", () => {
   qc.setQueryData(["me"], null);
+  // Framed by EasyManager: it signs in again; there is no sign-in page here.
+  if (EMBED) {
+    notifyAuth();
+    return;
+  }
   router.navigate({
-    href: `/login?next=${encodeURIComponent(location.pathname)}`,
+    href: withBase(`/login?next=${encodeURIComponent(location.pathname)}`),
   });
 });
 
