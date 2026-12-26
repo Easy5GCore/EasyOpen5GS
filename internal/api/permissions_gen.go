@@ -176,6 +176,7 @@ var operationAuth = map[string]opAuth{
 	"getSystemCPU":                 {Permissions: []string{"system.read"}},
 	"getSystemVersions":            {Permissions: []string{"system.read"}},
 	"getTLS":                       {Permissions: []string{"system.read"}},
+	"getUINav":                     {},
 	"getUser":                      {Permissions: []string{"users.manage"}},
 	"haJoinProgress":               {Public: true},
 	"haPeerBundle":                 {Public: true},

@@ -368,6 +368,7 @@ func (s *Server) handler() http.Handler {
 		s.registerCluster()
 		s.registerClusterSwitchover()
 		s.registerOwner()
+		s.registerUINav()
 	})
 
 	// The SSO link EasyManager's Open buttons use: spends the ticket and

@@ -1,0 +1,20 @@
+{
+  "components": [
+    {"name": "amf", "title": "AMF (5G access and mobility)"},
+    {"name": "mme", "title": "MME"},
+    {"name": "smf", "title": "SMF (PGW-C)"},
+    {"name": "hss", "title": "HSS"},
+    {"name": "mongod", "title": "MongoDB"},
+    {"name": "dns", "title": "Local DNS"},
+    {"name": "chrony", "title": "Time (chrony)"},
+    {"name": "extra", "title": "Extra thing"}
+  ],
+  "groups": [
+    {"key": "access", "title": "Access & mobility", "entries": [{"name": "mme", "title": "MME"}, {"name": "amf", "title": "AMF"}]},
+    {"key": "sessions", "title": "Sessions & user plane", "entries": [{"name": "smf", "title": "SMF"}]},
+    {"key": "subscriber", "title": "Subscriber data & policy", "entries": [{"name": "hss", "title": "HSS"}]},
+    {"key": "stores", "title": "Diameter & data stores", "entries": [{"name": "mongod", "title": "MongoDB"}]},
+    {"key": "platform", "title": "Platform", "entries": [{"name": "chrony", "title": "Time (chrony)"}]},
+    {"key": "other", "title": "Other", "entries": [{"name": "extra", "title": "Extra thing"}]}
+  ]
+}

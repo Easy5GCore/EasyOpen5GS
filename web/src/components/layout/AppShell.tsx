@@ -45,6 +45,7 @@ import { socket, type SocketState } from "@/lib/ws";
 import { BlockedBadges, RanBlockControls } from "@/components/ran/RanBlock";
 import { cn } from "@/lib/utils";
 import { groupComponents } from "@/lib/componentNav";
+import { navDef, navItems } from "@/lib/nav";
 import { Badge, Dot, Tip } from "@/components/ui";
 import { ManagedBadge, OwnedFence } from "@/components/owner/Managed";
 
@@ -55,6 +56,17 @@ type NavItem = {
   perm?: string;
   exact?: boolean;
 };
+
+const navIcons: Record<string, React.ComponentType<{ className?: string }>> = {
+  Gauge, HeartPulse, Server, LineChart, ScrollText, ListChecks, RadioTower, Users, Antenna, Globe, Phone, Zap, KeyRound,
+  Network, Signpost, Settings2, ServerCog, UserRound, Bot, Router, ShieldCheck, FileCog,
+};
+
+/** The lucide icon a nav definition names (lib/nav.json). */
+function NavIcon({ name, className }: { name: string; className?: string }) {
+  const Icon = navIcons[name] ?? FileCog;
+  return <Icon className={className} />;
+}
 
 const groupIcon: Record<string, ReactNode> = {
   epc: <RadioTower className="size-3.5" />,
@@ -158,31 +170,12 @@ const isActive = (item: NavItem, path: string) =>
     ? path === item.to
     : path === item.to || path.startsWith(item.to + "/");
 
-/** The sidebar's sections, in order; items are listed by path. An item no
- * section lists still shows, in a section of its own at the end. */
-const navSections: { key: string; title?: string; items: string[] }[] = [
-  { key: "home", items: ["/"] },
-  {
-    key: "monitoring",
-    title: "Monitoring",
-    items: ["/health", "/dashboards", "/logs"],
-  },
-  {
-    key: "core",
-    title: "Packet core",
-    items: ["/core", "/subscribers", "/ran", "/dnn", "/ims", "/speedtests", "/suci"],
-  },
-  {
-    key: "system",
-    title: "System",
-    items: ["/network", "/dns", "/services", "/jobs", "/system", "/ha"],
-  },
-  {
-    key: "admin",
-    title: "Administration",
-    items: ["/users", "/service-accounts", "/owner", "/secrets", "/audit"],
-  },
-];
+/** The sidebar's sections, in order; items are listed by path (lib/nav.json, which the nav manifest serves too). */
+const navSections: { key: string; title?: string; items: string[] }[] = navDef.sections.map((s) => ({
+  key: s.id,
+  title: s.title || undefined,
+  items: s.items.map((i) => i.path),
+}));
 
 const collapsedKey = "easyopen5gs.nav.collapsed";
 
@@ -399,140 +392,13 @@ export function AppShell({ children }: { children: ReactNode }) {
     refetchInterval: 30_000,
   });
 
-  const nav: NavItem[] = [
-    {
-      to: "/",
-      label: "Overview",
-      icon: <Gauge className="size-4" />,
-      exact: true,
-    },
-    {
-      to: "/health",
-      label: "Health",
-      icon: <HeartPulse className="size-4" />,
-      perm: "config.read",
-    },
-    {
-      to: "/services",
-      label: "Services",
-      icon: <Server className="size-4" />,
-      perm: "services.read",
-    },
-    {
-      to: "/dashboards",
-      label: "Dashboards",
-      icon: <LineChart className="size-4" />,
-      perm: "services.read",
-    },
-    {
-      to: "/logs",
-      label: "Logs",
-      icon: <ScrollText className="size-4" />,
-      perm: "logs.read",
-    },
-    {
-      to: "/jobs",
-      label: "Jobs",
-      icon: <ListChecks className="size-4" />,
-      perm: "jobs.read",
-    },
-    {
-      to: "/core",
-      label: "Core setup",
-      icon: <RadioTower className="size-4" />,
-      perm: "config.read",
-    },
-    {
-      to: "/subscribers",
-      label: "Subscribers",
-      icon: <Users className="size-4" />,
-      perm: "subscribers.read",
-    },
-    {
-      to: "/ran",
-      label: "Radio access",
-      icon: <Antenna className="size-4" />,
-      perm: "config.read",
-    },
-    {
-      to: "/dnn",
-      label: "Data networks",
-      icon: <Globe className="size-4" />,
-      perm: "config.read",
-    },
-    {
-      to: "/ims",
-      label: "IMS & voice",
-      icon: <Phone className="size-4" />,
-      perm: "config.read",
-    },
-    {
-      to: "/speedtests",
-      label: "Speed tests",
-      icon: <Zap className="size-4" />,
-      perm: "speedtests.read",
-    },
-    {
-      to: "/suci",
-      label: "SUCI keys",
-      icon: <KeyRound className="size-4" />,
-      perm: "config.read",
-    },
-    {
-      to: "/network",
-      label: "Network",
-      icon: <Network className="size-4" />,
-      perm: "network.read",
-    },
-    {
-      to: "/dns",
-      label: "DNS",
-      icon: <Signpost className="size-4" />,
-      perm: "config.read",
-    },
-    {
-      to: "/system",
-      label: "System",
-      icon: <Settings2 className="size-4" />,
-      perm: "system.read",
-    },
-    {
-      to: "/ha",
-      label: "High availability",
-      icon: <ServerCog className="size-4" />,
-      perm: "ha.read",
-    },
-    {
-      to: "/users",
-      label: "Users",
-      icon: <UserRound className="size-4" />,
-      perm: "users.manage",
-    },
-    {
-      to: "/service-accounts",
-      label: "Service accounts",
-      icon: <Bot className="size-4" />,
-      perm: "users.manage",
-    },
-    {
-      to: "/owner",
-      label: "Owner",
-      icon: <Router className="size-4" />,
-      perm: "users.manage",
-    },
-    {
-      to: "/secrets",
-      label: "Secrets",
-      icon: <KeyRound className="size-4" />,
-      perm: "config.read",
-    },
-    {
-      to: "/audit",
-      label: "Audit log",
-      icon: <ShieldCheck className="size-4" />,
-      perm: "audit.read",
-    },
-  ];
+  const nav: NavItem[] = navItems.map((n) => ({
+    to: n.path,
+    label: n.label,
+    icon: <NavIcon name={n.icon} className="size-4" />,
+    perm: n.permission,
+    exact: n.exact,
+  }));
 
   const visible = nav.filter((n) => !n.perm || can(n.perm));
   const listed = new Set(navSections.flatMap((s) => s.items));

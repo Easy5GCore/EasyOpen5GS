@@ -5492,6 +5492,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/ui/nav": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The web UI's navigation, for EasyManager's console
+         * @description The sidebar's sections and items (the same definition AppShell draws: web/src/lib/nav.json), only those the caller may open, and a Components section with the managed components' configuration pages (/config/<name>) grouped like the sidebar groups them. scope says whether the pair's active node serves a page (pair) or each node has its own (node). Any signed-in user.
+         */
+        get: operations["getUINav"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/users": {
         parameters: {
             query?: never;
@@ -18073,6 +18093,42 @@ export interface components {
             /** @description Routing indicator, 1-4 digits */
             routingIndicator: string;
         };
+        UINav: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/UINav.json
+             */
+            readonly $schema?: string;
+            /** @example easyopen5gs */
+            product: string;
+            sections: components["schemas"]["UINavSection"][];
+        };
+        UINavItem: {
+            /** @description The pages of a group */
+            children?: components["schemas"]["UINavItem"][];
+            /** @description The item is active only on exactly its path */
+            exact?: boolean;
+            /** @description A lucide icon name */
+            icon: string;
+            label: string;
+            /** @description The page's route on this node, e.g. /network; empty for a group header that only has children */
+            path: string;
+            /** @description The permission the page needs (the manifest lists only items the caller holds) */
+            permission?: string;
+            /**
+             * @description pair: the pair's active node serves the page; node: each node has its own (health, services, logs, system, network...)
+             * @enum {string}
+             */
+            scope: "pair" | "node";
+        };
+        UINavSection: {
+            /** @example monitoring */
+            id: string;
+            items: components["schemas"]["UINavItem"][];
+            /** @description The section's title (empty for the first section) */
+            title: string;
+        };
         UnitActionResponse: {
             /**
              * Format: uri
@@ -28651,6 +28707,35 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getUINav: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UINav"];
+                };
             };
             /** @description Error */
             default: {

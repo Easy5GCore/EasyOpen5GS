@@ -31893,6 +31893,110 @@
         ],
         "type": "object"
       },
+      "UINav": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/UINav.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "product": {
+            "examples": [
+              "easyopen5gs"
+            ],
+            "type": "string"
+          },
+          "sections": {
+            "items": {
+              "$ref": "#/components/schemas/UINavSection"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "product",
+          "sections"
+        ],
+        "type": "object"
+      },
+      "UINavItem": {
+        "additionalProperties": false,
+        "properties": {
+          "children": {
+            "description": "The pages of a group",
+            "items": {
+              "$ref": "#/components/schemas/UINavItem"
+            },
+            "type": "array"
+          },
+          "exact": {
+            "description": "The item is active only on exactly its path",
+            "type": "boolean"
+          },
+          "icon": {
+            "description": "A lucide icon name",
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "path": {
+            "description": "The page's route on this node, e.g. /network; empty for a group header that only has children",
+            "type": "string"
+          },
+          "permission": {
+            "description": "The permission the page needs (the manifest lists only items the caller holds)",
+            "type": "string"
+          },
+          "scope": {
+            "description": "pair: the pair's active node serves the page; node: each node has its own (health, services, logs, system, network...)",
+            "enum": [
+              "pair",
+              "node"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "label",
+          "icon",
+          "scope"
+        ],
+        "type": "object"
+      },
+      "UINavSection": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "examples": [
+              "monitoring"
+            ],
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/UINavItem"
+            },
+            "type": "array"
+          },
+          "title": {
+            "description": "The section's title (empty for the first section)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "items"
+        ],
+        "type": "object"
+      },
       "UnitActionResponse": {
         "additionalProperties": false,
         "properties": {
@@ -47427,6 +47531,39 @@
         "summary": "Revoke an API token",
         "tags": [
           "tokens"
+        ],
+        "x-permission": ""
+      }
+    },
+    "/ui/nav": {
+      "get": {
+        "description": "The sidebar's sections and items (the same definition AppShell draws: web/src/lib/nav.json), only those the caller may open, and a Components section with the managed components' configuration pages (/config/\u003cname\u003e) grouped like the sidebar groups them. scope says whether the pair's active node serves a page (pair) or each node has its own (node). Any signed-in user.",
+        "operationId": "getUINav",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UINav"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The web UI's navigation, for EasyManager's console",
+        "tags": [
+          "ui"
         ],
         "x-permission": ""
       }
