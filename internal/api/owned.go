@@ -60,6 +60,8 @@ var ownedOps = map[string]owner.Area{
 	// Host settings, time, TLS, log shipping.
 	"putHostSettings": owner.AreaSystem, "putHostTime": owner.AreaSystem, "setHostTime": owner.AreaSystem,
 	"syncHostTime": owner.AreaSystem, "uploadTLS": owner.AreaSystem, "issueTLS": owner.AreaSystem, "stageTLS": owner.AreaSystem, "activateTLS": owner.AreaSystem, "discardStagedTLS": owner.AreaSystem,
+	"putSwap": owner.AreaSystem, "putSysctl": owner.AreaSystem, "putAccess": owner.AreaSystem, "putOSUpdatePolicy": owner.AreaSystem,
+	"applyOSUpdates": owner.AreaSystem, "growStorage": owner.AreaSystem,
 	"createLogDestination": owner.AreaSystem, "deleteLogDestination": owner.AreaSystem, "updateLogDestination": owner.AreaSystem,
 	"acceptLogDestinationHostKey": owner.AreaSystem, "rotateLogDestinationKey": owner.AreaSystem,
 }
@@ -111,7 +113,7 @@ var exemptOps = map[string]string{
 	// Operational actions.
 	"createFullBackup": exOps, "runBackupNow": exOps, "uploadFullBackup": exOps, "deleteFullBackup": exOps,
 	"setCoreRANBlock": exOps, "restartCoreMobility": exOps, "serviceAction": exOps, "restartOSUpdateServices": exOps,
-	"rebootHost": exOps, "uploadRelease": exOps, "deleteRelease": exOps, "startUpgrade": exOps, "rollbackUpgrade": exOps,
+	"rebootHost": exOps, "shutdownHost": exOps, "confirmOSJob": exOps, "revertOSJob": exOps, "cancelOSJob": exOps, "uploadRelease": exOps, "deleteRelease": exOps, "startUpgrade": exOps, "rollbackUpgrade": exOps,
 	// Peer protocols.
 	"haPeerBundle": exPeer, "postHAPeerAudit": exPeer, "haPeerHello": exPeer, "haPeerRekey": exPeer, "haPeerRetry": exPeer,
 	"postLinkClusterSwitchover": exPeer, "linkRestartMobility": exPeer, "linkDevices": exPeer, "linkHeartbeat": exPeer,

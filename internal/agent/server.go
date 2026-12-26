@@ -25,6 +25,7 @@ import (
 
 	"github.com/Easy5GCore/EasyOpen5GS/internal/agentapi"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/backup"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/osnode"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/ranblock"
 )
 
@@ -37,6 +38,8 @@ type Server struct {
 	block       *ranblock.Manager
 	// hostjobs is the root executor of the typed host jobs (hostjob.go).
 	hostjobs *hostjob.Executor
+	// osnode is the OS settings' side (the expiry of SSH keys).
+	osnode *osnode.Env
 }
 
 // New returns an agent server.

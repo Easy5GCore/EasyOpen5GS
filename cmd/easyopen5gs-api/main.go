@@ -34,12 +34,14 @@ import (
 	"github.com/Easy5GCore/EasyOpen5GS/internal/iperflog"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/jobs"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/link"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/listenfollow"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/logging"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/logs"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/network"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/nfstatus"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/observability"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/open5gs"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/osnode"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/owner"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/provision"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/relenv"
@@ -240,6 +242,7 @@ func run(cfgPath string) error {
 	// and verified every minute, for the link manifest's api_nodes.
 	deps.Endpoints = api.NewEndpoints(cfg.HTTP.Listen, tlsStore, ctl, agent)
 	go deps.Endpoints.Peer.Run(ctx, log.Info)
+	deps.OSNode = newOSNode(cfg, agent)
 	deps.Releases = newReleases(cfg, agent) // the release-push upgrade (/system/releases, /system/upgrade)
 	deps.Link = api.NewLink(deps)           // the EasyIMS link (/link/*)
 	// The EasyDNS servers this core owns (/easydns/*).
@@ -397,23 +400,16 @@ func run(cfgPath string) error {
 		IdleTimeout:       120 * time.Second,
 		ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelWarn),
 	}
-	ln, err := net.Listen("tcp", cfg.HTTP.Listen)
-	if err != nil {
-		return err
-	}
+	watchListen(ctx, log, cfg, func() { modeChanged.Store(true); stop() })
 	errCh := make(chan error, 1)
 	go func() {
-		if cfg.HTTP.Insecure {
-			log.Warn("serving plain HTTP (http.insecure is set); use only for development")
-			errCh <- srv.Serve(ln)
+		serve, err := serveFunc(srv, cfg, tlsStore, log)
+		if err != nil {
+			errCh <- err
 			return
 		}
-		if tlsStore == nil {
-			errCh <- errors.New("tls: no certificate store")
-			return
-		}
-		srv.TLSConfig = &tls.Config{MinVersion: tls.VersionTLS12, GetCertificate: tlsStore.GetCertificate}
-		errCh <- srv.ServeTLS(ln, "", "")
+		// The listener follows a change of the management address (listen.json).
+		errCh <- listenfollow.Run(ctx, log, stateDirOf(cfg), cfg.HTTP.Listen, serve, 0)
 	}()
 
 	select {
@@ -444,7 +440,8 @@ func run(cfgPath string) error {
 func netServices(cfg appconfig.Config, prov **provision.Provisioner) func(ctx context.Context) network.Services {
 	return func(ctx context.Context) network.Services {
 		out := network.Services{}
-		if host, port, err := net.SplitHostPort(cfg.HTTP.Listen); err == nil {
+		if host, port, err := net.SplitHostPort(currentListen(cfg)); err == nil {
+			out.UIListen = net.JoinHostPort(host, port)
 			out.Bindings = append(out.Bindings, network.Binding{Address: host, UsedBy: "The EasyOpen5GS web UI", Proto: "tcp", Ports: port, From: network.FromMgmt})
 		}
 		if p := *prov; p != nil {
@@ -472,7 +469,7 @@ func runStandby(ctx context.Context, cfg appconfig.Config, log *slog.Logger, ctl
 	}
 	agent := agentapi.NewClient(cfg.Agent.Socket)
 	apiSrv := api.NewServer(api.Deps{Config: cfg, Log: log, HA: ctl, Agent: agent, StandbyAuth: &standbyAuth{cfg: cfg}, TLS: tlsStore,
-		Endpoints: api.NewEndpoints(cfg.HTTP.Listen, tlsStore, ctl, agent), Releases: newReleases(cfg, agent)})
+		Endpoints: api.NewEndpoints(cfg.HTTP.Listen, tlsStore, ctl, agent), Releases: newReleases(cfg, agent), OSNode: newOSNode(cfg, agent)})
 	handler := apiSrv.StandbyHandler()
 	// The owner-token scope's audit entries go to the active node.
 	go apiSrv.RunStandbyAuditForwarder(ctx)
@@ -483,11 +480,8 @@ func runStandby(ctx context.Context, cfg appconfig.Config, log *slog.Logger, ctl
 		IdleTimeout:       120 * time.Second,
 		ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelWarn),
 	}
-	ln, err := net.Listen("tcp", cfg.HTTP.Listen)
-	if err != nil {
-		return err
-	}
 	var changed atomic.Bool
+	watchListen(ctx, log, cfg, func() { changed.Store(true); stop() })
 	go func() {
 		if ctl.Watch(ctx, false) {
 			log.Info("this node is now active or no longer in a pair: restarting in normal mode")
@@ -497,16 +491,13 @@ func runStandby(ctx context.Context, cfg appconfig.Config, log *slog.Logger, ctl
 	}()
 	errCh := make(chan error, 1)
 	go func() {
-		if cfg.HTTP.Insecure {
-			errCh <- srv.Serve(ln)
+		serve, err := serveFunc(srv, cfg, tlsStore, log)
+		if err != nil {
+			errCh <- err
 			return
 		}
-		if tlsStore == nil {
-			errCh <- errors.New("tls: no certificate store")
-			return
-		}
-		srv.TLSConfig = &tls.Config{MinVersion: tls.VersionTLS12, GetCertificate: tlsStore.GetCertificate}
-		errCh <- srv.ServeTLS(ln, "", "")
+		// The listener follows a change of the management address (listen.json).
+		errCh <- listenfollow.Run(ctx, log, stateDirOf(cfg), cfg.HTTP.Listen, serve, 0)
 	}()
 	select {
 	case <-ctx.Done():
@@ -721,4 +712,31 @@ func setupTLS(ctx context.Context, cfg appconfig.Config, log *slog.Logger) (*tls
 // jobs it queues.
 func newReleases(cfg appconfig.Config, agent *agentapi.Client) *relnode.Manager {
 	return &relnode.Manager{Env: relenv.New(cfg), Kick: agent.DispatchHostjob}
+}
+
+// newOSNode is the OS settings' API side; the agent starts the jobs it queues.
+func newOSNode(cfg appconfig.Config, agent *agentapi.Client) *osnode.Manager {
+	return &osnode.Manager{Env: relenv.OSNode(cfg), Kick: agent.DispatchHostjob}
+}
+
+// stateDirOf is the state directory of a configuration.
+func stateDirOf(cfg appconfig.Config) string {
+	if cfg.StateDir != "" {
+		return cfg.StateDir
+	}
+	return "/var/lib/easyopen5gs"
+}
+
+// serveFunc is how one listener is served: plain HTTP in development, else TLS
+// with the node's certificate store.
+func serveFunc(srv *http.Server, cfg appconfig.Config, tlsStore *tlsutil.Store, log *slog.Logger) (func(net.Listener) error, error) {
+	if cfg.HTTP.Insecure {
+		log.Warn("serving plain HTTP (http.insecure is set); use only for development")
+		return srv.Serve, nil
+	}
+	if tlsStore == nil {
+		return nil, errors.New("tls: no certificate store")
+	}
+	srv.TLSConfig = &tls.Config{MinVersion: tls.VersionTLS12, GetCertificate: tlsStore.GetCertificate}
+	return func(ln net.Listener) error { return srv.ServeTLS(ln, "", "") }, nil
 }
