@@ -223,7 +223,6 @@ func floatingSections(in ipInfoInput) []IPInfoSection {
 		sec := IPInfoSection{Title: nfLabel(nf), Note: nfRoles[nf]}
 		type group struct {
 			addr  string
-			roles []string
 			order []string
 			ports map[string][]string
 			port  map[string]int

@@ -27,7 +27,6 @@ type fakePlan struct {
 	speakers   []BGPSpeaker
 	peers      []BGPPeer
 	bgpDeploys int
-	sources    []UESource
 }
 
 func (p *fakePlan) DNS(_ context.Context, servers []string, _ string) (PlanDNS, error) {
