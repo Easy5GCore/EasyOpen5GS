@@ -39,6 +39,7 @@ const JobPage = page(() => import("@/routes/jobs"), (m) => m.JobPage);
 const AuditPage = page(() => import("@/routes/audit"), (m) => m.AuditPage);
 const UsersPage = page(() => import("@/routes/users"), (m) => m.UsersPage);
 const ServiceAccountsPage = page(() => import("@/routes/service-accounts"), (m) => m.ServiceAccountsPage);
+const OwnerPage = page(() => import("@/routes/owner"), (m) => m.OwnerPage);
 const ProfilePage = page(() => import("@/routes/profile"), (m) => m.ProfilePage);
 const SecretsPage = page(() => import("@/routes/secrets"), (m) => m.SecretsPage);
 const CoreSetupPage = page(() => import("@/routes/core-setup"), (m) => m.CoreSetupPage);
@@ -232,6 +233,7 @@ export function makeRouter(qc: QueryClient) {
       route("/audit", () => <AuditPage />),
       route("/users", () => <UsersPage />),
       route("/service-accounts", () => <ServiceAccountsPage />),
+      route("/owner", () => <OwnerPage />),
       route("/profile", () => <ProfilePage />),
       route("/secrets", () => <SecretsPage />),
       route("/docs", () => <DocsPage />),

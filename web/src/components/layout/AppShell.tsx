@@ -13,6 +13,7 @@ import {
   FileCog,
   HeartPulse,
   Route,
+  Router,
   Gauge,
   LineChart,
   KeyRound,
@@ -45,6 +46,7 @@ import { BlockedBadges, RanBlockControls } from "@/components/ran/RanBlock";
 import { cn } from "@/lib/utils";
 import { groupComponents } from "@/lib/componentNav";
 import { Badge, Dot, Tip } from "@/components/ui";
+import { ManagedBadge, OwnedFence } from "@/components/owner/Managed";
 
 type NavItem = {
   to: string;
@@ -178,7 +180,7 @@ const navSections: { key: string; title?: string; items: string[] }[] = [
   {
     key: "admin",
     title: "Administration",
-    items: ["/users", "/service-accounts", "/secrets", "/audit"],
+    items: ["/users", "/service-accounts", "/owner", "/secrets", "/audit"],
   },
 ];
 
@@ -513,6 +515,12 @@ export function AppShell({ children }: { children: ReactNode }) {
       perm: "users.manage",
     },
     {
+      to: "/owner",
+      label: "Owner",
+      icon: <Router className="size-4" />,
+      perm: "users.manage",
+    },
+    {
       to: "/secrets",
       label: "Secrets",
       icon: <KeyRound className="size-4" />,
@@ -670,6 +678,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             {sys?.agent_error && <Badge tone="err">agent unreachable</Badge>}
           </div>
           <div className="flex-1" />
+          <ManagedBadge />
           <BlockedBadges />
           <RanBlockControls />
           <SocketStatus />
@@ -677,7 +686,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <ThemeToggle />
         </header>
         <main id="main" className="min-h-0 flex-1 overflow-y-auto">
-          {children}
+          <OwnedFence>{children}</OwnedFence>
         </main>
       </div>
     </div>
