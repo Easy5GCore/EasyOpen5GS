@@ -19,6 +19,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"net/url"
 	"os"
 	"slices"
 	"strings"
@@ -28,6 +29,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/Easy5GCore/EasyCore-HA/hanode"
+	"github.com/Easy5GCore/EasyCore-HA/ownerclaim"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/audit"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/auth"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/cluster"
@@ -647,7 +649,34 @@ func (s *Server) addManager(ctx context.Context, m *cluster.Model) {
 	}
 	seen, health := s.d.Owner.Seen(ctx, rec)
 	m.Manager = &cluster.Manager{Name: rec.Name, Version: rec.Version, Management: rec.Management, Transit: rec.Transit, Address: rec.Address,
-		URL: rec.ManagerURL(), Health: health, SeenAt: &seen}
+		URL: rec.ManagerURL(), Health: health, SeenAt: &seen, Nodes: managerNodes(rec.Nodes)}
+}
+
+// managerNodes is the EasyManager pair's nodes as the owner record names them
+// (PUT /owner nodes[]: name, API URL, pin; the first is node a, the second
+// node b). It gives none for fewer than two: a single EasyManager is drawn as
+// one node. The record carries no role, transit or loopback and no per-node
+// health, so the core says role "unknown" and health "unknown" for each node
+// (it cannot tell which one is active); EasyManager's own view has the roles.
+// A node's management address is the host its URL names.
+func managerNodes(in []ownerclaim.OwnerNode) []cluster.ManagerNode {
+	if len(in) < 2 {
+		return nil
+	}
+	out := make([]cluster.ManagerNode, 0, 2)
+	for i, n := range in[:2] {
+		id := string(rune('a' + i))
+		name := n.Name
+		if name == "" {
+			name = "Node " + strings.ToUpper(id)
+		}
+		mn := cluster.ManagerNode{ID: id, Name: name, Role: "unknown", Health: "unknown", URL: n.URL}
+		if u, err := url.Parse(n.URL); err == nil {
+			mn.Management = u.Hostname()
+		}
+		out = append(out, mn)
+	}
+	return out
 }
 
 // ClusterEPDGInput is PUT /ha/cluster/epdg.
