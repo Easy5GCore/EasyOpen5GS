@@ -109,6 +109,17 @@ func (s *Server) clusterCore(ctx context.Context) cluster.Pair {
 				n.Transit = hostAddr(nw.Transit.Address)
 			}
 		}
+		// The loopback (the BGP source) and the service /32s the node announces,
+		// as the core plan has them: a single node holds them all.
+		if site := s.appliedSite(ctx); site != nil {
+			nw := core.Network(*site)
+			if nw.Transit != nil {
+				n.Loopback = nw.Transit.SourceAddress
+			}
+			for _, a := range nw.Advertise {
+				p.Floating = append(p.Floating, cluster.Address{Address: hostAddr(a), Purpose: "core-nf", Holder: "a"})
+			}
+		}
 		p.Name, p.Active, p.State, p.Nodes = host, "a", "ok", []cluster.Node{n}
 		p.Normalize()
 		return p
@@ -204,6 +215,20 @@ func (s *Server) clusterIMS(ctx context.Context) cluster.Pair {
 	stale := li.LastContactAt == nil || time.Since(*li.LastContactAt) > clusterContactStale
 	if li.Pair == nil {
 		n := cluster.Node{ID: "a", Hostname: li.Name, Loopback: li.BGPAddress, Role: "single", Version: li.Version, LastHeard: li.LastContactAt}
+		// A single EasyIMS sends its identity in its heartbeat (status.single):
+		// its management, transit and loopback addresses and its service /32s.
+		if one := imsSingleOf(l); one != nil {
+			if one.Hostname != "" {
+				n.Hostname = one.Hostname
+			}
+			n.Management, n.Transit = one.Management, one.Transit
+			if one.BGPAddress != "" {
+				n.Loopback = one.BGPAddress
+			}
+			for _, a := range one.Service {
+				p.Floating = append(p.Floating, cluster.Address{Address: a, Purpose: "ims", Holder: "a"})
+			}
+		}
 		p.Active, p.Nodes = "a", []cluster.Node{n}
 		p.State = "ok"
 		if stale {

@@ -123,3 +123,20 @@ func TestIMSPairOfLive(t *testing.T) {
 		t.Fatalf("stale live pair used: %+v", p)
 	}
 }
+
+// A single EasyIMS tells the core who it is in status.single: its
+// addresses and service /32s reach the cluster view; a hostile heartbeat
+// is cut down to addresses that parse.
+func TestIMSSingleOf(t *testing.T) {
+	if imsSingleOf(nil) != nil || imsSingleOf(&link.Link{}) != nil {
+		t.Fatal("no heartbeat, no single")
+	}
+	l := &link.Link{LastHeartbeat: &link.Heartbeat{Status: map[string]any{"single": map[string]any{
+		"hostname": "ims-a", "management": "192.0.2.20", "transit": "198.51.100.20", "bgp_address": "not-an-address",
+		"service": []any{"203.0.113.50", "bad", "203.0.113.50"}}}}}
+	one := imsSingleOf(l)
+	if one == nil || one.Hostname != "ims-a" || one.Management != "192.0.2.20" || one.Transit != "198.51.100.20" || one.BGPAddress != "" ||
+		len(one.Service) != 1 || one.Service[0] != "203.0.113.50" {
+		t.Fatalf("single %+v", one)
+	}
+}
