@@ -50,7 +50,7 @@
     {
       "title": "NRF",
       "type": "link",
-      "url": "/grafana/d/eo5gs-nrf",
+      "url": "/d/eo5gs-nrf",
       "icon": "dashboard",
       "asDropdown": false,
       "includeVars": false,
@@ -62,7 +62,7 @@
     {
       "title": "SCP",
       "type": "link",
-      "url": "/grafana/d/eo5gs-scp",
+      "url": "/d/eo5gs-scp",
       "icon": "dashboard",
       "asDropdown": false,
       "includeVars": false,
@@ -74,7 +74,7 @@
     {
       "title": "AUSF",
       "type": "link",
-      "url": "/grafana/d/eo5gs-ausf",
+      "url": "/d/eo5gs-ausf",
       "icon": "dashboard",
       "asDropdown": false,
       "includeVars": false,
@@ -86,7 +86,7 @@
     {
       "title": "UDM",
       "type": "link",
-      "url": "/grafana/d/eo5gs-udm",
+      "url": "/d/eo5gs-udm",
       "icon": "dashboard",
       "asDropdown": false,
       "includeVars": false,
@@ -98,7 +98,7 @@
     {
       "title": "UDR",
       "type": "link",
-      "url": "/grafana/d/eo5gs-udr",
+      "url": "/d/eo5gs-udr",
       "icon": "dashboard",
       "asDropdown": false,
       "includeVars": false,
@@ -110,7 +110,7 @@
     {
       "title": "NSSF",
       "type": "link",
-      "url": "/grafana/d/eo5gs-nssf",
+      "url": "/d/eo5gs-nssf",
       "icon": "dashboard",
       "asDropdown": false,
       "includeVars": false,
@@ -122,7 +122,7 @@
     {
       "title": "BSF",
       "type": "link",
-      "url": "/grafana/d/eo5gs-bsf",
+      "url": "/d/eo5gs-bsf",
       "icon": "dashboard",
       "asDropdown": false,
       "includeVars": false,

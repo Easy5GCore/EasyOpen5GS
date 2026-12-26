@@ -43,7 +43,7 @@
     {
       "title": "SGW-C",
       "type": "link",
-      "url": "/grafana/d/eo5gs-sgwc",
+      "url": "/d/eo5gs-sgwc",
       "icon": "dashboard",
       "asDropdown": false,
       "includeVars": false,
@@ -55,7 +55,7 @@
     {
       "title": "SGW-U",
       "type": "link",
-      "url": "/grafana/d/eo5gs-sgwu",
+      "url": "/d/eo5gs-sgwu",
       "icon": "dashboard",
       "asDropdown": false,
       "includeVars": false,

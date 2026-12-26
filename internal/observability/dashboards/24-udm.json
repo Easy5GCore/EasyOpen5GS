@@ -42,7 +42,7 @@
     {
       "title": "5GC board",
       "type": "link",
-      "url": "/grafana/d/eo5gs-5gc",
+      "url": "/d/eo5gs-5gc",
       "icon": "dashboard",
       "asDropdown": false,
       "includeVars": false,
@@ -54,7 +54,7 @@
     {
       "title": "Core overview",
       "type": "link",
-      "url": "/grafana/d/eo5gs-overview",
+      "url": "/d/eo5gs-overview",
       "icon": "dashboard",
       "asDropdown": false,
       "includeVars": false,
