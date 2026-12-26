@@ -43,7 +43,7 @@
     {
       "title": "EPC board",
       "type": "link",
-      "url": "/grafana/d/eo5gs-epc",
+      "url": "/d/eo5gs-epc",
       "icon": "dashboard",
       "asDropdown": false,
       "includeVars": false,
@@ -55,7 +55,7 @@
     {
       "title": "Core overview",
       "type": "link",
-      "url": "/grafana/d/eo5gs-overview",
+      "url": "/d/eo5gs-overview",
       "icon": "dashboard",
       "asDropdown": false,
       "includeVars": false,
