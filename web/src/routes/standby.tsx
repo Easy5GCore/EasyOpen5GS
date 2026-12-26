@@ -57,7 +57,7 @@ function StandbyPage({ node, role, peer }: { node: string; role: string; peer: s
       const r = await api.GET("/ha/pairing/progress");
       return r.response.ok ? (r.data ?? null) : null;
     },
-    refetchInterval: (q) => (q.state.data?.state === "running" ? 2_000 : 30_000),
+    refetchInterval: (q) => (q.state.data?.state === "running" ? 2_000 : 5_000),
     retry: false,
   });
   const link = standbyAddress(peer, window.location.port);

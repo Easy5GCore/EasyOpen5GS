@@ -122,6 +122,9 @@ func run(cfgPath string) error {
 	}
 	var modeChanged atomic.Bool
 	if mode.Paired {
+		// The role watcher: a role change makes every HA status topic
+		// re-read at once instead of at its next poll.
+		go api.WatchHARole(ctx, ctl)
 		go func() {
 			if ctl.Watch(ctx, true) {
 				log.Warn("this node is no longer active: restarting as the standby")
@@ -170,6 +173,7 @@ func run(cfgPath string) error {
 	}
 	go audit.WatchSpool(ctx, audit.SpoolPath(cfg.StateDir), 30*time.Second, auditLog.Write, importSpool)
 	hub := ws.NewHub(log)
+	liveStatus := api.NewLive(hub) // the status:* topics (internal/live)
 	runner := jobs.NewRunner(database, hub, log)
 	if err := runner.RecoverInterrupted(ctx); err != nil {
 		log.Warn("recover interrupted jobs", "err", err)
@@ -219,7 +223,7 @@ func run(cfgPath string) error {
 	}
 
 	deps := api.Deps{
-		Config: cfg, DB: database, Auth: authSvc, Audit: auditLog, Agent: agent, Jobs: runner, Hub: hub, Network: netSvc, TLS: tlsStore,
+		Config: cfg, DB: database, Auth: authSvc, Audit: auditLog, Agent: agent, Jobs: runner, Hub: hub, Live: liveStatus, Network: netSvc, TLS: tlsStore,
 		Config2: engine, Secrets: store, Log: log, SetupToken: setup.get, SetupDone: setup.done, Logs: logSvc,
 		Core: prov, HA: ctl,
 	}

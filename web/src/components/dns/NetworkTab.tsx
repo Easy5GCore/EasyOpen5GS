@@ -8,11 +8,12 @@
 // pair keeps one model.
 import { BGPCard } from "@/components/dns/BGPCard";
 import { lazy, Suspense, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { Braces, Network } from "lucide-react";
 import { api, unwrap } from "@/lib/api";
+import { useLiveQuery } from "@/lib/live";
 import { useCan } from "@/lib/auth";
 import { roleTone, roleWord } from "@/lib/easydns";
 import {
@@ -421,10 +422,10 @@ export function NetworkTab() {
   const can = useCan();
   const manage = can("easydns.manage");
   const qc = useQueryClient();
-  const q = useQuery({
+  const q = useLiveQuery({
+    topic: "status:easydns-network",
     queryKey: ["easydns-network"],
     queryFn: () => unwrap(api.GET("/easydns/network")),
-    refetchInterval: (s) => (s.state.data?.last?.outcome === "running" ? 2_000 : 30_000),
     retry: false,
   });
   const v = q.data;

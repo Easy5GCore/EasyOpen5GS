@@ -202,7 +202,7 @@ export function RecordsTab({ status }: { status?: EasyDNSStatus }) {
   const q = useQuery({
     queryKey: ["link-dns"],
     queryFn: () => unwrap(api.GET("/link/dns", { params: { query: {} } })),
-    refetchInterval: 15_000,
+    refetchInterval: 5_000,
   });
   const m = q.data;
   const zones = useMemo(() => m?.zones ?? [], [m]);

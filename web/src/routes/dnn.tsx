@@ -4,10 +4,10 @@
 // data network step, then Review and Deploy.
 import { useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Globe, ListChecks, Play, Rocket, Save, Settings2, Undo2 } from "lucide-react";
 import { api, unwrap, type CoreDNN as DNN } from "@/lib/api";
+import { useLiveQuery } from "@/lib/live";
 import { cidrIP, firstHost } from "@/lib/core";
 import { dnnLive, poolSize, sourcesDown } from "@/lib/ran";
 import { fmtRelative } from "@/lib/utils";
@@ -26,7 +26,7 @@ export function DataNetworksPage() {
   const navigate = useNavigate();
   const c = useCoreDraft();
   const ran = useRAN();
-  const status = useQuery({ queryKey: ["core-status"], queryFn: () => unwrap(api.GET("/core/status")), refetchInterval: 10_000 });
+  const status = useLiveQuery({ topic: "status:core", queryKey: ["core-status"], queryFn: () => unwrap(api.GET("/core/status")) });
   const [tab, setTab] = useState<Tab>("networks");
   const [toReview, setToReview] = useState(false);
 

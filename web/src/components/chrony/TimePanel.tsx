@@ -10,6 +10,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Activity, ChevronDown, ChevronRight, Clock, Globe, Plus, RefreshCw, Save, Search, SlidersHorizontal, Trash2, Undo2 } from "lucide-react";
 import { api, unwrap, type Schemas } from "@/lib/api";
+import { useLiveQuery } from "@/lib/live";
 import { useCan } from "@/lib/auth";
 import { cn, fmtRelative } from "@/lib/utils";
 import {
@@ -134,10 +135,9 @@ export function ChronyTimePanel({ bar }: { bar?: ReactNode }) {
   const can = useCan();
   const write = can("system.write");
   const qc = useQueryClient();
-  const q = useQuery({
-    queryKey: ["host-time"],
+  const q = useLiveQuery({
+    topic: "status:time", queryKey: ["host-time"],
     queryFn: () => unwrap(api.GET("/system/time")),
-    refetchInterval: 5_000,
   });
   const net = useQuery({
     queryKey: ["network"],

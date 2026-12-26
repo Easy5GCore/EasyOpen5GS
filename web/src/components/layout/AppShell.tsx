@@ -39,6 +39,7 @@ import {
   Signpost,
 } from "lucide-react";
 import { api, unwrap } from "@/lib/api";
+import { useLiveQuery } from "@/lib/live";
 import { useCan, useLogout, useMe } from "@/lib/auth";
 import { EMBED } from "@/lib/base";
 import { useTheme } from "@/lib/theme";
@@ -401,11 +402,10 @@ function FullShell({ children }: { children: ReactNode }) {
   const [collapsed, toggleSection] = useCollapsedSections();
   const [mobileOpen, setMobileOpen] = useState(false);
   useEffect(() => setMobileOpen(false), [path]);
-  const { data: sys } = useQuery({
-    queryKey: ["system"],
+  const { data: sys } = useLiveQuery({
+    topic: "status:system", queryKey: ["system"],
     queryFn: () => unwrap(api.GET("/system")),
     enabled: can("system.read"),
-    refetchInterval: 30_000,
   });
 
   const nav: NavItem[] = navItems.map((n) => ({

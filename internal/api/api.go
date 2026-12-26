@@ -31,6 +31,7 @@ import (
 	"github.com/Easy5GCore/EasyOpen5GS/internal/iperfrun"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/jobs"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/link"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/live"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/logs"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/network"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/owner"
@@ -47,13 +48,15 @@ const SessionCookie = "easyopen5gs_session"
 
 // Deps are the services the API uses.
 type Deps struct {
-	Config  appconfig.Config
-	DB      *sql.DB
-	Auth    *auth.Service
-	Audit   *audit.Logger
-	Agent   *agentapi.Client
-	Jobs    *jobs.Runner
-	Hub     *ws.Hub
+	Config appconfig.Config
+	DB     *sql.DB
+	Auth   *auth.Service
+	Audit  *audit.Logger
+	Agent  *agentapi.Client
+	Jobs   *jobs.Runner
+	Hub    *ws.Hub
+	// Live serves the status:* WebSocket topics (nil: none; see live.go).
+	Live    *live.Manager
 	Config2 *configengine.Engine
 	Secrets *secretstore.Store
 	Network *network.Service
@@ -245,6 +248,7 @@ func (s *Server) handler() http.Handler {
 	r.Route("/api/v1", func(ar chi.Router) {
 		ar.Use(s.authenticate)
 		ar.Use(s.csrf)
+		ar.Use(liveAfterWrite)
 		ar.Use(compressConfig)
 		ar.Get("/ws", s.serveWS)
 		// huma's own docs page loads its renderer from a CDN, which an
@@ -371,6 +375,9 @@ func (s *Server) handler() http.Handler {
 		s.registerOwner()
 		s.registerOwnerNodes()
 		s.registerUINav()
+		if h, ok := ar.(http.Handler); ok {
+			s.registerLive(h)
+		}
 	})
 
 	// The SSO link EasyManager's Open buttons use: spends the ticket and
@@ -446,6 +453,10 @@ func (s *Server) requestLog(next http.Handler) http.Handler {
 func (s *Server) authenticate(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ctx := r.Context()
+		if isInternal(ctx) { // a status:* producer (live.go), never a network request
+			next.ServeHTTP(w, r.WithContext(context.WithValue(ctx, principalKey, internalPrincipal())))
+			return
+		}
 		var p *auth.Principal
 		if h := r.Header.Get("Authorization"); strings.HasPrefix(h, "Bearer ") {
 			if pp, err := s.d.Auth.AuthenticateAPITokenFrom(ctx, strings.TrimPrefix(h, "Bearer "), clientIP(ctx)); err == nil {

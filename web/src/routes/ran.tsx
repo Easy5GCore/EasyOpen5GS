@@ -6,6 +6,7 @@ import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, Antenna, ChevronDown, ChevronRight, Radio, RadioTower, RefreshCw, Smartphone, Waypoints } from "lucide-react";
 import { api, unwrap } from "@/lib/api";
+import { useLiveQuery } from "@/lib/live";
 import { useCan } from "@/lib/auth";
 import {
   RAT,
@@ -43,7 +44,7 @@ export function RadioAccessPage() {
   const can = useCan();
   const ran = useRAN();
   const site = useQuery({ queryKey: ["core-site"], queryFn: () => unwrap(api.GET("/core/site")), enabled: can("config.read") });
-  const status = useQuery({ queryKey: ["core-status"], queryFn: () => unwrap(api.GET("/core/status")), refetchInterval: 10_000 });
+  const status = useLiveQuery({ topic: "status:core", queryKey: ["core-status"], queryFn: () => unwrap(api.GET("/core/status")) });
   const [tab, setTab] = useState<Tab>("radios");
   const d = ran.data;
   const applied = site.data?.applied ?? undefined;

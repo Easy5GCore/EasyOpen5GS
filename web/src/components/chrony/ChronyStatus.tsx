@@ -2,8 +2,8 @@
 // seconds. tracking (the clock against its reference), sources and their
 // statistics, the NTP clients (the base stations asking this host for the
 // time) and the server's counters.
-import { useQuery } from "@tanstack/react-query";
 import { api, unwrap, type Schemas } from "@/lib/api";
+import { useLiveQuery } from "@/lib/live";
 import { pollSeconds } from "@/lib/chrony";
 import { Badge, Callout, Card, CardHeader, ErrorBox, Spinner, Table, Td, Th, Tip } from "@/components/ui";
 import { fmtAgo, fmtOffset, stateOf } from "@/components/chrony/TimePanel";
@@ -29,10 +29,9 @@ function fmtInterval(log2?: number | null) {
 
 /** ntpService says whether the plan's NTP address is served. */
 export function ChronyStatusPanel({ ntpAddress }: { ntpAddress?: string }) {
-  const q = useQuery({
-    queryKey: ["chrony-status"],
+  const q = useLiveQuery({
+    topic: "status:chrony", queryKey: ["chrony-status"],
     queryFn: () => unwrap(api.GET("/chrony/status")),
-    refetchInterval: 5_000,
   });
   if (q.isLoading) {
     return (

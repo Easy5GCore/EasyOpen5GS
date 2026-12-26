@@ -6,11 +6,12 @@
 // steps with their progress and the rollback. Hand Over to EasyDNS asks one
 // confirmation; Take DNS Back runs the rollback on request.
 import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ArrowRightLeft, RefreshCw, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import { api, unwrap } from "@/lib/api";
+import { useLiveQuery } from "@/lib/live";
 import { useCan } from "@/lib/auth";
 import { codes, type EasyDNSStatus } from "@/lib/easydns";
 import {
@@ -162,13 +163,12 @@ export function HandoverTab({ status }: { status?: EasyDNSStatus }) {
   const qc = useQueryClient();
   const manage = can("easydns.manage");
   const [confirm, setConfirm] = useState<"" | "apply" | "back">("");
-  const q = useQuery({
+  const q = useLiveQuery({
+    topic: "status:easydns-handover",
     queryKey: ["easydns-handover"],
     queryFn: () => unwrap(api.GET("/easydns/handover")),
     enabled: !!status?.adopted,
-    staleTime: 30_000,
     retry: false,
-    refetchInterval: (x) => (running(x.state.data?.record.state) ? 3_000 : false),
   });
   const done = () => {
     setConfirm("");

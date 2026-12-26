@@ -3,6 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { CheckCircle2, Circle, CircleX, Loader2 } from "lucide-react";
 import { api, unwrap, type Schemas } from "@/lib/api";
+import { useLiveQuery } from "@/lib/live";
 import { progressView, stepTone, type ProgressLike } from "@/lib/hapage";
 import { Badge } from "@/components/ui";
 import { cn } from "@/lib/utils";
@@ -15,28 +16,28 @@ export type Progress = Schemas["Progress"];
 /** The product's words, so EasyIMS can use the same components. */
 export const PRODUCT = { name: "EasyOpen5GS", agent: "easyopen5gs-agent", what: "the core" };
 
+/** The pair's status, live (status:ha); poll is the fallback period while the socket is down (at most 5 s). */
 export function useHAStatus(poll = 2_000) {
-  return useQuery({ queryKey: ["ha-status"], queryFn: () => unwrap(api.GET("/ha/status")), refetchInterval: poll });
+  return useLiveQuery({ topic: "status:ha", pollMs: poll, queryKey: ["ha-status"], queryFn: () => unwrap(api.GET("/ha/status")) });
 }
 
 /** The linked EasyIMS: its BGP session to each node and its last contact (the active node answers). */
 export function useHAIMS(enabled = true, poll = 5_000) {
-  return useQuery({ queryKey: ["ha-ims"], queryFn: () => unwrap(api.GET("/ha/ims")), refetchInterval: poll, enabled });
+  return useLiveQuery({ topic: "status:ha-ims", pollMs: poll, queryKey: ["ha-ims"], queryFn: () => unwrap(api.GET("/ha/ims")), enabled });
 }
 
 export function useHASettings() {
   return useQuery({ queryKey: ["ha-settings"], queryFn: () => unwrap(api.GET("/ha/settings")), refetchInterval: 10_000 });
 }
 
-export function useHAPairing(poll: number | false = 3_000) {
-  return useQuery({ queryKey: ["ha-pairing"], queryFn: () => unwrap(api.GET("/ha/pairing")), refetchInterval: poll });
+export function useHAPairing(poll = 3_000) {
+  return useLiveQuery({ topic: "status:ha-pairing", pollMs: poll, queryKey: ["ha-pairing"], queryFn: () => unwrap(api.GET("/ha/pairing")) });
 }
 
 export function useHAEvents(kind: "all" | "role" | "alert" | "action" = "all", days = 14) {
-  return useQuery({
-    queryKey: ["ha-events", kind, days],
+  return useLiveQuery({
+    topic: "status:ha", mode: "invalidate", queryKey: ["ha-events", kind, days],
     queryFn: () => unwrap(api.GET("/ha/events", { params: { query: { kind, days, limit: 500 } } })),
-    refetchInterval: 15_000,
   });
 }
 

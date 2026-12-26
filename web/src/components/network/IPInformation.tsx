@@ -1,7 +1,7 @@
 import { Fragment, useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, Search } from "lucide-react";
 import { api, unwrap } from "@/lib/api";
+import { useLiveQuery } from "@/lib/live";
 import { cn } from "@/lib/utils";
 import {
   filterGroups,
@@ -19,10 +19,9 @@ import { Badge, Card, CardHeader, Empty, ErrorBox, Input, Spinner, Table, Td, Th
 /** Every address in use in the cluster, by host and function, then the
  * routing links between the hosts (GET /network/addresses). */
 export function IPInformation() {
-  const q = useQuery({
-    queryKey: ["network-addresses"],
+  const q = useLiveQuery({
+    topic: "status:addresses", queryKey: ["network-addresses"],
     queryFn: () => unwrap(api.GET("/network/addresses")),
-    refetchInterval: 5000,
   });
   const [query, setQuery] = useState("");
   const groups = useMemo(() => filterGroups(q.data?.groups ?? [], query), [q.data, query]);

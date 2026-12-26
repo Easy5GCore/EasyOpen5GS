@@ -8,6 +8,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { FileCode2 } from "lucide-react";
 import { api, unwrap } from "@/lib/api";
+import { useLiveQuery } from "@/lib/live";
 import { useCan } from "@/lib/auth";
 import type { EasyDNSStatus } from "@/lib/easydns";
 import { bindBanner, purposeInfo, ueDNSText } from "@/lib/dnspage";
@@ -18,10 +19,10 @@ const unit = "named.service";
 
 export function BindTab({ status }: { status?: EasyDNSStatus }) {
   const can = useCan();
-  const svc = useQuery({
+  const svc = useLiveQuery({
+    topic: "status:services",
     queryKey: ["services"],
     queryFn: () => unwrap(api.GET("/services")),
-    refetchInterval: 5000,
     enabled: can("services.read"),
   });
   const man = useQuery({ queryKey: ["link-dns"], queryFn: () => unwrap(api.GET("/link/dns", { params: { query: {} } })) });

@@ -11,6 +11,7 @@ import {
   RadioTower,
 } from "lucide-react";
 import { api, unwrap } from "@/lib/api";
+import { useLiveQuery } from "@/lib/live";
 import { useCan } from "@/lib/auth";
 import { actorLabel } from "@/lib/labels";
 import { cn, fmtBytes, fmtDuration, fmtRelative } from "@/lib/utils";
@@ -71,11 +72,10 @@ export function OverviewPage() {
 /** HostCard is the host's load, memory, uptime and disk (GET /system). */
 function HostCard() {
   const can = useCan();
-  const sys = useQuery({
-    queryKey: ["system"],
+  const sys = useLiveQuery({
+    topic: "status:system", queryKey: ["system"],
     queryFn: () => unwrap(api.GET("/system")),
     enabled: can("system.read"),
-    refetchInterval: 10_000,
   });
   if (!can("system.read")) return null;
   const h = sys.data?.host;
@@ -151,11 +151,10 @@ function HostCard() {
 /** Recent is the latest jobs and configuration changes. */
 function Recent() {
   const can = useCan();
-  const jobs = useQuery({
-    queryKey: ["jobs", "recent"],
+  const jobs = useLiveQuery({
+    topic: "status:jobs", mode: "invalidate", queryKey: ["jobs", "recent"],
     queryFn: () => unwrap(api.GET("/jobs", { params: { query: { limit: 8 } } })),
     enabled: can("jobs.read"),
-    refetchInterval: 10_000,
   });
   const changes = useQuery({
     queryKey: ["changes", "recent"],

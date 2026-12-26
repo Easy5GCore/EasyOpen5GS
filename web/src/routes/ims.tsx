@@ -26,6 +26,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { api, unwrap } from "@/lib/api";
+import { useLiveQuery } from "@/lib/live";
 import { useCan } from "@/lib/auth";
 import { checkCounts, checkWord, checklistMarkdown, imsChecklist, type CheckState, type IMSCheck } from "@/lib/imscheck";
 import { sourcesDown } from "@/lib/ran";
@@ -47,8 +48,8 @@ export function IMSVoicePage() {
   const navigate = useNavigate();
   const c = useCoreDraft();
   const ran = useRAN();
-  const imsq = useQuery({ queryKey: ["core-ims"], queryFn: () => unwrap(api.GET("/core/ims")), refetchInterval: 30_000 });
-  const status = useQuery({ queryKey: ["core-status"], queryFn: () => unwrap(api.GET("/core/status")), refetchInterval: 10_000 });
+  const imsq = useLiveQuery({ topic: "status:core-ims", queryKey: ["core-ims"], queryFn: () => unwrap(api.GET("/core/ims")) });
+  const status = useLiveQuery({ topic: "status:core", queryKey: ["core-status"], queryFn: () => unwrap(api.GET("/core/status")) });
   const facets = useQuery({
     queryKey: ["subscriber-facets"],
     queryFn: () => unwrap(api.GET("/subscribers/facets")),
