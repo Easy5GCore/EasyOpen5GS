@@ -35,7 +35,7 @@ The core owns the cluster, so every path goes through it:
 | Pair | How the core switches it | Credential |
 |---|---|---|
 | core | its own HA controller (the control socket) | none: local |
-| dns | EasyDNS's `POST /ha/cluster/switchover` on the active EasyDNS node | the owner token the core got when it adopted EasyDNS (pinned TLS) |
+| dns | EasyDNS's `POST /ha/cluster/switchover` on the active EasyDNS node | the owner token the core got when it adopted EasyDNS (pinned TLS). Once EasyManager owns EasyDNS the core is its delegate and does not switch it (`EasyDNS Managed By EasyManager`) |
 | ims | the active EasyIMS node posts its pair state every 3 s over the link (`POST /link/pair-state`, link token, pinned TLS); the answer carries the switchover, once; EasyIMS runs it with its own checks and posts the result (`POST /link/switchover-result`) as soon as its HA controller has accepted it, that is when the release starts, not when the peer has promoted. The core answers then, and waits up to 10 s for the node to pick the command up and 30 s in all. | the existing link: nothing new |
 | epdg | a signed `POST /ha/switchover` on the ePDG's public role port (TCP 7846), HMAC-SHA256 with a time (60 s window) and a nonce; the answer is signed back | the ePDG pair's switchover key, which both ePDG nodes derive from their pair key; give it to the core once (below) |
 
@@ -46,7 +46,11 @@ no signed-in API: its diagram shows every pair as `Standby Node: Use The Active 
 log: `ha.cluster_switchover` (pair, node, the user, the product and host it started on, the hop, the result) on the
 core, EasyIMS and EasyDNS; a `remote-switchover` line in the ePDG controller's audit file.
 
-The ePDG switchover key, once per ePDG pair (as root on either ePDG node):
+With EasyManager, Make Active on any pair also works from EasyManager (`POST /api/v1/cluster/switchover` there): the
+core and EasyIMS through this core, an ePDG node EasyManager owns through that node's own management API. See
+EasyManager's [Control](https://github.com/Easy5GCore/EasyManager/blob/main/docs/guides/control.md).
+
+The ePDG switchover key, once per ePDG pair (as root on either ePDG node; no API returns it yet):
 
 ```
 easycore-ha switchover-key

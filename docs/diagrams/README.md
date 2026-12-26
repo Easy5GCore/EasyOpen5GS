@@ -1,16 +1,18 @@
 # Architecture diagrams
 
 One generator draws every architecture diagram of the EasyCore stack. The same set is published in
-EasyOpen5GS, EasyIMS, EasyDNS, EasyCore-ePDG and EasyCore-HA, so the stack has one picture of
-itself. The diagrams are drawn from data, never by hand. Change the model, regenerate, and copy the
+EasyManager, EasyOpen5GS, EasyIMS, EasyDNS, EasyCore-ePDG and EasyCore-HA, so the stack has one
+picture of itself. The diagrams are drawn from data, never by hand. Change the model, regenerate, and copy the
 PNGs.
 
 ## The set
 
 | File | What it shows | Published in |
 |---|---|---|
-| `ha-l3-logical.png` | The HA cluster: four active/standby pairs and their eight hosts. It shows every service /32 and the floats on the active node, OSPF on the transit, the core's two eBGP bundles (to EasyIMS and to EasyDNS), ha0, the heartbeat and replication of each pair, the core owning and feeding EasyDNS, DNS use by the core and the UEs, and the outside world | every repository, byte-identical |
-| `ha-l3-physical.png` | The same eight hosts with their two NICs (management and transit), the two switches, the router, the RAN, Wi-Fi access, the recommended sizes, and the eBGP sessions between the pairs | every repository, byte-identical |
+| `ha-l3-logical.png` | The HA cluster: four active/standby pairs and EasyManager, nine hosts (ten with an EasyManager pair). It shows every service /32 and the floats on the active node, OSPF on the transit, the core's two eBGP bundles (to EasyIMS and to EasyDNS), ha0, the heartbeat and replication of each pair, the core feeding EasyDNS its records, DNS use by the core and the UEs, EasyManager (node A and an optional node B) and what it owns, and the outside world | every repository, byte-identical |
+| `ha-l3-physical.png` | The same hosts with their two NICs (management and transit), the two switches, the router, the RAN, Wi-Fi access, the recommended sizes, and the eBGP sessions between the pairs | every repository, byte-identical |
+| `managed-single-l3-logical.png` | The single-node managed cluster: one host per product, all L3, and EasyManager owning all four; no failover | EasyManager |
+| `managed-single-l3-physical.png` | Its five hosts and their two NICs | EasyManager |
 | `standalone-l3-logical.png` | One host of the product, with the rest of the stack as external boxes. Every service is a /32 on a dummy interface, announced over OSPF | EasyOpen5GS, EasyIMS, EasyDNS, EasyCore-ePDG |
 | `standalone-l3-physical.png` | That host's management NIC and transit NIC | EasyOpen5GS, EasyIMS, EasyDNS, EasyCore-ePDG |
 | `standalone-l2-logical.png` | That host with its service addresses on a shared subnet, the router as gateway `.1`, and no OSPF or BGP | EasyOpen5GS, EasyIMS, EasyDNS |
@@ -27,6 +29,8 @@ Every diagram uses the same canvas, the same outside-world band and the same pro
 - EasyIMS is top right
 - EasyDNS is bottom left
 - the ePDG is bottom right
+- EasyManager, when drawn, is below the lower transit run, with a note on what it owns beside it
+  (no line runs from it to the pairs, so nothing crosses the transit)
 
 The transit is drawn as one comb, a run on top, a riser on the left and a run below. Both rows of
 products sit on it, and no line has to cross it.
@@ -34,12 +38,12 @@ products sit on it, and no line has to cross it.
 ## Addresses
 
 The service addresses follow the published plan. Each product has its own /24, and its services are
-handed out from `.30`. For example, the core is `10.0.51.0/24` and EasyIMS is `10.0.50.0/24`.
+handed out from `.30`. For example, the core is `10.10.51.0/24` and EasyIMS is `10.10.50.0/24`.
 Everything else uses the documentation ranges of RFC 5737:
 
 | Network | Range |
 |---|---|
-| Transit (OSPF area 0) | `192.0.2.0/24`, router `.1`, hosts `.11` to `.42` |
+| Transit (OSPF area 0) | `192.0.2.0/24`, router `.1`, hosts `.11` to `.42`, EasyManager `.51` and `.52` |
 | Management | `198.51.100.0/24`, the same host numbers |
 | Wi-Fi access | `203.0.113.0/24` |
 
@@ -70,6 +74,7 @@ cp $B/EasyIMS/*       EasyCore/EasyIMS/docs/images/architecture/
 cp $B/EasyDNS/*       EasyDNS/docs/images/architecture/
 cp $B/EasyCore-ePDG/* EasyCore-ePDG/docs/images/architecture/
 cp $B/EasyCore-HA/*   EasyCore/EasyCore-HA/docs/images/architecture/
+cp $B/EasyManager/*   EasyCore/EasyManager/docs/images/architecture/
 ```
 
 The output is deterministic. The same model gives the same bytes, so an unchanged diagram never shows

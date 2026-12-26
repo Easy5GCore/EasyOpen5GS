@@ -23,7 +23,7 @@ const cases = {
   crossing: [d => d.edge({ id: 'cx', kind: 'link', pts: [[440, 300], [440, 80], [460, 80]] }) && d, 1],
   through: [d => d.edge({ id: 'th', kind: 'link', pts: [[140, 152], [140, 340], [600, 340]] }) && d, 1],
   label: [d => (d.edges[0].labels.push({ text: 'A Label That Runs Into Box B and Beyond It', side: 'above', t: 0.95 }), d), 1],
-  pill: [d => (d.box({ id: 'p', kind: 'host', x: 340, y: 100, w: 120, rows: [{ t: 'pills', cols: 1, items: [{ a: '10.0.51.39', l: 'A Long Label' }] }] }), d), 1],
+  pill: [d => (d.box({ id: 'p', kind: 'host', x: 340, y: 100, w: 120, rows: [{ t: 'pills', cols: 1, items: [{ a: '10.10.51.39', l: 'A Long Label' }] }] }), d), 1],
 };
 const dir = mkdtempSync(join(tmpdir(), 'diagrams-selftest-'));
 const b = await browser();

@@ -6,7 +6,7 @@ routes: [/owner]
 tags: [easymanager, owner, ownership, owner code, release, managed, read-only, sso, 409, manager]
 ---
 
-EasyManager is the single VM that manages the whole EasyCore cluster. An EasyOpen5GS core can be **owned** by it. The core keeps running by itself; ownership decides who may change its configuration.
+EasyManager manages the whole EasyCore cluster, on one VM or as an active/standby pair. An EasyOpen5GS core can be **owned** by it. The core keeps running by itself; ownership decides who may change its configuration.
 
 ## Concepts
 

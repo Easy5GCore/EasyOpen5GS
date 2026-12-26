@@ -1,6 +1,6 @@
 # Ownership by EasyManager
 
-EasyManager is the single VM that manages an EasyCore cluster. An EasyOpen5GS core can be owned by it. This guide is the
+EasyManager manages an EasyCore cluster, on one VM or as an active/standby pair. An EasyOpen5GS core can be owned by it. This guide is the
 contract between the two: the endpoints, their exact shapes, what ownership covers and how it ends. The protocol that
 hands over the owner token is EasyCore-HA's `ownerclaim` package (v0.4.0), spec `ownerclaim.EasyOpen5GS`: product
 `easyopen5gs`, code prefix `eo5gs-owner1:`, paths `/api/v1/owner/claim/hello` and `/api/v1/owner/claim`.

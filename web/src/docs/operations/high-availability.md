@@ -80,7 +80,7 @@ pair, the standby not healthy, attached or eligible.
 
 How each pair is reached: the core switches its own pair, the EasyDNS pair it owns, the linked EasyIMS pair (through the link) and
 the ePDG pair (a signed call under the ePDG's switchover key: run `easycore-ha switchover-key` as root on an ePDG
-node and give the key to the core once with `PUT /api/v1/ha/cluster/epdg/switchover-key`). The chosen node must be
+node and give the key to the core once with `PUT /api/v1/ha/cluster/epdg/switchover-key`). An EasyDNS pair EasyManager owns is not switched from here: the core is then its delegate. The chosen node must be
 its pair's standby, heard, eligible and caught up. EasyIMS and EasyDNS pass every pair they do not switch themselves to the core over
 their link.
 

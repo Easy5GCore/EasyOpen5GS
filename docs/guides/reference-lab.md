@@ -6,9 +6,17 @@ network function, BGP for the UE pools, DNS, an ePDG for Wi-Fi calling, real rad
 SUCI keys. The lab itself is described in the [reference architecture](reference-architecture.md);
 read that first if you want the picture.
 
-The service addresses (`10.0.5x`), names and test identities are the lab's, so you can copy them. The
-management, transit and Wi-Fi networks use documentation ranges (RFC 5737): use your own. Use
+The service addresses (`10.10.5x`, the published plan), names and test identities are examples you can
+copy. The management, transit and Wi-Fi networks use documentation ranges (RFC 5737): use your own. Use
 your own admin password and keep your own keys: this guide never contains either.
+
+> [!IMPORTANT]
+> This guide builds a **standalone** core, EasyIMS and ePDG by hand, one host each, to show every step in the
+> GUI. The deployed design is the HA cluster with EasyManager (or the single-node managed cluster), built
+> through the APIs in the order of EasyManager's
+> [deployment workflows](https://github.com/Easy5GCore/EasyManager/blob/main/docs/guides/deployment-workflows.md).
+> Section 7 uses the core's own BIND; in the cluster EasyDNS answers instead
+> ([reference architecture](reference-architecture.md#dns-the-easydns-pair)).
 
 > [!NOTE]
 > **Status (December 2026):** this is the lab that carries real VoLTE, VoNR and Wi-Fi calls on real
@@ -37,9 +45,9 @@ your own admin password and keep your own keys: this guide never contains either
 
 | Host | Role | MGMT (untagged) | Transit (tagged VLAN) | Service /32s |
 |---|---|---|---|---|
-| `EASYOPEN5GS-00101` | EasyOpen5GS: the 4G and 5G core (native UPF) | 198.51.100.11 | 192.0.2.11 | 10.0.51.30 to .47 |
-| `EASYIMS-00101` | EasyIMS: P-, I- and S-CSCF, HSS, SMSC, MMTel, PSTN gateway | 198.51.100.21 | 192.0.2.21 | 10.0.50.30 to .36 |
-| `EPDG-00101` | ePDG for Wi-Fi calling (required): EasyCore-ePDG with vectorcore-aaa | 198.51.100.31 | 192.0.2.31 | 10.0.52.30 and .31 |
+| `EASYOPEN5GS-00101` | EasyOpen5GS: the 4G and 5G core (native UPF) | 198.51.100.11 | 192.0.2.11 | 10.10.51.30 to .47 |
+| `EASYIMS-00101` | EasyIMS: P-, I- and S-CSCF, HSS, SMSC, MMTel, PSTN gateway | 198.51.100.21 | 192.0.2.21 | 10.10.50.30 to .36 |
+| `EPDG-00101` | ePDG for Wi-Fi calling (required): EasyCore-ePDG with vectorcore-aaa | 198.51.100.31 | 192.0.2.31 | 10.10.52.30 and .31 |
 
 ![The HA cluster: who routes what](../images/architecture/ha-l3-logical.png)
 
@@ -52,27 +60,27 @@ your own admin password and keep your own keys: this guide never contains either
   10.47.0.0/24 (`xcap`) to EasyIMS alone over eBGP.
 - **PLMN 001/01**, TAC 1, slices SST 1 SD `19cde1` and SST 1 without SD.
 - **Radios:** an eNodeB and a gNodeB on their own subnet reach the core through the router.
-- **Wi-Fi phones** are on 203.0.113.0/24 and use the core's DNS, 10.0.51.39.
+- **Wi-Fi phones** are on 203.0.113.0/24 and use the core's DNS, 10.10.51.39.
 
 ### The core's service addresses
 
-Every network function gets its own /32 from 10.0.51.0/24, handed out from `.30` (keep `.1` to `.29`
+Every network function gets its own /32 from 10.10.51.0/24, handed out from `.30` (keep `.1` to `.29`
 of each /24 free for yourself).
 
 | Address | Network function | What it carries |
 |---|---|---|
-| 10.0.51.30 | MME | S1AP (SCTP 36412): eNodeB S1-MME |
-| 10.0.51.31 | SGW-U | GTP-U (UDP 2152): eNodeB S1-U |
-| 10.0.51.32 | AMF | NGAP (SCTP 38412): gNodeB N2 |
-| 10.0.51.33 | UPF | GTP-U (UDP 2152): gNodeB N3, ePDG S2b-U |
-| 10.0.51.34 | PCRF | Diameter (TCP 3868): Rx from EasyIMS |
-| 10.0.51.35 | SCP | SBI (TCP 7777): N5 from EasyIMS; also the source of the core's routed traffic |
-| 10.0.51.36 | HSS | Diameter (TCP 3868): SWx from the AAA |
-| 10.0.51.37 | SMF / PGW-C | GTP-C (UDP 2123) S2b from the ePDG; Diameter S6b |
-| 10.0.51.38 | SGW-C | GTP-C (UDP 2123) |
-| 10.0.51.39 | DNS (BIND) | DNS (53) for phones and the lab |
-| 10.0.51.40 to .46 | NRF, AUSF, UDM, UDR, PCF, NSSF, BSF | SBI (7777), metrics (9090) |
-| 10.0.51.47 | `dummy-bgp` | The core's BGP loopback (added by hand in [step 6](#6-bgp-for-the-ue-pools-loopback-to-loopback)) |
+| 10.10.51.30 | MME | S1AP (SCTP 36412): eNodeB S1-MME |
+| 10.10.51.31 | SGW-U | GTP-U (UDP 2152): eNodeB S1-U |
+| 10.10.51.32 | AMF | NGAP (SCTP 38412): gNodeB N2 |
+| 10.10.51.33 | UPF | GTP-U (UDP 2152): gNodeB N3, ePDG S2b-U |
+| 10.10.51.34 | PCRF | Diameter (TCP 3868): Rx from EasyIMS |
+| 10.10.51.35 | SCP | SBI (TCP 7777): N5 from EasyIMS; also the source of the core's routed traffic |
+| 10.10.51.36 | HSS | Diameter (TCP 3868): SWx from the AAA |
+| 10.10.51.37 | SMF / PGW-C | GTP-C (UDP 2123) S2b from the ePDG; Diameter S6b |
+| 10.10.51.38 | SGW-C | GTP-C (UDP 2123) |
+| 10.10.51.39 | DNS (BIND) | DNS (53) for phones and the lab |
+| 10.10.51.40 to .46 | NRF, AUSF, UDM, UDR, PCF, NSSF, BSF | SBI (7777), metrics (9090) |
+| 10.10.51.47 | `dummy-bgp` | The core's BGP loopback (added by hand in [step 6](#6-bgp-for-the-ue-pools-loopback-to-loopback)) |
 
 ## 1. The router
 
@@ -182,37 +190,37 @@ Choose **L3 — routed** under **How the base stations reach the core**.
 | Transit link to your router | Transit interface | `ens19` |
 | | Transit address | `192.0.2.11/24` (also the OSPF router ID) |
 | | OSPF area | `0.0.0.0` |
-| Network function addresses | Service block | `10.0.51.0/26` |
+| Network function addresses | Service block | `10.10.51.0/26` |
 | Advanced: OSPF details | OSPF priority | `0` (the router stays DR) |
 | | Hello interval | `10` |
 | | Dead interval | `40` |
 | | Authentication | none |
 | | Ignore MTU mismatch | off |
 
-The **Network function addresses** table fills itself from the start of the block (`10.0.51.1`
+The **Network function addresses** table fills itself from the start of the block (`10.10.51.1`
 upwards). The lab starts at `.30`, so edit each row's address: type the address from the table in
 [The core's service addresses](#the-cores-service-addresses). Edit the rows in this order, each
 network function with its own /32:
 
 | Row | Address | Row | Address |
 |---|---|---|---|
-| MME | 10.0.51.30 | NRF | 10.0.51.40 |
-| SGW-U | 10.0.51.31 | AUSF | 10.0.51.41 |
-| AMF | 10.0.51.32 | UDM | 10.0.51.42 |
-| UPF | 10.0.51.33 | UDR | 10.0.51.43 |
-| PCRF | 10.0.51.34 | PCF | 10.0.51.44 |
-| SCP | 10.0.51.35 | NSSF | 10.0.51.45 |
-| HSS | 10.0.51.36 | BSF | 10.0.51.46 |
-| SMF | 10.0.51.37 | DNS (BIND) | 10.0.51.39 |
-| SGW-C | 10.0.51.38 | | |
+| MME | 10.10.51.30 | NRF | 10.10.51.40 |
+| SGW-U | 10.10.51.31 | AUSF | 10.10.51.41 |
+| AMF | 10.10.51.32 | UDM | 10.10.51.42 |
+| UPF | 10.10.51.33 | UDR | 10.10.51.43 |
+| PCRF | 10.10.51.34 | PCF | 10.10.51.44 |
+| SCP | 10.10.51.35 | NSSF | 10.10.51.45 |
+| HSS | 10.10.51.36 | BSF | 10.10.51.46 |
+| SMF | 10.10.51.37 | DNS (BIND) | 10.10.51.39 |
+| SGW-C | 10.10.51.38 | | |
 
 (Avoid **Re-assign**: it hands the addresses out again from the start of the block.) The RAN-facing
 addresses follow: S1-MME is the MME's /32, S1-U the SGW-U's, N2 the AMF's and N3 the UPF's. The block
-`10.0.51.0/26` covers `.30` to `.47`, including the BGP loopback you add in step 6.
+`10.10.51.0/26` covers `.30` to `.47`, including the BGP loopback you add in step 6.
 
 An optional **NTP address** for the base stations is not part of this table. To add one, press its button in the planner (it proposes the first free address after the functions' and BIND's, here beyond the table above; make sure it does not collide with the BGP loopback), then deploy. It becomes `dummy-ntp` and is advertised by OSPF; the firewall opens UDP 123 (and TCP 4460 for NTS) on it and chrony serves time on it. Point the radios' time-server setting at it, and check with `chronyc -n clients` on the core.
 
-The core's own traffic toward the routed network leaves from the **SCP** address (`10.0.51.35`).
+The core's own traffic toward the routed network leaves from the **SCP** address (`10.10.51.35`).
 
 ### Step 3: Data networks
 
@@ -222,14 +230,14 @@ Below the cards, **Speed test** serves a LibreSpeed page on the data networks' g
 
 ![Core settings: the Speed test card](../images/screenshots/speed-test.png)
 
-Three data networks, each with its own UE pool. They are all handed `10.0.51.39` as the DNS server,
+Three data networks, each with its own UE pool. They are all handed `10.10.51.39` as the DNS server,
 have MTU 1380 and are announced over BGP.
 
 | Name | UE address pool | Gateway | DNS servers | NAT to the internet | Announce over BGP | Purpose |
 |---|---|---|---|---|---|---|
-| `internet` | `10.45.0.0/24` | `10.45.0.1` | `10.0.51.39` | on | on | general data |
-| `ims` | `10.46.0.0/24` | `10.46.0.1` | `10.0.51.39` | **off** | on | voice (the P-CSCF is handed out here) |
-| `xcap` | `10.47.0.0/24` | `10.47.0.1` | `10.0.51.39` | **off** | on | Ut / XCAP for phones that open a separate network (iPhone) |
+| `internet` | `10.45.0.0/24` | `10.45.0.1` | `10.10.51.39` | on | on | general data |
+| `ims` | `10.46.0.0/24` | `10.46.0.1` | `10.10.51.39` | **off** | on | voice (the P-CSCF is handed out here) |
+| `xcap` | `10.47.0.0/24` | `10.47.0.1` | `10.10.51.39` | **off** | on | Ut / XCAP for phones that open a separate network (iPhone) |
 
 `ims` and `xcap` are created for you by **step 4** when you turn EasyIMS on; adjust their pool
 and gateway here. Under **Internet access → NAT interface** pick `eth0`, the interface that carries the
@@ -257,23 +265,23 @@ Turn on **Work next to EasyIMS** and fill in (these are the lab's EasyIMS servic
 | Card | Field | Value |
 |---|---|---|
 | Next to EasyIMS | IMS data network | `ims` |
-| | P-CSCF addresses | `10.0.50.30` |
-| | EasyIMS DNS | `10.0.50.32` |
+| | P-CSCF addresses | `10.10.50.30` |
+| | EasyIMS DNS | `10.10.50.32` |
 | | xcap data network (Ut) | on |
 | Policy: Rx and N5 | P-CSCF Diameter identity (Rx) | `pcscf.ims.mnc001.mcc001.3gppnetwork.org` |
-| | P-CSCF Rx address | `10.0.50.34` |
+| | P-CSCF Rx address | `10.10.50.34` |
 | | Rx port | `3871` |
 | | N5 (5G voice QoS) | on |
 | | Metrics for EasyIMS | on |
-| BGP to EasyIMS | EasyIMS address | `10.0.50.36` |
+| BGP to EasyIMS | EasyIMS address | `10.10.50.36` |
 | | EasyIMS AS | `65010` |
 | | BFD | on |
 | | Local AS | `65030` (read-only) |
 | Advanced: SMS, VoWiFi and EasyIMS networks | SMSC SIP URI | `sip:smsc.ims.mnc001.mcc001.3gppnetwork.org:7090;transport=tcp` |
 | | AAA server identity (VoWiFi) | `aaa.epc.mnc001.mcc001.3gppnetwork.org` |
-| | AAA server address | `10.0.52.31` |
-| | ePDG address (VoWiFi) | `10.0.52.30` |
-| | EasyIMS networks | `10.0.50.0/24`, `10.0.52.0/24` |
+| | AAA server address | `10.10.52.31` |
+| | ePDG address (VoWiFi) | `10.10.52.30` |
+| | EasyIMS networks | `10.10.50.0/24`, `10.10.52.0/24` |
 
 ## 5. Review and deploy
 
@@ -295,7 +303,7 @@ change and **waits for you to keep it**: a pending panel appears (on the Network
 countdown, about **180 seconds**. Wait until the OSPF neighbour `192.0.2.1` shows **Full** on the
 Overview, then press **Keep**. If you don't, the change is reverted and the deployment fails.
 
-When the job finishes, every network function is running and listening on its own /32. On the router, `show ip route 10.0.51.30` should now point at `192.0.2.11`.
+When the job finishes, every network function is running and listening on its own /32. On the router, `show ip route 10.10.51.30` should now point at `192.0.2.11`.
 
 ## 6. BGP for the UE pools: loopback to loopback
 
@@ -305,16 +313,16 @@ the transit addresses. This survives a transit change and lets either side move 
 **On the core (EasyOpen5GS):**
 
 1. **Network → Interfaces → Add interface → Dummy.** Name `dummy-bgp`, static address
-   `10.0.51.47/32`. **Review and apply**, then **Keep**.
-2. **Network → Dynamic routing → Advertised networks → Add**: prefix `10.0.51.47/32`, announced over
+   `10.10.51.47/32`. **Review and apply**, then **Keep**.
+2. **Network → Dynamic routing → Advertised networks → Add**: prefix `10.10.51.47/32`, announced over
    **OSPF**. Review and apply, Keep. (The prefix is listed as a service address on `dummy-bgp`.)
 3. The BGP neighbour itself is the **BGP to EasyIMS** card of the wizard ([step 4](#step-4-easyims)):
-   address `10.0.50.36`, AS `65010`, BFD on. Multihop and the update source are set below.
+   address `10.10.50.36`, AS `65010`, BFD on. Multihop and the update source are set below.
 
 ![Core setup: BGP to EasyIMS with multihop and update source](../images/screenshots/wizard-bgp.png)
 
-**Multihop 2 and the update source `10.0.51.47`.** The session goes loopback to loopback, which is two
-hops away, so the neighbour needs **eBGP multihop TTL 2** and **Update source** `10.0.51.47`. The
+**Multihop 2 and the update source `10.10.51.47`.** The session goes loopback to loopback, which is two
+hops away, so the neighbour needs **eBGP multihop TTL 2** and **Update source** `10.10.51.47`. The
 wizard card does not show these two fields yet; the lab sets them through the core plan's API
 (`ims.bgp.multihop` and `ims.bgp.update_source`), or EasyIMS sets them when the two are
 [linked](../../web/src/docs/packet-core/ims-and-voice.md). Do it after the dummy interface exists
@@ -326,7 +334,7 @@ curl -sk -H "Authorization: Bearer $TOKEN" https://198.51.100.11:8443/api/v1/cor
 python3 - <<'PY'
 import json
 s = json.load(open("site.json")); s = s.get("draft") or s.get("site") or s
-s["ims"]["bgp"].update({"multihop": 2, "update_source": "10.0.51.47"})
+s["ims"]["bgp"].update({"multihop": 2, "update_source": "10.10.51.47"})
 json.dump(s, open("site-new.json", "w"))
 PY
 curl -sk -X PUT -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
@@ -335,37 +343,37 @@ curl -sk -X PUT -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/
 
 Then **Review & deploy** again, tick the risks, **Deploy** and **Keep**.
 
-**On EasyIMS:** in **Network**, add a dummy interface `dummy-bgp` with `10.0.50.36/32`,
-announce it over OSPF, and add a BGP neighbour `10.0.51.47`, remote AS `65030` (local AS `65010`), eBGP
-multihop `2`, update source `10.0.50.36`, BFD on, with **its own import policy: UE pools only**. Keep
+**On EasyIMS:** in **Network**, add a dummy interface `dummy-bgp` with `10.10.50.36/32`,
+announce it over OSPF, and add a BGP neighbour `10.10.51.47`, remote AS `65030` (local AS `65010`), eBGP
+multihop `2`, update source `10.10.50.36`, BFD on, with **its own import policy: UE pools only**. Keep
 the three UE pools as static routes via `192.0.2.11` with route source **Learned, static
 fallback**. See EasyIMS's [Open5GS integration guide](https://github.com/Easy5GCore/EasyIMS/blob/main/docs/guides/open5gs-integration.md).
 
 **Check it:** on the core, **Network → Dynamic routing → Neighbors** shows the BGP neighbour
-`10.0.50.36` **Established** with 3 prefixes sent and none accepted, and a BFD session **Up**. On
+`10.10.50.36` **Established** with 3 prefixes sent and none accepted, and a BFD session **Up**. On
 EasyIMS the neighbour shows 3 accepted.
 
 ![Network: OSPF and BGP neighbours](../images/screenshots/network-routing.png)
 
 ## 7. DNS for phones and Wi-Fi
 
-The core's BIND at `10.0.51.39` is the DNS server Wi-Fi phones use (set it in the Wi-Fi network's
+The core's BIND at `10.10.51.39` is the DNS server Wi-Fi phones use (set it in the Wi-Fi network's
 DHCP, for 203.0.113.0/24). It resolves any name for those phones, forwards the IMS zone to EasyIMS
-(`10.0.50.32`, set in step 4) and answers the ePDG's names.
+(`10.10.50.32`, set in step 4) and answers the ePDG's names.
 
 In **Core setup → step 3 Data networks → Core DNS**:
 
 | Field | Value |
 |---|---|
-| DNS clients | `198.51.100.0/24`, `203.0.113.0/24`, `10.0.50.0/24`, `10.0.51.0/24`, `10.0.52.0/24`, `192.0.2.0/24` |
-| Local DNS records | name `wo.vzwwo.com`, address `10.0.52.30` |
+| DNS clients | `198.51.100.0/24`, `203.0.113.0/24`, `10.10.50.0/24`, `10.10.51.0/24`, `10.10.52.0/24`, `192.0.2.0/24` |
+| Local DNS records | name `wo.vzwwo.com`, address `10.10.52.30` |
 
-The data networks that hand out `10.0.51.39` are added as clients automatically. The ePDG's own name,
+The data networks that hand out `10.10.51.39` are added as clients automatically. The ePDG's own name,
 `epdg.epc.mnc001.mcc001.pub.3gppnetwork.org`, is answered from **ePDG address (VoWiFi)** in step 4. The
 record `wo.vzwwo.com` is the Wi-Fi calling name some carrier profiles use.
 
-On the ePDG's AAA peers: the core's HSS (`10.0.51.36`) and SMF (`10.0.51.37`) talk to the AAA servers
-at `10.0.52.31` on TCP 3868; the identities are those of step 4.
+On the ePDG's AAA peers: the core's HSS (`10.10.51.36`) and SMF (`10.10.51.37`) talk to the AAA servers
+at `10.10.52.31` on TCP 3868; the identities are those of step 4.
 
 ## 8. The EasyIMS VM
 
@@ -374,13 +382,13 @@ Its addresses in the lab:
 
 | Address | Role |
 |---|---|
-| 10.0.50.30 | P-CSCF (SIP toward phones; the address the core hands out) |
-| 10.0.50.31 | rtpengine media |
-| 10.0.50.32 | IMS DNS (BIND), queried by the core |
-| 10.0.50.33 | Ut / XCAP |
-| 10.0.50.34 | Rx to the PCRF (3871) and N5 to the SCP (7777) |
-| 10.0.50.35 | PSTN gateway media |
-| 10.0.50.36 | BGP loopback (`dummy-bgp`) |
+| 10.10.50.30 | P-CSCF (SIP toward phones; the address the core hands out) |
+| 10.10.50.31 | rtpengine media |
+| 10.10.50.32 | IMS DNS (BIND), queried by the core |
+| 10.10.50.33 | Ut / XCAP |
+| 10.10.50.34 | Rx to the PCRF (3871) and N5 to the SCP (7777) |
+| 10.10.50.35 | PSTN gateway media |
+| 10.10.50.36 | BGP loopback (`dummy-bgp`) |
 
 Transit `192.0.2.21/24` on `ens19`, OSPF area `0.0.0.0` broadcast, priority 0, no authentication.
 EasyIMS's **Packet core** page lists what to set on the core; this guide's [step 4](#step-4-easyims) is
@@ -409,8 +417,8 @@ Name=svc0
 
 [Network]
 ConfigureWithoutCarrier=yes
-Address=10.0.52.30/32
-Address=10.0.52.31/32
+Address=10.10.52.30/32
+Address=10.10.52.31/32
 ```
 
 **2. The transit, with the Wi-Fi route and the source-based rules.** The Wi-Fi phones' network is not
@@ -437,20 +445,20 @@ Table=200
 [Route]
 Destination=203.0.113.0/24
 Gateway=192.0.2.1
-PreferredSource=10.0.52.30
+PreferredSource=10.10.52.30
 
 [RoutingPolicyRule]
-To=10.0.50.0/24
+To=10.10.50.0/24
 Table=main
 Priority=90
 
 [RoutingPolicyRule]
-To=10.0.51.0/24
+To=10.10.51.0/24
 Table=main
 Priority=90
 
 [RoutingPolicyRule]
-To=10.0.52.0/24
+To=10.10.52.0/24
 Table=main
 Priority=90
 
@@ -460,12 +468,12 @@ Table=main
 Priority=91
 
 [RoutingPolicyRule]
-From=10.0.52.30/32
+From=10.10.52.30/32
 Table=200
 Priority=100
 
 [RoutingPolicyRule]
-From=10.0.52.31/32
+From=10.10.52.31/32
 Table=200
 Priority=100
 ```
@@ -501,16 +509,16 @@ service integrated-vtysh-config
 ip prefix-list UE-POOLS seq 5 permit 10.45.0.0/16 le 32
 ip prefix-list UE-POOLS seq 10 permit 10.46.0.0/16 le 32
 ip prefix-list UE-POOLS seq 15 permit 10.47.0.0/16 le 32
-ip prefix-list LAB-SVC seq 5 permit 10.0.50.0/24 ge 32
-ip prefix-list LAB-SVC seq 10 permit 10.0.51.0/24 ge 32
-ip prefix-list LAB-SVC seq 15 permit 10.0.52.0/24 ge 32
+ip prefix-list LAB-SVC seq 5 permit 10.10.50.0/24 ge 32
+ip prefix-list LAB-SVC seq 10 permit 10.10.51.0/24 ge 32
+ip prefix-list LAB-SVC seq 15 permit 10.10.52.0/24 ge 32
 !
 route-map OSPF-IMPORT deny 10
  match ip address prefix-list UE-POOLS
 exit
 route-map OSPF-IMPORT permit 20
  match ip address prefix-list LAB-SVC
- set src 10.0.52.30
+ set src 10.10.52.30
 exit
 route-map OSPF-IMPORT deny 30
 exit
@@ -539,7 +547,7 @@ Ubuntu 26.04 with FRR 10.5: it replaces `watchfrr` and systemd kills FRR two min
 it instead. After network changes, compare `vtysh -c 'show ip route ospf'` with
 `ip route show proto ospf`: if the kernel lost a route, a FRR restart puts it back.
 
-The `set src 10.0.52.30` line makes every OSPF-learned route carry the ePDG's /32 as source, which the
+The `set src 10.10.52.30` line makes every OSPF-learned route carry the ePDG's /32 as source, which the
 same SA problem needs. The `mtu-ignore` is for the 3000 versus 9000 MTU mismatch with the router.
 
 **4. The ePDG and AAA** ([EasyCore-ePDG](https://github.com/Easy5GCore/EasyCore-ePDG) and VectorCore's AAA in containers):
@@ -549,11 +557,11 @@ from source and installs them (`deploy/install.sh`, `--ha` on a pair node). The 
 
 | Service | Address | Ports |
 |---|---|---|
-| EasyCore-ePDG | 10.0.52.30 | UDP 500 and 4500 (SWu), UDP 2123 and 2152 (S2b), TCP 8080 (API) |
-| VectorCore's AAA | 10.0.52.31 | TCP 3868 (SWm, SWx, S6b), identity `aaa.epc.mnc001.mcc001.3gppnetwork.org` |
+| EasyCore-ePDG | 10.10.52.30 | UDP 500 and 4500 (SWu), UDP 2123 and 2152 (S2b), TCP 8080 (API) |
+| VectorCore's AAA | 10.10.52.31 | TCP 3868 (SWm, SWx, S6b), identity `aaa.epc.mnc001.mcc001.3gppnetwork.org` |
 
-The ePDG's S2b peer is the core's SMF at `10.0.51.37` and its user plane the UPF at `10.0.51.33`; the
-AAA's SWx peer is the core's HSS at `10.0.51.36`. EasyIMS's
+The ePDG's S2b peer is the core's SMF at `10.10.51.37` and its user plane the UPF at `10.10.51.33`; the
+AAA's SWx peer is the core's HSS at `10.10.51.36`. EasyIMS's
 [Wi-Fi calling guide](https://github.com/Easy5GCore/EasyIMS/blob/main/docs/guides/wifi-calling.md)
 covers the ePDG side.
 
@@ -561,7 +569,7 @@ covers the ePDG side.
 
 ![Radio access: values for the radio](../images/screenshots/radio-access.png)
 
-The table lists each connected eNodeB and gNodeB and, as a **VoWiFi** row, the ePDG (`10.0.52.30`) that carries Wi-Fi calling sessions to the SMF.
+The table lists each connected eNodeB and gNodeB and, as a **VoWiFi** row, the ePDG (`10.10.52.30`) that carries Wi-Fi calling sessions to the SMF.
 The **Block 4G**, **Block 5G** and **Block all** buttons in the header cut the radios' link to the core after a confirmation that names who loses service; **Cancel** leaves everything as it was.
 
 ![Block 4G confirmation dialog](../images/screenshots/ran-block-confirm.png)
@@ -570,16 +578,16 @@ Open **Radio access → How radios connect** (it shows the live values). Enter o
 
 | Setting | Value |
 |---|---|
-| MME (S1-MME) | `10.0.51.30`, SCTP 36412 |
-| AMF (N2) | `10.0.51.32`, SCTP 38412 |
-| S1-U and N3 | `10.0.51.31` and `10.0.51.33`, UDP 2152 (sent by the core; nothing to set on most radios) |
+| MME (S1-MME) | `10.10.51.30`, SCTP 36412 |
+| AMF (N2) | `10.10.51.32`, SCTP 38412 |
+| S1-U and N3 | `10.10.51.31` and `10.10.51.33`, UDP 2152 (sent by the core; nothing to set on most radios) |
 | PLMN | `001` / `01` |
 | TAC | `1` |
 | Slices | SST 1 with SD `19cde1`; SST 1 without SD |
 | Voice bearers | QCI 1 (LTE), 5QI 1 (NR) |
 | Data networks on the phone | `internet` first, then `ims` (and `xcap` where the phone asks for it) |
 
-Point the eNodeB at the MME `10.0.51.30` and the gNodeB at the AMF `10.0.51.32`. Both reach the core's /32s through the router. When a radio
+Point the eNodeB at the MME `10.10.51.30` and the gNodeB at the AMF `10.10.51.32`. Both reach the core's /32s through the router. When a radio
 connects, **Radio access → Connected radios** lists it, and the 4G and 5G radio cards count it.
 
 ## 11. SUCI keys
@@ -638,13 +646,13 @@ import them there from the core.
 |---|---|---|
 | OSPF | Overview, Network → Dynamic routing | neighbour `192.0.2.1` **Full**; 17 or 18 /32s advertised |
 | Network functions | Services, Health | all 16 running, listening on their /32s |
-| Router | the router | `10.0.51.30` to `.47` learned from `192.0.2.11` |
-| BGP | Network → Dynamic routing | neighbour `10.0.50.36` **Established**, BFD up, 3 prefixes sent |
-| DNS | from a Wi-Fi phone or any listed client | `dig @10.0.51.39 wo.vzwwo.com` answers `10.0.52.30`; `dig @10.0.51.39 ims.mnc001.mcc001.3gppnetwork.org` is answered through EasyIMS |
+| Router | the router | `10.10.51.30` to `.47` learned from `192.0.2.11` |
+| BGP | Network → Dynamic routing | neighbour `10.10.50.36` **Established**, BFD up, 3 prefixes sent |
+| DNS | from a Wi-Fi phone or any listed client | `dig @10.10.51.39 wo.vzwwo.com` answers `10.10.52.30`; `dig @10.10.51.39 ims.mnc001.mcc001.3gppnetwork.org` is answered through EasyIMS |
 | Radios | Radio access | eNodeB and gNodeB connected |
 | Phones | Subscribers, Radio access → Phones | attached; sessions on `internet` and `ims` |
 | Voice | EasyIMS | registration and a call, with a QCI 1 or 5QI 1 bearer |
-| Wi-Fi calling | EasyIMS, the ePDG | a phone on 203.0.113.0/24 resolves the ePDG name through `10.0.51.39`, builds its IKE tunnel to `10.0.52.30`, and registers over Wi-Fi |
+| Wi-Fi calling | EasyIMS, the ePDG | a phone on 203.0.113.0/24 resolves the ePDG name through `10.10.51.39`, builds its IKE tunnel to `10.10.52.30`, and registers over Wi-Fi |
 
 ## Reference: every plan value and where it is set
 
@@ -664,21 +672,21 @@ step so you can reproduce it by hand or compare.
 | `network.nat_interface` | `eth0` | Step 3: Internet access |
 | `l3.transit_interface`, `transit_address`, `area` | `ens19`, `192.0.2.11/24`, `0.0.0.0` | Step 2: Transit link |
 | `l3.ntp_address` | optional, an unused address of the block | Step 2: the planner's NTP address |
-| `l3.block`, `nf_addresses`, `dns_address` | `10.0.51.0/26`, the table in step 2, `10.0.51.39` | Step 2: Network function addresses |
+| `l3.block`, `nf_addresses`, `dns_address` | `10.10.51.0/26`, the table in step 2, `10.10.51.39` | Step 2: Network function addresses |
 | `l3.ospf_priority`, `hello`, `dead`, `auth`, `mtu_ignore` | `0`, `10`, `40`, none, off | Step 2: Advanced: OSPF details |
 | `l3.source_nf` | `scp` | Fixed by the wizard (the core's routed traffic leaves from the SCP's /32) |
 | `dnns[]` | `internet`, `ims`, `xcap` | Step 3 and step 4 |
 | `bgp.asn` | `65030` | Step 4: Local AS (read-only) |
-| `ims.enabled`, `dnn`, `pcscf`, `dns` | on, `ims`, `10.0.50.30`, `10.0.50.32` | Step 4: Next to EasyIMS |
+| `ims.enabled`, `dnn`, `pcscf`, `dns` | on, `ims`, `10.10.50.30`, `10.10.50.32` | Step 4: Next to EasyIMS |
 | `ims.pcscf_identity`, `pcscf_address`, `pcscf_port` | as in step 4 | Step 4: Policy: Rx and N5 |
 | `ims.n5`, `ims.xcap`, `ims.share_metrics` | on | Step 4 |
 | `ims.sms_over_ims` | the SMSC SIP URI | Step 4: Advanced |
-| `ims.aaa_peers[0]` | `aaa.epc…` at `10.0.52.31:3868` | Step 4: Advanced |
-| `ims.epdg` | `10.0.52.30` | Step 4: Advanced |
-| `ims.networks` | `10.0.50.0/24`, `10.0.52.0/24` | Step 4: Advanced |
+| `ims.aaa_peers[0]` | `aaa.epc…` at `10.10.52.31:3868` | Step 4: Advanced |
+| `ims.epdg` | `10.10.52.30` | Step 4: Advanced |
+| `ims.networks` | `10.10.50.0/24`, `10.10.52.0/24` | Step 4: Advanced |
 | `ims.sources` | EasyIMS's and the ePDG's addresses (the sources the firewall lets in) | Derived from the addresses above; extra sources through the API |
-| `ims.bgp.address`, `remote_asn`, `bfd` | `10.0.50.36`, `65010`, on | Step 4: BGP to EasyIMS |
-| `ims.bgp.multihop`, `update_source` | `2`, `10.0.51.47` | API only, [step 6](#6-bgp-for-the-ue-pools-loopback-to-loopback) |
+| `ims.bgp.address`, `remote_asn`, `bfd` | `10.10.50.36`, `65010`, on | Step 4: BGP to EasyIMS |
+| `ims.bgp.multihop`, `update_source` | `2`, `10.10.51.47` | API only, [step 6](#6-bgp-for-the-ue-pools-loopback-to-loopback) |
 | `dns.clients`, `dns.records` | as in step 7 | Step 3: Core DNS |
 | `upf.backend`, `workers`, `cpu_affinity`, `n6_steering`, batches | `native`, `4`, `[4,5,6,7]`, fixed, `16`, `16` | Step 3: UPF data plane |
-| `dummy-bgp` (10.0.51.47/32) | | Network → Interfaces, then Dynamic routing → Advertised networks |
+| `dummy-bgp` (10.10.51.47/32) | | Network → Interfaces, then Dynamic routing → Advertised networks |
