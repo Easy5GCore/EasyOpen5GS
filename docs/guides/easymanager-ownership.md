@@ -2,7 +2,7 @@
 
 EasyManager manages an EasyCore cluster, on one VM or as an active/standby pair. An EasyOpen5GS core can be owned by it. This guide is the
 contract between the two: the endpoints, their exact shapes, what ownership covers and how it ends. The protocol that
-hands over the owner token is EasyCore-HA's `ownerclaim` package (v0.4.0), spec `ownerclaim.EasyOpen5GS`: product
+hands over the owner token is EasyCore-HA's `ownerclaim` package (v0.5.0), spec `ownerclaim.EasyOpen5GS`: product
 `easyopen5gs`, code prefix `eo5gs-owner1:`, paths `/api/v1/owner/claim/hello` and `/api/v1/owner/claim`.
 
 An HA pair is claimed once: the owner record, the code and the owner's service account live in the management database,
@@ -20,6 +20,10 @@ which the pair replicates.
    token `eo5g_<prefix>_<secret>`, sealed in the claim's answer. The token works only from `caller_addresses`
    (empty: from anywhere).
 4. EasyManager then tells the core its web URL and addresses with `PUT /api/v1/owner`.
+
+A node EasyManager creates is claimed without a code: see [Unattended install](unattended-install.md) (claim at birth,
+EasyCore-HA v0.5.0's preseed mode). The same endpoints serve it; a caller outside the preseed's `caller_addresses` gets
+`403 owner.caller_not_allowed`. A root user makes a code locally with `easyopen5gsctl owner code --json`.
 
 Claim errors are `ownerclaim`'s (`owner.no_code`, `owner.code_expired`, `owner.code_burnt`, `owner.code_used`,
 `owner.already_owned`, `owner.bad_proof`, `owner.replay`, `owner.stale`, `owner.malformed`, `owner.rate_limited` with

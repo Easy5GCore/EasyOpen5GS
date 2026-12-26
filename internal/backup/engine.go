@@ -170,7 +170,7 @@ type dirSource struct {
 
 // hostOwned are /var/lib/easyopen5gs paths that describe what is installed
 // on this host (install.sh writes them): never restored, never backed up.
-var hostOwned = []string{"build", "setup-token", "observability-installed", "open5gs-build", "open5gs-version", "open5gs-migration.log"}
+var hostOwned = []string{"build", "setup-token", "setup-token.sha256", "owner-preseed.json", "observability-installed", "open5gs-build", "open5gs-version", "open5gs-migration.log"}
 
 // dirSources are what a full backup copies. They cover every file the
 // configuration engine manages (configengine.DefaultComponents; a test

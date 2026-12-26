@@ -204,6 +204,8 @@ sudo ./install.sh --yes --listen 192.0.2.30
 | `--port PORT` | `8443` | The web GUI's HTTPS port. |
 | `--yes`, `-y` | Off | Doesn't ask for confirmation. Without a terminal the installer doesn't ask anyway. |
 | `--force-os` | Off | Installs on a release other than Ubuntu 26.04. Unsupported; it skips only the OS release check. |
+| `--answers FILE` | None | Unattended install from a JSON answer file (address, host name, time zone, a preseeded setup token hash, the owner preseed for claim at birth). Implies `--yes`; flags win. See [Unattended install](unattended-install.md). |
+| `--keep-answers` | Off | Keeps the answer file; by default one with an owner preseed is shredded once its contents are in place. |
 | `-h`, `--help` | | Prints the options. |
 
 The installer logs every command it runs to `/var/log/easyopen5gs-install.log`. When a command fails,

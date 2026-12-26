@@ -29772,7 +29772,7 @@
             "type": "string"
           },
           "setup_token": {
-            "description": "The one-time token written to /var/lib/easyopen5gs/setup-token at install time",
+            "description": "The one-time token written to /var/lib/easyopen5gs/setup-token at install time, or the one whose SHA-256 the installer's answer file preseeded (setup_token_sha256)",
             "minLength": 1,
             "type": "string"
           },

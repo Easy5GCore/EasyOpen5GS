@@ -26,6 +26,7 @@ lint: vet
 
 test:
 	go test ./...
+	scripts/test-install-answers.sh
 
 # openapi regenerates the API spec and the web client's types from the
 # handlers (run after any API change).
@@ -55,6 +56,7 @@ dist: build
 	install -m 0755 packaging/frr/install-frr.sh $(DIST)/packaging/frr/
 	install -D -m 0755 packaging/bind/install-bind.sh $(DIST)/packaging/bind/install-bind.sh
 	install -m 0755 packaging/coredump/setup-coredump.sh $(DIST)/packaging/coredump/
+	install -m 0755 packaging/answers.sh $(DIST)/packaging/answers.sh
 	cp -r packaging/open5gs $(DIST)/packaging/
 	chmod 0755 $(DIST)/packaging/open5gs/install-open5gs.sh $(DIST)/packaging/open5gs/dns-ready $(DIST)/packaging/open5gs/mongo-ready $(DIST)/packaging/open5gs/diameter-cert
 	cp -r packaging/observability $(DIST)/packaging/

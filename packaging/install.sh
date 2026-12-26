@@ -13,7 +13,12 @@
 # else (networking, the core, subscribers) is done in the web UI's wizard.
 #
 # Run it from the extracted release directory:
-#   sudo ./install.sh [--listen ADDRESS] [--port PORT] [--yes]
+#   sudo ./install.sh [--listen ADDRESS] [--port PORT] [--yes] [--answers FILE]
+#
+# Unattended (cloud-init): --answers FILE reads a JSON answer file (the address,
+# the host name, a preseeded setup token hash, the owner preseed for claim at
+# birth; see packaging/answers.sh and docs/guides/unattended-install.md), so the
+# node comes up with no shell and EasyManager finishes the setup by API.
 #
 # Running it again upgrades EasyOpen5GS in place: configuration, the database,
 # the encryption key and a deployed core are kept. Only the EasyOpen5GS API and
@@ -53,6 +58,9 @@ PORT=8443
 LISTEN=""
 ASSUME_YES=0
 FORCE_OS=0
+PORT_SET=0
+ANSWERS=""
+KEEP_ANSWERS=0
 
 usage() {
 	cat <<'EOF'
@@ -64,13 +72,19 @@ Usage: sudo ./install.sh [options]
   --port PORT          Web UI port (default 8443).
   --yes                Don't ask for confirmation.
   --force-os           Install on a release other than Ubuntu 26.04 (unsupported).
+  --answers FILE       Unattended: read the answers (JSON) from FILE (implies --yes).
+                       Flags win over the file. A file with an owner preseed is
+                       shredded once its contents are in place (--keep-answers: not).
+  --keep-answers       Do not shred the answer file.
 EOF
 }
 
 while [ $# -gt 0 ]; do
 	case "$1" in
 	--listen) LISTEN="${2:?--listen needs an address}"; shift 2 ;;
-	--port) PORT="${2:?--port needs a number}"; shift 2 ;;
+	--port) PORT="${2:?--port needs a number}"; PORT_SET=1; shift 2 ;;
+	--answers) ANSWERS="${2:?--answers needs a file}"; ASSUME_YES=1; shift 2 ;;
+	--keep-answers) KEEP_ANSWERS=1; shift ;;
 	--yes | -y) ASSUME_YES=1; shift ;;
 	--force-os) FORCE_OS=1; shift ;;
 	-h | --help) usage; exit 0 ;;
@@ -104,9 +118,24 @@ run() {
 : >>"$LOG" && chmod 0600 "$LOG"
 echo "---- $(date -Is) easyopen5gs install $(cat "$HERE/VERSION" 2>/dev/null || echo unknown)" >>"$LOG"
 
-for f in bin/easyopen5gs-api bin/easyopen5gs-agent bin/easyopen5gsctl packaging/sql/bootstrap.sql packaging/etc/easyopen5gs.yaml packaging/coredump/setup-coredump.sh packaging/frr/install-frr.sh; do
+for f in bin/easyopen5gs-api bin/easyopen5gs-agent bin/easyopen5gsctl packaging/answers.sh packaging/sql/bootstrap.sql packaging/etc/easyopen5gs.yaml packaging/coredump/setup-coredump.sh packaging/frr/install-frr.sh; do
 	[ -e "$HERE/$f" ] || die "$f is missing: run this from an extracted release (make dist builds one)"
 done
+
+# The answer file (unattended install): read and checked first, so a mistake in
+# it stops the install before anything changes. Flags win over the file.
+ANS_PRODUCT=easyopen5gs
+ANS_SUPPORTED="listen port hostname timezone setup_token_sha256 owner_preseed release"
+ANS_KEEP="$KEEP_ANSWERS"
+# shellcheck source=packaging/answers.sh
+. "$HERE/packaging/answers.sh"
+if [ -n "$ANSWERS" ]; then
+	step "Reading the answer file $ANSWERS"
+	answers_load "$ANSWERS" || die "the answer file is not usable (nothing was changed)"
+	[ -n "$LISTEN" ] || LISTEN="$A_LISTEN"
+	if [ "$PORT_SET" -eq 0 ] && [ -n "$A_PORT" ]; then PORT="$A_PORT"; fi
+	note "answers: listen=${A_LISTEN:--} port=${A_PORT:--} hostname=${A_HOSTNAME:--} timezone=${A_TIMEZONE:--} setup token hash=$([ -n "$A_TOKEN_SHA" ] && echo yes || echo no) owner preseed=$([ "$A_HAS_PRESEED" = 1 ] && echo yes || echo no)"
+fi
 
 step "Checking the host"
 [ -d /run/systemd/system ] || die "systemd is not running"
@@ -170,6 +199,11 @@ if [ "$ASSUME_YES" -eq 0 ] && [ -t 0 ]; then
 	echo "and EasyOpen5GS, which then manages this host's network, firewall and services."
 	read -r -p "Continue? [y/N] " ok
 	case "$ok" in y | Y | yes | YES) ;; *) die "cancelled" ;; esac
+fi
+
+if [ -n "$ANSWERS" ]; then
+	step "Applying the answers (host name, time zone)"
+	answers_apply_host || die "setting the host name or the time zone failed (see the messages above)"
 fi
 
 # ------------------------------------------------------------- HA pair
@@ -330,6 +364,13 @@ run install -m 0644 "$HERE"/packaging/systemd/*.service "$HERE"/packaging/system
 run install -d -m 0750 -o root -g easyopen5gs /etc/easyopen5gs
 run install -d -m 0700 /etc/easyopen5gs/credentials
 run install -d -m 0750 -o easyopen5gs -g easyopen5gs /var/lib/easyopen5gs
+if [ -n "$ANSWERS" ]; then
+	# The setup token hash and the owner preseed go where the (unprivileged) API
+	# reads them; the answer file and cloud-init's copies are shredded.
+	step "Leaving the preseeded setup token hash and owner preseed for the API"
+	answers_install_secrets "$ANSWERS" /var/lib/easyopen5gs easyopen5gs:easyopen5gs || die "could not leave the preseeded secrets for the API"
+	if [ "$KEEP_ANSWERS" -eq 1 ] && [ "$A_HAS_PRESEED" = 1 ]; then note "--keep-answers: the answer file (with the verifier) is kept: delete it yourself"; fi
+fi
 if [ ! -f "$CONF" ]; then
 	sed "s|^\([[:space:]]*listen:\).*|\1 $listen|" "$HERE/packaging/etc/easyopen5gs.yaml" >"$CONF.new"
 	chown root:easyopen5gs "$CONF.new" && chmod 0640 "$CONF.new" && mv "$CONF.new" "$CONF"
@@ -424,6 +465,8 @@ if [ -e "$HA_NODE" ]; then
 	# A node of an HA pair: its users are the pair's (replicated from the
 	# active node), and a standby's setup token is stale. Never print it.
 	echo "  This node is part of an HA pair: sign in with the pair's users."
+elif [ -s /var/lib/easyopen5gs/setup-token.sha256 ]; then
+	echo "  Setup token: preseeded by the answer file (only its hash is on this node)."
 elif [ -s "$token" ]; then
 	echo "  Setup token (enter it in the web UI to create the first administrator):"
 	echo "           $(cat "$token")"
