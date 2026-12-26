@@ -14,11 +14,22 @@
 #
 # Run it from the extracted release directory:
 #   sudo ./install.sh [--listen ADDRESS] [--port PORT] [--yes] [--answers FILE]
+#                     [--upgrade] [--offline] [--job ID]
 #
 # Unattended (cloud-init): --answers FILE reads a JSON answer file (the address,
 # the host name, a preseeded setup token hash, the owner preseed for claim at
 # birth; see packaging/answers.sh and docs/guides/unattended-install.md), so the
 # node comes up with no shell and EasyManager finishes the setup by API.
+#
+# Upgrade from a pushed release (EasyManager, POST /system/upgrade; the node's
+# root agent runs exactly this):
+#   sudo ./install.sh --yes --upgrade --offline --job ID
+# --upgrade refuses a host with no EasyOpen5GS on it and never prompts;
+# --offline uses only what is in the release directory (the prebuilt core, no
+# GitHub, no third-party repositories; Ubuntu's own archive may still be asked
+# for a package that is missing); --job ID prints "EASYJOB progress=N step=..."
+# lines the agent turns into the job's progress. Over SSH this is still the
+# break-glass way: extract the tarball and run it by hand.
 #
 # Running it again upgrades EasyOpen5GS in place: configuration, the database,
 # the encryption key and a deployed core are kept. Only the EasyOpen5GS API and
@@ -61,6 +72,9 @@ FORCE_OS=0
 PORT_SET=0
 ANSWERS=""
 KEEP_ANSWERS=0
+UPGRADE=0
+OFFLINE="${EASY_OFFLINE:-0}"
+JOB=""
 
 usage() {
 	cat <<'EOF'
@@ -76,6 +90,10 @@ Usage: sudo ./install.sh [options]
                        Flags win over the file. A file with an owner preseed is
                        shredded once its contents are in place (--keep-answers: not).
   --keep-answers       Do not shred the answer file.
+  --upgrade            Only upgrade an installed EasyOpen5GS (refuse a first install); implies --yes.
+  --offline            Use only this release directory: the prebuilt core in packaging/open5gs/prebuilt,
+                       no GitHub and no third-party package repositories.
+  --job ID             Print "EASYJOB progress=N step=TEXT" lines for the node agent (job ID).
 EOF
 }
 
@@ -87,6 +105,9 @@ while [ $# -gt 0 ]; do
 	--keep-answers) KEEP_ANSWERS=1; shift ;;
 	--yes | -y) ASSUME_YES=1; shift ;;
 	--force-os) FORCE_OS=1; shift ;;
+	--upgrade) UPGRADE=1; ASSUME_YES=1; shift ;;
+	--offline) OFFLINE=1; shift ;;
+	--job) JOB="${2:?--job needs an id}"; shift 2 ;;
 	-h | --help) usage; exit 0 ;;
 	*) echo "unknown option: $1" >&2; usage >&2; exit 2 ;;
 	esac
@@ -94,7 +115,16 @@ done
 
 bold=$(tput bold 2>/dev/null || true)
 reset=$(tput sgr0 2>/dev/null || true)
-step() { printf '%s==>%s %s\n' "$bold" "$reset" "$*"; echo "==> $*" >>"$LOG"; }
+# step prints a heading; with --job it also prints the progress line the node
+# agent parses (10 to 95 over the 16 steps of an install, never past 95: the
+# agent adds the health gate and the final 100).
+STEPS_DONE=0
+step() {
+	printf '%s==>%s %s\n' "$bold" "$reset" "$*"
+	echo "==> $*" >>"$LOG"
+	STEPS_DONE=$((STEPS_DONE + 1))
+	[ -z "$JOB" ] || printf 'EASYJOB progress=%d step=%s\n' "$((10 + STEPS_DONE * 85 / 18 > 95 ? 95 : 10 + STEPS_DONE * 85 / 18))" "$*"
+}
 note() { printf '    %s\n' "$*"; echo "    $*" >>"$LOG"; }
 die() {
 	printf 'install: %s\n' "$*" >&2
@@ -115,6 +145,14 @@ run() {
 # ---------------------------------------------------------------- pre-flight
 
 [ "$(id -u)" -eq 0 ] || die "run as root (sudo ./install.sh)"
+case "$JOB" in *[!A-Za-z0-9]*) die "--job: the id must be letters and digits" ;; esac
+if [ "$UPGRADE" -eq 1 ]; then
+	[ -x /usr/bin/easyopen5gs-api ] && [ -f /etc/easyopen5gs/easyopen5gs.yaml ] ||
+		die "--upgrade: EasyOpen5GS is not installed on this host (run ./install.sh without --upgrade for a first install)"
+	exec </dev/null
+fi
+if [ "$OFFLINE" -eq 1 ]; then export EASY_OFFLINE=1; fi
+export EASY_PREBUILT_DIR="$HERE/packaging/open5gs/prebuilt"
 : >>"$LOG" && chmod 0600 "$LOG"
 echo "---- $(date -Is) easyopen5gs install $(cat "$HERE/VERSION" 2>/dev/null || echo unknown)" >>"$LOG"
 
@@ -292,13 +330,22 @@ HOST_PKGS=(mariadb-server chrony nftables iproute2 ca-certificates curl gnupg tc
 # installed"), and must not take them for a first install.
 installed() { dpkg-query -W -f='${Status}' "$1" 2>/dev/null | grep -Eq '^(install|hold) ok installed$'; }
 
+# have_pkgs PKG...: every one is installed (offline, nothing then needs the archive).
+have_pkgs() { local p; for p in "$@"; do installed "$p" || return 1; done; }
+
 step "Installing host services (MariaDB, chrony, nftables)"
-run apt_update
+host_pkgs_present=0
+if [ "$OFFLINE" -eq 1 ] && have_pkgs "${HOST_PKGS[@]}"; then
+	host_pkgs_present=1
+	note "offline: the host packages are installed"
+else
+	run apt_update
+fi
 # The iperf3 package asks whether to start its own daemon: no. EasyOpen5GS runs
 # its iperf3 servers itself (easyopen5gs-iperf3.service), only on the UE pools'
 # gateway addresses, when the iperf3 server is turned on in the core plan.
 run sh -c "echo 'iperf3 iperf3/start_daemon boolean false' | debconf-set-selections"
-run "${APT[@]}" install "${HOST_PKGS[@]}"
+[ "$host_pkgs_present" -eq 1 ] || run "${APT[@]}" install "${HOST_PKGS[@]}"
 run systemctl enable --now mariadb.service chrony.service
 # The package's own unit (a wildcard listener) must never run, whatever the install did.
 systemctl disable --now iperf3.service >>"$LOG" 2>&1 || true
@@ -318,18 +365,23 @@ modprobe sctp >>"$LOG" 2>&1 || note "sctp module not loadable here; SCTP path-MT
 # MongoDB holds the subscribers every Open5GS NF reads. MongoDB publishes no
 # 26.04 (resolute) suite; the noble build runs fine.
 step "Installing MongoDB 8.0 (the subscriber store)"
-run install -d -m 0755 /etc/apt/keyrings
-if [ ! -s /etc/apt/keyrings/mongodb-server-8.0.gpg ]; then
-	run sh -c "curl -fsSL https://pgp.mongodb.com/server-8.0.asc | gpg --dearmor --yes -o /etc/apt/keyrings/mongodb-server-8.0.gpg"
-	chmod 0644 /etc/apt/keyrings/mongodb-server-8.0.gpg
+if [ "$OFFLINE" -eq 1 ] && installed mongodb-org; then
+	note "offline: MongoDB is installed"
+else
+	run install -d -m 0755 /etc/apt/keyrings
+	if [ ! -s /etc/apt/keyrings/mongodb-server-8.0.gpg ]; then
+		run sh -c "curl -fsSL https://pgp.mongodb.com/server-8.0.asc | gpg --dearmor --yes -o /etc/apt/keyrings/mongodb-server-8.0.gpg"
+		chmod 0644 /etc/apt/keyrings/mongodb-server-8.0.gpg
+	fi
+	mongo_list=/etc/apt/sources.list.d/mongodb-org-8.0.list
+	mongo_src='deb [arch=amd64 signed-by=/etc/apt/keyrings/mongodb-server-8.0.gpg] https://repo.mongodb.org/apt/ubuntu noble/mongodb-org/8.0 multiverse'
+	if [ "$(cat "$mongo_list" 2>/dev/null || true)" != "$mongo_src" ]; then
+		printf '%s\n' "$mongo_src" >"$mongo_list"
+	fi
+	run apt_update
+	run "${APT[@]}" install mongodb-org
 fi
-mongo_list=/etc/apt/sources.list.d/mongodb-org-8.0.list
-mongo_src='deb [arch=amd64 signed-by=/etc/apt/keyrings/mongodb-server-8.0.gpg] https://repo.mongodb.org/apt/ubuntu noble/mongodb-org/8.0 multiverse'
-if [ "$(cat "$mongo_list" 2>/dev/null || true)" != "$mongo_src" ]; then
-	printf '%s\n' "$mongo_src" >"$mongo_list"
-fi
-run apt_update
-run "${APT[@]}" install mongodb-org
+
 # EasyOpen5GS needs MongoDB from the start (subscribers live there).
 run systemctl enable --now mongod.service
 for _ in $(seq 1 30); do
@@ -363,6 +415,8 @@ run install -m 0755 "$HERE"/bin/easyopen5gs-api "$HERE"/bin/easyopen5gs-agent "$
 run install -m 0644 "$HERE"/packaging/systemd/*.service "$HERE"/packaging/systemd/*.timer /etc/systemd/system/
 run install -d -m 0750 -o root -g easyopen5gs /etc/easyopen5gs
 run install -d -m 0700 /etc/easyopen5gs/credentials
+# The release keys a pushed release is verified against (docs/guides/upgrade.md): empty until one is put there.
+run install -d -m 0755 -o root -g easyopen5gs /etc/easyopen5gs/release-keys.d
 run install -d -m 0750 -o easyopen5gs -g easyopen5gs /var/lib/easyopen5gs
 if [ -n "$ANSWERS" ]; then
 	# The setup token hash and the owner preseed go where the (unprivileged) API

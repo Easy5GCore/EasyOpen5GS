@@ -9,7 +9,7 @@ type Permission string
 const (
 	PermSystemRead  Permission = "system.read"
 	PermSystemWrite Permission = "system.write"
-	// PermSystemPower reboots the host. Admin only.
+	// PermSystemPower reboots the host and installs or rolls back a release. Admin only.
 	PermSystemPower      Permission = "system.power"
 	PermUsersManage      Permission = "users.manage"
 	PermAuditRead        Permission = "audit.read"
@@ -103,7 +103,7 @@ var AllPermissions = []struct {
 }{
 	{PermSystemRead, "View system status and settings"},
 	{PermSystemWrite, "Change system settings"},
-	{PermSystemPower, "Reboot the host (every phone drops and every radio reconnects)"},
+	{PermSystemPower, "Reboot the host and install or roll back a release (every phone drops and every radio reconnects)"},
 	{PermUsersManage, "Manage users, roles and API tokens"},
 	{PermAuditRead, "Read the audit log"},
 	{PermServicesRead, "View service status"},

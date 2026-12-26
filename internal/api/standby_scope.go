@@ -63,6 +63,14 @@ var standbyScopeOps = map[string]bool{
 	"issueTLS":   true,
 	"uploadTLS":  true,
 	"downloadCA": true,
+	// The release-push upgrade: stage a release, install it, read its status,
+	// roll back. The standby is upgraded first, with no switchover.
+	"listReleases":    true,
+	"uploadRelease":   true,
+	"deleteRelease":   true,
+	"startUpgrade":    true,
+	"getUpgrade":      true,
+	"rollbackUpgrade": true,
 }
 
 // scopedAdapter drops the operations outside the scope when they register:
@@ -128,6 +136,7 @@ func (s *Server) standbyScopeHandler() http.Handler {
 		ns.registerSystem()
 		ns.registerOSUpdates()
 		ns.registerHostReboot()
+		ns.registerReleases()
 		ns.registerServices()
 		ns.registerHost()
 	})
