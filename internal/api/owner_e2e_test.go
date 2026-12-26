@@ -381,6 +381,13 @@ func TestOwnerNodesAndRelays(t *testing.T) {
 	if st, out = e.call("POST", "/owner/dns/sso", res.Token, body); st != 503 {
 		t.Fatalf("no easydns: %d %v", st, out["_raw"])
 	}
+	// The DNS transfer (EasyManager takes EasyDNS over) is for the owner token too.
+	if st, out = e.call("POST", "/owner/dns/transfer", e.admin, nil); st != 409 || pcode(out) != "managed_by_easymanager" {
+		t.Fatalf("admin dns transfer: %d %v", st, out["_raw"])
+	}
+	if st, out = e.call("POST", "/owner/dns/transfer", res.Token, nil); st != 503 {
+		t.Fatalf("no easydns: %d %v", st, out["_raw"])
+	}
 
 	// The nav manifest follows the caller's permissions: an SSO viewer sees no Administration.
 	st, out = e.call("POST", "/owner/sso", res.Token, map[string]any{"user": "vera", "role": "viewer"})

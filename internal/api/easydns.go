@@ -405,6 +405,7 @@ func (s *Server) easydnsErr(err error) error {
 	var e *easydns.Error
 	if errors.As(err, &e) {
 		p := problem(e.Status, e.Code, e.Detail)
+		p.ManagerURL = e.ManagerURL
 		if e.Node != "" {
 			p.Errors = append(p.Errors, &huma.ErrorDetail{Location: "body.codes." + e.Node, Message: e.Detail})
 		}
@@ -417,6 +418,7 @@ func (s *Server) easydnsErr(err error) error {
 			st = http.StatusBadGateway
 		}
 		p := problem(st, ep.Code, ep.Error())
+		p.ManagerURL = ep.ManagerURL
 		for _, d := range ep.Errors {
 			p.Errors = append(p.Errors, &huma.ErrorDetail{Location: d.Location, Message: d.Message})
 		}

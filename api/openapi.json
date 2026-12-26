@@ -2990,6 +2990,30 @@
         ],
         "type": "object"
       },
+      "ClusterOwner": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "description": "The owner's name",
+            "type": "string"
+          },
+          "product": {
+            "description": "The owner's product: easymanager",
+            "examples": [
+              "easymanager"
+            ],
+            "type": "string"
+          },
+          "url": {
+            "description": "Where the owner's web UI is",
+            "type": "string"
+          }
+        },
+        "required": [
+          "product"
+        ],
+        "type": "object"
+      },
       "ClusterPair": {
         "additionalProperties": false,
         "properties": {
@@ -3042,6 +3066,10 @@
               "$ref": "#/components/schemas/ClusterNode"
             },
             "type": "array"
+          },
+          "owner": {
+            "$ref": "#/components/schemas/ClusterOwner",
+            "description": "Who owns the pair, when it is not this core: EasyManager (product easymanager) after an owner transfer; absent while this core owns it (or the pair is not owned)"
           },
           "paired": {
             "description": "Two nodes form a pair; false: a single node (nodes then lists one)",
@@ -9032,6 +9060,36 @@
         ],
         "type": "object"
       },
+      "EasyDNSOwnerView": {
+        "additionalProperties": false,
+        "properties": {
+          "manager_url": {
+            "description": "Where EasyManager's web UI is (delegate only)",
+            "type": "string"
+          },
+          "name": {
+            "description": "The owner's name",
+            "type": "string"
+          },
+          "product": {
+            "description": "The owner's product: easyopen5gs (this core) or easymanager",
+            "type": "string"
+          },
+          "role": {
+            "description": "core: this core owns the EasyDNS servers; delegate: EasyManager owns them and this core manages the DNS plan, the appliances and telecom DNS only",
+            "enum": [
+              "core",
+              "delegate"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "role",
+          "product"
+        ],
+        "type": "object"
+      },
       "EasyDNSPairStatus": {
         "additionalProperties": false,
         "properties": {
@@ -9664,6 +9722,10 @@
             },
             "type": "array"
           },
+          "owner": {
+            "$ref": "#/components/schemas/EasyDNSOwnerView",
+            "description": "Who owns the EasyDNS servers: this core (role core), or EasyManager after an owner transfer (role delegate: this core manages the DNS plan, the appliances and telecom DNS only; the network, HA pair and handover are EasyManager's)"
+          },
           "pair": {
             "$ref": "#/components/schemas/EasyDNSPairStatus",
             "description": "The EasyDNS pair (pair mode)"
@@ -9838,6 +9900,52 @@
           "changed",
           "checks",
           "started_at"
+        ],
+        "type": "object"
+      },
+      "EasyDNSTransferResult": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/EasyDNSTransferResult.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "address": {
+            "description": "The management address and port the code names",
+            "type": "string"
+          },
+          "code": {
+            "description": "EasyDNS's transfer code: one use, valid one hour (shown once)",
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "fingerprint": {
+            "description": "The EasyDNS node's HTTPS certificate fingerprint (SHA-256): show it, pin it",
+            "type": "string"
+          },
+          "node": {
+            "description": "The EasyDNS node that made the code (the pair's active node)",
+            "enum": [
+              "a",
+              "b"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "fingerprint",
+          "address",
+          "node",
+          "expires_at"
         ],
         "type": "object"
       },
@@ -44667,7 +44775,7 @@
     },
     "/owner/dns/sso": {
       "post": {
-        "description": "EasyDNS is owned by this core, not by EasyManager. The core calls the node's own /owner/sso with the DNS owner token it holds and returns that node's one-time link (a path on the node: /sso?ticket=..., 60 seconds, once) and the node with the pin the core holds for it: {url, node: {name, letter, url, fingerprint}}. Body: {user, display_name, role, return_to, node}; node (a or b) is optional (absent: the pair's active node). 409 managed_by_easymanager for any other caller, 409 easydns.not_adopted when this core owns no EasyDNS, 502 easydns.peer_error or easydns.unreachable.",
+        "description": "For an EasyDNS this core still owns (it has not been transferred to EasyManager yet): the core calls the node's own /owner/sso with the DNS owner token it holds and returns that node's one-time link (a path on the node: /sso?ticket=..., 60 seconds, once) and the node with the pin the core holds for it: {url, node: {name, letter, url, fingerprint}}. Body: {user, display_name, role, return_to, node}; node (a or b) is optional (absent: the pair's active node). Once EasyManager owns EasyDNS (POST /owner/dns/transfer, then its claim) this answers 409 managed_by_easymanager: EasyManager signs in to EasyDNS directly with EasyDNS's own /owner/sso. 409 managed_by_easymanager for any other caller, 409 easydns.not_adopted when this core owns no EasyDNS, 502 easydns.peer_error or easydns.unreachable.",
         "operationId": "createOwnerDNSSSO",
         "requestBody": {
           "content": {
@@ -44702,6 +44810,40 @@
           }
         },
         "summary": "The core relays a sign-in link for an EasyDNS node (owner token only)",
+        "tags": [
+          "owner"
+        ],
+        "x-owner-token": true,
+        "x-permission": "system.read"
+      }
+    },
+    "/owner/dns/transfer": {
+      "post": {
+        "description": "EasyManager owns every subsystem itself, EasyDNS included. This asks the EasyDNS pair's active node, with the DNS owner token this core holds, for a transfer code to EasyManager (EasyDNS POST /owner/transfer) and returns it with EasyDNS's certificate fingerprint and management address: {code, fingerprint, address, node, expires_at}. EasyManager shows and pins the fingerprint, then claims EasyDNS directly with the code (the standard owner claim, product easymanager; valid one hour, one use). The claim makes EasyManager the owner of EasyDNS and this core its delegate: the same token with the role core-delegate, which keeps the DNS plan, the appliances and telecom DNS, and no longer changes EasyDNS's network, HA pair or handover (those answer 409 managed_by_easymanager with manager_url). GET /easydns then says owner.role delegate. If EasyManager releases EasyDNS, it goes back to this core. 409 managed_by_easymanager for any other caller, 409 easydns.not_adopted, easydns.not_ready (the adoption is not finished) or easydns.already_transferred, 502 easydns.peer_error or easydns.unreachable.",
+        "operationId": "createOwnerDNSTransfer",
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EasyDNSTransferResult"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "EasyManager takes over the EasyDNS servers this core owns: their transfer code (owner token only)",
         "tags": [
           "owner"
         ],

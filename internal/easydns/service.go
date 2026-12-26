@@ -41,6 +41,8 @@ type Error struct {
 	Code   string
 	Detail string
 	Node   string
+	// ManagerURL is set on managed_by_easymanager: where EasyManager is.
+	ManagerURL string
 }
 
 func (e *Error) Error() string { return e.Detail }
@@ -366,6 +368,9 @@ func (s *Service) Start(ctx context.Context, in StartRequest, actor string) (*St
 	if err != nil {
 		return nil, err
 	}
+	if err := delegated(cur, "adopt EasyDNS servers"); err != nil {
+		return nil, err
+	}
 	if cur != nil && cur.State != StateReleased {
 		return nil, errf(409, "easydns.exists", "this core already has EasyDNS servers (%s): retry or release them first", cur.State)
 	}
@@ -452,6 +457,9 @@ func (s *Service) Retry(ctx context.Context, in RetryRequest, actor string) (*St
 	}
 	if rec == nil || rec.State == StateReleased {
 		return nil, errf(404, "easydns.not_adopted", "this core owns no EasyDNS server")
+	}
+	if err := delegated(rec, "run the EasyDNS setup again"); err != nil {
+		return nil, err
 	}
 	if rec.State == StateReleasing {
 		return nil, errf(409, "easydns.busy", "the EasyDNS servers are being released: retry the release")
@@ -594,6 +602,9 @@ func (s *Service) Switchover(ctx context.Context, actor string) (*HASwitchoverRe
 	if rec == nil || rec.State == StateReleased {
 		return nil, errf(404, "easydns.not_adopted", "this core owns no EasyDNS server")
 	}
+	if err := delegated(rec, "switch the EasyDNS pair over"); err != nil {
+		return nil, err
+	}
 	if rec.Mode != "pair" || !rec.Pairing.Formed {
 		return nil, errf(409, "easydns.not_paired", "the EasyDNS servers are not a pair")
 	}
@@ -625,6 +636,9 @@ func (s *Service) Release(ctx context.Context, in ReleaseRequest, actor string) 
 	}
 	if rec == nil || rec.State == StateReleased {
 		return nil, errf(404, "easydns.not_adopted", "this core owns no EasyDNS server")
+	}
+	if err := delegated(rec, "release the EasyDNS servers"); err != nil {
+		return nil, err
 	}
 	// The core's names depend on EasyDNS after the handover: take the DNS
 	// back to BIND first.
@@ -673,6 +687,9 @@ func (s *Service) pairClient(ctx context.Context, rec *Record) (*Pair, error) {
 func peerErr(err error) error {
 	var p *Problem
 	if errors.As(err, &p) {
+		if p.Code == ManagedCode {
+			return &Error{Status: http.StatusConflict, Code: ManagedCode, Detail: p.Detail, ManagerURL: p.ManagerURL}
+		}
 		return &Error{Status: http.StatusBadGateway, Code: "easydns.peer_error", Detail: p.Error()}
 	}
 	if IsTransport(err) {

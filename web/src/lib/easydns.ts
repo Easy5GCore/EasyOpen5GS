@@ -166,9 +166,15 @@ export const codes: Record<string, string> = {
     "The EasyDNS node already has an owner account from another claim. Release it on EasyDNS (or reset its ownership) and make a new owner code.",
   "easydns.addresses_needed":
     "Some addresses could not be read from the EasyDNS nodes. Fill in the missing ones and confirm.",
+  "easydns.already_transferred":
+    "EasyManager owns the EasyDNS servers already: this core is their delegate. To change their network, pair or handover, open EasyManager.",
   "easydns.already_owned":
     "The EasyDNS node is already owned (or the code was used). Make a new owner code on the node; a node owned by another core must be released there first.",
+  "managed_by_easymanager":
+    "EasyManager owns the EasyDNS servers: this core manages their DNS plan, the appliances and telecom DNS only. Change the network, pair or handover in EasyManager.",
   "easydns.busy": "Another setup step runs now. Wait for it to finish.",
+  "easydns.not_ready":
+    "The EasyDNS adoption is not finished. Let it finish (state Done) before EasyManager takes the servers over.",
   "easydns.sync":
     "A change of the core's DNS did not reach EasyDNS: it did not take the new revision in time, or a name server does not answer a changed record as published (the Records tab's Last Change lists which).",
   "easydns.bgp":
@@ -507,4 +513,11 @@ export function actions(
     release:
       !st.running && (s === "done" || s === "failed" || s === "needs_input"),
   };
+}
+
+/** isDelegate: EasyManager owns the EasyDNS servers and this core is their
+ * delegate (the DNS plan, the appliances and telecom DNS only; the network,
+ * HA pair, upgrades and the handover are EasyManager's). */
+export function isDelegate(st: Pick<EasyDNSStatus, "owner"> | undefined): boolean {
+  return st?.owner?.role === "delegate";
 }

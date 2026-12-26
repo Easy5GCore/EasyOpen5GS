@@ -40,7 +40,8 @@ and rate limited per address (a burst of 6, then one every 10 seconds).
 | `POST /api/v1/owner/rotate` | owner token | rotate the token |
 | `POST /api/v1/owner/sso` | owner token | one-time sign-in link |
 | `GET /api/v1/owner/nodes` | owner token or owner sign-in | both nodes with their pins |
-| `POST /api/v1/owner/dns/sso` | owner token | the core relays a sign-in link for an EasyDNS node |
+| `POST /api/v1/owner/dns/sso` | owner token | the core relays a sign-in link for an EasyDNS node (until EasyManager owns EasyDNS itself) |
+| `POST /api/v1/owner/dns/transfer` | owner token | EasyDNS's transfer code, so EasyManager takes EasyDNS over |
 | `GET /api/v1/ui/nav` | any signed-in user | the navigation the caller may open |
 | `GET /sso?ticket=` | the browser | spend a ticket (not under /api/v1) |
 
@@ -147,6 +148,33 @@ other node from the answer and call its own `/owner/sso`.
 `POST /owner/dns/sso` (owner token) takes `{user, display_name, role, return_to, node?}` (`node` is `a` or `b`; absent: the
 active EasyDNS node), calls that node's `/owner/sso` with the DNS owner token the core holds and answers 201
 `{"url":"/sso?ticket=...","node":{"name","letter","url","fingerprint"}}`, using the pin the core already holds.
+
+## EasyDNS: EasyManager owns it itself
+
+EasyManager owns every subsystem directly. EasyDNS starts out owned by the core (the core adopts it with its owner
+codes); EasyManager then takes it over:
+
+1. EasyManager (owner token) calls **`POST /owner/dns/transfer`** on the core. The core asks the EasyDNS pair's active
+   node, with the DNS owner token it holds, for a transfer code (EasyDNS `POST /owner/transfer`) and answers 201
+   `{"code":"edns-owner1:...","fingerprint":"AA:BB:...","address":"192.0.2.53:8443","node":"a","expires_at":"..."}`. The code is
+   one use and valid one hour. Show the fingerprint to the operator, pin it.
+2. EasyManager claims EasyDNS directly with that code (the standard owner claim of EasyDNS, claimer product
+   `easymanager`). See EasyDNS's guide `easymanager-ownership.md`. If EasyDNS has no owner, EasyManager claims it with a
+   local owner code the same way and no transfer is needed.
+3. EasyDNS makes EasyManager the owner and this core its **delegate**: the same token with the role `core-delegate`. The
+   core's next live read (within 15 seconds) sees it (`GET /owner/role` on EasyDNS says `delegate`) and `GET /easydns`
+   carries `owner: {role: "delegate", product: "easymanager", name, manager_url}`; `GET /ha/cluster` carries
+   `pairs[dns].owner: {product: "easymanager", name, url}`.
+
+As a delegate the core keeps the DNS plan, the appliances and telecom DNS, its link and the lookups. It no longer
+adopts, retries, releases, switches over, changes the servers' network or runs the handover and its rollback: each
+answers `409 managed_by_easymanager` with `manager_url` (the DNS page shows **Managed by EasyManager** and **Open
+EasyManager**), and `POST /owner/dns/sso` answers the same: EasyManager signs in to EasyDNS directly with EasyDNS's own
+`/owner/sso`, so the DNS console proxy goes straight to EasyDNS. The EasyDNS pair's Make Active is EasyManager's too
+(`switch.available` is false on the core's diagram, reason "EasyDNS Managed By EasyManager").
+
+If EasyManager releases EasyDNS, ownership goes back to this core with the token it kept; the next live read clears the
+delegate state and the core owns EasyDNS again.
 
 `GET /ui/nav` is the sidebar as data (`{product, sections:[{id,title,items:[{path,label,icon,permission,scope,exact,children}]}]}`),
 only the items the caller's role allows. `scope` is `pair` (the active node serves it) or `node` (each node has its own).

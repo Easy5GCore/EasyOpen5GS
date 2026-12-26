@@ -27,6 +27,7 @@ import { NetworkTab } from "@/components/dns/NetworkTab";
 import { LookupTab } from "@/components/dns/LookupTab";
 import { BindTab } from "@/components/dns/BindTab";
 import { HandoverTab } from "@/components/dns/HandoverTab";
+import { DelegateNote } from "@/components/dns/DelegateNote";
 import { api, unwrap } from "@/lib/api";
 import { tabs, visibleTabs, type DNSTab } from "@/lib/dnspage";
 import { useCan } from "@/lib/auth";
@@ -79,6 +80,7 @@ export function DNSPage() {
         description="This core's DNS: the EasyDNS servers it owns and the records it publishes to them, their network, a lookup tool, and the handover that makes EasyDNS the only authoritative DNS (this core's BIND then only forwards to it). EasyDNS's own UI leaves all of this to the core that owns it."
         actions={<HistoryButton kind="core" />}
       />
+      <DelegateNote />
       <div className="mb-4">
         <DNSLinkCard compact={tab !== "servers"} />
       </div>

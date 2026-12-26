@@ -443,6 +443,9 @@ func (s *Server) switchFor(ctx context.Context, p cluster.Pair) cluster.Switch {
 		if p.Source != "owner" {
 			return cluster.NoSwitch("EasyDNS Not Owned By This Core")
 		}
+		if p.Owner != nil {
+			return cluster.NoSwitch("EasyDNS Managed By EasyManager")
+		}
 		if !p.Paired {
 			return cluster.NoSwitch(cluster.SwitchSingle)
 		}
