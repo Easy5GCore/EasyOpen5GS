@@ -21,6 +21,8 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/Easy5GCore/EasyCore-HA/hostjob"
+
 	"github.com/Easy5GCore/EasyOpen5GS/internal/agentapi"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/backup"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/ranblock"
@@ -33,6 +35,8 @@ type Server struct {
 	units       *unitManager
 	backup      *backup.Engine
 	block       *ranblock.Manager
+	// hostjobs is the root executor of the typed host jobs (hostjob.go).
+	hostjobs *hostjob.Executor
 }
 
 // New returns an agent server.
@@ -115,6 +119,8 @@ func (s *Server) Serve(ctx context.Context, socketPath string, socketGID int) er
 	go s.block.Run(ctx, 30*time.Second)
 	go s.rekeyWatchdog(ctx)
 	s.backupRoutes(mux)
+	s.hostjobRoutes(mux)
+	go s.hostjobLoop(ctx)
 	s.haPairRoutes(mux)
 
 	srv := &http.Server{
@@ -219,6 +225,7 @@ func statusFor(err error) (int, string) {
 }
 
 var (
+	errHostjobs = errors.New("host jobs are not configured")
 	errConflict = errors.New("conflict")
 	errInvalid  = errors.New("invalid request")
 )

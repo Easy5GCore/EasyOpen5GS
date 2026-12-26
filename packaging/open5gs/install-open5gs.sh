@@ -14,9 +14,19 @@
 #   - the build stamp, /var/lib/easyopen5gs/open5gs-build.
 # Run as root by install.sh; why and how: README.md here, ADR-0033.
 #
-#   install-open5gs.sh [--test] [--force]
+#   install-open5gs.sh [--test] [--force] [--export DIR] [--print-id]
 #     --test   also run the source's quick test suite (profile TEST_SUITES)
 #     --force  rebuild even when the installed build matches the inputs
+#     --export DIR  build (nothing is activated, nothing restarted) and write
+#              DIR/<build id>.tar.gz, .sha256 and .pkgs: the prebuilt core that
+#              "make dist OFFLINE=1" puts in a release. Run it on a builder of
+#              the same Ubuntu release as the nodes.
+#
+# A release pushed to a node (install.sh --upgrade --offline) carries that
+# bundle in packaging/open5gs/prebuilt (EASY_PREBUILT_DIR). When the bundle's
+# build id matches this source, profile and patches, it is unpacked instead of
+# building (no GitHub); with EASY_OFFLINE=1 and no matching bundle the script
+# stops rather than reaching for the network.
 #
 # Nothing is rebuilt when the installed build matches source.env, the profile
 # and patches/ (and its files their checksums). Build dependencies are
@@ -73,15 +83,20 @@ die() {
 
 TEST=0
 FORCE=0
-for a in "$@"; do
-	case "$a" in
+EXPORT=""
+PRINT_ID=0
+while [ $# -gt 0 ]; do
+	case "$1" in
 	--test) TEST=1 ;;
 	--force) FORCE=1 ;;
-	*) die "unknown option $a (--test, --force)" ;;
+	--print-id) PRINT_ID=1 ;;
+	--export) EXPORT="${2:?--export needs a directory}"; shift ;;
+	*) die "unknown option $1 (--test, --force, --export DIR, --print-id)" ;;
 	esac
+	shift
 done
 
-[ "$(id -u)" -eq 0 ] || die "run as root"
+[ "$PRINT_ID" -eq 1 ] || [ "$(id -u)" -eq 0 ] || die "run as root"
 # Creates a directory that does not exist; never changes one that does.
 mkdir_new() { # mode owner:group dir...
 	local mode=$1 og=$2 d
@@ -90,9 +105,11 @@ mkdir_new() { # mode owner:group dir...
 		[ -d "$d" ] || install -d -m "$mode" -o "${og%%:*}" -g "${og#*:}" "$d"
 	done
 }
-mkdir_new 0750 root:root "$STATE"
-exec 9>/run/easyopen5gs-core-build.lock
-flock -n 9 || die "another core build is running"
+if [ "$PRINT_ID" -eq 0 ]; then
+	mkdir_new 0750 root:root "$STATE"
+	exec 9>/run/easyopen5gs-core-build.lock
+	flock -n 9 || die "another core build is running"
+fi
 
 # ------------------------------------------------------------- source, profile
 
@@ -113,6 +130,12 @@ inputs=$( (cd "$here" && echo "schema=$BUILD_SCHEMA" && sha256sum source.env "pr
 build_id=${SOURCE_REF:0:12}-${inputs:0:8}
 target=$BUILDS/$build_id
 short=${SOURCE_REF:0:12}
+# --print-id: the build id this source, profile and patches make (what "make dist
+# OFFLINE=1" looks for in the prebuilt directory); changes nothing.
+if [ "$PRINT_ID" -eq 1 ]; then
+	echo "$build_id"
+	exit 0
+fi
 
 # What ran before this run changed anything: restored and restarted after.
 declare -A was_enabled was_active
@@ -288,11 +311,56 @@ build() {
 	say "built $SOURCE_NAME $version @ $short in $((secs / 60))m$((secs % 60))s ($(du -sh "$target" | cut -f1))"
 }
 
+# use_prebuilt unpacks the release's prebuilt core for this build id, checks it
+# the way build_ok does, and installs the Ubuntu packages its libraries need.
+use_prebuilt() {
+	local dir=${EASY_PREBUILT_DIR:-} tgz sum new pkgs
+	tgz=$dir/$build_id.tar.gz
+	[ -n "$dir" ] && [ -f "$tgz" ] || return 1
+	if [ -f "$tgz.sha256" ]; then
+		(cd "$dir" && sha256sum -c --quiet "$build_id.tar.gz.sha256") >/dev/null 2>&1 || die "the prebuilt core $build_id.tar.gz does not match its sha256"
+	fi
+	say "unpacking the prebuilt core $build_id (no build, no download)"
+	new=$BUILDS/.new-$build_id
+	install -d -m 0755 "$BUILDS"
+	rm -rf -- "$new" "$BUILDS/.unpack-$build_id"
+	install -d -m 0755 "$BUILDS/.unpack-$build_id"
+	tar -C "$BUILDS/.unpack-$build_id" --no-same-owner -xzf "$tgz" || die "unpacking $tgz failed"
+	[ -d "$BUILDS/.unpack-$build_id/$build_id" ] || die "$tgz does not hold $build_id"
+	mv "$BUILDS/.unpack-$build_id/$build_id" "$new"
+	rm -rf -- "$BUILDS/.unpack-$build_id" "$target"
+	mv "$new" "$target"
+	build_ok "$target" || { rm -rf -- "$target"; die "the prebuilt core $build_id does not match its checksums or this source's inputs"; }
+	pkgs=$dir/$build_id.pkgs
+	if [ -s "$pkgs" ]; then
+		sum=$(tr -s ' \n' ' ' <"$pkgs")
+		# shellcheck disable=SC2086
+		"${APT[@]}" install $sum >>"$STATE/open5gs-prebuilt.log" 2>&1 || die "installing the libraries the prebuilt core needs failed (see $STATE/open5gs-prebuilt.log): $sum"
+	fi
+	return 0
+}
+
 if [ "$FORCE" -eq 0 ] && build_ok "$target"; then
 	say "$SOURCE_NAME @ $short is built ($build_id)"
+elif [ "$FORCE" -eq 0 ] && [ -z "$EXPORT" ] && use_prebuilt; then
+	built=1
+elif [ "${EASY_OFFLINE:-0}" = 1 ] && [ -z "$EXPORT" ]; then
+	die "offline: this release has no prebuilt core for $build_id (source $short); build the release with OFFLINE=1 (packaging/open5gs/README.md, Prebuilt core)"
 else
 	build
 	built=1
+fi
+
+# --export: the build is the product; write it out and stop before anything is
+# activated or restarted.
+if [ -n "$EXPORT" ]; then
+	install -d -m 0755 "$EXPORT"
+	tar -C "$BUILDS" -czf "$EXPORT/$build_id.tar.gz" "$build_id"
+	(cd "$EXPORT" && sha256sum "$build_id.tar.gz" >"$build_id.tar.gz.sha256")
+	runtime_packages "$target" | tr ' ' '\n' | sed '/^$/d' >"$EXPORT/$build_id.pkgs"
+	rm -rf -- "$WORK"
+	say "exported $build_id to $EXPORT ($(du -sh "$EXPORT/$build_id.tar.gz" | cut -f1))"
+	exit 0
 fi
 
 # ------------------------------------------------------------ activate

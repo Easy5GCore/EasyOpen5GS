@@ -42,6 +42,8 @@ import (
 	"github.com/Easy5GCore/EasyOpen5GS/internal/open5gs"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/owner"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/provision"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/relenv"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/relnode"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/secrets"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/secretstore"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/speedlog"
@@ -238,7 +240,8 @@ func run(cfgPath string) error {
 	// and verified every minute, for the link manifest's api_nodes.
 	deps.Endpoints = api.NewEndpoints(cfg.HTTP.Listen, tlsStore, ctl, agent)
 	go deps.Endpoints.Peer.Run(ctx, log.Info)
-	deps.Link = api.NewLink(deps) // the EasyIMS link (/link/*)
+	deps.Releases = newReleases(cfg, agent) // the release-push upgrade (/system/releases, /system/upgrade)
+	deps.Link = api.NewLink(deps)           // the EasyIMS link (/link/*)
 	// The EasyDNS servers this core owns (/easydns/*).
 	deps.EasyDNS = api.NewEasyDNS(deps)
 	// The EasyManager that owns this core (/owner): its record and code are
@@ -469,7 +472,7 @@ func runStandby(ctx context.Context, cfg appconfig.Config, log *slog.Logger, ctl
 	}
 	agent := agentapi.NewClient(cfg.Agent.Socket)
 	apiSrv := api.NewServer(api.Deps{Config: cfg, Log: log, HA: ctl, Agent: agent, StandbyAuth: &standbyAuth{cfg: cfg}, TLS: tlsStore,
-		Endpoints: api.NewEndpoints(cfg.HTTP.Listen, tlsStore, ctl, agent)})
+		Endpoints: api.NewEndpoints(cfg.HTTP.Listen, tlsStore, ctl, agent), Releases: newReleases(cfg, agent)})
 	handler := apiSrv.StandbyHandler()
 	// The owner-token scope's audit entries go to the active node.
 	go apiSrv.RunStandbyAuditForwarder(ctx)
@@ -712,4 +715,10 @@ func setupTLS(ctx context.Context, cfg appconfig.Config, log *slog.Logger) (*tls
 		}()
 	}
 	return tlsStore, nil
+}
+
+// newReleases is the release-push upgrade's API side; the agent starts the
+// jobs it queues.
+func newReleases(cfg appconfig.Config, agent *agentapi.Client) *relnode.Manager {
+	return &relnode.Manager{Env: relenv.New(cfg), Kick: agent.DispatchHostjob}
 }

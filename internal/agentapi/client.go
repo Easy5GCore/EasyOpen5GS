@@ -305,3 +305,9 @@ func (c *Client) NTSCertInstall(ctx context.Context, req NTSCertRequest) (*NTSCe
 func (c *Client) NTSCertRemove(ctx context.Context, name string) error {
 	return c.do(ctx, "DELETE", "/v1/host/chrony/nts?name="+url.QueryEscape(name), nil, nil)
 }
+
+// DispatchHostjob asks the agent to start a queued host job now (it also
+// sweeps by itself every few seconds).
+func (c *Client) DispatchHostjob(ctx context.Context, id string) error {
+	return c.do(ctx, http.MethodPost, "/v1/hostjobs/dispatch", map[string]string{"id": id}, nil)
+}

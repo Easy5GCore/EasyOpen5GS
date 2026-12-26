@@ -352,8 +352,10 @@ deploy.
 
 ## Upgrading
 
-Download the new release, check it against `SHA256SUMS` (see
-[Get the release tarball](#get-the-release-tarball)) and run the installer again from it. The short
+The way to upgrade is by API: push the release to the node and start the install
+([Upgrade by API](upgrade.md); EasyManager does it standby first). Running the installer again from
+the extracted release is the break-glass way, for a node whose API is down (check the tarball
+against `SHA256SUMS` first, see [Get the release tarball](#get-the-release-tarball)). The short
 version, with rollback, is in [Upgrade and roll back](upgrading.md).
 
 ```sh

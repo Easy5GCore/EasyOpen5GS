@@ -74,7 +74,7 @@ const (
 	exMaint   = "maintenance on/off"
 	exDiag    = "diagnostics and tools: iperf, speed tests, tests of a destination, lookups"
 	exPreview = "a preview, inspection or capture: it changes no configuration"
-	exOps     = "an operational action, not a configuration change: backup files, service and radio actions, reboot"
+	exOps     = "an operational action, not a configuration change: backup files, service and radio actions, reboot, release upload and install"
 	exPeer    = "the peer protocol, called by the linked EasyIMS or EasyDNS or by the HA peer, never from a configuration page"
 	exOwner   = "the ownership's own operations: they check the owner themselves"
 )
@@ -111,7 +111,7 @@ var exemptOps = map[string]string{
 	// Operational actions.
 	"createFullBackup": exOps, "runBackupNow": exOps, "uploadFullBackup": exOps, "deleteFullBackup": exOps,
 	"setCoreRANBlock": exOps, "restartCoreMobility": exOps, "serviceAction": exOps, "restartOSUpdateServices": exOps,
-	"rebootHost": exOps,
+	"rebootHost": exOps, "uploadRelease": exOps, "deleteRelease": exOps, "startUpgrade": exOps, "rollbackUpgrade": exOps,
 	// Peer protocols.
 	"haPeerBundle": exPeer, "postHAPeerAudit": exPeer, "haPeerHello": exPeer, "haPeerRekey": exPeer, "haPeerRetry": exPeer,
 	"postLinkClusterSwitchover": exPeer, "linkRestartMobility": exPeer, "linkDevices": exPeer, "linkHeartbeat": exPeer,

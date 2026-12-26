@@ -20,6 +20,7 @@ import (
 	"github.com/Easy5GCore/EasyOpen5GS/internal/backup"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/iperfsrv"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/logging"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/relenv"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/speedtest"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/version"
 )
@@ -98,6 +99,12 @@ func run(cfgPath, serviceUser string) error {
 	srv := agent.New(log, uids)
 	agent.HAPairEnv = haPairEnv(cfg, log)
 	agent.HAGUIPort = guiPort(cfg.HTTP.Listen)
+	// Typed host jobs: the release-push upgrade (release.stage, release.install ...).
+	if err := relenv.PrepareDirs(relenv.New(cfg), gid); err != nil {
+		log.Warn("host jobs unavailable", "err", err)
+	} else {
+		srv.SetHostjobs(relenv.Executor(cfg))
+	}
 	// Full backups and restores (ADR-0032).
 	eng := backup.NewEngine(cfg, version.Version, log)
 	if err := eng.Init(); err != nil {

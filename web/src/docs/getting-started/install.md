@@ -39,7 +39,7 @@ The installer:
 4. installs EasyOpen5GS: the API and web interface, the privileged agent that writes configuration files and restarts services, and the network guard;
 5. prints the web interface's address and a one-time **setup token**.
 
-Running the installer again upgrades EasyOpen5GS in place. The configuration, the database, the encryption key and a deployed core are kept. The install log is `/var/log/easyopen5gs-install.log`.
+Later releases are installed by API (see [Upgrades](/docs/operations/upgrades)); running the installer again from a release is the break-glass way. Either way EasyOpen5GS is upgraded in place. The configuration, the database, the encryption key and a deployed core are kept. The install log is `/var/log/easyopen5gs-install.log`.
 
 ## The first administrator
 

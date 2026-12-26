@@ -37,6 +37,7 @@ import (
 	"github.com/Easy5GCore/EasyOpen5GS/internal/network"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/owner"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/provision"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/relnode"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/secretstore"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/speedlog"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/tlsutil"
@@ -100,6 +101,8 @@ type Deps struct {
 	// Owner is the EasyManager that owns this core, if any (nil: /owner
 	// answers 503 and nothing is owned).
 	Owner *owner.Service
+	// Releases is the release-push upgrade (nil: /system/releases and /system/upgrade answer 503).
+	Releases *relnode.Manager
 }
 
 // StandbyVerifier checks credentials against a standby's read-only replica
@@ -286,6 +289,7 @@ func (s *Server) handler() http.Handler {
 		s.registerSystem()
 		s.registerOSUpdates()
 		s.registerHostReboot()
+		s.registerReleases()
 		s.registerSecrets()
 		s.registerServices()
 		s.registerJobs()
