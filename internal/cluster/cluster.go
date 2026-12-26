@@ -33,7 +33,21 @@ type Model struct {
 	Pairs    []Pair `json:"pairs" doc:"Every pair of the stack, always in this order: core, ims, epdg, dns (one entry per kind, also when it is not set up)"`
 	// BGP is every BGP session of the core nodes with the other pairs'
 	// nodes (empty, never nil, once Normalized).
-	BGP []BGPSession `json:"bgp" required:"false" doc:"Every BGP session of the core nodes with the other pairs' nodes (each core node with each node of a pair that takes the UE pools, loopback to loopback), as each core node's FRR reads it; empty when there are none (an older core leaves it out)"`
+	// Manager is the cluster's EasyManager, present only while it owns this core.
+	Manager *Manager     `json:"manager,omitempty" required:"false" doc:"The cluster's EasyManager, present while it owns this core (from the owner record, PUT /owner, and its last call): the diagram draws it as one node on the management and transit tubes"`
+	BGP     []BGPSession `json:"bgp" required:"false" doc:"Every BGP session of the core nodes with the other pairs' nodes (each core node with each node of a pair that takes the UE pools, loopback to loopback), as each core node's FRR reads it; empty when there are none (an older core leaves it out)"`
+}
+
+// Manager is the EasyManager that owns the core: one VM, not a pair.
+type Manager struct {
+	Name       string     `json:"name" doc:"EasyManager's display name"`
+	Version    string     `json:"version,omitempty" required:"false"`
+	Management string     `json:"management,omitempty" required:"false" doc:"Its management address"`
+	Transit    string     `json:"transit,omitempty" required:"false" doc:"Its transit address"`
+	Address    string     `json:"address,omitempty" required:"false" doc:"Its service /32"`
+	URL        string     `json:"url,omitempty" required:"false" doc:"Where to open EasyManager"`
+	Health     string     `json:"health" enum:"ok,failing,unknown" doc:"ok: the owner token was used in the last 2 minutes; unknown: longer ago; failing: more than 10 minutes ago"`
+	SeenAt     *time.Time `json:"seen_at" nullable:"true" doc:"When EasyManager last called with its owner token"`
 }
 
 // NormalizeBGP gives the sessions their empty form.

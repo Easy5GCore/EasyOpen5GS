@@ -159,6 +159,7 @@ func (s *Server) localOnlyCluster(ctx context.Context, why string) *cluster.Mode
 		m.Pairs = append(m.Pairs, p)
 	}
 	m.NormalizeBGP()
+	s.addManager(ctx, m)
 	return m
 }
 

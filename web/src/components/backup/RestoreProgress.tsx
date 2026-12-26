@@ -5,6 +5,7 @@ import { fmtTime } from "@/lib/utils";
 import { AuthFrame } from "@/routes/login";
 import { Button, Callout, Spinner } from "@/components/ui";
 import { readRestoreTicket, RESTORE_KEY } from "./common";
+import { withBase } from "@/lib/base";
 
 type Status = Schemas["RestoreStatus"];
 
@@ -122,7 +123,7 @@ export function RestorePage() {
 
   const signIn = () => {
     sessionStorage.removeItem(RESTORE_KEY);
-    window.location.assign("/login");
+    window.location.assign(withBase("/login"));
   };
 
   if (!ticket) {
@@ -172,7 +173,7 @@ export function RestorePage() {
             The restored plan changes this host's network (it adds the addresses
             the plan uses, on a new host say).{" "}
             <a
-              href="/network"
+              href={withBase("/network")}
               target="_blank"
               rel="noreferrer"
               className="text-accent hover:underline"

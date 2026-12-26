@@ -33,6 +33,7 @@ import (
 	"github.com/Easy5GCore/EasyOpen5GS/internal/link"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/logs"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/network"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/owner"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/provision"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/secretstore"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/speedlog"
@@ -92,6 +93,9 @@ type Deps struct {
 	StandbyAuth StandbyVerifier
 	// EasyDNS is the EasyDNS servers this core owns (nil: /easydns answers 503).
 	EasyDNS *easydns.Service
+	// Owner is the EasyManager that owns this core, if any (nil: /owner
+	// answers 503 and nothing is owned).
+	Owner *owner.Service
 }
 
 // StandbyVerifier checks credentials against a standby's read-only replica
@@ -228,6 +232,7 @@ func (s *Server) Handler() http.Handler {
 func (s *Server) handler() http.Handler {
 	r := chi.NewRouter()
 	r.Use(middleware.Recoverer)
+	r.Use(s.withPrefix)
 	r.Use(s.securityHeaders)
 	r.Use(s.withClientIP)
 	r.Use(s.requestLog)
@@ -308,6 +313,10 @@ func (s *Server) handler() http.Handler {
 			if strings.HasSuffix(t.PkgPath(), "/internal/easydns") && !strings.HasPrefix(name, "EasyDNS") {
 				return "EasyDNS" + name
 			}
+			// The EasyManager that owns the core: OwnerStatus, OwnerRecord, OwnerCodeInfo...
+			if (strings.HasSuffix(t.PkgPath(), "/internal/owner") || strings.HasSuffix(t.PkgPath(), "/EasyCore-HA/ownerclaim")) && !strings.HasPrefix(name, "Owner") {
+				return "Owner" + name
+			}
 			// The cluster model: ClusterModel, ClusterPair, ClusterNode...
 			if strings.HasSuffix(t.PkgPath(), "/internal/cluster") && !strings.HasPrefix(name, "Cluster") {
 				return "Cluster" + name
@@ -319,7 +328,7 @@ func (s *Server) handler() http.Handler {
 			return name
 		})
 		s.api = humachi.New(ar, cfg)
-		s.api.OpenAPI().OnAddOperation = append(s.api.OpenAPI().OnAddOperation, annotateOperation)
+		s.api.OpenAPI().OnAddOperation = append(s.api.OpenAPI().OnAddOperation, annotateOperation, s.guardOwned)
 
 		s.registerSetup()
 		s.registerAuth()
@@ -359,7 +368,14 @@ func (s *Server) handler() http.Handler {
 		s.registerEasyDNS()
 		s.registerCluster()
 		s.registerClusterSwitchover()
+		s.registerOwner()
+		s.registerOwnerNodes()
+		s.registerUINav()
 	})
+
+	// The SSO link EasyManager's Open buttons use: spends the ticket and
+	// signs the person in (owner_handlers.go).
+	r.Get("/sso", s.ssoRedeem)
 
 	// Grafana: the EasyOpen5GS session, no CSRF token (Grafana's frontend
 	// doesn't send one; the SameSite=Strict cookie and the proxy's Origin
@@ -376,7 +392,13 @@ func (s *Server) securityHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
 		h.Set("X-Content-Type-Options", "nosniff")
-		h.Set("X-Frame-Options", "DENY")
+		// Only EasyManager's console (X-Easy-Embed: 1, through its proxy) may frame the pages, and only same-origin.
+		_, embed := appBase(r)
+		if embed {
+			h.Set("X-Frame-Options", "SAMEORIGIN")
+		} else {
+			h.Set("X-Frame-Options", "DENY")
+		}
 		h.Set("Referrer-Policy", "no-referrer")
 		h.Set("Cross-Origin-Opener-Policy", "same-origin")
 		h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
@@ -387,7 +409,7 @@ func (s *Server) securityHeaders(next http.Handler) http.Handler {
 		} else {
 			// Monaco needs blob: workers and inline styles; the Dashboards
 			// page frames /grafana/ (frame-src 'self').
-			h.Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; frame-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'")
+			h.Set("Content-Security-Policy", contentSecurityPolicy("", embed))
 		}
 		if r.TLS != nil {
 			h.Set("Strict-Transport-Security", "max-age=31536000")
@@ -451,6 +473,10 @@ func (s *Server) authenticate(next http.Handler) http.Handler {
 		// A link's token (EasyIMS or EasyDNS) reaches /link/* only.
 		if p != nil && isLinkPrincipal(p) && !strings.HasPrefix(r.URL.Path, "/api/v1/link") {
 			writeProblem(w, problem(http.StatusForbidden, "link.scope_missing", "a link's token works on /api/v1/link/* only"))
+			return
+		}
+		if p != nil && p.ViaOwner && personalPath(r.URL.Path) {
+			writeProblem(w, problem(http.StatusForbidden, "sso.personal_scope", "a session EasyManager opened has no password, second factor, passkeys or API tokens of its own: sign in to this core directly for those"))
 			return
 		}
 		if p != nil {
@@ -594,4 +620,19 @@ func compressConfig(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// contentSecurityPolicy is the UI's policy; extraScript (a 'sha256-...'
+// source) allows the one inline script index.html carries.
+func contentSecurityPolicy(extraScript string, embed bool) string {
+	ancestors := "'none'"
+	if embed {
+		ancestors = "'self'"
+	}
+	script := "'self'"
+	if extraScript != "" {
+		script += " " + extraScript
+	}
+	// Monaco needs blob: workers and inline styles; the Dashboards page frames /grafana/ (frame-src 'self').
+	return "default-src 'self'; script-src " + script + "; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; frame-src 'self'; frame-ancestors " + ancestors + "; base-uri 'self'; form-action 'self'"
 }

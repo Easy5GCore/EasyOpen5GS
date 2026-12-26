@@ -43,6 +43,10 @@ func (s *Server) serviceAccount(ctx context.Context, id uint64) (*auth.ServiceAc
 	if err != nil {
 		return nil, s.internal(err)
 	}
+	// The owner's account belongs to the ownership while it lasts.
+	if err := s.ownerAccountGuard(ctx, id); err != nil {
+		return nil, err
+	}
 	return a, nil
 }
 
@@ -328,5 +332,5 @@ func rotation(old auth.APIToken, now time.Time, graceMinutes int) (auth.TokenOpt
 	return o, &until, nil
 }
 
-// isLinkRole: a role only pairing grants (ims-link, dns-link).
-func isLinkRole(r string) bool { return slices.Contains(auth.LinkRoles, r) }
+// isLinkRole: a role only pairing or the ownership claim grants (ims-link, dns-link, easymanager-owner).
+func isLinkRole(r string) bool { return slices.Contains(auth.ReservedRoles(), r) }

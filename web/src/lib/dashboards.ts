@@ -1,4 +1,6 @@
+import { withBase } from "./base.ts";
 /**
+import { withBase } from "./base.ts";
  * The provisioned Grafana dashboards (scripts/gen-dashboards.py), by what they
  * show. Link to one with the in-app page (dashboardPage) or Grafana itself
  * (dashboardURL); the Go side has the same UIDs in
@@ -28,7 +30,7 @@ export type DashboardKey = keyof typeof dashboards;
 
 /** Grafana's own page for a dashboard, behind the app's session. */
 export function dashboardURL(key: DashboardKey) {
-  return `/grafana/d/${dashboards[key]}`;
+  return withBase(`/grafana/d/${dashboards[key]}`);
 }
 
 /** The app's Dashboards page with a dashboard chosen, as a router location. */

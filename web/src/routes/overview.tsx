@@ -32,6 +32,7 @@ import { Functions } from "@/components/overview/Functions";
 import { Kpis } from "@/components/overview/Kpis";
 import { useCoreOverview } from "@/components/overview/data";
 import { Cell, Meter, N, Split, SplitCard, drill } from "@/components/overview/parts";
+import { withBase } from "@/lib/base";
 
 export function OverviewPage() {
   const q = useCoreOverview();
@@ -234,7 +235,7 @@ function SetupHero() {
   return (
     <Card className="overflow-hidden">
       <div className="flex flex-col items-center gap-3 px-6 pt-10 pb-6 text-center">
-        <img src="/logo.svg" alt="" className="size-16" />
+        <img src={withBase("/logo.svg")} alt="" className="size-16" />
         <h2 className="text-xl font-semibold text-fg">Set up your core</h2>
         <p className="max-w-xl text-sm text-fg-muted">
           No core is deployed on this host yet. The setup walks you through

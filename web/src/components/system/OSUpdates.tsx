@@ -38,6 +38,7 @@ import {
   Td,
   Th,
 } from "@/components/ui";
+import { withBase } from "@/lib/base";
 
 /** useOSUpdates reads GET /system/os-updates (needs system.read). */
 export function useOSUpdates() {
@@ -350,7 +351,7 @@ function RebootOverlay({ startedAt }: { startedAt: number }) {
       try {
         const c = new AbortController();
         const t = setTimeout(() => c.abort(), 2_500);
-        const r = await fetch("/healthz", { cache: "no-store", signal: c.signal });
+        const r = await fetch(withBase("/healthz"), { cache: "no-store", signal: c.signal });
         clearTimeout(t);
         ok = r.ok;
       } catch {

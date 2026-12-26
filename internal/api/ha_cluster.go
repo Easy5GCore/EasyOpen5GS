@@ -631,7 +631,23 @@ func (s *Server) clusterModel(ctx context.Context) *cluster.Model {
 	m.Pairs = []cluster.Pair{s.clusterCore(ctx), s.clusterIMS(ctx), s.clusterEPDG(ctx), s.clusterDNS(ctx)}
 	m.BGP = clusterSessions(s.bgpReadings(ctx), m.Pairs)
 	s.annotateSwitch(ctx, m)
+	s.addManager(ctx, m)
 	return m
+}
+
+// addManager adds the EasyManager that owns this core (the owner record and
+// the owner token's last use) to the model.
+func (s *Server) addManager(ctx context.Context, m *cluster.Model) {
+	if s.d.Owner == nil {
+		return
+	}
+	rec, err := s.d.Owner.Current(ctx)
+	if err != nil || rec == nil {
+		return
+	}
+	seen, health := s.d.Owner.Seen(ctx, rec)
+	m.Manager = &cluster.Manager{Name: rec.Name, Version: rec.Version, Management: rec.Management, Transit: rec.Transit, Address: rec.Address,
+		URL: rec.ManagerURL(), Health: health, SeenAt: &seen}
 }
 
 // ClusterEPDGInput is PUT /ha/cluster/epdg.

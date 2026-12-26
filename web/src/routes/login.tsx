@@ -1,3 +1,4 @@
+import { withBase } from "@/lib/base";
 import {
   useEffect,
   useRef,
@@ -298,7 +299,7 @@ export function LoginPage() {
           className="mb-4"
           title="A restore was started here"
         >
-          <a href="/restore" className="text-accent hover:underline">
+          <a href={withBase("/restore")} className="text-accent hover:underline">
             Follow its progress
           </a>
         </Callout>

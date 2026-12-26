@@ -33,12 +33,14 @@ import (
 	"github.com/Easy5GCore/EasyOpen5GS/internal/db"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/iperflog"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/jobs"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/link"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/logging"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/logs"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/network"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/nfstatus"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/observability"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/open5gs"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/owner"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/provision"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/secrets"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/secretstore"
@@ -229,6 +231,10 @@ func run(cfgPath string) error {
 	deps.Link = api.NewLink(deps) // the EasyIMS link (/link/*)
 	// The EasyDNS servers this core owns (/easydns/*).
 	deps.EasyDNS = api.NewEasyDNS(deps)
+	// The EasyManager that owns this core (/owner): its record and code are
+	// in the replicated management database, so an HA pair shares them.
+	deps.Owner = owner.New(owner.Options{DB: database, Box: box, Accounts: authSvc, Audit: auditLog, Version: version.Version, Log: log,
+		Instance: link.SQLStore{DB: database}.InstanceID})
 	// Speed-test results: the speed-test service posts them on a local
 	// socket; retention runs hourly.
 	deps.SpeedLog = api.NewSpeedLog(deps)
@@ -260,6 +266,8 @@ func run(cfgPath string) error {
 	}
 	apiServer := api.NewServer(deps)
 	handler := apiServer.Handler()
+	// This node's row for EasyManager (GET /owner/nodes): at startup and when its certificate changes.
+	go apiServer.RunOwnerNodes(ctx)
 
 	_ = auditLog.Write(ctx, audit.Entry{Actor: audit.SystemActor, Action: "system.start", Details: map[string]any{"version": version.Version}})
 

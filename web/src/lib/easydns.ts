@@ -250,6 +250,8 @@ export const codes: Record<string, string> = {
     "The network change reverted on EasyDNS: the core could not reach the node at its new address in time. Check the transit and the upstream router, then retry.",
   "easydns.network_unconfirmed":
     "The network change could not be confirmed. Check EasyDNS's Network page, then retry.",
+  "easydns.no_such_node":
+    "EasyDNS has no such node. Use a or b.",
   "easydns.not_adopted":
     "This core owns no EasyDNS server. Start with the owner codes.",
   "easydns.not_claimed":
