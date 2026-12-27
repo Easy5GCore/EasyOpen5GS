@@ -44,11 +44,26 @@ func parseSQLDump(r io.Reader) (*sqlDump, error) {
 	br := bufio.NewReaderSize(r, 1<<20)
 	d := &sqlDump{tables: map[string]*sqlTable{}}
 	var cur *sqlTable
+	// mariadb-dump (11.x) writes an INSERT over many lines, one row per line: the statement is gathered up to the ';'
+	// that ends it outside any quoted value, then parsed once.
+	var stmt strings.Builder
+	var end stmtEnd
+	inInsert := false
 	for {
 		line, err := br.ReadString('\n')
 		if line != "" {
 			ln := strings.TrimRight(line, "\r\n")
 			switch {
+			case inInsert:
+				stmt.WriteByte(' ')
+				stmt.WriteString(ln)
+				if end.feed(ln) {
+					inInsert = false
+					if err := d.insert(stmt.String()); err != nil {
+						return nil, err
+					}
+					stmt.Reset()
+				}
 			case strings.HasPrefix(ln, "CREATE TABLE `"):
 				name := ln[len("CREATE TABLE `"):]
 				name = name[:strings.IndexByte(name, '`')]
@@ -77,38 +92,83 @@ func parseSQLDump(r io.Reader) (*sqlDump, error) {
 			case strings.HasPrefix(ln, ") "):
 				// end of CREATE TABLE
 			case strings.HasPrefix(ln, "INSERT INTO `"):
-				rest := ln[len("INSERT INTO `"):]
-				i := strings.IndexByte(rest, '`')
-				if i < 0 {
-					return nil, errors.New("bad INSERT in the dump")
-				}
-				t := d.tables[rest[:i]]
-				if t == nil {
-					return nil, fmt.Errorf("INSERT into %s, which the dump never creates", rest[:i])
-				}
-				body := rest[i+1:]
-				if strings.HasPrefix(body, " (") { // INSERT INTO t (cols) VALUES
-					j := strings.Index(body, ") VALUES ")
-					if j < 0 {
-						return nil, errors.New("bad INSERT in the dump")
+				end = stmtEnd{}
+				if end.feed(ln) {
+					if err := d.insert(ln); err != nil {
+						return nil, err
 					}
-					t.cols = splitCols(body[2:j])
-					body = body[j+len(") VALUES"):]
 				} else {
-					body = strings.TrimPrefix(body, " VALUES")
-				}
-				if err := parseTuples(body, t); err != nil {
-					return nil, fmt.Errorf("table %s: %w", t.name, err)
+					inInsert = true
+					stmt.Reset()
+					stmt.WriteString(ln)
 				}
 			}
 		}
 		if err != nil {
 			if errors.Is(err, io.EOF) {
+				if inInsert {
+					return nil, errors.New("the dump ends inside an INSERT statement")
+				}
 				return d, nil
 			}
 			return nil, err
 		}
 	}
+}
+
+// insert parses one whole INSERT statement into its table's rows.
+func (d *sqlDump) insert(ln string) error {
+	rest := ln[len("INSERT INTO `"):]
+	i := strings.IndexByte(rest, '`')
+	if i < 0 {
+		return errors.New("bad INSERT in the dump")
+	}
+	t := d.tables[rest[:i]]
+	if t == nil {
+		return fmt.Errorf("INSERT into %s, which the dump never creates", rest[:i])
+	}
+	body := rest[i+1:]
+	if strings.HasPrefix(body, " (") { // INSERT INTO t (cols) VALUES
+		j := strings.Index(body, ") VALUES ")
+		if j < 0 {
+			return errors.New("bad INSERT in the dump")
+		}
+		t.cols = splitCols(body[2:j])
+		body = body[j+len(") VALUES"):]
+	} else {
+		body = strings.TrimPrefix(body, " VALUES")
+	}
+	if err := parseTuples(body, t); err != nil {
+		return fmt.Errorf("table %s: %w", t.name, err)
+	}
+	return nil
+}
+
+// stmtEnd follows quoting over the lines of a statement and reports the ';' that ends it.
+type stmtEnd struct {
+	q   byte // the open quote, or 0
+	esc bool // the last byte was a backslash inside a quote
+}
+
+func (e *stmtEnd) feed(s string) bool {
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch {
+		case e.esc:
+			e.esc = false
+		case e.q != 0:
+			if c == '\\' && e.q != '`' {
+				e.esc = true
+			} else if c == e.q {
+				e.q = 0
+			}
+		case c == '\'' || c == '"' || c == '`':
+			e.q = c
+		case c == ';':
+			return true
+		}
+	}
+	return false
 }
 
 func splitCols(s string) []string {

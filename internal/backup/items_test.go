@@ -454,3 +454,30 @@ func TestMaskTextBINDAndYAML(t *testing.T) {
 		t.Errorf("%s", got)
 	}
 }
+
+// mariadb-dump 11.x writes an extended INSERT over many lines, one row per line. Every row must be read, and a ';',
+// a quote or a "),(" inside a value must not end or split the statement.
+func TestParseSQLDumpMultiLineInsert(t *testing.T) {
+	dump := "CREATE TABLE `roles` (\n  `id` int(11) NOT NULL,\n  `name` varchar(64) NOT NULL,\n  `note` text,\n  PRIMARY KEY (`id`)\n) ENGINE=InnoDB;\n" +
+		"LOCK TABLES `roles` WRITE;\n" +
+		"INSERT INTO `roles` VALUES\n" +
+		"(1,'admin','Full control; including users'),\n" +
+		"(2,'operator','it\\'s \"quoted\"),(9,\\'fake\\');'),\n" +
+		"(3,'viewer',NULL);\n" +
+		"UNLOCK TABLES;\n" +
+		"INSERT INTO `roles` (`id`, `name`, `note`) VALUES\n(4,'x','y');\n"
+	d, err := parseSQLDump(strings.NewReader(dump))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := d.tables["roles"].rows
+	if len(rows) != 4 {
+		t.Fatalf("rows = %d, want 4: %+v", len(rows), rows)
+	}
+	if got := rows[1][2].s; got != `it's "quoted"),(9,'fake');` {
+		t.Errorf("row 2 note = %q", got)
+	}
+	if _, err := parseSQLDump(strings.NewReader("CREATE TABLE `t` (\n  `id` int(11)\n) ENGINE=InnoDB;\nINSERT INTO `t` VALUES\n(1),\n")); err == nil {
+		t.Error("a dump that ends inside an INSERT was accepted")
+	}
+}
