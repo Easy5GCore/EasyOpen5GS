@@ -132,6 +132,17 @@ func TestStandbyScopeServesItsOperations(t *testing.T) {
 	}
 }
 
+func TestStandbyScopeServesActiveAlerts(t *testing.T) {
+	r := newScopeRig(t)
+	w := r.do("GET", "/api/v1/alerts/active", "", "edns_owner")
+	if w.Code != 200 || !strings.HasPrefix(strings.TrimSpace(w.Body.String()), "[") {
+		t.Fatalf("GET /alerts/active: %d %s", w.Code, w.Body)
+	}
+	if w := r.do("GET", "/api/v1/alerts/active", "", "edns_other"); w.Code == 200 {
+		t.Errorf("another account's token read the alerts")
+	}
+}
+
 func TestStandbyScopeRefusesWhatIsOutside(t *testing.T) {
 	r := newScopeRig(t)
 	for _, tc := range []struct{ method, path string }{

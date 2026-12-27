@@ -4,6 +4,26 @@
  */
 
 export interface paths {
+    "/alerts/active": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * This node's active alerts: services down, pair health, disk space, certificate expiry
+         * @description Computed from the node's current state at each call; the node sends no notifications and keeps no history. The shape is EasyIMS's GET /alerts/active: rule, key, title, detail, severity, since (when this node first saw the condition), firing (always true), last_sent (always zero) and rule_title. Rules: service_down, health_warn, ha_state, nf_metrics (a network function is down, or does not listen or export metrics), disk_low (warning at 85 percent, critical at 95), cert_expiry (warning under 30 days, critical under 7 or expired), os_restart_pending. Served on a standby to the owner token. EasyManager reads it from every node and holds the channels, rules, acknowledgements and silences. Needs system.read.
+         */
+        get: operations["getActiveAlerts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/audit": {
         parameters: {
             query?: never;
@@ -6245,6 +6265,28 @@ export interface components {
             identity: string;
             /** @description The public key to put in the schedule's encryption settings */
             recipient: string;
+        };
+        Alert: {
+            detail: string;
+            /** @description Always true here: the node has no hold-down */
+            firing: boolean;
+            /** @description What the alert is about, unique within the rule */
+            key: string;
+            /**
+             * Format: date-time
+             * @description Always zero here: the node sends nothing
+             */
+            last_sent: string;
+            rule: string;
+            rule_title: string;
+            /** @enum {string} */
+            severity: "info" | "warning" | "critical";
+            /**
+             * Format: date-time
+             * @description When the condition was first seen by this node
+             */
+            since: string;
+            title: string;
         };
         ApplyBodyBody: {
             /**
@@ -19477,6 +19519,35 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    getActiveAlerts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Alert"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     listAudit: {
         parameters: {
             query?: {

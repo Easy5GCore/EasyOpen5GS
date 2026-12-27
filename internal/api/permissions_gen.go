@@ -90,6 +90,7 @@ var operationAuth = map[string]opAuth{
 	"generateBackupAgeKey":         {Permissions: []string{"backup.full"}},
 	"generateSUCIKey":              {Permissions: []string{"suci.keys"}},
 	"getAccess":                    {Permissions: []string{"system.read"}},
+	"getActiveAlerts":              {Permissions: []string{"system.read"}},
 	"getBGPNeighborRoutes":         {Permissions: []string{"network.read"}},
 	"getBackupSchedule":            {Permissions: []string{"backup.full"}},
 	"getBackupSettings":            {Permissions: []string{"backup.full"}},

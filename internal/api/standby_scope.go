@@ -58,6 +58,7 @@ var standbyScopeOps = map[string]bool{
 	"putHostSettings": true,
 	"rebootHost":      true,
 	"getOSUpdates":    true,
+	"getActiveAlerts": true,
 	// The OS settings: shutdown, update run and policy, storage, swap,
 	// kernel parameters, SSH access, and the jobs behind them.
 	"shutdownHost":      true,
@@ -159,6 +160,7 @@ func (s *Server) standbyScopeHandler() http.Handler {
 		ns.api = scopedAPI{API: api, ad: scopedAdapter{api.Adapter()}}
 		ns.registerSystem()
 		ns.registerOSUpdates()
+		ns.registerAlerts()
 		ns.registerHostReboot()
 		ns.registerOSNode()
 		ns.registerReleases()

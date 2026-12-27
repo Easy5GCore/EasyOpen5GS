@@ -303,6 +303,7 @@ func (s *Server) handler() http.Handler {
 		s.registerUsers()
 		s.registerSystem()
 		s.registerOSUpdates()
+		s.registerAlerts()
 		s.registerHostReboot()
 		s.registerReleases()
 		s.registerOSNode()

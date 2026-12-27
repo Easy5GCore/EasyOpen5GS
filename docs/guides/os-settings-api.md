@@ -58,7 +58,26 @@ of the listen address agrees.
 ## Standby scope
 
 A standby node serves, with its own token: time set and sync, os-updates (policy and apply), reboot and
-shutdown, storage, swap, sysctl and access, and the job endpoints. Product configuration stays on the active.
+shutdown, storage, swap, sysctl and access, and the job endpoints, and `GET /alerts/active`. Product configuration stays on the active.
+
+## Active alerts
+
+`GET /api/v1/alerts/active` (needs `system.read`; served on a standby to the owner token) returns the node's own
+active alerts as a JSON array, in the shape EasyIMS serves: `rule`, `key`, `title`, `detail`, `severity`
+(`info`, `warning`, `critical`), `since`, `firing`, `last_sent` and `rule_title`. The node computes them from its current state at
+each call. It sends nothing and keeps no history: `since` is when this node first saw the condition, `firing`
+is always true and `last_sent` is always zero. EasyManager reads the list from every node and is the cluster alert
+engine: it holds the notification channels (Telegram, email, webhook), the rules, acknowledgements and silences.
+
+| Rule | Raised when |
+|---|---|
+| `service_down` | A managed service has failed, or is not running although it starts at boot (on a standby only failed units count). |
+| `nf_metrics` | An enabled network function of the deployed plan is down (critical), or an active one does not listen on every address or exports no metrics (warning). Nothing is reported on a standby or before a plan is deployed. |
+| `health_warn` | The root agent does not answer, so the host state cannot be read. |
+| `ha_state` | The pair controller is not publishing, the peer is not seen, heartbeats fail authentication, this node is isolated or unseeded, a re-seed is requested, the pair's health checks fail, or the controller raised an alert. |
+| `disk_low` | `/`, `/var/lib` or `/var/log` is 85 percent full (warning) or 95 percent (critical). |
+| `cert_expiry` | The node's web and API certificate expires in under 30 days (warning), under 7 days or has expired (critical). |
+| `os_restart_pending` | Updates wait for a reboot, or services run on outdated libraries (info). |
 
 ## Audit
 
