@@ -68,7 +68,7 @@ func TestMigrateLegacyDummy(t *testing.T) {
 	h := labHost()
 	old := labModel()
 	old.Interfaces = append(old.Interfaces, network.Interface{Name: core.LegacyDummyInterface, Kind: network.KindDummy, Enabled: true,
-		Addresses: []string{"10.0.50.97/32", "10.0.50.98/32"}})
+		Addresses: []string{"10.10.50.97/32", "10.10.50.98/32"}})
 	m, owned, err := coreModel(old, NetOwned{Interfaces: []string{core.LegacyDummyInterface}}, siteL3(h), h)
 	if err != nil {
 		t.Fatal(err)

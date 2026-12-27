@@ -13,7 +13,7 @@ import (
 func TestOpen5GSTargets(t *testing.T) {
 	ls := []core.ListenerBinding{
 		{NF: "amf", Role: "ngap", Proto: "sctp", Port: 38412, Address: "198.51.100.235"},
-		{NF: "amf", Role: "metrics", Proto: "tcp", Port: 9090, Address: "10.0.50.104"},
+		{NF: "amf", Role: "metrics", Proto: "tcp", Port: 9090, Address: "10.10.50.104"},
 		{NF: "smf", Role: "metrics", Proto: "tcp", Port: 9090, Address: "fd00::4"},
 		{NF: "upf", Role: "metrics", Proto: "tcp", Port: 9090, Address: ""},
 	}
@@ -21,7 +21,7 @@ func TestOpen5GSTargets(t *testing.T) {
 	if len(got) != 2 {
 		t.Fatalf("got %d groups: %+v", len(got), got)
 	}
-	if got[0].Targets[0] != "10.0.50.104:9090" || got[0].Labels["nf"] != "amf" || got[0].Labels["unit"] != "open5gs-amfd.service" {
+	if got[0].Targets[0] != "10.10.50.104:9090" || got[0].Labels["nf"] != "amf" || got[0].Labels["unit"] != "open5gs-amfd.service" {
 		t.Errorf("amf: %+v", got[0])
 	}
 	if got[1].Targets[0] != "[fd00::4]:9090" {

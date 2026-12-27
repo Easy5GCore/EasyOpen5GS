@@ -349,7 +349,7 @@ export function ImsStep({ site, set, problems, facts }: StepProps) {
                 className="mono"
                 list="bgp-update-sources"
                 value={nb.update_source ?? ""}
-                placeholder="10.0.51.47"
+                placeholder="10.10.51.47"
                 onChange={(e) =>
                   setNb((n) => void (n.update_source = e.target.value.trim() || undefined))
                 }

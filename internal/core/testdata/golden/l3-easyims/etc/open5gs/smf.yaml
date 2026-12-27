@@ -55,10 +55,10 @@ smf:
   dns:
     - 8.8.8.8
     - 1.1.1.1
-    - 10.0.50.12
+    - 10.10.50.12
   mtu: 1400
   p-cscf:
-    - 10.0.50.11
+    - 10.10.50.11
 #  ctf:
 #    enabled: auto   # auto(default)|yes|no
   freeDiameter: /etc/freeDiameter/smf.conf

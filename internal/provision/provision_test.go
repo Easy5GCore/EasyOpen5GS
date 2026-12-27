@@ -37,7 +37,7 @@ func siteL3(h core.HostFacts) core.Site {
 	s.Network.L3.TransitInterface = "ens19"
 	s.Network.L3.TransitAddress = "203.0.113.232/24"
 	s.Network.L3.Area = "0.0.0.0"
-	s.Network.L3.Block = "10.0.50.96/27"
+	s.Network.L3.Block = "10.10.50.96/27"
 	s.DNNs = []core.DNN{
 		{Name: "internet", Subnet: "10.60.0.0/24", DNS: []string{"8.8.8.8"}, MTU: 1400, NAT: true},
 		{Name: "ims", Subnet: "10.61.0.0/24", DNS: []string{"8.8.8.8"}, MTU: 1400, NAT: true},
@@ -76,7 +76,7 @@ func TestCoreModelL3(t *testing.T) {
 	var dummies []string
 	for i, nf := range append(slices.Clone(nfs), core.DummyDNS) { // 16 NFs, then BIND's /32
 		d := findIf(&m, core.DummyName(nf))
-		if d == nil || d.Kind != network.KindDummy || len(d.Addresses) != 1 || d.Addresses[0] != fmt.Sprintf("10.0.50.%d/32", 97+i) {
+		if d == nil || d.Kind != network.KindDummy || len(d.Addresses) != 1 || d.Addresses[0] != fmt.Sprintf("10.10.50.%d/32", 97+i) {
 			t.Fatalf("dummy %s: %+v", nf, d)
 		}
 		dummies = append(dummies, d.Name)
@@ -93,7 +93,7 @@ func TestCoreModelL3(t *testing.T) {
 	if l == nil || l.Area != "0.0.0.0" || l.Network != "broadcast" || l.Priority != 0 || l.Hello != 10 || l.Dead != 40 || l.Auth != network.AuthNone {
 		t.Fatalf("ospf link: %+v", l)
 	}
-	if len(r.Advertise) != 17 || r.Advertise[16].Prefix != "10.0.50.113/32" { // the NFs' and BIND's
+	if len(r.Advertise) != 17 || r.Advertise[16].Prefix != "10.10.50.113/32" { // the NFs' and BIND's
 		t.Fatalf("advertise: %d", len(r.Advertise))
 	}
 	for _, a := range r.Advertise {
@@ -183,7 +183,7 @@ func TestCoreModelSwitchL3ToL2AndBack(t *testing.T) {
 	// The host after the L3 deployment.
 	h3 := labHost()
 	h3.Interfaces[1].Addresses = []string{"203.0.113.232/24"}
-	h3.Interfaces = append(h3.Interfaces, core.HostIf{Name: core.DummyName("mme"), Kind: "dummy", Addresses: []string{"10.0.50.97/32"}})
+	h3.Interfaces = append(h3.Interfaces, core.HostIf{Name: core.DummyName("mme"), Kind: "dummy", Addresses: []string{"10.10.50.97/32"}})
 
 	l2, owned2, err := coreModel(l3, owned3, siteL2(h3), h3)
 	if err != nil {
@@ -248,7 +248,7 @@ func TestBindings(t *testing.T) {
 			t.Fatalf("unexpected source: %+v", b)
 		}
 	}
-	want := []string{"sctp/36412@10.0.50.97", "udp/2152@10.0.50.99", "sctp/38412@10.0.50.104", "udp/2152@10.0.50.101"}
+	want := []string{"sctp/36412@10.10.50.97", "udp/2152@10.10.50.99", "sctp/38412@10.10.50.104", "udp/2152@10.10.50.101"}
 	if len(ext) != len(want) {
 		t.Fatalf("external: %v", ext)
 	}
@@ -264,12 +264,12 @@ func TestBindings(t *testing.T) {
 
 func TestMissingListeners(t *testing.T) {
 	want := []core.ListenerBinding{
-		{NF: "amf", Role: "ngap", Proto: "sctp", Port: 38412, Address: "10.0.50.104"},
-		{NF: "amf", Role: "sbi", Proto: "tcp", Port: 7777, Address: "10.0.50.104"},
-		{NF: "upf", Role: "gtpu", Proto: "udp", Port: 2152, Address: "10.0.50.101"},
+		{NF: "amf", Role: "ngap", Proto: "sctp", Port: 38412, Address: "10.10.50.104"},
+		{NF: "amf", Role: "sbi", Proto: "tcp", Port: 7777, Address: "10.10.50.104"},
+		{NF: "upf", Role: "gtpu", Proto: "udp", Port: 2152, Address: "10.10.50.101"},
 	}
 	got := []agentapi.UnitListeners{
-		{Unit: "open5gs-amfd.service", Listeners: []agentapi.Listener{{Proto: "sctp", Addr: "10.0.50.104", Port: 38412}, {Proto: "tcp", Addr: "10.0.50.104", Port: 7777}}},
+		{Unit: "open5gs-amfd.service", Listeners: []agentapi.Listener{{Proto: "sctp", Addr: "10.10.50.104", Port: 38412}, {Proto: "tcp", Addr: "10.10.50.104", Port: 7777}}},
 		{Unit: "open5gs-upfd.service", Listeners: []agentapi.Listener{{Proto: "udp", Addr: "0.0.0.0", Port: 2152}}},
 	}
 	if m := missingListeners(want, got); len(m) != 0 {

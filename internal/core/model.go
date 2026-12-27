@@ -325,8 +325,8 @@ type L2 struct {
 // L2PerNF is the L2 plan with an address per network function.
 type L2PerNF struct {
 	Interface string `json:"interface" doc:"The host interface (NIC or VLAN) that carries every function's address and faces the RAN, EasyIMS, the ePDG and the router"`
-	Subnet    string `json:"subnet" doc:"The subnet the addresses sit in, with its prefix length (e.g. 10.0.51.0/24). Each function's address is added to the interface with this prefix"`
-	Start     string `json:"start" doc:"The first address handed to a function (never assumed to be .1: the router and other hosts use that). Functions get consecutive free addresses from here, in the order of the table" example:"10.0.51.30"`
+	Subnet    string `json:"subnet" doc:"The subnet the addresses sit in, with its prefix length (e.g. 10.10.51.0/24). Each function's address is added to the interface with this prefix"`
+	Start     string `json:"start" doc:"The first address handed to a function (never assumed to be .1: the router and other hosts use that). Functions get consecutive free addresses from here, in the order of the table" example:"10.10.51.30"`
 	// NFAddresses maps NF name to its IPv4 address (no prefix).
 	NFAddresses map[string]string `json:"nf_addresses" doc:"Each function's own address (no prefix), allocated from start; editable"`
 	DNSAddress  string            `json:"dns_address,omitempty" required:"false" doc:"BIND's own address (no prefix) on the interface: EasyIMS, the ePDG and DNS clients ask it. Empty: the next free address after the functions'"`

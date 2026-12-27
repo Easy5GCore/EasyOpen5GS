@@ -14,4 +14,4 @@ $TTL 300
 ns                                       IN A     127.0.0.1
 
 ims                                      IN NS    ns.ims
-ns.ims                                   IN A     10.0.50.12
+ns.ims                                   IN A     10.10.50.12

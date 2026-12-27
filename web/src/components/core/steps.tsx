@@ -608,13 +608,13 @@ function PerNFForm({ site, set, problems, facts, writable }: StepProps) {
           </Field>
           <Field
             label="Subnet"
-            hint="The network with its prefix length, for example 10.0.51.0/24. The functions' addresses must sit inside it."
+            hint="The network with its prefix length, for example 10.10.51.0/24. The functions' addresses must sit inside it."
             error={err("subnet")}
           >
             <Input
               className="mono"
               value={pn.subnet}
-              placeholder="10.0.51.0/24"
+              placeholder="10.10.51.0/24"
               onChange={(e) => setPN((l) => void (l.subnet = e.target.value.trim()))}
             />
           </Field>
@@ -632,7 +632,7 @@ function PerNFForm({ site, set, problems, facts, writable }: StepProps) {
             <Input
               className="mono"
               value={pn.start}
-              placeholder="10.0.51.30"
+              placeholder="10.10.51.30"
               onChange={(e) => setPN((l) => void (l.start = e.target.value.trim()))}
             />
           </Field>

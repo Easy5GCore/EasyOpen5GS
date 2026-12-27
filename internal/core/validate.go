@@ -551,7 +551,7 @@ func validatePerNF(p *problems, s Site, h HostFacts) {
 	sub, subOK := parseV4Prefix(pn.Subnet)
 	switch {
 	case !subOK:
-		p.err(f+"subnet", "The subnet must be an IPv4 CIDR such as 10.0.51.0/24.")
+		p.err(f+"subnet", "The subnet must be an IPv4 CIDR such as 10.10.51.0/24.")
 	case sub.Bits() < 8 || sub.Bits() > 29:
 		p.err(f+"subnet", "The subnet prefix must be /8 to /29 so it holds the functions' addresses and the router.")
 		subOK = false

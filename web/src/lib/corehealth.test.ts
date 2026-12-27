@@ -17,7 +17,7 @@ const nf = (p: Partial<NF>): NF =>
     sub_state: "running",
     since: "",
     addresses: [],
-    listeners: [{ role: "ngap", proto: "sctp", port: 38412, address: "10.0.50.104", listening: true }],
+    listeners: [{ role: "ngap", proto: "sctp", port: 38412, address: "10.10.50.104", listening: true }],
     ...p,
   }) as NF;
 
@@ -39,7 +39,7 @@ test("nfHealth", () => {
   assert.equal(nfHealth(nf({ active_state: "inactive" })), "err");
   assert.equal(nfHealth(nf({ active_state: "activating" })), "warn");
   assert.equal(
-    nfHealth(nf({ listeners: [{ role: "ngap", proto: "sctp", port: 38412, address: "10.0.50.104", listening: false }] })),
+    nfHealth(nf({ listeners: [{ role: "ngap", proto: "sctp", port: 38412, address: "10.10.50.104", listening: false }] })),
     "warn",
   );
 });
@@ -55,8 +55,8 @@ test("coreProblems", () => {
           nf: "upf",
           title: "UPF",
           listeners: [
-            { role: "gtpu", proto: "udp", port: 2152, address: "10.0.50.101", listening: false },
-            { role: "pfcp", proto: "udp", port: 8805, address: "10.0.50.101", listening: false },
+            { role: "gtpu", proto: "udp", port: 2152, address: "10.10.50.101", listening: false },
+            { role: "pfcp", proto: "udp", port: 8805, address: "10.10.50.101", listening: false },
           ],
         }),
         nf({ nf: "smf", title: "SMF", active_state: "failed" }),
@@ -70,7 +70,7 @@ test("coreProblems", () => {
     ps.map((p) => `${p.tone} ${p.where}: ${p.text}`),
     [
       "err SMF: failed",
-      "warn UPF: not listening on GTP-U 10.0.50.101 UDP 2152 (+1 more)",
+      "warn UPF: not listening on GTP-U 10.10.50.101 UDP 2152 (+1 more)",
       "warn OSPF: neighbour 2.2.2.2 is Init/DROther",
       "warn BGP: EasyIMS is Active: UE pools not exchanged",
     ],

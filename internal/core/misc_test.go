@@ -140,7 +140,7 @@ func TestNetworkIntent(t *testing.T) {
 	// OSPF carries exactly the NF /32s and BIND's (the next free one, last),
 	// never a UE pool.
 	if len(n3.Advertise) != 17 || slices.ContainsFunc(n3.Advertise, func(a string) bool { return !strings.HasSuffix(a, "/32") }) ||
-		n3.Advertise[16] != "10.0.50.113/32" {
+		n3.Advertise[16] != "10.10.50.113/32" {
 		t.Errorf("OSPF advertisements %v", n3.Advertise)
 	}
 	if n3.BGP != nil {

@@ -28,7 +28,7 @@ type CoreAllocateRequest struct {
 	Block    string            `json:"block" example:"203.0.113.0/27" doc:"Service block (CIDR), e.g. 203.0.113.0/27"`
 	CoreType string            `json:"core_type" enum:"4g,5g,both" example:"both"`
 	Keep     map[string]string `json:"keep,omitempty" required:"false" doc:"NF -> IPv4 addresses to keep (user overrides)"`
-	Start    string            `json:"start,omitempty" required:"false" example:"10.0.51.30" doc:"L2 per-NF plan: allocate from this address of the block (the planner never assumes .1) and report BIND's address after the functions'. Empty: from the block's first host (L3)"`
+	Start    string            `json:"start,omitempty" required:"false" example:"10.10.51.30" doc:"L2 per-NF plan: allocate from this address of the block (the planner never assumes .1) and report BIND's address after the functions'. Empty: from the block's first host (L3)"`
 	DNS      string            `json:"dns_address,omitempty" required:"false" doc:"BIND's address the plan has: kept when it is a free host of the block"`
 	NTP      string            `json:"ntp_address,omitempty" required:"false" doc:"The NTP service address the plan has: kept when it is a free host of the block"`
 }

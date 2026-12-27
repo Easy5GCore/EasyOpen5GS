@@ -57,13 +57,13 @@ func TestBindingsL3DNS(t *testing.T) {
 	h := labHost()
 	s := siteL3(h)
 	core.Normalize(&s)
-	if got := s.Network.L3.DNSAddress; got != "10.0.50.113" {
-		t.Fatalf("dns_address %q, want 10.0.50.113", got)
+	if got := s.Network.L3.DNSAddress; got != "10.10.50.113" {
+		t.Fatalf("dns_address %q, want 10.10.50.113", got)
 	}
 	dns := func(s core.Site) map[string]string {
 		out := map[string]string{}
 		for _, b := range Bindings(s) {
-			if b.Address == "10.0.50.113" {
+			if b.Address == "10.10.50.113" {
 				out[b.Proto+"/"+b.Ports] = b.From
 			}
 		}
@@ -83,7 +83,7 @@ func TestBindingsL3DNS(t *testing.T) {
 	if len(got) != 2 || got["udp/53"] != network.FromCore || got["tcp/53"] != network.FromCore {
 		t.Errorf("IMS on: bindings on BIND's /32 %v", got)
 	}
-	if v := core.IMSViewOf(s); v.DNSAddress != "10.0.50.113" {
+	if v := core.IMSViewOf(s); v.DNSAddress != "10.10.50.113" {
 		t.Errorf("IMS view dns_address %q", v.DNSAddress)
 	}
 }

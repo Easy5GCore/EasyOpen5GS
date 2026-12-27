@@ -94,14 +94,14 @@ test("every role shown has an explanation", () => {
 });
 
 test("IPv4 helpers", () => {
-  assert.deepEqual(parseCIDR("10.0.50.96/27"), { ip: 0x0a003260, bits: 27 });
-  assert.equal(parseCIDR("10.0.50.96"), null);
+  assert.deepEqual(parseCIDR("10.10.50.96/27"), { ip: 0x0a0a3260, bits: 27 });
+  assert.equal(parseCIDR("10.10.50.96"), null);
   assert.equal(parseCIDR("300.0.0.1/24"), null);
   assert.equal(firstHost("10.45.0.0/16"), "10.45.0.1");
-  assert.equal(firstHost("10.0.50.96/27"), "10.0.50.97");
-  assert.ok(inPrefix("10.0.50.100", "10.0.50.96/27"));
-  assert.ok(!inPrefix("10.0.50.128", "10.0.50.96/27"));
-  assert.equal(blockSize("10.0.50.96/27"), 30);
+  assert.equal(firstHost("10.10.50.96/27"), "10.10.50.97");
+  assert.ok(inPrefix("10.10.50.100", "10.10.50.96/27"));
+  assert.ok(!inPrefix("10.10.50.128", "10.10.50.96/27"));
+  assert.equal(blockSize("10.10.50.96/27"), 30);
   assert.equal(hostAddresses(facts).length, 2);
 });
 
@@ -126,13 +126,13 @@ test("a fresh 4G+5G L2 draft gets a second address for N3", () => {
 test("toBody drops bindings and /32s the core type doesn't use", () => {
   const s = site({ core_type: "4g" });
   s.network.l3 = {
-    transit_interface: "ens19", transit_address: "", area: "0.0.0.0", block: "10.0.50.96/27",
-    nf_addresses: { mme: "10.0.50.97", amf: "10.0.50.104" }, ospf_priority: 0, hello: 10, dead: 40,
+    transit_interface: "ens19", transit_address: "", area: "0.0.0.0", block: "10.10.50.96/27",
+    nf_addresses: { mme: "10.10.50.97", amf: "10.10.50.104" }, ospf_priority: 0, hello: 10, dead: 40,
     mtu_ignore: false, auth: "none", source_nf: "scp",
   };
   const b = toBody({ ...s, $schema: "x" } as Site);
   assert.deepEqual(Object.keys(b.network.l2!), ["s1mme", "s1u"]);
-  assert.deepEqual(b.network.l3!.nf_addresses, { mme: "10.0.50.97" });
+  assert.deepEqual(b.network.l3!.nf_addresses, { mme: "10.10.50.97" });
   assert.equal(b.dnns[0].gateway, "10.45.0.1");
   assert.ok(!("$schema" in b));
   assert.equal(canon(s), canon(structuredClone(s)));

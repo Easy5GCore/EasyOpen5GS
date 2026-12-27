@@ -98,14 +98,14 @@ func TestValidate(t *testing.T) {
 		{name: "dns empty", base: l2, mut: func(s *Site, _ *HostFacts) { s.DNNs[0].DNS = nil }, want: []want{errAt("dnns[0].dns")}},
 		{name: "dns bad", base: l2, mut: func(s *Site, _ *HostFacts) { s.DNNs[0].DNS = []string{"dns.google"} }, want: []want{errAt("dnns[0].dns[0]")}},
 		{name: "dns differ warns", base: l3, mut: func(s *Site, _ *HostFacts) { s.DNNs[1].DNS = []string{"9.9.9.9"} }, want: []want{warnAt("dnns[1].dns")}},
-		{name: "dns address typo", base: l3, mut: func(s *Site, _ *HostFacts) { s.Network.L3.DNSAddress = "10.0.50.x" }, want: []want{errAt("network.l3.dns_address")}},
+		{name: "dns address typo", base: l3, mut: func(s *Site, _ *HostFacts) { s.Network.L3.DNSAddress = "10.10.50.x" }, want: []want{errAt("network.l3.dns_address")}},
 		// Outside the block (here in a UE pool), Normalize moves it to the
 		// next free address of the block.
 		{name: "dns address outside the block moves", base: l3, mut: func(s *Site, _ *HostFacts) { s.Network.L3.DNSAddress = "10.60.0.9" }, clean: true},
 		{name: "mtu range", base: l2, mut: func(s *Site, _ *HostFacts) { s.DNNs[0].MTU = 100 }, want: []want{errAt("dnns[0].mtu")}},
 		{name: "mtu differ warns on the larger", base: l3, mut: func(s *Site, _ *HostFacts) { s.DNNs[1].MTU = 1300 }, want: []want{warnAt("dnns[0].mtu")}},
 		{name: "mtu differ smallest wins", base: l3, mut: func(s *Site, _ *HostFacts) { s.DNNs[1].MTU = 1500 }, want: []want{warnAt("dnns[1].mtu")}},
-		{name: "pcscf on internet warns", base: l2, mut: func(s *Site, _ *HostFacts) { s.DNNs[0].PCSCF = []string{"10.0.50.11"} }, want: []want{warnAt("dnns[0].pcscf")}},
+		{name: "pcscf on internet warns", base: l2, mut: func(s *Site, _ *HostFacts) { s.DNNs[0].PCSCF = []string{"10.10.50.11"} }, want: []want{warnAt("dnns[0].pcscf")}},
 		{name: "pcscf bad", base: l3, mut: func(s *Site, _ *HostFacts) { s.DNNs[1].PCSCF = []string{"pcscf"} }, want: []want{errAt("dnns[1].pcscf[0]")}},
 
 		// NAT.
@@ -119,8 +119,8 @@ func TestValidate(t *testing.T) {
 		}, clean: true},
 
 		// L3.
-		{name: "duplicate /32", base: l3, mut: func(s *Site, _ *HostFacts) { s.Network.L3.NFAddresses["amf"] = "10.0.50.100" }, want: []want{errAt("network.l3.nf_addresses.amf")}},
-		{name: "/32 outside block warns", base: l3, mut: func(s *Site, _ *HostFacts) { s.Network.L3.NFAddresses["amf"] = "10.0.51.1" }, want: []want{warnAt("network.l3.nf_addresses.amf")}},
+		{name: "duplicate /32", base: l3, mut: func(s *Site, _ *HostFacts) { s.Network.L3.NFAddresses["amf"] = "10.10.50.100" }, want: []want{errAt("network.l3.nf_addresses.amf")}},
+		{name: "/32 outside block warns", base: l3, mut: func(s *Site, _ *HostFacts) { s.Network.L3.NFAddresses["amf"] = "10.10.51.1" }, want: []want{warnAt("network.l3.nf_addresses.amf")}},
 		{name: "/32 on a host interface", base: l3, mut: func(s *Site, _ *HostFacts) { s.Network.L3.NFAddresses["amf"] = "198.51.100.225" }, want: []want{errAt("network.l3.nf_addresses.amf")}},
 		{name: "/32 already on our dummies ok", base: l3, mut: func(s *Site, h *HostFacts) {
 			for nf, a := range s.Network.L3.NFAddresses {
@@ -129,10 +129,10 @@ func TestValidate(t *testing.T) {
 		}, clean: true},
 		{name: "/32 in transit subnet", base: l3, mut: func(s *Site, _ *HostFacts) { s.Network.L3.NFAddresses["amf"] = "203.0.113.10" }, want: []want{errAt("network.l3.nf_addresses.amf")}},
 		{name: "/32 in ue pool", base: l3, mut: func(s *Site, _ *HostFacts) { s.Network.L3.NFAddresses["upf"] = "10.60.0.5" }, want: []want{errAt("network.l3.nf_addresses.upf")}},
-		{name: "/32 not an address", base: l3, mut: func(s *Site, _ *HostFacts) { s.Network.L3.NFAddresses["amf"] = "10.0.50.300" }, want: []want{errAt("network.l3.nf_addresses.amf")}},
+		{name: "/32 not an address", base: l3, mut: func(s *Site, _ *HostFacts) { s.Network.L3.NFAddresses["amf"] = "10.10.50.300" }, want: []want{errAt("network.l3.nf_addresses.amf")}},
 		{name: "/32 loopback", base: l3, mut: func(s *Site, _ *HostFacts) { s.Network.L3.NFAddresses["amf"] = "127.0.0.5" }, want: []want{errAt("network.l3.nf_addresses.amf")}},
 		{name: "no block no addresses", base: l3, mut: func(s *Site, _ *HostFacts) { s.Network.L3.Block, s.Network.L3.NFAddresses = "", nil }, want: []want{errAt("network.l3.block"), errAt("network.l3.nf_addresses.mme")}},
-		{name: "block too small", base: l3, mut: func(s *Site, _ *HostFacts) { s.Network.L3.Block = "10.0.50.96/29" }, want: []want{errAt("network.l3.block")}},
+		{name: "block too small", base: l3, mut: func(s *Site, _ *HostFacts) { s.Network.L3.Block = "10.10.50.96/29" }, want: []want{errAt("network.l3.block")}},
 		{name: "block overlaps transit", base: l3, mut: func(s *Site, _ *HostFacts) {
 			s.Network.L3.Block, s.Network.L3.NFAddresses = "203.0.113.0/27", nil
 		}, want: []want{errAt("network.l3.block")}},

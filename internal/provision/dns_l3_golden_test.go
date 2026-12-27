@@ -49,7 +49,7 @@ func TestL3DNSGolden(t *testing.T) {
 	}
 	// OSPF carries BIND's /32 like the NFs'; no UE pool ever.
 	frr := files["l3-dns-frr.conf"]
-	if !strings.Contains(frr, " ip ospf area 0.0.0.0 10.0.50.113\n") {
+	if !strings.Contains(frr, " ip ospf area 0.0.0.0 10.10.50.113\n") {
 		t.Error("OSPF lacks BIND's /32")
 	}
 	for _, d := range s.DNNs {

@@ -8057,7 +8057,7 @@ export interface components {
             ntp_address?: string;
             /**
              * @description L2 per-NF plan: allocate from this address of the block (the planner never assumes .1) and report BIND's address after the functions'. Empty: from the block's first host (L3)
-             * @example 10.0.51.30
+             * @example 10.10.51.30
              */
             start?: string;
         };
@@ -8705,10 +8705,10 @@ export interface components {
             ntp_address?: string;
             /**
              * @description The first address handed to a function (never assumed to be .1: the router and other hosts use that). Functions get consecutive free addresses from here, in the order of the table
-             * @example 10.0.51.30
+             * @example 10.10.51.30
              */
             start: string;
-            /** @description The subnet the addresses sit in, with its prefix length (e.g. 10.0.51.0/24). Each function's address is added to the interface with this prefix */
+            /** @description The subnet the addresses sit in, with its prefix length (e.g. 10.10.51.0/24). Each function's address is added to the interface with this prefix */
             subnet: string;
         };
         CoreL3: {

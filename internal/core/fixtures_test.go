@@ -33,10 +33,10 @@ func siteL3Both() (Site, HostFacts) {
 	s.Identity.NetworkFull, s.Identity.NetworkShort = "EasyOpen5GS Lab", "EO5GS"
 	s.Network.Mode = ModeL3
 	s.Network.L3.TransitAddress = "203.0.113.225/24"
-	s.Network.L3.Block = "10.0.50.96/27"
+	s.Network.L3.Block = "10.10.50.96/27"
 	s.DNNs = []DNN{
 		{Name: "internet", Subnet: "10.60.0.0/24", DNS: []string{"8.8.8.8", "1.1.1.1"}, MTU: 1400, NAT: true},
-		{Name: "ims", Subnet: "10.61.0.0/24", DNS: []string{"8.8.8.8", "1.1.1.1"}, MTU: 1400, PCSCF: []string{"10.0.50.11"}},
+		{Name: "ims", Subnet: "10.61.0.0/24", DNS: []string{"8.8.8.8", "1.1.1.1"}, MTU: 1400, PCSCF: []string{"10.10.50.11"}},
 	}
 	Resolve(&s, h)
 	return s, h
@@ -70,7 +70,7 @@ func site5GL3() (Site, HostFacts) {
 	s.Identity.AMFPointer = 1
 	s.Network.Mode = ModeL3
 	s.Network.L3.TransitAddress = "203.0.113.225/24"
-	s.Network.L3.Block = "10.0.50.96/28"
+	s.Network.L3.Block = "10.10.50.96/28"
 	Resolve(&s, h)
 	return s, h
 }
@@ -82,8 +82,8 @@ func siteL3BGP() (Site, HostFacts) {
 	s, h := siteL3Both()
 	s.DNNs[1].NAT, s.DNNs[1].Announce, s.DNNs[1].PCSCF = false, true, nil
 	ims := IMSDefaults(s)
-	ims.PCSCF = []string{"10.0.50.11"}
-	ims.PCSCFAddress, ims.DNS = "10.0.50.14", "10.0.50.12"
+	ims.PCSCF = []string{"10.10.50.11"}
+	ims.PCSCFAddress, ims.DNS = "10.10.50.14", "10.10.50.12"
 	ims.BGP.Address = "203.0.113.210"
 	ApplyIMS(&s, ims)
 	Resolve(&s, h)

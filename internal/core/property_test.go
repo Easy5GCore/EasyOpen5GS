@@ -25,8 +25,8 @@ func propertyCases() []fixture {
 		}},
 		fixture{"l3-both-overrides", func() (Site, HostFacts) {
 			s, h := siteL3Both()
-			s.Network.L3.NFAddresses["amf"] = "10.0.50.120"
-			s.Network.L3.NFAddresses["mme"] = "10.0.50.126"
+			s.Network.L3.NFAddresses["amf"] = "10.10.50.120"
+			s.Network.L3.NFAddresses["mme"] = "10.10.50.126"
 			Resolve(&s, h)
 			return s, h
 		}},

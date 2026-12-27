@@ -166,15 +166,15 @@ test("learned routes: one row per prefix, the route in use first", () => {
   });
   // An own /32 came three times: OSPF (not used), local, connected.
   const rows = collapseRIB([
-    r("10.0.50.97/32", "ospf", false, false),
-    r("10.0.50.97/32", "local", false, true),
-    r("10.0.50.97/32", "connected", true, true),
+    r("10.10.50.97/32", "ospf", false, false),
+    r("10.10.50.97/32", "local", false, true),
+    r("10.10.50.97/32", "connected", true, true),
     r("0.0.0.0/0", "kernel", true, true),
     r("0.0.0.0/0", "bgp", false, false),
     r("192.0.2.0/24", "ospf", false, false),
   ]);
   assert.deepEqual(rows.map((x) => [x.prefix, x.main.protocol, alsoText(x.also)]), [
-    ["10.0.50.97/32", "connected", "also: OSPF (not used), Local"],
+    ["10.10.50.97/32", "connected", "also: OSPF (not used), Local"],
     ["0.0.0.0/0", "kernel", "also: BGP (not used)"],
     ["192.0.2.0/24", "ospf", ""],
   ]);
