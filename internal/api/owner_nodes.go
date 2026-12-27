@@ -176,14 +176,26 @@ func (s *Server) registerOwnerNodes() {
 			if err := s.ownerReady(); err != nil {
 				return nil, err
 			}
-			if _, err := s.ownerOrSSO(ctx, "read the node pins"); err != nil {
-				return nil, err
-			}
-			// This node's own row is always current, even before the next check.
-			s.RecordOwnNode(ctx)
-			ns, err := s.d.Owner.Nodes(ctx)
-			if err != nil {
-				return nil, s.internal(err)
+			var ns []owner.NodePin
+			if sn, ok := s.d.StandbyAuth.(StandbyNodes); ok && s.standby {
+				// A standby answers the owner token only, from the replica: it writes nothing, so its own row is not refreshed here.
+				if _, err := s.ownerOnly(ctx, "read the node pins"); err != nil {
+					return nil, err
+				}
+				var err error
+				if ns, err = sn.OwnerNodes(ctx); err != nil {
+					return nil, s.internal(err)
+				}
+			} else {
+				if _, err := s.ownerOrSSO(ctx, "read the node pins"); err != nil {
+					return nil, err
+				}
+				// This node's own row is always current, even before the next check.
+				s.RecordOwnNode(ctx)
+				var err error
+				if ns, err = s.d.Owner.Nodes(ctx); err != nil {
+					return nil, s.internal(err)
+				}
 			}
 			// The keys are read live: this node's own, and the peer's as the last handshake showed it.
 			if me, ok := s.ownNode(); ok {

@@ -130,6 +130,12 @@ type StandbyOwner interface {
 	OwnerRecord(ctx context.Context) (*owner.Record, error)
 }
 
+// StandbyNodes is a StandbyVerifier that also reads both nodes' rows
+// (GET /owner/nodes) from the replica.
+type StandbyNodes interface {
+	OwnerNodes(ctx context.Context) ([]owner.NodePin, error)
+}
+
 // Server holds the router and dependencies.
 type Server struct {
 	d   Deps

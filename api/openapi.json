@@ -47802,7 +47802,8 @@
         "tags": [
           "owner"
         ],
-        "x-permission": "system.read"
+        "x-permission": "system.read",
+        "x-standby": true
       }
     },
     "/owner/pins/ack": {
