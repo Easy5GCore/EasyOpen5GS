@@ -312,3 +312,12 @@ func (s *Server) takePeerAuditSigned(ctx context.Context, key []byte, node strin
 	}
 	return s.takePeerAudit(ctx, sg)
 }
+
+// The rendered files and the overrides are read only and open to the owner on a standby.
+func TestStandbyScopeHasTheRawViews(t *testing.T) {
+	for _, op := range []string{"listRenderedFiles", "getRenderedFile", "listConfigOverrides"} {
+		if !standbyScopeOps[op] {
+			t.Errorf("%s is not in the standby scope", op)
+		}
+	}
+}
