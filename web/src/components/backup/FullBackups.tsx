@@ -41,6 +41,7 @@ import {
   UploadProgress,
   type RestoreTicket,
 } from "./common";
+import { MockRestore } from "./MockRestore";
 import { RestorePhases } from "./RestoreProgress";
 import { ScheduledBackups } from "./ScheduledBackups";
 import { SystemTabStack } from "@/components/system/SystemTabStack";
@@ -681,6 +682,7 @@ function RestoreDialog({
               </div>
             </dl>
             <RestorePreview changes={ins.changes} />
+            <MockRestore stage={ins.stage} />
             {ins.warnings.length > 0 && (
               <Callout tone="warn" title="Before you restore">
                 <ul className="list-disc space-y-1 pl-4">

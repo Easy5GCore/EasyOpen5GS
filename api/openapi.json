@@ -23151,6 +23151,149 @@
         ],
         "type": "object"
       },
+      "MockItem": {
+        "additionalProperties": false,
+        "properties": {
+          "diffable": {
+            "description": "False for a binary item: only its summary (size and sha256) is shown",
+            "type": "boolean"
+          },
+          "group": {
+            "enum": [
+              "files",
+              "database",
+              "secrets"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "description": "Opaque and stable for the stage; URL-escape it in a path",
+            "type": "string"
+          },
+          "kind": {
+            "description": "file, directory, subscribers, collection, users, tokens, settings, plan, links, tables, sqlite, key...",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "description": "added: in the backup, not on this host. removed: on this host, not in the backup (a restore removes it). kept: a restore keeps this host's own.",
+            "enum": [
+              "added",
+              "removed",
+              "changed",
+              "unchanged",
+              "kept"
+            ],
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "group",
+          "kind",
+          "name",
+          "status",
+          "diffable",
+          "summary"
+        ],
+        "type": "object"
+      },
+      "MockItemDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/MockItemDetail.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "backup": {
+            "description": "What the backup holds",
+            "type": "string"
+          },
+          "current": {
+            "description": "This host now",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "language": {
+            "enum": [
+              "yaml",
+              "json",
+              "ini",
+              "shell",
+              "xml",
+              "sql",
+              "text"
+            ],
+            "type": "string"
+          },
+          "masked": {
+            "description": "A secret value was replaced by «secret xxxxxxxx» (a keyed hash held only for this stage)",
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "truncated": {
+            "description": "At most 1 MiB of text is returned per side",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "language",
+          "current",
+          "backup",
+          "masked",
+          "truncated",
+          "note"
+        ],
+        "type": "object"
+      },
+      "MockItems": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/MockItems.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "items": {
+            "description": "Changed, added and removed first, then kept, then unchanged",
+            "items": {
+              "$ref": "#/components/schemas/MockItem"
+            },
+            "type": "array"
+          },
+          "stage": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "stage",
+          "items"
+        ],
+        "type": "object"
+      },
       "ModuleState": {
         "additionalProperties": false,
         "properties": {
@@ -36769,6 +36912,105 @@
           }
         },
         "summary": "Forget a verified backup that won't be restored (the preview was closed), with its uploaded file",
+        "tags": [
+          "backup"
+        ],
+        "x-permission": "backup.full"
+      }
+    },
+    "/backups/full/inspect/{stage}/items": {
+      "get": {
+        "description": "Lists what restoring the staged backup would write, item by item: every file against the live file, the database parts (subscribers per IMSI, MongoDB collections, the application database's tables in groups, Grafana's database by size and digest) and the encryption key. status is added (in the backup, not on this host), removed (on this host, not in the backup; a restore removes it), changed, unchanged or kept (a restore keeps this host's own: listen address, firewall, network records, installed-software stamps). Sorted: changed, added and removed first, then kept, then unchanged. The first call reads the live databases (a fresh read-only dump, made the way a backup is made, parsed and never loaded anywhere) and can take a while. Not available on a standby node. Needs backup.full.",
+        "operationId": "listFullBackupItems",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "stage",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MockItems"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Mock restore: every file and database part a restore would write, compared with this host (nothing is restored)",
+        "tags": [
+          "backup"
+        ],
+        "x-permission": "backup.full"
+      }
+    },
+    "/backups/full/inspect/{stage}/items/{id}": {
+      "get": {
+        "description": "The item's id (from the list) is URL-escaped: a file's id holds slashes, send them as %2F. current is this host now, backup is what the backup holds, both rendered by the same code, at most 1 MiB each (truncated says so). language is the Monaco language id. Secret values (keys, passwords and their hashes, tokens, K and OPc, private keys, PSKs, sealed keys) never appear: each is replaced by «secret xxxxxxxx», the start of an HMAC-SHA256 under a key made for the stage and held in memory, so a changed secret differs and an unchanged one is equal (masked is true). A certificate shows its subject, names, expiry and public-key pin; a key file only its type and a keyed fingerprint. Needs backup.full.",
+        "operationId": "getFullBackupItem",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "stage",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "description": "The item's id, URL-escaped",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The item's id, URL-escaped",
+              "maxLength": 600,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MockItemDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Mock restore: one item as text, now and in the backup, for a side-by-side diff",
         "tags": [
           "backup"
         ],

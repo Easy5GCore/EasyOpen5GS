@@ -139,6 +139,17 @@ func (s *spool) open(name string) (io.ReadCloser, int64, error) {
 	}{r, f}, sf.size, nil
 }
 
+// drop deletes one spool file.
+func (s *spool) drop(name string) {
+	s.mu.Lock()
+	sf, ok := s.files[name]
+	delete(s.files, name)
+	s.mu.Unlock()
+	if ok {
+		_ = os.Remove(sf.path)
+	}
+}
+
 // has reports whether the spool holds name.
 func (s *spool) has(name string) bool {
 	s.mu.Lock()

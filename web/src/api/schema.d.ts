@@ -745,6 +745,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/backups/full/inspect/{stage}/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Mock restore: every file and database part a restore would write, compared with this host (nothing is restored)
+         * @description Lists what restoring the staged backup would write, item by item: every file against the live file, the database parts (subscribers per IMSI, MongoDB collections, the application database's tables in groups, Grafana's database by size and digest) and the encryption key. status is added (in the backup, not on this host), removed (on this host, not in the backup; a restore removes it), changed, unchanged or kept (a restore keeps this host's own: listen address, firewall, network records, installed-software stamps). Sorted: changed, added and removed first, then kept, then unchanged. The first call reads the live databases (a fresh read-only dump, made the way a backup is made, parsed and never loaded anywhere) and can take a while. Not available on a standby node. Needs backup.full.
+         */
+        get: operations["listFullBackupItems"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/backups/full/inspect/{stage}/items/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Mock restore: one item as text, now and in the backup, for a side-by-side diff
+         * @description The item's id (from the list) is URL-escaped: a file's id holds slashes, send them as %2F. current is this host now, backup is what the backup holds, both rendered by the same code, at most 1 MiB each (truncated says so). language is the Monaco language id. Secret values (keys, passwords and their hashes, tokens, K and OPc, private keys, PSKs, sealed keys) never appear: each is replaced by «secret xxxxxxxx», the start of an HMAC-SHA256 under a key made for the stage and held in memory, so a changed secret differs and an unchanged one is equal (masked is true). A certificate shows its subject, names, expiry and public-key pin; a key file only its type and a keyed fingerprint. Needs backup.full.
+         */
+        get: operations["getFullBackupItem"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/backups/full/restore": {
         parameters: {
             query?: never;
@@ -15591,6 +15631,55 @@ export interface components {
             /** @description An SSO session EasyManager opened: it may change what only EasyManager changes */
             via_owner: boolean;
         };
+        MockItem: {
+            /** @description False for a binary item: only its summary (size and sha256) is shown */
+            diffable: boolean;
+            /** @enum {string} */
+            group: "files" | "database" | "secrets";
+            /** @description Opaque and stable for the stage; URL-escape it in a path */
+            id: string;
+            /** @description file, directory, subscribers, collection, users, tokens, settings, plan, links, tables, sqlite, key... */
+            kind: string;
+            name: string;
+            /**
+             * @description added: in the backup, not on this host. removed: on this host, not in the backup (a restore removes it). kept: a restore keeps this host's own.
+             * @enum {string}
+             */
+            status: "added" | "removed" | "changed" | "unchanged" | "kept";
+            summary: string;
+        };
+        MockItemDetail: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/MockItemDetail.json
+             */
+            readonly $schema?: string;
+            /** @description What the backup holds */
+            backup: string;
+            /** @description This host now */
+            current: string;
+            id: string;
+            /** @enum {string} */
+            language: "yaml" | "json" | "ini" | "shell" | "xml" | "sql" | "text";
+            /** @description A secret value was replaced by «secret xxxxxxxx» (a keyed hash held only for this stage) */
+            masked: boolean;
+            name: string;
+            note: string;
+            /** @description At most 1 MiB of text is returned per side */
+            truncated: boolean;
+        };
+        MockItems: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/MockItems.json
+             */
+            readonly $schema?: string;
+            /** @description Changed, added and removed first, then kept, then unchanged */
+            items: components["schemas"]["MockItem"][];
+            stage: string;
+        };
         ModuleState: {
             condition?: string[];
             file?: string;
@@ -21659,6 +21748,70 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    listFullBackupItems: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                stage: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MockItems"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getFullBackupItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                stage: string;
+                /** @description The item's id, URL-escaped */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MockItemDetail"];
+                };
             };
             /** @description Error */
             default: {

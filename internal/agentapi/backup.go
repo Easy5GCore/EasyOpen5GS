@@ -119,6 +119,52 @@ type BackupInspection struct {
 	Warnings []string           `json:"warnings"`
 }
 
+// Mock restore item statuses (MockItem.Status).
+const (
+	ItemAdded     = "added"
+	ItemRemoved   = "removed"
+	ItemChanged   = "changed"
+	ItemUnchanged = "unchanged"
+	ItemKept      = "kept"
+)
+
+// MockItem is one thing a restore would write, compared with this host:
+// a file, a database part or a secret.
+type MockItem struct {
+	ID       string `json:"id" doc:"Opaque and stable for the stage; URL-escape it in a path"`
+	Group    string `json:"group" enum:"files,database,secrets"`
+	Kind     string `json:"kind" doc:"file, directory, subscribers, collection, users, tokens, settings, plan, links, tables, sqlite, key..."`
+	Name     string `json:"name"`
+	Status   string `json:"status" enum:"added,removed,changed,unchanged,kept" doc:"added: in the backup, not on this host. removed: on this host, not in the backup (a restore removes it). kept: a restore keeps this host's own."`
+	Diffable bool   `json:"diffable" doc:"False for a binary item: only its summary (size and sha256) is shown"`
+	Summary  string `json:"summary"`
+}
+
+// MockItems lists the items of a staged backup.
+type MockItems struct {
+	Stage string     `json:"stage"`
+	Items []MockItem `json:"items" doc:"Changed, added and removed first, then kept, then unchanged"`
+}
+
+// MockItemRequest names one item of a stage.
+type MockItemRequest struct {
+	Stage string `json:"stage"`
+	ID    string `json:"id,omitempty"`
+}
+
+// MockItemDetail is one item rendered from this host now and from the
+// backup, as text for a side-by-side diff. Secrets are never in it.
+type MockItemDetail struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	Language  string `json:"language" enum:"yaml,json,ini,shell,xml,sql,text"`
+	Current   string `json:"current" doc:"This host now"`
+	Backup    string `json:"backup" doc:"What the backup holds"`
+	Masked    bool   `json:"masked" doc:"A secret value was replaced by «secret xxxxxxxx» (a keyed hash held only for this stage)"`
+	Truncated bool   `json:"truncated" doc:"At most 1 MiB of text is returned per side"`
+	Note      string `json:"note"`
+}
+
 // RestoreStartRequest starts a full restore of a staged backup.
 type RestoreStartRequest struct {
 	Stage           string `json:"stage"`
@@ -309,6 +355,18 @@ func (c *Client) PruneBackups(ctx context.Context, kind string, keep int) ([]str
 func (c *Client) InspectBackup(ctx context.Context, req BackupInspectRequest) (*BackupInspection, error) {
 	var out BackupInspection
 	return &out, c.do(ctx, http.MethodPost, "/v1/backup/inspect", req, &out)
+}
+
+// MockItems lists what restoring a staged backup would write, against this host.
+func (c *Client) MockItems(ctx context.Context, stage string) (*MockItems, error) {
+	var out MockItems
+	return &out, c.do(ctx, http.MethodPost, "/v1/backup/items", MockItemRequest{Stage: stage}, &out)
+}
+
+// MockItem renders one item of a staged backup, now and in the backup.
+func (c *Client) MockItem(ctx context.Context, stage, id string) (*MockItemDetail, error) {
+	var out MockItemDetail
+	return &out, c.do(ctx, http.MethodPost, "/v1/backup/item", MockItemRequest{Stage: stage, ID: id}, &out)
 }
 
 // StartRestore starts restoring a staged full backup.
