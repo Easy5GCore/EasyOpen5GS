@@ -37704,7 +37704,9 @@
         "summary": "What an admin added on top of the rendering: Advanced drafts, hand edits, sysctl, extra FRR lines",
         "tags": [
           "config"
-        ]
+        ],
+        "x-permission": "config.read",
+        "x-standby": true
       }
     },
     "/config/rendered": {
@@ -37748,7 +37750,9 @@
         "summary": "Every file the plan in force renders, read only, against the live file",
         "tags": [
           "config"
-        ]
+        ],
+        "x-permission": "config.read",
+        "x-standby": true
       }
     },
     "/config/rendered/file": {
@@ -37793,7 +37797,9 @@
         "summary": "One rendered file with its text and the live text",
         "tags": [
           "config"
-        ]
+        ],
+        "x-permission": "config.read",
+        "x-standby": true
       }
     },
     "/config/revisions/{id}": {
