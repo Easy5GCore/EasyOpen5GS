@@ -401,6 +401,61 @@
         ],
         "type": "object"
       },
+      "Alert": {
+        "additionalProperties": false,
+        "properties": {
+          "detail": {
+            "type": "string"
+          },
+          "firing": {
+            "description": "Always true here: the node has no hold-down",
+            "type": "boolean"
+          },
+          "key": {
+            "description": "What the alert is about, unique within the rule",
+            "type": "string"
+          },
+          "last_sent": {
+            "description": "Always zero here: the node sends nothing",
+            "format": "date-time",
+            "type": "string"
+          },
+          "rule": {
+            "type": "string"
+          },
+          "rule_title": {
+            "type": "string"
+          },
+          "severity": {
+            "enum": [
+              "info",
+              "warning",
+              "critical"
+            ],
+            "type": "string"
+          },
+          "since": {
+            "description": "When the condition was first seen by this node",
+            "format": "date-time",
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "rule",
+          "key",
+          "title",
+          "detail",
+          "severity",
+          "since",
+          "firing",
+          "last_sent",
+          "rule_title"
+        ],
+        "type": "object"
+      },
       "ApplyBodyBody": {
         "additionalProperties": false,
         "properties": {
@@ -34785,6 +34840,43 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/alerts/active": {
+      "get": {
+        "description": "Computed from the node's current state at each call; the node sends no notifications and keeps no history. The shape is EasyIMS's GET /alerts/active: rule, key, title, detail, severity, since (when this node first saw the condition), firing (always true), last_sent (always zero) and rule_title. Rules: service_down, health_warn, ha_state, nf_metrics (a network function is down, or does not listen or export metrics), disk_low (warning at 85 percent, critical at 95), cert_expiry (warning under 30 days, critical under 7 or expired), os_restart_pending. Served on a standby to the owner token. EasyManager reads it from every node and holds the channels, rules, acknowledgements and silences. Needs system.read.",
+        "operationId": "getActiveAlerts",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Alert"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "This node's active alerts: services down, pair health, disk space, certificate expiry",
+        "tags": [
+          "alerts"
+        ],
+        "x-permission": "system.read",
+        "x-standby": true
+      }
+    },
     "/audit": {
       "get": {
         "operationId": "listAudit",

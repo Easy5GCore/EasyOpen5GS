@@ -218,6 +218,10 @@ An acknowledgement covers every crash of that unit up to the moment you acknowle
 | OSPF neighbour stuck in ExStart | MTU mismatch on the link | Make the interface MTU equal on both routers |
 | **Time sync** amber | chrony is off or has no usable source | Open [Chrony](/config/chrony) and check **Time servers** |
 
+## Alerts API
+
+`GET /api/v1/alerts/active` returns what is wrong on this node now, the same alerts EasyManager reads from every node to raise notifications. Each alert has a rule, a key, a title, a detail, a severity (info, warning, critical) and the time this node first saw it. The rules are `service_down` (a service failed, or is stopped although it starts at boot), `nf_metrics` (an enabled network function is down, or does not listen or export metrics), `health_warn` (the root agent does not answer), `ha_state` (peer not seen, node isolated or unseeded, the pair's health checks failing, alerts of the pair controller), `disk_low` (warning at 85 percent, critical at 95 percent), `cert_expiry` (warning under 30 days, critical under 7 days or expired) and `os_restart_pending` (a reboot or restarts wait). The node sends no notifications itself: EasyManager holds the channels (Telegram, email, webhook), acknowledgements and silences. A standby answers it to EasyManager's owner token.
+
 ## See also
 
 - [Services](/docs/operations/services): start, stop and restart every unit, not only the functions
