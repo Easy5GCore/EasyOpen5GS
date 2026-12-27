@@ -239,7 +239,7 @@ func (b *itemBuilder) readStaged(name string) fileSide {
 
 // secretFile marks files whose content is a key or a sealed credential.
 func secretFile(p string) bool {
-	return strings.HasSuffix(p, ".key") || strings.Contains(p, "/hnet/") || strings.Contains(p, "/credentials/") ||
+	return strings.HasSuffix(p, ".key") || strings.HasSuffix(p, ".private") || strings.Contains(p, "/hnet/") || strings.Contains(p, "/credentials/") ||
 		strings.HasSuffix(p, ".cred") || strings.Contains(p, "private")
 }
 

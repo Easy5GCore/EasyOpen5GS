@@ -73,6 +73,9 @@ func secretName(name string) bool {
 	return strings.HasSuffix(n, "_key") || strings.HasSuffix(n, "-key")
 }
 
+// bindRe matches BIND's statements ending in a semicolon: secret "..."; and the like.
+var bindRe = regexp.MustCompile(`^(\s*)([A-Za-z][A-Za-z0-9_-]*)(\s+)("[^"]*"|[^\s;{}"]+)(\s*;.*)$`)
+
 var assignRe = regexp.MustCompile(`^(\s*(?:-\s+)?)(["']?[A-Za-z0-9_.\-]+["']?)(\s*[:=]\s*)(.*?)(\s*)$`)
 
 // pathLike values are file names, which show as they are (a setting
@@ -91,6 +94,10 @@ func (m *masker) maskText(s string) string {
 	lines := strings.Split(s, "\n")
 	for i, ln := range lines {
 		if strings.HasPrefix(strings.TrimSpace(ln), "#") {
+			continue
+		}
+		if bm := bindRe.FindStringSubmatch(ln); bm != nil && secretName(bm[2]) && !pathLike(bm[4]) && !strings.HasPrefix(bm[4], "«secret ") {
+			lines[i] = bm[1] + bm[2] + bm[3] + `"` + m.mask(strings.Trim(bm[4], `"`)) + `"` + bm[5]
 			continue
 		}
 		sm := assignRe.FindStringSubmatch(ln)

@@ -445,3 +445,12 @@ func TestSecretName(t *testing.T) {
 }
 
 func removeAll(p string) error { return os.Remove(p) }
+
+func TestMaskTextBINDAndYAML(t *testing.T) {
+	m := &masker{key: newMaskKey()}
+	got := m.maskText("key \"x\" {\n  algorithm hmac-sha256;\n  secret \"TOPSECRETVALUE\";\n};\nsmtp:\n  password: hunter2\n  host: mail\n  key: /etc/ssl/x.key\n")
+	if strings.Contains(got, "TOPSECRETVALUE") || strings.Contains(got, "hunter2") || !strings.Contains(got, "algorithm hmac-sha256;") ||
+		!strings.Contains(got, "host: mail") || !strings.Contains(got, "key: /etc/ssl/x.key") || strings.Count(got, "«secret ") != 2 {
+		t.Errorf("%s", got)
+	}
+}
