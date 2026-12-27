@@ -45,6 +45,10 @@ var standbyScopeOps = map[string]bool{
 	// Status: version, host and health; the versions of the software.
 	"getSystem":         true,
 	"getSystemVersions": true,
+	// The rendered files and the overrides, read only.
+	"listRenderedFiles":   true,
+	"getRenderedFile":     true,
+	"listConfigOverrides": true,
 	// Services and logs: read, and restart (standbyUnitRefused narrows it).
 	"listServices":  true,
 	"serviceAction": true,
