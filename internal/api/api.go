@@ -21,6 +21,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 
+	"github.com/Easy5GCore/EasyCore-HA/diag"
 	"github.com/Easy5GCore/EasyCore-HA/hactl"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/agentapi"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/appconfig"
@@ -109,6 +110,8 @@ type Deps struct {
 	// sysctl, SSH access, storage, the OS update run, shutdown (nil: those
 	// answer 503).
 	OSNode *osnode.Manager
+	// Diag is the diagnostics toolbox (ping, traceroute, dig, capture, support bundle); nil: /diag answers 503.
+	Diag *diag.Manager
 }
 
 // StandbyVerifier checks credentials against a standby's read-only replica
@@ -306,6 +309,7 @@ func (s *Server) handler() http.Handler {
 		s.registerHostReboot()
 		s.registerReleases()
 		s.registerOSNode()
+		s.registerDiag()
 		s.registerSecrets()
 		s.registerServices()
 		s.registerJobs()

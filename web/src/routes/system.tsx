@@ -10,6 +10,7 @@ import { OSUpdatesCard } from "@/components/system/OSUpdates";
 import { OSSettingsTab } from "@/components/system/OSSettings";
 import { BackupTab } from "@/components/backup/FullBackups";
 import { CpuNumaTab } from "@/components/system/CpuMap";
+import { DiagnosticsTab } from "@/components/system/DiagnosticsTab";
 import { SystemTabStack } from "@/components/system/SystemTabStack";
 import { PageDrafts, useDraftSection } from "@/components/layout/PageDrafts";
 import { AuditHistoryButton } from "@/components/history/AuditHistory";
@@ -423,9 +424,11 @@ export function SystemPage() {
   }, [moved, navigate]);
   // Backup & restore needs backup.full (admin only).
   const backups = can("backup.full");
+  // Diagnostics needs diag.run (admin and operator).
+  const diag = can("diag.run");
   // High availability has its own page (/ha): the router sends ?tab=ha there.
   const tab: Tab =
-    search.tab && search.tab !== "time" && search.tab !== "ha" && (search.tab !== "backup" || backups)
+    search.tab && search.tab !== "time" && search.tab !== "ha" && (search.tab !== "backup" || backups) && (search.tab !== "diag" || diag)
       ? search.tab
       : "host";
   const setTab = (t: Tab) =>
@@ -439,7 +442,7 @@ export function SystemPage() {
       <PageHeader
         icon={<Settings2 className="size-4.5" />}
         title="System"
-        description="Host settings EasyOpen5GS owns besides the network and time: the hostname, storage, swap, kernel parameters and SSH access, the GUI's certificate, the CPU and NUMA layout of the user plane, backups and restores, and the software versions. Time is set on the Chrony page, interfaces and routing on Network, services on Services."
+        description="Host settings EasyOpen5GS owns besides the network and time: the hostname, storage, swap, kernel parameters and SSH access, the GUI's certificate, the CPU and NUMA layout of the user plane, diagnostics (ping, traceroute, packet capture, support bundle), backups and restores, and the software versions. Time is set on the Chrony page, interfaces and routing on Network, services on Services."
         actions={
           <AuditHistoryButton
             title="System history"
@@ -459,6 +462,7 @@ export function SystemPage() {
             { value: "os", label: "Operating system" },
             { value: "tls", label: "Certificate" },
             { value: "cpu", label: "CPU & NUMA" },
+            ...(diag ? [{ value: "diag" as const, label: "Diagnostics" }] : []),
             ...(backups
               ? [{ value: "backup" as const, label: "Backup & restore" }]
               : []),
@@ -483,6 +487,7 @@ export function SystemPage() {
         </PageDrafts>
       )}
       {tab === "cpu" && <CpuNumaTab />}
+      {tab === "diag" && <DiagnosticsTab />}
       {tab === "about" && <AboutTab />}
     </Page>
   );

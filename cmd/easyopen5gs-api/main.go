@@ -23,6 +23,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/Easy5GCore/EasyCore-HA/diag"
 	"github.com/Easy5GCore/EasyCore-HA/hactl"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/agentapi"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/api"
@@ -243,6 +244,7 @@ func run(cfgPath string) error {
 	deps.Endpoints = api.NewEndpoints(cfg.HTTP.Listen, tlsStore, ctl, agent)
 	go deps.Endpoints.Peer.Run(ctx, log.Info)
 	deps.OSNode = newOSNode(cfg, agent)
+	deps.Diag = newDiag(cfg, agent)
 	deps.Releases = newReleases(cfg, agent) // the release-push upgrade (/system/releases, /system/upgrade)
 	deps.Link = api.NewLink(deps)           // the EasyIMS link (/link/*)
 	// The EasyDNS servers this core owns (/easydns/*).
@@ -469,7 +471,7 @@ func runStandby(ctx context.Context, cfg appconfig.Config, log *slog.Logger, ctl
 	}
 	agent := agentapi.NewClient(cfg.Agent.Socket)
 	apiSrv := api.NewServer(api.Deps{Config: cfg, Log: log, HA: ctl, Agent: agent, StandbyAuth: &standbyAuth{cfg: cfg}, TLS: tlsStore,
-		Endpoints: api.NewEndpoints(cfg.HTTP.Listen, tlsStore, ctl, agent), Releases: newReleases(cfg, agent), OSNode: newOSNode(cfg, agent)})
+		Endpoints: api.NewEndpoints(cfg.HTTP.Listen, tlsStore, ctl, agent), Releases: newReleases(cfg, agent), OSNode: newOSNode(cfg, agent), Diag: newDiag(cfg, agent)})
 	handler := apiSrv.StandbyHandler()
 	// The owner-token scope's audit entries go to the active node.
 	go apiSrv.RunStandbyAuditForwarder(ctx)
@@ -717,6 +719,12 @@ func newReleases(cfg appconfig.Config, agent *agentapi.Client) *relnode.Manager 
 // newOSNode is the OS settings' API side; the agent starts the jobs it queues.
 func newOSNode(cfg appconfig.Config, agent *agentapi.Client) *osnode.Manager {
 	return &osnode.Manager{Env: relenv.OSNode(cfg), Kick: agent.DispatchHostjob}
+}
+
+// newDiag is the diagnostics' API side; the agent starts the jobs it queues. The API reads the
+// captures and bundles through its group, so the group id is not needed here.
+func newDiag(cfg appconfig.Config, agent *agentapi.Client) *diag.Manager {
+	return &diag.Manager{Cfg: relenv.Diag(cfg, -1), Kick: agent.DispatchHostjob}
 }
 
 // stateDirOf is the state directory of a configuration.

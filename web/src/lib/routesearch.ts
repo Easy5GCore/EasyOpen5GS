@@ -35,9 +35,9 @@ export function validateLogsSearch(s: Record<string, unknown>): LogsSearch {
 
 /* ---------- System ---------- */
 
-export type SystemTab = 'host' | 'os' | 'tls' | 'cpu' | 'backup' | 'ha' | 'about'
+export type SystemTab = 'host' | 'os' | 'tls' | 'cpu' | 'diag' | 'backup' | 'ha' | 'about'
 // "time" is the tab that moved to the Chrony page: old links go there.
-export const SYSTEM_TABS: (SystemTab | 'time')[] = ['host', 'os', 'tls', 'cpu', 'backup', 'ha', 'about', 'time']
+export const SYSTEM_TABS: (SystemTab | 'time')[] = ['host', 'os', 'tls', 'cpu', 'diag', 'backup', 'ha', 'about', 'time']
 
 /** validateSystemSearch keeps a known tab (/system?tab=tls), so docs and other pages can link to it. */
 export function validateSystemSearch(s: Record<string, unknown>): {
