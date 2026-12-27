@@ -27,9 +27,26 @@ type ConfigOverride struct {
 	ReadOnlyWhy string   `json:"read_only_why,omitempty" required:"false"`
 }
 
+// renderedCore is the provisioner that renders the plan in force: the
+// node's own, or on a standby the read-only one over the replica
+// (Deps.StandbyCore). Nil when there is none.
+func (s *Server) renderedCore(ctx context.Context) *provision.Provisioner {
+	if s.d.Core != nil {
+		return s.d.Core
+	}
+	if s.standby && s.d.StandbyCore != nil {
+		p, err := s.d.StandbyCore(ctx)
+		if err != nil {
+			s.d.Log.Warn("standby provisioner", "err", err)
+			return nil
+		}
+		return p
+	}
+	return nil
+}
+
 func (s *Server) registerRendered() {
 	tags := []string{"config"}
-	p := s.d.Core
 
 	type listIn struct {
 		HashesOnly bool `query:"hashes_only" doc:"Leave out the rendered and live texts: hashes and states only"`
@@ -43,6 +60,7 @@ func (s *Server) registerRendered() {
 			if _, err := require(ctx, auth.PermConfigRead); err != nil {
 				return nil, err
 			}
+			p := s.renderedCore(ctx)
 			if p == nil {
 				return nil, s.coreUnavailable()
 			}
@@ -63,6 +81,7 @@ func (s *Server) registerRendered() {
 			if _, err := require(ctx, auth.PermConfigRead); err != nil {
 				return nil, err
 			}
+			p := s.renderedCore(ctx)
 			if p == nil {
 				return nil, s.coreUnavailable()
 			}
@@ -100,7 +119,7 @@ func (s *Server) registerRendered() {
 					}
 				}
 			}
-			if p != nil {
+			if p := s.renderedCore(ctx); p != nil {
 				if v, err := p.Rendered(ctx, adminOf(ctx), false); err == nil {
 					for _, f := range v.Files {
 						if f.State == provision.RenderedHandEdited || f.State == provision.RenderedConflict {

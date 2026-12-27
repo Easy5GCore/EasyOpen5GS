@@ -69,6 +69,9 @@ type Deps struct {
 	Logs    *logs.Service // central logging and log shipping
 	// Core is the core provisioner (setup wizard, review, deploy).
 	Core *provision.Provisioner
+	// StandbyCore builds, on first use, the provisioner of a standby node
+	// over the read-only replica (it only renders and reads; nothing writes).
+	StandbyCore func(context.Context) (*provision.Provisioner, error)
 	// CoreSites is the deployed core plan's history; NewServer derives it
 	// from Core when unset.
 	CoreSites CoreSites

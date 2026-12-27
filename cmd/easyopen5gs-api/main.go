@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/tls"
+	"database/sql"
 	"encoding/hex"
 	"errors"
 	"flag"
@@ -470,7 +471,8 @@ func runStandby(ctx context.Context, cfg appconfig.Config, log *slog.Logger, ctl
 		return err
 	}
 	agent := agentapi.NewClient(cfg.Agent.Socket)
-	apiSrv := api.NewServer(api.Deps{Config: cfg, Log: log, HA: ctl, Agent: agent, StandbyAuth: &standbyAuth{cfg: cfg}, TLS: tlsStore,
+	sa := &standbyAuth{cfg: cfg, log: log, agent: agent}
+	apiSrv := api.NewServer(api.Deps{Config: cfg, Log: log, HA: ctl, Agent: agent, StandbyAuth: sa, StandbyCore: sa.provisioner, TLS: tlsStore,
 		Endpoints: api.NewEndpoints(cfg.HTTP.Listen, tlsStore, ctl, agent), Releases: newReleases(cfg, agent), OSNode: newOSNode(cfg, agent), Diag: newDiag(cfg, agent)})
 	handler := apiSrv.StandbyHandler()
 	// The owner-token scope's audit entries go to the active node.
@@ -528,9 +530,14 @@ func runStandby(ctx context.Context, cfg appconfig.Config, log *slog.Logger, ctl
 // standby page needs neither) and again after a failure.
 type standbyAuth struct {
 	cfg   appconfig.Config
+	log   *slog.Logger
+	agent *agentapi.Client
 	mu    sync.Mutex
 	check *auth.StandbyCheck
 	owner *owner.Service
+	db    *sql.DB
+	box   *secrets.Box
+	prov  *provision.Provisioner
 }
 
 func (a *standbyAuth) get(ctx context.Context) (*auth.StandbyCheck, error) {
@@ -552,6 +559,7 @@ func (a *standbyAuth) get(ctx context.Context) (*auth.StandbyCheck, error) {
 	if err != nil {
 		return nil, fmt.Errorf("database: %w", err)
 	}
+	a.db, a.box = database, box
 	a.check = auth.NewService(database, box, a.cfg.Auth).StandbyCheck()
 	a.owner = owner.New(owner.Options{DB: database, Box: box})
 	return a.check, nil
@@ -747,4 +755,32 @@ func serveFunc(srv *http.Server, cfg appconfig.Config, tlsStore *tlsutil.Store, 
 	}
 	srv.TLSConfig = &tls.Config{MinVersion: tls.VersionTLS12, GetCertificate: tlsStore.GetCertificate}
 	return func(ln net.Listener) error { return srv.ServeTLS(ln, "", "") }, nil
+}
+
+// provisioner is the standby's core provisioner over the read-only replica,
+// built on first use: it renders the plan in force against the live files
+// (GET /config/rendered, /config/overrides) and writes nothing.
+func (a *standbyAuth) provisioner(ctx context.Context) (*provision.Provisioner, error) {
+	if _, err := a.get(ctx); err != nil {
+		return nil, err
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.prov != nil {
+		return a.prov, nil
+	}
+	auditLog := audit.New(a.db)
+	traced := jobs.Trace(a.agent)
+	store := secretstore.New(a.db, a.box)
+	hub := ws.NewHub(a.log)
+	runner := jobs.NewRunner(a.db, hub, a.log)
+	engine := configengine.New(a.db, traced, store, runner, auditLog, hub, a.log, configengine.DefaultComponents())
+	var prov *provision.Provisioner
+	netSvc := network.NewService(a.db, a.agent, auditLog, netServices(a.cfg, &prov))
+	prov = provision.New(provision.Options{DB: a.db, Agent: a.agent, Traced: traced, Secrets: store, Jobs: runner, Audit: auditLog,
+		Engine: engine, Network: netSvc, Log: a.log, StateDir: a.cfg.StateDir, Listen: a.cfg.HTTP.Listen})
+	engine.SetObserver(prov)
+	netSvc.SetSecrets(store)
+	a.prov = prov
+	return prov, nil
 }
