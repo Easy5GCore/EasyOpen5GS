@@ -405,7 +405,7 @@ func run(cfgPath string) error {
 		IdleTimeout:       120 * time.Second,
 		ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelWarn),
 	}
-	watchListen(ctx, log, cfg, func() { modeChanged.Store(true); stop() })
+	watchListen(ctx, log, cfg, tlsStore, func() { modeChanged.Store(true); stop() })
 	errCh := make(chan error, 1)
 	go func() {
 		serve, err := serveFunc(srv, cfg, tlsStore, log)
@@ -474,7 +474,14 @@ func runStandby(ctx context.Context, cfg appconfig.Config, log *slog.Logger, ctl
 	}
 	agent := agentapi.NewClient(cfg.Agent.Socket)
 	sa := &standbyAuth{cfg: cfg, log: log, agent: agent}
-	apiSrv := api.NewServer(api.Deps{Config: cfg, Log: log, HA: ctl, Agent: agent, StandbyAuth: sa, StandbyCore: sa.provisioner, TLS: tlsStore,
+	// The host feed EasyManager PUTs to this node too, served to this node's Prometheus on loopback (job cluster_hosts), so the
+	// standby records the cluster hosts as well and keeps their history after a switchover. Only the feed is served here: the
+	// MongoDB exporter needs the database, which a standby does not open.
+	feed := &observability.HostFeed{}
+	if err := observability.ServeMongoMetrics(ctx, observability.MongoMetricsAddr, observability.StandbyMetricsMux(feed)); err != nil {
+		log.Warn("host feed listener", "addr", observability.MongoMetricsAddr, "err", err)
+	}
+	apiSrv := api.NewServer(api.Deps{Config: cfg, Log: log, HA: ctl, Agent: agent, StandbyAuth: sa, StandbyCore: sa.provisioner, TLS: tlsStore, HostFeed: feed,
 		Endpoints: api.NewEndpoints(cfg.HTTP.Listen, tlsStore, ctl, agent), Releases: newReleases(cfg, agent), OSNode: newOSNode(cfg, agent), Diag: newDiag(cfg, agent)})
 	handler := apiSrv.StandbyHandler()
 	// The owner-token scope's audit entries go to the active node.
@@ -487,7 +494,7 @@ func runStandby(ctx context.Context, cfg appconfig.Config, log *slog.Logger, ctl
 		ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelWarn),
 	}
 	var changed atomic.Bool
-	watchListen(ctx, log, cfg, func() { changed.Store(true); stop() })
+	watchListen(ctx, log, cfg, tlsStore, func() { changed.Store(true); stop() })
 	go func() {
 		if ctl.Watch(ctx, false) {
 			log.Info("this node is now active or no longer in a pair: restarting in normal mode")

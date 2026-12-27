@@ -416,3 +416,25 @@ func TestStandbyScopeFeedsClusterHosts(t *testing.T) {
 		t.Errorf("delete twice: %d", w.Code)
 	}
 }
+
+// A host EasyManager pushes to a standby core is served to the standby's own Prometheus (/hosts/sd and /hosts/m/{host}),
+// so the standby records the cluster hosts too.
+func TestStandbyHostFeedIsServedToPrometheus(t *testing.T) {
+	r := newScopeRig(t)
+	w := r.do("PUT", "/api/v1/observability/hosts/ims-a?product=EasyIMS&pair=ims&node=a", "# TYPE node_load1 gauge\nnode_load1 0.5\n", "edns_owner")
+	if w.Code != 204 {
+		t.Fatalf("PUT: %d %s", w.Code, w.Body)
+	}
+	h := observability.StandbyMetricsMux(r.s.d.HostFeed)
+	req := httptest.NewRequest("GET", "http://127.0.0.1:9216/hosts/sd", nil)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"host":"ims-a"`) || !strings.Contains(rec.Body.String(), `"product":"EasyIMS"`) {
+		t.Fatalf("sd: %d %s", rec.Code, rec.Body)
+	}
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest("GET", "/hosts/m/ims-a", nil))
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "node_load1 0.5") {
+		t.Fatalf("m: %d %s", rec.Code, rec.Body)
+	}
+}

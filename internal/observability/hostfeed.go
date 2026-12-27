@@ -153,3 +153,11 @@ func MetricsMux(m http.Handler, f *HostFeed) http.Handler {
 	mux.Handle(HostFeedPrefix, f)
 	return mux
 }
+
+// StandbyMetricsMux serves the loopback listener of a standby node: only the host feed under /hosts/ (the MongoDB
+// metrics need the database, which a standby does not open, so /metrics is not there).
+func StandbyMetricsMux(f *HostFeed) http.Handler {
+	mux := http.NewServeMux()
+	mux.Handle(HostFeedPrefix, f)
+	return mux
+}
