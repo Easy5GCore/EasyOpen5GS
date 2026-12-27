@@ -77,7 +77,7 @@ func (m *MongoMetrics) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 // ServeMongoMetrics serves m on addr until ctx ends.
-func ServeMongoMetrics(ctx context.Context, addr string, m *MongoMetrics) error {
+func ServeMongoMetrics(ctx context.Context, addr string, m http.Handler) error {
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
 		return err

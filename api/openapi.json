@@ -11192,6 +11192,46 @@
         ],
         "type": "object"
       },
+      "FedHost": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "description": "When the metrics were last pushed",
+            "format": "date-time",
+            "type": "string"
+          },
+          "bytes": {
+            "description": "Size of the pushed metrics",
+            "format": "int64",
+            "type": "integer"
+          },
+          "host": {
+            "description": "The host's name (the instance label): ePDG-A, manager",
+            "type": "string"
+          },
+          "node": {
+            "description": "a or b; empty for EasyManager",
+            "type": "string"
+          },
+          "pair": {
+            "description": "The pair the host belongs to (core, ims, dns, epdg); empty for EasyManager",
+            "type": "string"
+          },
+          "product": {
+            "description": "The product on the host: EasyCore-ePDG, EasyManager",
+            "type": "string"
+          }
+        },
+        "required": [
+          "host",
+          "product",
+          "pair",
+          "node",
+          "at",
+          "bytes"
+        ],
+        "type": "object"
+      },
       "FileCatalog": {
         "additionalProperties": false,
         "properties": {
@@ -30425,6 +30465,27 @@
         ],
         "type": "object"
       },
+      "Sample": {
+        "additionalProperties": false,
+        "properties": {
+          "labels": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "The series' labels (job, instance, nf and so on)",
+            "type": "object"
+          },
+          "value": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "labels",
+          "value"
+        ],
+        "type": "object"
+      },
       "ScheduleEncryption": {
         "additionalProperties": false,
         "properties": {
@@ -47460,6 +47521,210 @@
           "observability"
         ],
         "x-permission": "services.read"
+      }
+    },
+    "/observability/hosts": {
+      "get": {
+        "description": "Needs services.read.",
+        "operationId": "listFedHosts",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/FedHost"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The cluster hosts whose node-exporter metrics EasyManager pushed to this node's Prometheus",
+        "tags": [
+          "observability"
+        ],
+        "x-permission": "services.read",
+        "x-standby": true
+      }
+    },
+    "/observability/hosts/{host}": {
+      "delete": {
+        "description": "Needs system.write.",
+        "operationId": "deleteFedHost",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "host",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Stop scraping a pushed cluster host",
+        "tags": [
+          "observability"
+        ],
+        "x-permission": "system.write",
+        "x-standby": true
+      },
+      "put": {
+        "description": "The body is the Prometheus text format (up to 8 MiB) of the host's node exporter. Prometheus scrapes it as job cluster_hosts with the labels instance, host, product, pair and node; it counts as down (up 0) when no push arrived for 60 seconds. Kept in memory: EasyManager pushes again after a restart. Needs system.write.",
+        "operationId": "putFedHost",
+        "parameters": [
+          {
+            "description": "The host's name, the instance label of its series (ePDG-A, manager)",
+            "in": "path",
+            "name": "host",
+            "required": true,
+            "schema": {
+              "description": "The host's name, the instance label of its series (ePDG-A, manager)",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The product on the host (EasyCore-ePDG, EasyManager)",
+            "explode": false,
+            "in": "query",
+            "name": "product",
+            "schema": {
+              "description": "The product on the host (EasyCore-ePDG, EasyManager)",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The pair the host belongs to (core, ims, dns, epdg); empty for EasyManager",
+            "explode": false,
+            "in": "query",
+            "name": "pair",
+            "schema": {
+              "description": "The pair the host belongs to (core, ims, dns, epdg); empty for EasyManager",
+              "type": "string"
+            }
+          },
+          {
+            "description": "a or b; empty for EasyManager",
+            "explode": false,
+            "in": "query",
+            "name": "node",
+            "schema": {
+              "description": "a or b; empty for EasyManager",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "contentMediaType": "application/octet-stream",
+                "format": "binary",
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Push a cluster host's node-exporter metrics to this node's Prometheus",
+        "tags": [
+          "observability"
+        ],
+        "x-permission": "system.write",
+        "x-standby": true
+      }
+    },
+    "/observability/query": {
+      "get": {
+        "description": "Returns every series of the result with its labels and value. EasyManager evaluates its metric alert rules (an NF down, no gNB connected, registered UEs dropping, disk and memory full, DNS SERVFAIL) through it. Needs services.read.",
+        "operationId": "queryMetrics",
+        "parameters": [
+          {
+            "description": "A PromQL expression, evaluated now",
+            "explode": false,
+            "in": "query",
+            "name": "query",
+            "schema": {
+              "description": "A PromQL expression, evaluated now",
+              "maxLength": 2000,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Sample"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Run an instant PromQL query on this node's Prometheus",
+        "tags": [
+          "observability"
+        ],
+        "x-permission": "services.read",
+        "x-standby": true
       }
     },
     "/owner": {

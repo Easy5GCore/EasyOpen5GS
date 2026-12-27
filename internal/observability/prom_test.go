@@ -54,3 +54,32 @@ func TestPromQuery(t *testing.T) {
 		t.Fatalf("range: %+v %v", pts, err)
 	}
 }
+
+func TestPromVector(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Query().Get("query") {
+		case "two":
+			_, _ = w.Write([]byte(`{"status":"success","data":{"resultType":"vector","result":[` +
+				`{"metric":{"job":"open5gs","nf":"amf"},"value":[1765440000,"0"]},` +
+				`{"metric":{"job":"open5gs","nf":"smf"},"value":[1765440000,"NaN"]},` +
+				`{"metric":{"job":"open5gs","nf":"upf"},"value":[1765440000,"1"]}]}}`))
+		case "none":
+			_, _ = w.Write([]byte(`{"status":"success","data":{"resultType":"vector","result":[]}}`))
+		default:
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"status":"error","errorType":"bad_data","error":"parse error"}`))
+		}
+	}))
+	defer srv.Close()
+	p := Prom{URL: srv.URL}
+	got, err := p.Vector(context.Background(), "two")
+	if err != nil || len(got) != 2 || got[0].Labels["nf"] != "amf" || got[0].Value != 0 || got[1].Labels["nf"] != "upf" {
+		t.Fatalf("two: %+v %v", got, err)
+	}
+	if got, err := p.Vector(context.Background(), "none"); err != nil || got == nil || len(got) != 0 {
+		t.Errorf("none: %#v %v", got, err)
+	}
+	if _, err := p.Vector(context.Background(), "bad"); err == nil || err.Error() != "prometheus: bad_data: parse error" {
+		t.Errorf("bad: %v", err)
+	}
+}

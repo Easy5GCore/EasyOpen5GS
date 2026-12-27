@@ -63,6 +63,9 @@ var standbyScopeOps = map[string]bool{
 	"rebootHost":      true,
 	"getOSUpdates":    true,
 	"getActiveAlerts": true,
+	// Cluster metrics: EasyManager pushes the ePDG and manager hosts' node-exporter metrics to both core nodes,
+	// and reads this node's Prometheus for the metric alert rules.
+	"queryMetrics": true, "listFedHosts": true, "putFedHost": true, "deleteFedHost": true,
 	// The OS settings: shutdown, update run and policy, storage, swap,
 	// kernel parameters, SSH access, and the jobs behind them.
 	"shutdownHost":      true,
@@ -188,6 +191,7 @@ func (s *Server) standbyScope() (http.Handler, map[string]bool) {
 		ns.registerRendered()
 		ns.registerOSUpdates()
 		ns.registerAlerts()
+		ns.registerClusterMetrics()
 		ns.registerHostReboot()
 		ns.registerOSNode()
 		ns.registerDiag()

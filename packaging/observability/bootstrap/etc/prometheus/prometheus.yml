@@ -2,7 +2,10 @@
 # Edit it here if you need to: it is kept across reinstalls and upgrades;
 # check it with "promtool check config" before restarting prometheus.
 #
-# Every target is on this host. The Open5GS network functions' metrics
+# Every target is on this host, except the cluster_hosts job: the node-exporter
+# metrics of hosts without a Prometheus of their own (the ePDG nodes,
+# EasyManager's host), which EasyManager pushes to easyopen5gs-api; it serves
+# them on its loopback listener. The Open5GS network functions' metrics
 # endpoints follow the core plan: each core deployment rewrites
 # easyopen5gs-open5gs-targets.json, and the network change that turns
 # dynamic routing on or off rewrites easyopen5gs-frr-targets.json.
@@ -57,3 +60,13 @@ scrape_configs:
   - job_name: frr
     file_sd_configs:
       - files: ["/etc/prometheus/easyopen5gs-frr-targets.json"]
+
+  # Cluster hosts without a Prometheus (the ePDG nodes, EasyManager): their
+  # node-exporter metrics, pushed by EasyManager through the API
+  # (PUT /observability/hosts/{host}) and served by easyopen5gs-api on
+  # loopback. The host list comes from there (HTTP service discovery); a host
+  # EasyManager stops pushing for shows up=0 after a minute.
+  - job_name: cluster_hosts
+    http_sd_configs:
+      - url: "http://127.0.0.1:9216/hosts/sd"
+        refresh_interval: 15s

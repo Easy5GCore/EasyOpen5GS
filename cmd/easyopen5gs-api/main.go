@@ -237,7 +237,7 @@ func run(cfgPath string) error {
 	deps := api.Deps{
 		Config: cfg, DB: database, Auth: authSvc, Audit: auditLog, Agent: agent, Jobs: runner, Hub: hub, Live: liveStatus, Network: netSvc, TLS: tlsStore,
 		Config2: engine, Secrets: store, Log: log, SetupToken: setup.get, SetupDone: setup.done, Logs: logSvc,
-		Core: prov, HA: ctl,
+		Core: prov, HA: ctl, HostFeed: &observability.HostFeed{},
 	}
 	deps.SubsStatus = api.NewSubsStatus("", agent, netSvc, prov)
 	// An HA pair's API endpoints: this node's record, and the peer's read
@@ -281,8 +281,10 @@ func run(cfgPath string) error {
 		}
 	}()
 	// MongoDB's metrics for Prometheus (job mongodb), on loopback only.
-	if err := observability.ServeMongoMetrics(ctx, observability.MongoMetricsAddr, &observability.MongoMetrics{
-		Source: observability.MongoURISource(open5gs.DefaultURI, open5gs.Connect), Log: log}); err != nil {
+	// The same listener carries the metrics of cluster hosts EasyManager pushes
+	// (job cluster_hosts, observability.HostFeed).
+	if err := observability.ServeMongoMetrics(ctx, observability.MongoMetricsAddr, observability.MetricsMux(&observability.MongoMetrics{
+		Source: observability.MongoURISource(open5gs.DefaultURI, open5gs.Connect), Log: log}, deps.HostFeed)); err != nil {
 		log.Warn("MongoDB metrics listener", "addr", observability.MongoMetricsAddr, "err", err)
 	}
 	apiServer := api.NewServer(deps)

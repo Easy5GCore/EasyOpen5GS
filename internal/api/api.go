@@ -37,6 +37,7 @@ import (
 	"github.com/Easy5GCore/EasyOpen5GS/internal/live"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/logs"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/network"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/observability"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/osnode"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/owner"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/provision"
@@ -89,6 +90,9 @@ type Deps struct {
 	Link *link.Service
 	// SpeedLog keeps the speed-test results (nil: /speedtests answers 503).
 	SpeedLog *speedlog.Service
+	// HostFeed holds the metrics of cluster hosts EasyManager pushes
+	// (PUT /observability/hosts/{host}); nil: the endpoints answer 503.
+	HostFeed *observability.HostFeed
 	// IPerfLog keeps the iperf3 server's tests (nil: /iperf answers 503).
 	IPerfLog *iperflog.Service
 	// IPerfRun runs the core's own iperf3 client toward a phone (nil: the run endpoints answer 503).
@@ -337,6 +341,7 @@ func (s *Server) handler() http.Handler {
 		s.registerSUCI()
 		s.registerSubscribersAndCoreStatus()
 		s.registerObservability()
+		s.registerClusterMetrics()
 		s.registerBackup()
 		s.registerBackupSchedule()
 		s.registerLink()

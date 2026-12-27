@@ -115,7 +115,7 @@ var exemptOps = map[string]string{
 	"previewRollback": exPreview, "inspectFullBackup": exPreview, "discardFullBackupInspection": exPreview,
 	// Operational actions.
 	"createFullBackup": exOps, "runBackupNow": exOps, "uploadFullBackup": exOps, "deleteFullBackup": exOps,
-	"setCoreRANBlock": exOps, "restartCoreMobility": exOps, "serviceAction": exOps, "restartOSUpdateServices": exOps,
+	"setCoreRANBlock": exOps, "putFedHost": exOps, "deleteFedHost": exOps, "restartCoreMobility": exOps, "serviceAction": exOps, "restartOSUpdateServices": exOps,
 	"rebootHost": exOps, "shutdownHost": exOps, "confirmOSJob": exOps, "revertOSJob": exOps, "cancelOSJob": exOps, "uploadRelease": exOps, "deleteRelease": exOps, "startUpgrade": exOps, "rollbackUpgrade": exOps,
 	// Peer protocols.
 	"haPeerBundle": exPeer, "postHAPeerAudit": exPeer, "haPeerHello": exPeer, "haPeerRekey": exPeer, "haPeerRetry": exPeer,

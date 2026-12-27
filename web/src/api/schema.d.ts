@@ -4790,6 +4790,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/observability/hosts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The cluster hosts whose node-exporter metrics EasyManager pushed to this node's Prometheus
+         * @description Needs services.read.
+         */
+        get: operations["listFedHosts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/observability/hosts/{host}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Push a cluster host's node-exporter metrics to this node's Prometheus
+         * @description The body is the Prometheus text format (up to 8 MiB) of the host's node exporter. Prometheus scrapes it as job cluster_hosts with the labels instance, host, product, pair and node; it counts as down (up 0) when no push arrived for 60 seconds. Kept in memory: EasyManager pushes again after a restart. Needs system.write.
+         */
+        put: operations["putFedHost"];
+        post?: never;
+        /**
+         * Stop scraping a pushed cluster host
+         * @description Needs system.write.
+         */
+        delete: operations["deleteFedHost"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/observability/query": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Run an instant PromQL query on this node's Prometheus
+         * @description Returns every series of the result with its labels and value. EasyManager evaluates its metric alert rules (an NF down, no gNB connected, registered UEs dropping, disk and memory full, DNS SERVFAIL) through it. Needs services.read.
+         */
+        get: operations["queryMetrics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/owner": {
         parameters: {
             query?: never;
@@ -10849,6 +10913,26 @@ export interface components {
             csv: string;
             /** @description IMSIs that were not found */
             missing: string[];
+        };
+        FedHost: {
+            /**
+             * Format: date-time
+             * @description When the metrics were last pushed
+             */
+            at: string;
+            /**
+             * Format: int64
+             * @description Size of the pushed metrics
+             */
+            bytes: number;
+            /** @description The host's name (the instance label): ePDG-A, manager */
+            host: string;
+            /** @description a or b; empty for EasyManager */
+            node: string;
+            /** @description The pair the host belongs to (core, ims, dns, epdg); empty for EasyManager */
+            pair: string;
+            /** @description The product on the host: EasyCore-ePDG, EasyManager */
+            product: string;
         };
         FileCatalog: {
             home: boolean;
@@ -18338,6 +18422,14 @@ export interface components {
             readonly $schema?: string;
             /** @description Must be true: once deployed, SIMs that still use the key can't register on 5G until reprogrammed */
             acknowledge: boolean;
+        };
+        Sample: {
+            /** @description The series' labels (job, instance, nf and so on) */
+            labels: {
+                [key: string]: string;
+            };
+            /** Format: double */
+            value: number;
         };
         ScheduleEncryption: {
             /**
@@ -28903,6 +28995,137 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ObservabilityState"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    listFedHosts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FedHost"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    putFedHost: {
+        parameters: {
+            query?: {
+                /** @description The product on the host (EasyCore-ePDG, EasyManager) */
+                product?: string;
+                /** @description The pair the host belongs to (core, ims, dns, epdg); empty for EasyManager */
+                pair?: string;
+                /** @description a or b; empty for EasyManager */
+                node?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The host's name, the instance label of its series (ePDG-A, manager) */
+                host: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    deleteFedHost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                host: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    queryMetrics: {
+        parameters: {
+            query?: {
+                /** @description A PromQL expression, evaluated now */
+                query?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Sample"][];
                 };
             };
             /** @description Error */

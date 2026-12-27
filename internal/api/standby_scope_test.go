@@ -21,6 +21,7 @@ import (
 	"github.com/Easy5GCore/EasyOpen5GS/internal/audit"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/auth"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/haendpoint"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/observability"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/owner"
 )
 
@@ -98,7 +99,7 @@ func newScopeRig(t *testing.T) *scopeRig {
 	var calls []string
 	r := &scopeRig{state: t.TempDir(), v: &scopeVerifier{rec: &owner.Record{Name: "core", AccountID: 7}}}
 	r.s = &Server{d: Deps{Log: slog.New(slog.DiscardHandler), HA: haFixture(t, ha.RoleStandby, &calls), StandbyAuth: r.v,
-		Agent: scopeAgent(t, &r.agent), Config: appconfig.Config{StateDir: r.state}}}
+		Agent: scopeAgent(t, &r.agent), Config: appconfig.Config{StateDir: r.state}, HostFeed: &observability.HostFeed{}}}
 	r.s.onAudit = func(e audit.Entry) { r.audits = append(r.audits, e) }
 	r.h = r.s.StandbyHandler()
 	return r
@@ -386,5 +387,32 @@ func TestStandbyScopeServesOwnerNodes(t *testing.T) {
 	}
 	if w := r.do("GET", "/api/v1/owner/nodes", "", ""); w.Code != 401 {
 		t.Errorf("no token: %d", w.Code)
+	}
+}
+
+func TestStandbyScopeFeedsClusterHosts(t *testing.T) {
+	r := newScopeRig(t)
+	body := "# TYPE node_load1 gauge\nnode_load1 0.5\n"
+	if w := r.do("PUT", "/api/v1/observability/hosts/ePDG-A?product=EasyCore-ePDG&pair=epdg&node=a", body, "edns_owner"); w.Code != http.StatusNoContent {
+		t.Fatalf("PUT host: %d %s", w.Code, w.Body)
+	}
+	if w := r.do("PUT", "/api/v1/observability/hosts/ePDG-A", body, "edns_other"); w.Code == http.StatusNoContent {
+		t.Errorf("another account fed a host")
+	}
+	if w := r.do("PUT", "/api/v1/observability/hosts/bad%2Fname", body, "edns_owner"); w.Code == http.StatusNoContent {
+		t.Errorf("a bad host name was accepted")
+	}
+	if w := r.do("PUT", "/api/v1/observability/hosts/x", "not metrics", "edns_owner"); w.Code != http.StatusUnprocessableEntity {
+		t.Errorf("non-exporter text: %d", w.Code)
+	}
+	w := r.do("GET", "/api/v1/observability/hosts", "", "edns_owner")
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `"ePDG-A"`) || !strings.Contains(w.Body.String(), `"epdg"`) {
+		t.Fatalf("list: %d %s", w.Code, w.Body)
+	}
+	if w := r.do("DELETE", "/api/v1/observability/hosts/ePDG-A", "", "edns_owner"); w.Code != http.StatusNoContent {
+		t.Errorf("delete: %d", w.Code)
+	}
+	if w := r.do("DELETE", "/api/v1/observability/hosts/ePDG-A", "", "edns_owner"); w.Code != http.StatusNotFound {
+		t.Errorf("delete twice: %d", w.Code)
 	}
 }
