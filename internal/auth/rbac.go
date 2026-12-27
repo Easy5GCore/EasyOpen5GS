@@ -57,6 +57,11 @@ const (
 	// only.
 	PermEasyDNSRead   Permission = "easydns.read"
 	PermEasyDNSManage Permission = "easydns.manage"
+	// PermDiagRun runs the node's diagnostic tools (ping, traceroute, dig, port checks,
+	// interface and socket dumps, journal reads, a packet capture) and builds and downloads
+	// the support bundle. A capture holds subscriber traffic and a bundle holds the
+	// configuration, so it is admin and operator only.
+	PermDiagRun Permission = "diag.run"
 )
 
 // Link scopes: held only by a link's service principal (role ims-link for
@@ -130,6 +135,7 @@ var AllPermissions = []struct {
 	{PermHAWrite, "Switch the core pair over, set maintenance mode and test fencing (every UE re-attaches on a switchover)"},
 	{PermEasyDNSRead, "View the EasyDNS servers this core owns: their claim, network, pair, source and verification"},
 	{PermEasyDNSManage, "Claim EasyDNS servers with their owner codes, set their network, form and switch over their pair, and release them"},
+	{PermDiagRun, "Run the diagnostic tools (ping, traceroute, dig, port check, packet capture, journal reads) and build and download the support bundle (a capture holds subscriber traffic)"},
 	{PermBackupFull, "Create, download, schedule and restore full backups (they hold every secret: the encryption key, SUCI private keys, subscriber keys)"},
 }
 
@@ -155,7 +161,7 @@ var BuiltinRoles = []BuiltinRole{
 			PermConfigRead, PermConfigWrite, PermSubscribersRead, PermSubscribersWrite,
 			PermNetworkRead, PermNetworkWrite, PermJobsRead, PermSUCIKeys, PermSubscribersKeys,
 			PermSpeedTestsRead, PermSpeedTestsWrite, PermIPerfRead, PermIPerfWrite, PermIPerfRun, PermHARead,
-			PermEasyDNSRead,
+			PermEasyDNSRead, PermDiagRun,
 		},
 	},
 	{

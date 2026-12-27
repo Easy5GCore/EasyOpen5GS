@@ -324,7 +324,7 @@ APT=(apt-get -y -q -o DPkg::Lock::Timeout=900 -o Dpkg::Options::=--force-confdef
 # iperf3: the built-in iperf3 server runs the Ubuntu package's binary (3.20 on 26.04, with --json-stream)
 # from the agent's own unit, so the package's daemon stays off (see below).
 # wireguard-tools: wg(8) shows the HA pair link (systemd-networkd runs it).
-HOST_PKGS=(mariadb-server chrony nftables iproute2 ca-certificates curl gnupg tcpdump software-properties-common sqlite3 iperf3 wireguard-tools)
+HOST_PKGS=(mariadb-server chrony nftables iproute2 iputils-ping traceroute mtr-tiny dnsutils ca-certificates curl gnupg tcpdump software-properties-common sqlite3 iperf3 wireguard-tools)
 
 # Installed, held or not: a rerun holds the Open5GS packages ("hold ok
 # installed"), and must not take them for a first install.

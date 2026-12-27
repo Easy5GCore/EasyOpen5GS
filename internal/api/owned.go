@@ -106,6 +106,9 @@ var exemptOps = map[string]string{
 	"shipLogDestination": exDiag, "testLogDestination": exDiag, "fetchLogDestinationHostKey": exDiag,
 	"testBackupTarget": exDiag, "fetchBackupTargetHostKey": exDiag, "runLinkChecks": exDiag, "linkDNSLookup": exDiag,
 	"refreshBGPNeighbor": exDiag, "lookupEasyDNS": exDiag,
+	"runDiagPing": exDiag, "runDiagTraceroute": exDiag, "runDiagDig": exDiag, "runDiagPort": exDiag, "runDiagDump": exDiag,
+	"runDiagSockets": exDiag, "runDiagJournal": exDiag, "startDiagCapture": exDiag, "cancelDiagJob": exDiag,
+	"deleteDiagCapture": exDiag, "startSupportBundle": exDiag, "deleteSupportBundle": exDiag,
 	// Previews.
 	"allocateCoreAddresses": exPreview, "previewCore": exPreview, "previewNetwork": exPreview, "captureRoutingDrift": exPreview,
 	"previewEasyDNSNetwork": exPreview, "inspectEasyDNSCodes": exPreview, "previewHistoryRollback": exPreview,

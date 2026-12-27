@@ -20,10 +20,12 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Easy5GCore/EasyCore-HA/diag"
 	"github.com/Easy5GCore/EasyCore-HA/hostjob"
 
 	"github.com/Easy5GCore/EasyOpen5GS/internal/agentapi"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/appconfig"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/diagenv"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/osnode"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/relnode"
 )
@@ -140,17 +142,28 @@ const ServiceUser = "easyopen5gs"
 func Executor(cfg appconfig.Config) *hostjob.Executor {
 	env := New(cfg)
 	var uids []int
+	gid := -1
 	if u, err := user.Lookup(ServiceUser); err == nil {
 		if n, err := strconv.Atoi(u.Uid); err == nil {
 			uids = append(uids, n)
+		}
+		if g, err := strconv.Atoi(u.Gid); err == nil {
+			gid = g
 		}
 	}
 	reg := env.NewRegistry()
 	if err := OSNode(cfg).Register(reg); err != nil {
 		panic(err) // a programming error: the kinds are static
 	}
+	if err := diag.Register(reg, diagenv.New(cfg, gid)); err != nil {
+		panic(err)
+	}
 	return env.Executor(reg, uids)
 }
+
+// Diag returns the diagnostics' Config (units, files, redactor); gid is the API user's group, who
+// reads the captures and bundles.
+func Diag(cfg appconfig.Config, gid int) *diag.Config { return diagenv.New(cfg, gid) }
 
 // SysctlFile is the operator's kernel parameter file; it loads after the
 // plan's own (90-easyopen5gs.conf).
