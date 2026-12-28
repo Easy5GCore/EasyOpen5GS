@@ -205,6 +205,13 @@ type IMS struct {
 	// EPDG is the ePDG's SWu address for VoWiFi: BIND answers the ePDG name
 	// (TS 23.003 §19.4.2.9) with it.
 	EPDG string `json:"epdg,omitempty" required:"false" doc:"The ePDG's SWu address for VoWiFi: BIND answers epdg.epc.mnc<MNC>.mcc<MCC>.pub.3gppnetwork.org with it (while the EasyIMS settings are on). Empty: no ePDG name" example:"192.0.2.50"`
+	// EPDGNodes are the ePDG nodes' own addresses (an ePDG pair running
+	// active-active): each sends S2b GTP-C and GTP-U (and asks DNS) from its
+	// own address, next to ims.epdg. Empty: the ePDG uses ims.epdg only.
+	EPDGNodes []string `json:"epdg_nodes,omitempty" required:"false" maxItems:"8" doc:"Advanced. The ePDG nodes' own IPv4 addresses (several ePDG nodes): each sends S2b GTP-C and GTP-U and asks DNS from its own address. The firewall's ePDG set and BIND's clients hold them next to the ePDG address. Empty: only the ePDG address is used" example:"[\"192.0.2.51\",\"192.0.2.52\"]"`
+	// EPDGSWu are extra SWu addresses the ePDG name answers with, next to
+	// ims.epdg (the operator sets them once the ePDG serves them).
+	EPDGSWu []string `json:"epdg_swu,omitempty" required:"false" maxItems:"16" doc:"Advanced. Extra SWu IPv4 addresses the ePDG name also answers with (one A record each, next to the ePDG address). Set them only once the ePDG serves them. Empty: the name answers with the ePDG address only" example:"[\"192.0.2.53\"]"`
 	// ShareMetrics opens the MME, AMF, SMF, UPF and PCF metrics to EasyIMS
 	// (its packet core status), on their service addresses (L3 only).
 	ShareMetrics bool `json:"share_metrics" doc:"Share the MME, AMF, SMF, UPF and PCF metrics with EasyIMS (its packet core status card). L3: each NF's metrics listen on its own /32, opened to EasyIMS only"`
@@ -541,6 +548,8 @@ func (s Site) Clone() Site {
 	c.IMS.Networks = slices.Clone(s.IMS.Networks)
 	c.IMS.Sources = slices.Clone(s.IMS.Sources)
 	c.IMS.AAAPeers = slices.Clone(s.IMS.AAAPeers)
+	c.IMS.EPDGNodes = slices.Clone(s.IMS.EPDGNodes)
+	c.IMS.EPDGSWu = slices.Clone(s.IMS.EPDGSWu)
 	c.DNS.Clients = slices.Clone(s.DNS.Clients)
 	c.SpeedTest.DNNs = slices.Clone(s.SpeedTest.DNNs)
 	c.IPerf.DNNs = slices.Clone(s.IPerf.DNNs)

@@ -1064,6 +1064,7 @@ func validateIMS(p *problems, s Site) {
 			p.err(f+"epdg", "The ePDG address %q is not a usable IPv4 address.", ims.EPDG)
 		}
 	}
+	validateEPDGAddresses(p, s)
 	if len(ims.AAAPeers) > 4 {
 		p.err(f+"aaa_peers", "At most 4 AAA servers.")
 	}
@@ -1127,4 +1128,76 @@ func imsVoiceOffered(s Site) bool {
 		}
 	}
 	return false
+}
+
+// validateEPDGAddresses checks ims.epdg_nodes and ims.epdg_swu: usable IPv4
+// addresses, no duplicates, none equal to ims.epdg or to an address the plan
+// already uses (the P-CSCF, EasyIMS's DNS, an AAA server or a core
+// function's listener), and no address in both lists.
+func validateEPDGAddresses(p *problems, s Site) {
+	ims := s.IMS
+	if len(ims.EPDGNodes) == 0 && len(ims.EPDGSWu) == 0 {
+		return
+	}
+	const f = "ims."
+	used := map[string]string{}
+	claim := func(v, who string) {
+		if a, ok := parseV4(v); ok {
+			if _, dup := used[a.String()]; !dup {
+				used[a.String()] = who
+			}
+		}
+	}
+	claim(ims.PCSCFAddress, "the P-CSCF's Rx address")
+	for _, a := range ims.PCSCF {
+		claim(a, "a P-CSCF address")
+	}
+	claim(ims.DNS, "EasyIMS's DNS")
+	for _, a := range ims.AAAPeers {
+		claim(a.Address, "an AAA server")
+	}
+	for _, l := range Listeners(s) {
+		claim(l.Address, "the "+strings.ToUpper(l.NF))
+	}
+	own := map[string]string{}
+	if a, ok := parseV4(ims.EPDG); ok {
+		own[a.String()] = "ims.epdg"
+	}
+	check := func(field string, list []string) {
+		seen := map[string]bool{}
+		for k, v := range list {
+			ff := fmt.Sprintf("%s%s[%d]", f, field, k)
+			a, ok := parseV4(v)
+			switch {
+			case !ok:
+				p.err(ff, "%q is not an IPv4 address.", v)
+				continue
+			case badHost(a) != "":
+				p.err(ff, "%s %s.", a, badHost(a))
+				continue
+			}
+			key := a.String()
+			switch {
+			case seen[key]:
+				p.err(ff, "%s is listed twice.", key)
+			case own[key] != "":
+				p.err(ff, "%s is already %s; give each address once.", key, own[key])
+			case used[key] != "":
+				p.err(ff, "%s is already used by %s.", key, used[key])
+			}
+			seen[key] = true
+		}
+		for _, v := range list {
+			if a, ok := parseV4(v); ok {
+				if _, taken := own[a.String()]; !taken {
+					own[a.String()] = "ims." + field
+				}
+			}
+		}
+	}
+	check("epdg_nodes", ims.EPDGNodes)
+	check("epdg_swu", ims.EPDGSWu)
+	if len(ims.EPDGSWu) > 0 && ims.EPDG == "" {
+		p.warn(f+"epdg_swu", "The ePDG name is published only while the ePDG address (ims.epdg) is set: these addresses are not answered yet.")
+	}
 }

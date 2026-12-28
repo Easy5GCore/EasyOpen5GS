@@ -115,8 +115,9 @@ type RANUE struct {
 	Since       string       `json:"since" doc:"RFC 3339 time the UE attached (4G) or registered (5G); empty when unknown"`
 	SinceSource string       `json:"since_source" enum:"log,observed,nf_start," doc:"As for radios"`
 	// EPDG and WifiSource describe a Wi-Fi (VoWiFi) UE (rat wifi).
-	EPDG       string `json:"epdg,omitempty" doc:"rat wifi: the ePDG's address from the core plan (ims.epdg); empty when the plan has none"`
-	WifiSource string `json:"wifi_source,omitempty" enum:"smf,inferred," doc:"rat wifi: how the session was recognised. smf: the SMF reported RAT type WLAN. inferred: the SMF holds a 4G-style PDN connection that the MME has no bearer for, which is how an S2b session from the ePDG looks (a core too old to report the RAT type)"`
+	EPDG       string   `json:"epdg,omitempty" doc:"rat wifi: the ePDG's address from the core plan (ims.epdg); empty when the plan has none"`
+	EPDGAll    []string `json:"epdg_all,omitempty" doc:"rat wifi: every SWu address the ePDG name answers with (ims.epdg and ims.epdg_swu); absent while the plan sets none besides ims.epdg"`
+	WifiSource string   `json:"wifi_source,omitempty" enum:"smf,inferred," doc:"rat wifi: how the session was recognised. smf: the SMF reported RAT type WLAN. inferred: the SMF holds a 4G-style PDN connection that the MME has no bearer for, which is how an S2b session from the ePDG looks (a core too old to report the RAT type)"`
 }
 
 // RANSession is a PDN connection (4G) or PDU session (5G) at the SMF.
@@ -368,7 +369,8 @@ type ranRaw struct {
 	pdus     []infoPDUUE
 	ok       map[string]bool // "mme/ue-info" → answered
 	units    map[string]string
-	epdg     string // the plan's ePDG address (ims.epdg), "" when none
+	epdg     string   // the plan's ePDG address (ims.epdg), "" when none
+	epdgAll  []string // ims.epdg + ims.epdg_swu, only when ims.epdg_swu is set
 }
 
 type infoCache struct {
@@ -402,6 +404,9 @@ func (s *Service) readRANNow(ctx context.Context) *ranRaw {
 	}
 	r.deployed = true
 	r.epdg = site.IMS.EPDG
+	if len(site.IMS.EPDGSWu) > 0 {
+		r.epdgAll = core.EPDGSWuAddresses(*site)
+	}
 	enabled := map[string]bool{}
 	for _, nf := range core.EnabledNFs(site.CoreType) {
 		enabled[nf] = true
@@ -876,7 +881,7 @@ func assemble(r *ranRaw, since map[string]sinceEntry) *RANState {
 		}
 		u := RANUE{IMSI: imsi, RAT: "wifi", MMState: "registered", Connected: true, MSISDN: []string{},
 			Slices: []RANSlice{}, Sessions: append([]RANSession{}, x.wifi...), Activity: x.activity,
-			EPDG: r.epdg, WifiSource: x.wifiSrc}
+			EPDG: r.epdg, EPDGAll: r.epdgAll, WifiSource: x.wifiSrc}
 		setSince("ue/"+ueKey("wifi", imsi), &u.Since, &u.SinceSource)
 		out.UEs = append(out.UEs, u)
 	}

@@ -40,6 +40,11 @@ export function ImsStep({ site, set, problems, facts }: StepProps) {
   const ims = site.ims;
   const err = (f: string) => fieldError(problems, f);
   const warn = (f: string) => fieldWarning(problems, f);
+  // Errors on a list field name an entry (ims.epdg_nodes[1]): the first one.
+  const listErr = (f: string) =>
+    (problems ?? []).find(
+      (p) => p.severity === "error" && (p.field === f || p.field?.startsWith(f + "[")),
+    )?.message || undefined;
   const setIms = (fn: (i: IMS) => void) => set((s) => void (s.ims && fn(s.ims)));
   const nb = ims?.bgp;
   const setNb = (fn: (n: Neighbor) => void) =>
@@ -413,6 +418,29 @@ export function ImsStep({ site, set, problems, facts }: StepProps) {
               value={ims.epdg ?? ""}
               placeholder="203.0.113.50"
               onChange={(e) => setIms((i) => void (i.epdg = e.target.value.trim()))}
+            />
+          </Field>
+          <Field
+            label="ePDG Node Addresses"
+            hint="Optional. The addresses of the individual ePDG nodes: each sends S2b GTP-C and GTP-U (and asks DNS) from its own address. The firewall and BIND let them in next to the ePDG address. Leave empty for one ePDG."
+            error={listErr("ims.epdg_nodes")}
+          >
+            <ListInput
+              value={ims.epdg_nodes ?? []}
+              onChange={(v) => setIms((i) => void (i.epdg_nodes = v))}
+            />
+          </Field>
+          <Field
+            label="Extra ePDG SWu Addresses"
+            hint={
+              warn("ims.epdg_swu") ??
+              "Optional. More addresses the ePDG name answers with (one A record each, next to the ePDG address). Add them only once the ePDG serves them."
+            }
+            error={listErr("ims.epdg_swu")}
+          >
+            <ListInput
+              value={ims.epdg_swu ?? []}
+              onChange={(v) => setIms((i) => void (i.epdg_swu = v))}
             />
           </Field>
           <Field

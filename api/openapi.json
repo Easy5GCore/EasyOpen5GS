@@ -5117,6 +5117,33 @@
             ],
             "type": "string"
           },
+          "epdg_nodes": {
+            "description": "Advanced. The ePDG nodes' own IPv4 addresses (several ePDG nodes): each sends S2b GTP-C and GTP-U and asks DNS from its own address. The firewall's ePDG set and BIND's clients hold them next to the ePDG address. Empty: only the ePDG address is used",
+            "examples": [
+              [
+                "192.0.2.51",
+                "192.0.2.52"
+              ]
+            ],
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 8,
+            "type": "array"
+          },
+          "epdg_swu": {
+            "description": "Advanced. Extra SWu IPv4 addresses the ePDG name also answers with (one A record each, next to the ePDG address). Set them only once the ePDG serves them. Empty: the name answers with the ePDG address only",
+            "examples": [
+              [
+                "192.0.2.53"
+              ]
+            ],
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 16,
+            "type": "array"
+          },
           "managed_by": {
             "description": "Read-only. Who sets these values: empty or local = this core's administrator; link:\u003cid\u003e = EasyIMS through the core link (PUT /core/ims then answers 409 link.managed)",
             "readOnly": true,
@@ -18412,6 +18439,13 @@
               "192.0.2.50"
             ],
             "type": "string"
+          },
+          "epdg_all": {
+            "description": "Every address the ePDG name answers with (the ePDG address, then the extra SWu addresses); absent while only the ePDG address is set",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           }
         },
         "required": [
@@ -28705,6 +28739,13 @@
           "epdg": {
             "description": "rat wifi: the ePDG's address from the core plan (ims.epdg); empty when the plan has none",
             "type": "string"
+          },
+          "epdg_all": {
+            "description": "rat wifi: every SWu address the ePDG name answers with (ims.epdg and ims.epdg_swu); absent while the plan sets none besides ims.epdg",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "guti": {
             "description": "5G-GUTI the AMF assigned (5G)",

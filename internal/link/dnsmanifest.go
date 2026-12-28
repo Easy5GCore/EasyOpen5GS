@@ -144,6 +144,9 @@ type DNSIMS struct {
 	Enabled bool   `json:"enabled"`
 	DNS     string `json:"dns" example:"192.0.2.72" doc:"EasyIMS's DNS server (the ims subdomain's delegation); empty while off"`
 	EPDG    string `json:"epdg" example:"192.0.2.50" doc:"The ePDG's address (epdg.epc.mnc<MNC>.mcc<MCC>.pub.3gppnetwork.org); empty while off"`
+	// EPDGAll lists every address the ePDG name answers with (ims.epdg then
+	// ims.epdg_swu); absent unless extra SWu addresses are set. epdg stays.
+	EPDGAll []string `json:"epdg_all,omitempty" required:"false" doc:"Every address the ePDG name answers with (the ePDG address, then the extra SWu addresses); absent while only the ePDG address is set"`
 }
 
 // DNSManifestInput is what the DNS manifest is built from.
@@ -235,6 +238,9 @@ func BuildDNSManifest(in DNSManifestInput) DNSManifest {
 	}
 	if s.IMS.Enabled {
 		m.Facts.IMS = DNSIMS{Enabled: true, DNS: s.IMS.DNS, EPDG: s.IMS.EPDG}
+		if len(s.IMS.EPDGSWu) > 0 {
+			m.Facts.IMS.EPDGAll = core.EPDGSWuAddresses(s)
+		}
 	}
 	m.Facts.LocalRecords = append(m.Facts.LocalRecords, s.DNS.Records...)
 	m.ClientAddresses = clientAddresses(s, in.Host, in.Pair)

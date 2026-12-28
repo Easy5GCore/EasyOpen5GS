@@ -74,3 +74,13 @@ func TestBindingsPerNFEPDG(t *testing.T) {
 		t.Errorf("sources: %v %v", e, a)
 	}
 }
+
+// The firewall's ePDG set holds every ePDG node address next to ims.epdg.
+func TestFirewallEPDGNodes(t *testing.T) {
+	s := perNFSite(core.Core4G)
+	s.IMS.EPDGNodes = []string{"192.0.2.51", "192.0.2.52"}
+	got := core.EPDGSources(s)
+	if len(got) != 3 || got[0] != "192.0.2.50" || got[1] != "192.0.2.51" || got[2] != "192.0.2.52" {
+		t.Errorf("sources: %v", got)
+	}
+}

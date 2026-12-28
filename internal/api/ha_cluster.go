@@ -431,7 +431,7 @@ func epdgPurpose(site *core.Site, a string) string {
 	if site == nil {
 		return "epdg-service"
 	}
-	if hostAddr(site.IMS.EPDG) == a {
+	if hostAddr(site.IMS.EPDG) == a || slices.ContainsFunc(site.IMS.EPDGSWu, func(x string) bool { return hostAddr(x) == a }) {
 		return "epdg"
 	}
 	for _, p := range site.IMS.AAAPeers {
@@ -454,6 +454,11 @@ func (s *Server) clusterEPDGFrom(ctx context.Context, cfg ClusterEPDGSettings) c
 	if site != nil {
 		if a := hostAddr(site.IMS.EPDG); a != "" {
 			planned = append(planned, a)
+		}
+		for _, x := range site.IMS.EPDGSWu {
+			if a := hostAddr(x); a != "" && !slices.Contains(planned, a) {
+				planned = append(planned, a)
+			}
 		}
 		for _, p := range site.IMS.AAAPeers {
 			if a := hostAddr(p.Address); a != "" && !slices.Contains(planned, a) {

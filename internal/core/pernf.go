@@ -79,19 +79,38 @@ func ntpAddressPlan(s Site) string {
 // EPDGOn reports whether the plan has an ePDG: the EasyIMS settings are on
 // and name its address or an AAA server.
 func EPDGOn(s Site) bool {
-	return imsOn(s) && (s.IMS.EPDG != "" || len(AAAPeersOf(s)) > 0)
+	return imsOn(s) && (s.IMS.EPDG != "" || len(s.IMS.EPDGNodes) > 0 || len(AAAPeersOf(s)) > 0)
 }
 
 // EPDGSources are the addresses the ePDG sends S2b GTP-C and GTP-U from:
-// ims.epdg.
+// ims.epdg and ims.epdg_nodes, deduplicated, in that order.
 func EPDGSources(s Site) []string {
 	if !EPDGOn(s) {
 		return nil
 	}
-	if a, ok := parseV4(s.IMS.EPDG); ok {
-		return []string{a.String()}
+	var out []string
+	for _, v := range append([]string{s.IMS.EPDG}, s.IMS.EPDGNodes...) {
+		if a, ok := parseV4(v); ok && !slices.Contains(out, a.String()) {
+			out = append(out, a.String())
+		}
 	}
-	return nil
+	return out
+}
+
+// EPDGSWuAddresses are the addresses the ePDG name answers with: ims.epdg
+// then ims.epdg_swu, deduplicated. Empty while the EasyIMS settings are
+// off or no address is set.
+func EPDGSWuAddresses(s Site) []string {
+	if !imsOn(s) {
+		return nil
+	}
+	var out []string
+	for _, v := range append([]string{s.IMS.EPDG}, s.IMS.EPDGSWu...) {
+		if a, ok := parseV4(v); ok && !slices.Contains(out, a.String()) {
+			out = append(out, a.String())
+		}
+	}
+	return out
 }
 
 // AAASources are the ePDG's AAA servers' addresses (SWx and S6b Diameter).

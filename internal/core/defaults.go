@@ -268,6 +268,14 @@ func Normalize(s *Site) {
 		ims.AAAPeers = []AAAPeer{}
 	}
 	ims.EPDG = strings.TrimSpace(ims.EPDG)
+	ims.EPDGNodes = trimAll(ims.EPDGNodes)
+	ims.EPDGSWu = trimAll(ims.EPDGSWu)
+	if len(ims.EPDGNodes) == 0 {
+		ims.EPDGNodes = nil
+	}
+	if len(ims.EPDGSWu) == 0 {
+		ims.EPDGSWu = nil
+	}
 	s.DNS.Clients = trimAll(s.DNS.Clients)
 	if s.DNS.Clients == nil {
 		s.DNS.Clients = []string{}

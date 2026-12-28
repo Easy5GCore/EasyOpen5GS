@@ -169,7 +169,8 @@ func names(s Site, m addrMap) []NameRecord {
 		}
 	}
 	for _, r := range localNames(s) {
-		if !slices.ContainsFunc(out, func(o NameRecord) bool { return o.Name == r.Name }) {
+		// The ePDG name may hold several A records (one per SWu address).
+		if !slices.ContainsFunc(out, func(o NameRecord) bool { return o.Name == r.Name && (r.NF != "epdg" || o.Address == r.Address) }) {
 			out = append(out, r)
 		}
 	}

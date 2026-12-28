@@ -8646,6 +8646,21 @@ export interface components {
              * @example 192.0.2.50
              */
             epdg?: string;
+            /**
+             * @description Advanced. The ePDG nodes' own IPv4 addresses (several ePDG nodes): each sends S2b GTP-C and GTP-U and asks DNS from its own address. The firewall's ePDG set and BIND's clients hold them next to the ePDG address. Empty: only the ePDG address is used
+             * @example [
+             *       "192.0.2.51",
+             *       "192.0.2.52"
+             *     ]
+             */
+            epdg_nodes?: string[];
+            /**
+             * @description Advanced. Extra SWu IPv4 addresses the ePDG name also answers with (one A record each, next to the ePDG address). Set them only once the ePDG serves them. Empty: the name answers with the ePDG address only
+             * @example [
+             *       "192.0.2.53"
+             *     ]
+             */
+            epdg_swu?: string[];
             /** @description Read-only. Who sets these values: empty or local = this core's administrator; link:<id> = EasyIMS through the core link (PUT /core/ims then answers 409 link.managed) */
             readonly managed_by?: string;
             /** @description Let EasyIMS's P-CSCF reach the PCF through the SCP (N5, 5G voice QoS): opens their SBI to the P-CSCF addresses */
@@ -13731,6 +13746,8 @@ export interface components {
              * @example 192.0.2.50
              */
             epdg: string;
+            /** @description Every address the ePDG name answers with (the ePDG address, then the extra SWu addresses); absent while only the ePDG address is set */
+            epdg_all?: string[];
         };
         LinkDNSManifest: {
             /**
@@ -17800,6 +17817,8 @@ export interface components {
             connected: boolean;
             /** @description rat wifi: the ePDG's address from the core plan (ims.epdg); empty when the plan has none */
             epdg?: string;
+            /** @description rat wifi: every SWu address the ePDG name answers with (ims.epdg and ims.epdg_swu); absent while the plan sets none besides ims.epdg */
+            epdg_all?: string[];
             /** @description 5G-GUTI the AMF assigned (5G) */
             guti: string;
             imsi: string;

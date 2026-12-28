@@ -254,3 +254,33 @@ func TestDNSManifestRevisionAndWait(t *testing.T) {
 		t.Fatal("the long poll didn't wake on CoreChanged")
 	}
 }
+
+// The manifest keeps epdg, adds epdg_all only when extra SWu addresses are
+// set, and the pub zone then holds one A record per address (one name).
+func TestDNSManifestEPDGAll(t *testing.T) {
+	build := func(s core.Site, h core.HostFacts) DNSManifest {
+		return BuildDNSManifest(DNSManifestInput{Site: s, Deployed: true, Host: h, InstanceID: "i", Version: "test", Revision: 1,
+			Now: time.Date(2026, 12, 17, 8, 0, 0, 0, time.UTC)})
+	}
+	s, h := siteDNSClients()
+	if got := build(s, h).Facts.IMS; got.EPDGAll != nil {
+		t.Fatalf("default: %v", got.EPDGAll)
+	}
+	s.IMS.EPDGSWu = []string{"192.0.2.53"}
+	m := build(s, h)
+	got := m.Facts.IMS
+	if got.EPDG != "192.0.2.50" || !slices.Equal(got.EPDGAll, []string{"192.0.2.50", "192.0.2.53"}) {
+		t.Errorf("epdg %q all %v", got.EPDG, got.EPDGAll)
+	}
+	n := 0
+	for _, z := range m.Zones {
+		for _, r := range z.Records {
+			if strings.HasPrefix(r.Name, "epdg.") && r.Type == "A" {
+				n++
+			}
+		}
+	}
+	if n != 2 {
+		t.Errorf("ePDG A records in the manifest: %d", n)
+	}
+}

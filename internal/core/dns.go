@@ -123,7 +123,11 @@ func localRecords(s Site) []DNSRecord {
 		out = append(out, DNSRecord{Name: r.Name, Address: a.String()})
 	}
 	if imsOn(s) && s.IMS.EPDG != "" {
-		add(DNSRecord{Name: EPDGName(s), Address: s.IMS.EPDG})
+		// One A record per SWu address: several records share the name (one
+		// RRset). Without ims.epdg_swu this is the single record it always was.
+		for _, a := range EPDGSWuAddresses(s) {
+			out = append(out, DNSRecord{Name: EPDGName(s), Address: a})
+		}
 	}
 	for _, r := range s.DNS.Records {
 		add(r)
