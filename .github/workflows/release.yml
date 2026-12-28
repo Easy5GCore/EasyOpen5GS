@@ -18,7 +18,7 @@ jobs:
           fetch-depth: 0
       # Same toolchains as ci.yml. The tarball holds the app only: install.sh
       # builds Open5GS on the target from packaging/open5gs/source.env.
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
       - uses: actions/setup-node@v4
