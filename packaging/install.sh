@@ -324,11 +324,22 @@ APT=(apt-get -y -q -o DPkg::Lock::Timeout=900 -o Dpkg::Options::=--force-confdef
 # iperf3: the built-in iperf3 server runs the Ubuntu package's binary (3.20 on 26.04, with --json-stream)
 # from the agent's own unit, so the package's daemon stays off (see below).
 # wireguard-tools: wg(8) shows the HA pair link (systemd-networkd runs it).
-HOST_PKGS=(mariadb-server chrony nftables iproute2 iputils-ping traceroute mtr-tiny dnsutils ca-certificates curl gnupg tcpdump software-properties-common sqlite3 iperf3 wireguard-tools)
+HOST_PKGS=(mariadb-server chrony nftables iproute2 iputils-ping traceroute mtr-tiny bind9-dnsutils ca-certificates curl gnupg tcpdump software-properties-common sqlite3 iperf3 wireguard-tools)
 
 # Installed, held or not: a rerun holds the Open5GS packages ("hold ok
 # installed"), and must not take them for a first install.
-installed() { dpkg-query -W -f='${Status}' "$1" 2>/dev/null | grep -Eq '^(install|hold) ok installed$'; }
+# pkg_present PKG: PKG is installed, or an installed package Provides that name
+# (on newer Ubuntu a name such as dnsutils is only a virtual/transitional name).
+pkg_present() {
+	dpkg-query -W -f='${Status}' "$1" 2>/dev/null | grep -Eq '^(install|hold) ok installed$' && return 0
+	dpkg-query -W -f='${Status}\t${Provides}\n' 2>/dev/null | awk -F'\t' -v want="$1" '
+		$1 ~ /^(install|hold) ok installed$/ {
+			n = split($2, a, /, */)
+			for (i = 1; i <= n; i++) { sub(/[ \t]*\(.*$/, "", a[i]); if (a[i] == want) { found = 1; exit } }
+		}
+		END { exit found ? 0 : 1 }'
+}
+installed() { pkg_present "$1"; }
 
 # have_pkgs PKG...: every one is installed (offline, nothing then needs the archive).
 have_pkgs() { local p; for p in "$@"; do installed "$p" || return 1; done; }
