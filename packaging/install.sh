@@ -418,6 +418,10 @@ run install -d -m 0700 /etc/easyopen5gs/credentials
 # The release keys a pushed release is verified against (docs/guides/upgrade.md): empty until one is put there.
 run install -d -m 0755 -o root -g easyopen5gs /etc/easyopen5gs/release-keys.d
 run install -d -m 0750 -o easyopen5gs -g easyopen5gs /var/lib/easyopen5gs
+# Release jobs (root) once left state.json 0600; the API user must read it (EasyCore-HA v0.5.7 writes 0644).
+if [ -f /var/lib/easyopen5gs/releases/state.json ]; then
+	run chmod 0644 /var/lib/easyopen5gs/releases/state.json
+fi
 if [ -n "$ANSWERS" ]; then
 	# The setup token hash and the owner preseed go where the (unprivileged) API
 	# reads them; the answer file and cloud-init's copies are shredded.
