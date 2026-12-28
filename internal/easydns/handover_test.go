@@ -578,18 +578,22 @@ func TestNetworkWaitsForBusyEasyDNS(t *testing.T) {
 		return AdoptAddress(m, AdoptInterface, "192.0.2.39")
 	}
 	var notes []string
-	note := func(f string, a ...any) { notes = append(notes, fmt.Sprintf(f, a...)) }
+	note := func(f string, a ...any) {
+		s := fmt.Sprintf(f, a...)
+		notes = append(notes, s)
+		// EasyDNS takes the revision once the push has said it waits for it, not on a timer: a slow run (-race,
+		// a busy CI host) let a timer fire before the push looked, so it never waited.
+		if strings.Contains(s, "has accepted revision") {
+			h.w.mu.Lock()
+			h.w.nodes["a"].db.sources[0].AcceptedRevision = h.w.nodes["a"].db.sources[0].Revision
+			h.w.mu.Unlock()
+		}
+	}
 
 	// The revision is not accepted yet: it is waited for.
 	h.w.mu.Lock()
 	h.w.nodes["a"].db.sources[0].Revision = h.w.nodes["a"].db.sources[0].AcceptedRevision + 1
 	h.w.mu.Unlock()
-	go func() {
-		time.Sleep(40 * time.Millisecond)
-		h.w.mu.Lock()
-		h.w.nodes["a"].db.sources[0].AcceptedRevision = h.w.nodes["a"].db.sources[0].Revision
-		h.w.mu.Unlock()
-	}()
 	// Then 503 busy twice, then 200.
 	h.w.mu.Lock()
 	h.w.busy = map[string]int{"a POST /network/apply": 2}

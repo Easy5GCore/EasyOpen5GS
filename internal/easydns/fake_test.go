@@ -614,15 +614,18 @@ type fakeJobs struct {
 	mu    sync.Mutex
 	id    uint64
 	notes []string
-	done  chan error
+	// queue holds a channel per started job not yet waited for, in start order. A job may start another (a DNS
+	// change during an adoption): waiting only for the latest channel raced with that and could return while the
+	// first job was still running.
+	queue []chan error
 }
 
 func (j *fakeJobs) Start(ctx context.Context, spec jobs.Spec) (uint64, error) {
 	j.mu.Lock()
 	j.id++
 	id := j.id
-	j.done = make(chan error, 1)
-	done := j.done
+	done := make(chan error, 1)
+	j.queue = append(j.queue, done)
 	j.mu.Unlock()
 	go func() {
 		sc := &jobs.StepContext{Context: context.WithoutCancel(ctx), JobID: id, Values: map[string]any{}, Log: jobs.NewPrelude()}
@@ -642,17 +645,30 @@ func (j *fakeJobs) Start(ctx context.Context, spec jobs.Spec) (uint64, error) {
 	return id, nil
 }
 
+// wait waits for every job started so far, and any they start, and returns the first one's error.
 func (j *fakeJobs) wait(t *testing.T) error {
 	t.Helper()
-	j.mu.Lock()
-	done := j.done
-	j.mu.Unlock()
-	select {
-	case err := <-done:
-		return err
-	case <-time.After(20 * time.Second):
-		t.Fatal("the job did not finish")
-		return nil
+	deadline := time.After(20 * time.Second)
+	var first error
+	got := false
+	for {
+		j.mu.Lock()
+		if len(j.queue) == 0 {
+			j.mu.Unlock()
+			return first
+		}
+		done := j.queue[0]
+		j.queue = j.queue[1:]
+		j.mu.Unlock()
+		select {
+		case err := <-done:
+			if !got {
+				first, got = err, true
+			}
+		case <-deadline:
+			t.Fatal("the job did not finish")
+			return nil
+		}
 	}
 }
 
