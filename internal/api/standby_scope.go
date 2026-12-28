@@ -53,6 +53,10 @@ var standbyScopeOps = map[string]bool{
 	"listServices":  true,
 	"serviceAction": true,
 	"serviceLogs":   true,
+	// The node's whole journal, read by EasyManager every second (the
+	// query-only logs service of the standby: no database behind it).
+	"queryLogs":        true,
+	"listLogFunctions": true,
 	// System time, host name and zone, reboot, and the OS update report.
 	"getHostTime":     true,
 	"putHostTime":     true,
@@ -197,6 +201,7 @@ func (s *Server) standbyScope() (http.Handler, map[string]bool) {
 		ns.registerDiag()
 		ns.registerReleases()
 		ns.registerServices()
+		ns.registerLogs()
 		ns.registerHost()
 		ns.registerOwnerNodes()
 	})

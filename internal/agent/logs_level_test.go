@@ -29,14 +29,14 @@ func TestLevelFromText(t *testing.T) {
 		codes = append(codes, strconv.Itoa(int(b)))
 	}
 	j := &logJSON{Message: []byte("[" + strings.Join(codes, ",") + "]"), Transport: "stdout", Priority: "6", Unit: "open5gs-amfd.service"}
-	e, ok := toEntry(j)
+	e, ok := toEntry(j, false)
 	if !ok || e.Message != "12/17 04:36:00.123: [amf] ERROR: x" || e.Priority != 3 {
 		t.Errorf("toEntry: %+v", e)
 	}
 	// systemd-coredump's crash record belongs to the unit that crashed.
 	j = &logJSON{Message: []byte(`"Process 4242 (open5gs-smfd) of user 104 dumped core."`), Transport: "journal", Priority: "2",
 		Unit: "systemd-coredump@0-2519-651960_649211-0.service", CoredumpUnit: "open5gs-smfd.service"}
-	if e, ok := toEntry(j); !ok || e.Unit != "open5gs-smfd.service" {
+	if e, ok := toEntry(j, false); !ok || e.Unit != "open5gs-smfd.service" {
 		t.Errorf("crash record: %+v", e)
 	}
 }
@@ -70,7 +70,7 @@ func TestLevelFromStructuredLines(t *testing.T) {
 	}
 	j := &logJSON{Message: []byte(`"{\"time\":\"2026-12-17T12:13:44Z\",\"level\":\"WARN\",\"msg\":\"http\"}"`), Transport: "stdout", Priority: "6",
 		Unit: "easyopen5gs-api.service"}
-	if e, ok := toEntry(j); !ok || e.Priority != 4 {
+	if e, ok := toEntry(j, false); !ok || e.Priority != 4 {
 		t.Errorf("slog WARN line: %+v", e)
 	}
 }

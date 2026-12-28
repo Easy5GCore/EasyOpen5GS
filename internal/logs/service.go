@@ -90,16 +90,16 @@ func (s *Service) agentQuery(c *Catalog, f Filter) (agentapi.LogQuery, error) {
 	if err := f.Validate(); err != nil {
 		return agentapi.LogQuery{}, invalid(err)
 	}
-	units, fw, err := c.Resolve(f.Functions, f.Units, false)
+	units, fw, all, err := c.Resolve(f.Functions, f.Units, false)
 	if err != nil {
 		return agentapi.LogQuery{}, invalid(err)
 	}
-	if len(units) == 0 && !fw {
+	if len(units) == 0 && !fw && !all {
 		return agentapi.LogQuery{}, invalid(errors.New("no log source selected"))
 	}
 	pats, _ := f.Patterns()
 	return agentapi.LogQuery{
-		Units: units, Firewall: fw, MaxPriority: f.MaxPriority,
+		Units: units, Firewall: fw, All: all, MaxPriority: f.MaxPriority,
 		Since: f.Since, Until: f.Until, Match: pats,
 	}, nil
 }
@@ -569,7 +569,7 @@ func (s *Service) run(id uint64) {
 
 func (s *Service) ship(ctx context.Context, d *Destination) (RunResult, error) {
 	c := s.Catalog()
-	units, fw, err := c.Resolve(d.Functions, nil, true)
+	units, fw, all, err := c.Resolve(d.Functions, nil, true)
 	if err != nil {
 		return RunResult{}, err
 	}
@@ -579,7 +579,7 @@ func (s *Service) ship(ctx context.Context, d *Destination) (RunResult, error) {
 	}
 	job := ShipJob{
 		Dest:  *d,
-		Query: agentapi.LogQuery{Units: units, Firewall: fw, MaxPriority: d.MaxPriority},
+		Query: agentapi.LogQuery{Units: units, Firewall: fw, All: all, MaxPriority: d.MaxPriority},
 		Host:  s.host,
 		Connect: func(ctx context.Context) (*SFTPSession, error) {
 			sess, err := DialSFTP(ctx, t)

@@ -459,6 +459,15 @@ func netServices(cfg appconfig.Config, prov **provision.Provisioner) func(ctx co
 	}
 }
 
+// standbyLogs is the standby's logging service: it reads the node's journal
+// through the agent for the owner token (queryLogs, listLogFunctions) and
+// nothing else. The catalog comes from the static component list, and the
+// query paths never touch the database, secrets or audit log (all nil).
+func standbyLogs(agent *agentapi.Client, log *slog.Logger) *logs.Service {
+	comps := configengine.DefaultComponents()
+	return logs.NewService(nil, agent, nil, nil, func() []configengine.Component { return comps }, log)
+}
+
 // runStandby serves the standby node's API (see api.StandbyHandler): no
 // migrations, no role seeding, no database connection and no background
 // writer; only the UI, /healthz, the HA role and status and this node's
@@ -481,7 +490,7 @@ func runStandby(ctx context.Context, cfg appconfig.Config, log *slog.Logger, ctl
 	if err := observability.ServeMongoMetrics(ctx, observability.MongoMetricsAddr, observability.StandbyMetricsMux(feed)); err != nil {
 		log.Warn("host feed listener", "addr", observability.MongoMetricsAddr, "err", err)
 	}
-	apiSrv := api.NewServer(api.Deps{Config: cfg, Log: log, HA: ctl, Agent: agent, StandbyAuth: sa, StandbyCore: sa.provisioner, TLS: tlsStore, HostFeed: feed,
+	apiSrv := api.NewServer(api.Deps{Config: cfg, Log: log, HA: ctl, Agent: agent, StandbyAuth: sa, StandbyCore: sa.provisioner, TLS: tlsStore, HostFeed: feed, Logs: standbyLogs(agent, log),
 		Endpoints: api.NewEndpoints(cfg.HTTP.Listen, tlsStore, ctl, agent), Releases: newReleases(cfg, agent), OSNode: newOSNode(cfg, agent), Diag: newDiag(cfg, agent)})
 	handler := apiSrv.StandbyHandler()
 	// The owner-token scope's audit entries go to the active node.

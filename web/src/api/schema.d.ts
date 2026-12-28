@@ -15497,6 +15497,8 @@ export interface components {
             state: "disabled" | "needs_host_key" | "pending" | "ok" | "error";
         };
         LogFunction: {
+            /** @description Selects the whole journal: every unit, the kernel and anything no other function names */
+            all?: boolean;
             /** @description epc, 5gc, data, host or management */
             group: string;
             id: string;
