@@ -4855,6 +4855,40 @@
         ],
         "type": "object"
       },
+      "CoreEPDGS2b": {
+        "additionalProperties": false,
+        "properties": {
+          "echo_interval": {
+            "description": "Seconds between Echo Requests while path_failure_hold is on; 0 = the default, 60. Below 60 the SMF logs a warning (TS 23.007 20.1)",
+            "format": "int64",
+            "maximum": 3600,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "path_failure_hold": {
+            "description": "Seconds an unreachable ePDG may stay silent before its sessions are released locally; the SMF sends GTP-C Echo Requests to every ePDG with sessions. 0: no Echo Requests",
+            "format": "int64",
+            "maximum": 3600,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "peer_restart_cleanup": {
+            "description": "Release an ePDG's sessions locally when its GTP-C Restart Counter changes (TS 23.007 17.1A.1). Needs the GTP-C restart counter, which is on",
+            "type": "boolean"
+          },
+          "replace_cross_peer": {
+            "description": "Release the old session of a phone that attaches through another ePDG node only after the new session's Gx CCR-I succeeded. Off: the stock SMF drops the old context at once",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "replace_cross_peer",
+          "peer_restart_cleanup",
+          "path_failure_hold",
+          "echo_interval"
+        ],
+        "type": "object"
+      },
       "CoreExtraPLMN": {
         "additionalProperties": false,
         "properties": {
@@ -5130,6 +5164,10 @@
             },
             "maxItems": 8,
             "type": "array"
+          },
+          "epdg_s2b": {
+            "$ref": "#/components/schemas/CoreEPDGS2b",
+            "description": "Advanced. The SMF's S2b peer handling for several ePDG nodes, all off by default. Omitted or all off: smf.yaml has no s2b section and the SMF behaves as stock"
           },
           "epdg_swu": {
             "description": "Advanced. Extra SWu IPv4 addresses the ePDG name also answers with (one A record each, next to the ePDG address). Set them only once the ePDG serves them. Empty: the name answers with the ePDG address only",

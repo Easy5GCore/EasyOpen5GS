@@ -276,6 +276,9 @@ func Normalize(s *Site) {
 	if len(ims.EPDGSWu) == 0 {
 		ims.EPDGSWu = nil
 	}
+	if ims.EPDGS2b != nil && *ims.EPDGS2b == (EPDGS2b{}) {
+		ims.EPDGS2b = nil
+	}
 	s.DNS.Clients = trimAll(s.DNS.Clients)
 	if s.DNS.Clients == nil {
 		s.DNS.Clients = []string{}

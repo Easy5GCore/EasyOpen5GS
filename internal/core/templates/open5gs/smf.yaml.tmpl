@@ -16,6 +16,15 @@ smf:
   gtpu:
     server:
       - address: [[ name "smf" "gtpu" ]]
+[[- if .S2b ]]
+  s2b:
+    replace_cross_peer: [[ .S2b.ReplaceCrossPeer ]]
+    peer_restart_cleanup: [[ .S2b.PeerRestartCleanup ]]
+    path_failure_hold: [[ .S2b.PathFailureHold ]]
+[[- if .S2b.PathFailureHold ]]
+    echo_interval: [[ .S2b.EchoInterval ]]
+[[- end ]]
+[[- end ]]
 [[- template "metrics" "smf" ]]
   session:
 [[- range .DNNs ]]

@@ -1065,6 +1065,22 @@ func validateIMS(p *problems, s Site) {
 		}
 	}
 	validateEPDGAddresses(p, s)
+	if o := ims.EPDGS2b; o != nil {
+		for _, c := range []struct {
+			k string
+			v int
+		}{{"path_failure_hold", o.PathFailureHold}, {"echo_interval", o.EchoInterval}} {
+			if c.v < 0 || c.v > 3600 {
+				p.err(f+"epdg_s2b."+c.k, "Whole seconds from 0 to 3600.")
+			}
+		}
+		if o.EchoInterval > 0 && o.EchoInterval < 60 {
+			p.warn(f+"epdg_s2b.echo_interval", "Below 60 seconds the SMF logs a warning (TS 23.007 20.1 asks for at least 60).")
+		}
+		if o.PathFailureHold > 0 && !has4G(s.CoreType) {
+			p.warn(f+"epdg_s2b", "S2b is a 4G interface: a 5G-only core has no ePDG sessions.")
+		}
+	}
 	if len(ims.AAAPeers) > 4 {
 		p.err(f+"aaa_peers", "At most 4 AAA servers.")
 	}

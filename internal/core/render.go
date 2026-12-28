@@ -46,6 +46,7 @@ type renderData struct {
 	DNS          []string // every DNN's servers, first seen first (SMF has one list; SMFDNS)
 	MTU          int      // the smallest DNN MTU (SMF and ogstun have one)
 	PCSCF        []string // every DNN's P-CSCFs (SMF has one list)
+	S2b          *EPDGS2b // smf.s2b: nil unless an S2b peer option is on (and the IMS settings are)
 	NAT          []natRule
 	// Diameter files only: the NF, its peer and application, the identities
 	// (TS 23.003 names in the EPC realm) and whether the Rx peer goes here.
@@ -211,6 +212,13 @@ func newRenderData(s Site) renderData {
 		TACs: s.Identity.TACs, PLMNs: ServedPLMNs(s), Slices: s.Identity.Slices, DNNs: s.DNNs,
 		ExtDir: Build.FDExtDir, NATExempt: natExempt(s), VoNR: imsOn(s) && s.IMS.N5 && has5G(s.CoreType),
 		IMSFacing: IMSFacingAddress(s),
+	}
+	if imsOn(s) && s.IMS.EPDGS2b.On() {
+		o := *s.IMS.EPDGS2b
+		if o.PathFailureHold > 0 && o.EchoInterval == 0 {
+			o.EchoInterval = 60
+		}
+		d.S2b = &o
 	}
 	d.RmemMax, d.WmemMax = sysctlBufferLimits(s)
 	d.DNS = SMFDNS(s)

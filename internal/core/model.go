@@ -172,6 +172,21 @@ type BGPNeighbor struct {
 	ClearPassword bool `json:"clear_password,omitempty" required:"false" doc:"Write-only: remove the stored password (TCP-MD5 off)"`
 }
 
+// EPDGS2b is IMS.EPDGS2b: smf.s2b of the core build (guide "S2b Peers (ePDG
+// Nodes)"). Each release it causes is local to the core: PFCP Session
+// Deletion, Gx CCR-T and S6b STR, nothing on S2b.
+type EPDGS2b struct {
+	ReplaceCrossPeer   bool `json:"replace_cross_peer" doc:"Release the old session of a phone that attaches through another ePDG node only after the new session's Gx CCR-I succeeded. Off: the stock SMF drops the old context at once"`
+	PeerRestartCleanup bool `json:"peer_restart_cleanup" doc:"Release an ePDG's sessions locally when its GTP-C Restart Counter changes (TS 23.007 17.1A.1). Needs the GTP-C restart counter, which is on"`
+	PathFailureHold    int  `json:"path_failure_hold" minimum:"0" maximum:"3600" doc:"Seconds an unreachable ePDG may stay silent before its sessions are released locally; the SMF sends GTP-C Echo Requests to every ePDG with sessions. 0: no Echo Requests"`
+	EchoInterval       int  `json:"echo_interval" minimum:"0" maximum:"3600" doc:"Seconds between Echo Requests while path_failure_hold is on; 0 = the default, 60. Below 60 the SMF logs a warning (TS 23.007 20.1)"`
+}
+
+// On reports whether any S2b option is enabled (echo_interval alone is not).
+func (o *EPDGS2b) On() bool {
+	return o != nil && (o.ReplaceCrossPeer || o.PeerRestartCleanup || o.PathFailureHold > 0)
+}
+
 // IMS is how the core works next to EasyIMS: one sub-document an
 // external client (EasyIMS itself) can read and set on its own
 // (GET/PUT /core/ims). Nothing in it is used while Enabled is off; it is
@@ -212,6 +227,10 @@ type IMS struct {
 	// EPDGSWu are extra SWu addresses the ePDG name answers with, next to
 	// ims.epdg (the operator sets them once the ePDG serves them).
 	EPDGSWu []string `json:"epdg_swu,omitempty" required:"false" maxItems:"16" doc:"Advanced. Extra SWu IPv4 addresses the ePDG name also answers with (one A record each, next to the ePDG address). Set them only once the ePDG serves them. Empty: the name answers with the ePDG address only" example:"[\"192.0.2.53\"]"`
+	// EPDGS2b are the SMF's S2b peer options for several ePDG nodes (the
+	// fork's smf.s2b: replace across nodes, cleanup on an ePDG restart, Echo
+	// path management). Nil or all off: smf.yaml has no s2b key at all.
+	EPDGS2b *EPDGS2b `json:"epdg_s2b,omitempty" required:"false" doc:"Advanced. The SMF's S2b peer handling for several ePDG nodes, all off by default. Omitted or all off: smf.yaml has no s2b section and the SMF behaves as stock"`
 	// ShareMetrics opens the MME, AMF, SMF, UPF and PCF metrics to EasyIMS
 	// (its packet core status), on their service addresses (L3 only).
 	ShareMetrics bool `json:"share_metrics" doc:"Share the MME, AMF, SMF, UPF and PCF metrics with EasyIMS (its packet core status card). L3: each NF's metrics listen on its own /32, opened to EasyIMS only"`
@@ -550,6 +569,10 @@ func (s Site) Clone() Site {
 	c.IMS.AAAPeers = slices.Clone(s.IMS.AAAPeers)
 	c.IMS.EPDGNodes = slices.Clone(s.IMS.EPDGNodes)
 	c.IMS.EPDGSWu = slices.Clone(s.IMS.EPDGSWu)
+	if s.IMS.EPDGS2b != nil {
+		v := *s.IMS.EPDGS2b
+		c.IMS.EPDGS2b = &v
+	}
 	c.DNS.Clients = slices.Clone(s.DNS.Clients)
 	c.SpeedTest.DNNs = slices.Clone(s.SpeedTest.DNNs)
 	c.IPerf.DNNs = slices.Clone(s.IPerf.DNNs)

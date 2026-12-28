@@ -8543,6 +8543,22 @@ export interface components {
             /** @description The address is reachable from another host */
             reachable: boolean;
         };
+        CoreEPDGS2b: {
+            /**
+             * Format: int64
+             * @description Seconds between Echo Requests while path_failure_hold is on; 0 = the default, 60. Below 60 the SMF logs a warning (TS 23.007 20.1)
+             */
+            echo_interval: number;
+            /**
+             * Format: int64
+             * @description Seconds an unreachable ePDG may stay silent before its sessions are released locally; the SMF sends GTP-C Echo Requests to every ePDG with sessions. 0: no Echo Requests
+             */
+            path_failure_hold: number;
+            /** @description Release an ePDG's sessions locally when its GTP-C Restart Counter changes (TS 23.007 17.1A.1). Needs the GTP-C restart counter, which is on */
+            peer_restart_cleanup: boolean;
+            /** @description Release the old session of a phone that attaches through another ePDG node only after the new session's Gx CCR-I succeeded. Off: the stock SMF drops the old context at once */
+            replace_cross_peer: boolean;
+        };
         CoreExtraPLMN: {
             /**
              * @description The data networks (APNs) of this PLMN, by name: each one of the site's DNNs; the IMS and XCAP ones only with ims on (the IMS one is then required). The subscriber's own profile still decides which of them a SIM may use
@@ -8654,6 +8670,8 @@ export interface components {
              *     ]
              */
             epdg_nodes?: string[];
+            /** @description Advanced. The SMF's S2b peer handling for several ePDG nodes, all off by default. Omitted or all off: smf.yaml has no s2b section and the SMF behaves as stock */
+            epdg_s2b?: components["schemas"]["CoreEPDGS2b"];
             /**
              * @description Advanced. Extra SWu IPv4 addresses the ePDG name also answers with (one A record each, next to the ePDG address). Set them only once the ePDG serves them. Empty: the name answers with the ePDG address only
              * @example [

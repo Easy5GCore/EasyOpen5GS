@@ -27,6 +27,7 @@ import type { StepProps } from "./steps";
 
 type IMS = components["schemas"]["CoreIMS"];
 type Neighbor = components["schemas"]["CoreBGPNeighbor"];
+type S2b = components["schemas"]["CoreEPDGS2b"];
 
 /** Next to EasyIMS: the core plan's ims sub-document (also GET/PUT
  * /core/ims for EasyIMS itself). Defaults and what saving adds (the ims and
@@ -49,6 +50,17 @@ export function ImsStep({ site, set, problems, facts }: StepProps) {
   const nb = ims?.bgp;
   const setNb = (fn: (n: Neighbor) => void) =>
     setIms((i) => i.bgp && fn(i.bgp));
+  // The S2b peer group is created on the first edit; all off, it is the default.
+  const setS2b = (fn: (o: S2b) => void) =>
+    setIms((i) => {
+      i.epdg_s2b ??= {
+        replace_cross_peer: false,
+        peer_restart_cleanup: false,
+        path_failure_hold: 0,
+        echo_interval: 0,
+      };
+      fn(i.epdg_s2b);
+    });
   const fourG = has4G(site.core_type);
   const fiveG = has5G(site.core_type);
   const view = q.data?.view;
@@ -441,6 +453,62 @@ export function ImsStep({ site, set, problems, facts }: StepProps) {
             <ListInput
               value={ims.epdg_swu ?? []}
               onChange={(v) => setIms((i) => void (i.epdg_swu = v))}
+            />
+          </Field>
+          <Field
+            label="Replace Session Across ePDG Nodes"
+            hint={
+              "Advanced. Off by default. A phone that attaches through another ePDG node keeps its old session until the new one's Gx CCR-I succeeded; then the old one is released locally."
+            }
+          >
+            <div className="flex h-8.5 items-center">
+              <Switch
+                checked={ims.epdg_s2b?.replace_cross_peer ?? false}
+                label="Replace Session Across ePDG Nodes"
+                onCheckedChange={(v) => setS2b((o) => void (o.replace_cross_peer = v))}
+              />
+            </div>
+          </Field>
+          <Field
+            label="Clean Up After ePDG Restart"
+            hint="Advanced. Off by default. A new GTP-C Restart Counter from an ePDG releases the sessions of its previous run, locally."
+          >
+            <div className="flex h-8.5 items-center">
+              <Switch
+                checked={ims.epdg_s2b?.peer_restart_cleanup ?? false}
+                label="Clean Up After ePDG Restart"
+                onCheckedChange={(v) => setS2b((o) => void (o.peer_restart_cleanup = v))}
+              />
+            </div>
+          </Field>
+          <Field
+            label="ePDG Path Failure Hold (s)"
+            hint={
+              warn("ims.epdg_s2b") ??
+              "Advanced. 0 = Off (no Echo Requests). Seconds an unreachable ePDG may stay silent before its sessions are released locally."
+            }
+            error={err("ims.epdg_s2b.path_failure_hold")}
+          >
+            <NumberInput
+              value={ims.epdg_s2b?.path_failure_hold ?? 0}
+              min={0}
+              max={3600}
+              onChange={(v) => setS2b((o) => void (o.path_failure_hold = v))}
+            />
+          </Field>
+          <Field
+            label="ePDG Echo Interval (s)"
+            hint={
+              warn("ims.epdg_s2b.echo_interval") ??
+              "Advanced. 0 = default (60). Seconds between Echo Requests while the hold is on; below 60 the SMF logs a warning."
+            }
+            error={err("ims.epdg_s2b.echo_interval")}
+          >
+            <NumberInput
+              value={ims.epdg_s2b?.echo_interval ?? 0}
+              min={0}
+              max={3600}
+              onChange={(v) => setS2b((o) => void (o.echo_interval = v))}
             />
           </Field>
           <Field
