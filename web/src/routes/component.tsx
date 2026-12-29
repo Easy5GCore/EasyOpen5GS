@@ -4,14 +4,12 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import {
   AlertTriangle,
-  Code2,
   FileCode2,
   FileText,
   FolderOpen,
   GitMerge,
   History,
   Save,
-  SlidersHorizontal,
   Trash2,
   Undo2,
 } from 'lucide-react'
@@ -19,7 +17,7 @@ import { api, errorMessage, unwrap, type ManagedFile } from '@/lib/api'
 import { useCan } from '@/lib/auth'
 import { socket } from '@/lib/ws'
 import { cn } from '@/lib/utils'
-import { Badge, Button, Confirm, Dot, Empty, ErrorBox, PageActionBar, PageDocs, Segmented, Spinner, Tip } from '@/components/ui'
+import { Badge, Button, Confirm, Dot, Empty, ErrorBox, PageActionBar, PageDocs, Spinner, Tip } from '@/components/ui'
 import { CodeEditor, type EditorCatalog } from '@/components/monaco/editors'
 import { SideNav, SideNavLabel } from '@/components/layout/SidePanel'
 import { SettingsView, type SettingChange } from '@/components/config/SettingsView'
@@ -29,11 +27,15 @@ import { MERGED_NOTE } from '@/lib/staledraft'
 import { HistoryDialog, type HistoryTab } from '@/components/config/HistoryDialog'
 import { serviceLabel, serviceTone, useServices } from './services'
 import { BindBanner } from '@/components/dns/BindBanner'
-import { ChronyTimePanel, ChronyViewSwitch, type ChronyView } from '@/components/chrony/TimePanel'
+import { ChronyTimePanel, type ChronyView } from '@/components/chrony/TimePanel'
 import { ChronyStatusPanel } from '@/components/chrony/ChronyStatus'
 import { ChronySettingsPanel } from '@/components/chrony/ChronySettings'
+import { SectionLayout } from '@/components/layout/SectionLayout'
+import { useSectionTab } from '@/components/layout/useSectionTab'
+import { pageSections } from '@/lib/sections'
 
 type Mode = 'settings' | 'advanced'
+type SectionId = 'time' | 'status' | 'settings' | 'files' | 'advanced'
 
 
 function FileTree({ files, selected, onSelect }: { files: ManagedFile[]; selected?: string; onSelect: (p: string) => void }) {
@@ -104,13 +106,16 @@ export function ComponentPage() {
   })
   const services = useServices()
   const [selected, setSelected] = useState<string>()
-  const [mode, setMode] = useState<Mode>('settings')
-  const [chronyView, setChronyView] = useState<ChronyView>('time')
+  const isChrony = component === 'chrony'
+  const baseSections = pageSections<SectionId>(isChrony ? '/config/chrony' : '/config/$component')
+  const [tab, setTab] = useSectionTab<SectionId>(`/config/${component}`, baseSections, isChrony ? 'time' : 'settings')
+  // The chrony panels (Time, Status, Settings) are not file views; the others show a file in Settings or Advanced.
+  const panel: ChronyView | undefined = isChrony && (tab === 'time' || tab === 'status' || tab === 'settings') ? tab : undefined
   // The NTP service address the Status view names (the Settings view reads the same query).
   const chronyNTP = useQuery({
     queryKey: ['chrony-config'],
     queryFn: () => unwrap(api.GET('/chrony/config')),
-    enabled: component === 'chrony' && chronyView === 'status',
+    enabled: component === 'chrony' && panel === 'status',
   })
   const [buffer, setBuffer] = useState<string>()
   const [jumpLine, setJumpLine] = useState<number>()
@@ -141,6 +146,11 @@ export function ComponentPage() {
     // Keep showing the file while the "all modules" view loads.
     placeholderData: (prev, prevQuery) => (prevQuery?.queryKey[2] === selected ? prev : undefined),
   })
+  // Files without a settings view open in the editor.
+  const noSettingsView = !!file.data && !file.data.format
+  const mode: Mode = tab === 'advanced' || noSettingsView ? 'advanced' : 'settings'
+  const navItems = baseSections.map((i) => ((i.id === 'settings' && !isChrony) || i.id === 'files' ? { ...i, hidden: noSettingsView } : i))
+  const current: SectionId = panel ?? (mode === 'advanced' ? 'advanced' : isChrony ? 'files' : 'settings')
   // The settings catalog of the file's project: static per EasyOpen5GS build.
   const project = file.data?.catalog?.project as 'open5gs' | 'freediameter' | 'chrony' | 'bind' | 'mongodb' | 'mariadb' | undefined
   const docs = useQuery({
@@ -168,15 +178,11 @@ export function ComponentPage() {
   const effective = file.data ? (file.data.draft ?? file.data.live) : ''
   const dirty = buffer !== undefined && buffer !== effective
 
+
   useEffect(() => {
     setBuffer(undefined)
   }, [selected, file.data?.draft, file.data?.live_sha])
 
-  // Files without a settings view open in the editor.
-  useEffect(() => {
-    const d = file.data
-    if (d && !d.format) setMode('advanced')
-  }, [file.data])
 
   useEffect(() => {
     return socket.subscribe(`config:${component}`, (e) => {
@@ -242,16 +248,16 @@ export function ComponentPage() {
     onError: (e) => toast.error(errorMessage(e)),
   })
 
-  const switchMode = async (m: Mode) => {
-    if (m === mode) return
-    if (mode === 'advanced' && dirty && buffer !== undefined) {
+  const onSelect = async (id: SectionId) => {
+    if (id === current) return
+    if (mode === 'advanced' && !panel && dirty && buffer !== undefined) {
       await saveDraft.mutateAsync(buffer)
     }
-    setMode(m)
+    setTab(id)
   }
 
   const jumpTo = (line: number) => {
-    setMode('advanced')
+    setTab('advanced')
     setJumpLine(undefined)
     requestAnimationFrame(() => setJumpLine(line))
   }
@@ -295,6 +301,7 @@ export function ComponentPage() {
   )
 
   return (
+    <SectionLayout id={`config.${component}`} title={c.title} sections={navItems} current={current} onSelect={(id) => void onSelect(id)}>
     <div className="flex h-full flex-col">
       {/* Header */}
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2 border-b border-line bg-surface/50 px-5 py-3">
@@ -325,13 +332,11 @@ export function ComponentPage() {
 
       {c.error && <ErrorBox error={c.error} className="mx-5 mt-3" />}
       {component === 'dns' && <BindBanner />}
-      {component === 'chrony' && <ChronyViewSwitch value={chronyView} onChange={setChronyView} />}
-
-      {component === 'chrony' && chronyView === 'time' ? (
+      {panel === 'time' ? (
         <ChronyTimePanel bar={draftFiles > 0 && canWrite ? draftButtons('outline') : undefined} />
-      ) : component === 'chrony' && chronyView === 'status' ? (
+      ) : panel === 'status' ? (
         <ChronyStatusPanel ntpAddress={chronyNTP.data?.ntp.address || undefined} />
-      ) : component === 'chrony' && chronyView === 'settings' ? (
+      ) : panel === 'settings' ? (
         <ChronySettingsPanel canWrite={canWrite} canAdvanced={canAdvanced} busy={c.busy} />
       ) : files.length === 0 ? (
         <Empty icon={<FolderOpen className="size-6" />} title="No configuration files found">
@@ -347,21 +352,14 @@ export function ComponentPage() {
             />
           </SideNav>
           <section className="flex min-w-0 flex-1 flex-col">
-            {/* File toolbar: the file, the centred Settings | Advanced switch, the file's own draft */}
+            {/* File toolbar: the file and the file's own draft (Settings | Advanced are in the page's navbar) */}
             <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 border-b border-line px-4 py-2">
               <div className="flex min-w-0 items-center gap-2">
                 <span className="mono truncate text-[12px] text-fg-muted" title={selected}>{selected}</span>
                 {file.data?.in_draft && <Badge tone="warn">draft</Badge>}
                 {mode === 'advanced' && !canAdvanced && <Badge>read-only</Badge>}
               </div>
-              <Segmented<Mode>
-                value={mode}
-                onChange={switchMode}
-                options={[
-                  { value: 'settings', label: <><SlidersHorizontal className="size-3.5" /> Settings</>, disabled: !file.data?.format, title: file.data?.format ? undefined : 'No settings view for this file type' },
-                  { value: 'advanced', label: <><Code2 className="size-3.5" /> Advanced</> },
-                ]}
-              />
+              <span aria-hidden />
               <div className="flex items-center justify-end gap-1.5">
                 {file.data?.in_draft && canWrite && (
                   <Button variant="ghost" size="sm" onClick={() => discard.mutate(selected)} title="Discard this file's draft">
@@ -445,9 +443,9 @@ export function ComponentPage() {
       )}
 
       {/* The page's one bottom bar (the Chrony Time view draws it with its own Save) */}
-      {!(component === 'chrony' && chronyView === 'time') && (
+      {panel !== 'time' && (
         <PageActionBar className="mt-0 shrink-0">
-          {mode === 'advanced' && canAdvanced && files.length > 0 && !(component === 'chrony' && chronyView !== 'files') && (
+          {mode === 'advanced' && canAdvanced && files.length > 0 && (
             <>
               {dirty && (
                 <Badge tone="warn">
@@ -490,5 +488,6 @@ export function ComponentPage() {
         Unapplied changes to {draftFiles} file{draftFiles === 1 ? '' : 's'} of {c.title} will be lost. The live configuration isn't affected.
       </Confirm>
     </div>
+    </SectionLayout>
   )
 }

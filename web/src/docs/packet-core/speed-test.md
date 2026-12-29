@@ -1,9 +1,9 @@
 ---
 title: Speed test
-summary: A LibreSpeed page on the UE pools' gateway addresses, so a phone measures its download, upload, ping and jitter through the radio, UPF and core; every field of the Speed test card and of the Server tab on the Speed tests page, the address to type, the test parameters, and how it is kept off the management network.
+summary: A LibreSpeed page on the UE pools' gateway addresses, so a phone measures its download, upload, ping and jitter through the radio, UPF and core; every field of the Speed test card and of the Server section on the Speed tests page, the address to type, the test parameters, and how it is kept off the management network.
 order: 7
 routes: [/core, /speedtests]
-tags: [speed test, server tab, test duration, streams, overhead compensation, speedtest, LibreSpeed, throughput, download, upload, ping, jitter, gateway, ogstun, UE pool, port 80, firewall]
+tags: [speed test, server section, test duration, streams, overhead compensation, speedtest, LibreSpeed, throughput, download, upload, ping, jitter, gateway, ogstun, UE pool, port 80, firewall]
 ---
 
 The **Speed test** card (on by default) in the **Data networks** step of [Core settings](/core), or the **Server** tab of the [Speed tests](/speedtests) page (the same settings, see below), turns the core into its own speed-test server. A phone with a data session opens `http://<gateway>` in its browser (for the default internet pool, `http://10.45.0.1`), presses **Start**, and gets download, upload, ping and jitter measured **through the radio, the UPF and the core**, with no internet path or third party in between. Use it to check what a radio, a UPF backend (see [UPF data plane](/docs/packet-core/upf-data-plane)) or a pool really delivers.
@@ -21,11 +21,11 @@ Each data network's **gateway** address (the first host of its UE pool, such as 
 | **Address phones open** | Read-only: the URL for each chosen data network. Plain `http` (there is no certificate for an address like 10.45.0.1). |
 | **Data networks** | The data networks whose gateway serves the page. None selected: the first data network that is not for IMS or XCAP (the internet one). A phone sees only the gateway of the network its own session is on, so select every network you want to test over. |
 
-## The Server tab
+## The Server section
 
-The **Server** tab of the **Speed tests** page edits the speed test's plan fields without going through the Core setup wizard. It is the **same plan**, not a copy: it loads and saves the core draft, so a change made here shows in the Speed test card and the other way round. Like every core change it only becomes live when you **Review & deploy** from the bottom bar; **Save draft** keeps it unapplied. The tab needs the **config.read** permission to open and **config.write** to change.
+The **Server** section of the **Speed tests** page edits the speed test's plan fields without going through the Core setup wizard. It is the **same plan**, not a copy: it loads and saves the core draft, so a change made here shows in the Speed test card and the other way round. Like every core change it only becomes live when you **Review & deploy** from the bottom bar; **Save draft** keeps it unapplied. The section needs the **config.read** permission to open and **config.write** to change.
 
-Besides the card's fields above (**Enabled**, **Port**, **Data networks**, **Address phones open**), the tab shows the **listen address per data network** and the **test parameters**. The page starts with these values on every phone, so all of them run the same test. A value equal to LibreSpeed's default is not sent to the service, so a core that never touched them keeps the unit it had.
+Besides the card's fields above (**Enabled**, **Port**, **Data networks**, **Address phones open**), the section shows the **listen address per data network** and the **test parameters**. The page starts with these values on every phone, so all of them run the same test. A value equal to LibreSpeed's default is not sent to the service, so a core that never touched them keeps the unit it had.
 
 | Field | LibreSpeed name | Default | Meaning |
 |---|---|---|---|
@@ -37,13 +37,13 @@ Besides the card's fields above (**Enabled**, **Port**, **Data networks**, **Add
 | **Upload streams** | `xhr_ulMultistream` | 3 | Parallel upload connections, 1-32. |
 | **Chunk size** | `garbagePhp_chunkSize` | 100 MiB | Size of each download request, 1-1024. The phone stops a request when the phase time is up. |
 | **Overhead compensation** | `overheadCompensationFactor` | 1.06 | Factor the measured speed is multiplied by for TCP, IP and GTP-U headers, 1-2. 1 shows the raw payload rate. |
-| **Log results** | `telemetry_level` | on | On: every finished test is saved on the Results tab. Off: the page does not post results (`telemetry_level` 0) and the service refuses any it still gets; tests already saved stay. |
+| **Log results** | `telemetry_level` | on | On: every finished test is saved on the Results section. Off: the page does not post results (`telemetry_level` 0) and the service refuses any it still gets; tests already saved stay. |
 
 The service reads the non-default values as `-set name=value` arguments of its `ExecStart` line and writes them into the page it serves (`index.html`), as `setParameter` calls; only these eight names and numeric values are accepted, nothing else is ever put into the page.
 
 ### What applying does
 
-**Review & deploy** shows the files the deployment writes and the services it restarts, as everywhere in the app. A change on the Server tab rewrites `/etc/systemd/system/easyopen5gs-speedtest.service` (a parameter or address change) and, for a new port or a data network change, the firewall rule that opens the port to the UE pools. Only **`easyopen5gs-speedtest.service`** is restarted: no Open5GS function is touched and phones stay attached. A speed test running on a phone at that moment is cut short. If the draft holds other core changes they are in the same deployment, and the review lists them. A file you edited by hand is merged where possible and asked about per file, never overwritten without asking.
+**Review & deploy** shows the files the deployment writes and the services it restarts, as everywhere in the app. A change on the Server section rewrites `/etc/systemd/system/easyopen5gs-speedtest.service` (a parameter or address change) and, for a new port or a data network change, the firewall rule that opens the port to the UE pools. Only **`easyopen5gs-speedtest.service`** is restarted: no Open5GS function is touched and phones stay attached. A speed test running on a phone at that moment is cut short. If the draft holds other core changes they are in the same deployment, and the review lists them. A file you edited by hand is merged where possible and asked about per file, never overwritten without asking.
 
 ### Why the listen address is the gateway only
 

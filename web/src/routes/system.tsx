@@ -6,6 +6,9 @@ import { api, unwrap, type Schemas } from "@/lib/api";
 import { useCan } from "@/lib/auth";
 import { fmtBytes, fmtDuration, fmtTime } from "@/lib/utils";
 import { Page } from "@/components/layout/AppShell";
+import { SectionLayout } from "@/components/layout/SectionLayout";
+import { useSectionTab } from "@/components/layout/useSectionTab";
+import { pageSections } from "@/lib/sections";
 import { OSUpdatesCard } from "@/components/system/OSUpdates";
 import { OSSettingsTab } from "@/components/system/OSSettings";
 import { BackupTab } from "@/components/backup/FullBackups";
@@ -25,7 +28,6 @@ import {
   Field,
   Input,
   PageHeader,
-  Segmented,
   Spinner,
   Table,
   Td,
@@ -427,17 +429,10 @@ export function SystemPage() {
   // Diagnostics needs diag.run (admin and operator).
   const diag = can("diag.run");
   // High availability has its own page (/ha): the router sends ?tab=ha there.
-  const tab: Tab =
-    search.tab && search.tab !== "time" && search.tab !== "ha" && (search.tab !== "backup" || backups) && (search.tab !== "diag" || diag)
-      ? search.tab
-      : "host";
-  const setTab = (t: Tab) =>
-    void navigate({
-      to: "/system",
-      search: t === "host" ? {} : { tab: t },
-      replace: true,
-    });
+  const sections = pageSections<Tab>("/system", { hidden: [...(backups ? [] : ["backup"]), ...(diag ? [] : ["diag"])] });
+  const [tab, setTab] = useSectionTab<Tab>("/system", sections, "host");
   return (
+    <SectionLayout id="system" title="System" sections={sections} current={tab} onSelect={setTab}>
     <Page wide>
       <PageHeader
         icon={<Settings2 className="size-4.5" />}
@@ -446,30 +441,13 @@ export function SystemPage() {
         actions={
           <AuditHistoryButton
             title="System history"
-            description="Every change made on this page, newest first, from the audit log: who changed the hostname, the GUI's certificate, the backup schedules, targets and settings, and who started a restore. These settings keep no earlier versions, so there is nothing to roll back to here; change them again on their tab."
+            description="Every change made on this page, newest first, from the audit log: who changed the hostname, the GUI's certificate, the backup schedules, targets and settings, and who started a restore. These settings keep no earlier versions, so there is nothing to roll back to here; change them again in their section."
             groups={systemHistoryGroups}
             initial={tab}
             describe={describeSystemChange}
           />
         }
       />
-      <div className="mb-4 flex justify-center">
-        <Segmented
-          value={tab}
-          onChange={setTab}
-          options={[
-            { value: "host", label: "Host" },
-            { value: "os", label: "Operating system" },
-            { value: "tls", label: "Certificate" },
-            { value: "cpu", label: "CPU & NUMA" },
-            ...(diag ? [{ value: "diag" as const, label: "Diagnostics" }] : []),
-            ...(backups
-              ? [{ value: "backup" as const, label: "Backup & restore" }]
-              : []),
-            { value: "about", label: "About" },
-          ]}
-        />
-      </div>
       {tab === "host" && (
         <PageDrafts writable={write}>
           <HostTab write={write} />
@@ -490,5 +468,6 @@ export function SystemPage() {
       {tab === "diag" && <DiagnosticsTab />}
       {tab === "about" && <AboutTab />}
     </Page>
+    </SectionLayout>
   );
 }

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { navigateTarget } from "./embed.ts";
+import { navigateTarget, routePath } from "./embed.ts";
 
 const o = "https://manager.example.com";
 
@@ -15,4 +15,11 @@ test("only a same-origin navigate message with a local path is followed", () => 
   assert.equal(navigateTarget(o, o, { ...ok, path: "/a\\b" }), "");
   assert.equal(navigateTarget(o, o, null), "");
   assert.equal(navigateTarget(o, o, "navigate"), "");
+});
+
+test("a route message carries the query, so the console can highlight a section", () => {
+  assert.equal(routePath({ pathname: "/system", searchStr: "?tab=tls" }), "/system?tab=tls");
+  assert.equal(routePath({ pathname: "/system", searchStr: "tab=tls" }), "/system?tab=tls");
+  assert.equal(routePath({ pathname: "/system", searchStr: "" }), "/system");
+  assert.equal(routePath({ pathname: "/system" }), "/system");
 });

@@ -21,6 +21,7 @@ import { validateIPerfSearch } from "@/lib/iperf";
 import { validateHASearch } from "@/lib/hapage";
 import { validateNetworkSearch } from "@/lib/networktabs";
 import { validateDNSSearch } from "@/lib/dnspage";
+import { validateConfigSearch, validateTabSearch } from "@/lib/sections";
 import { validateDashboardsSearch, validateLogsSearch, validateSystemSearch } from "@/lib/routesearch";
 import { RestorePage } from "@/components/backup/RestoreProgress";
 
@@ -185,10 +186,30 @@ export function makeRouter(qc: QueryClient) {
       route("/core", () => <CoreSetupPage />),
       route("/subscribers", () => <SubscribersPage />),
       route("/subscribers/$imsi", () => <SubscriberDetailPage />),
-      route("/suci", () => <SUCIPage />),
-      route("/ran", () => <RadioAccessPage />),
-      route("/dnn", () => <DataNetworksPage />),
-      route("/ims", () => <IMSVoicePage />),
+      createRoute({
+        getParentRoute: () => app,
+        path: "/suci",
+        component: () => <SUCIPage />,
+        validateSearch: validateTabSearch("/suci"),
+      }),
+      createRoute({
+        getParentRoute: () => app,
+        path: "/ran",
+        component: () => <RadioAccessPage />,
+        validateSearch: validateTabSearch("/ran"),
+      }),
+      createRoute({
+        getParentRoute: () => app,
+        path: "/dnn",
+        component: () => <DataNetworksPage />,
+        validateSearch: validateTabSearch("/dnn"),
+      }),
+      createRoute({
+        getParentRoute: () => app,
+        path: "/ims",
+        component: () => <IMSVoicePage />,
+        validateSearch: validateTabSearch("/ims"),
+      }),
       createRoute({
         getParentRoute: () => app,
         path: "/speedtests",
@@ -239,7 +260,12 @@ export function makeRouter(qc: QueryClient) {
         validateSearch: validateHASearch,
       }),
       route("/config", () => <ConfigIndexPage />),
-      route("/config/$component", () => <ComponentPage />),
+      createRoute({
+        getParentRoute: () => app,
+        path: "/config/$component",
+        component: () => <ComponentPage />,
+        validateSearch: validateConfigSearch,
+      }),
       createRoute({
         getParentRoute: () => app,
         path: "/dashboards",
@@ -249,7 +275,12 @@ export function makeRouter(qc: QueryClient) {
       route("/jobs", () => <JobsPage />),
       route("/jobs/$id", () => <JobPage />),
       route("/audit", () => <AuditPage />),
-      route("/users", () => <UsersPage />),
+      createRoute({
+        getParentRoute: () => app,
+        path: "/users",
+        component: () => <UsersPage />,
+        validateSearch: validateTabSearch("/users"),
+      }),
       route("/service-accounts", () => <ServiceAccountsPage />),
       route("/owner", () => <OwnerPage />),
       route("/profile", () => <ProfilePage />),

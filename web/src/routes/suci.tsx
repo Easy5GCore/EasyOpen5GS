@@ -7,12 +7,15 @@ import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { FileDiff, FileJson, KeyRound, Play, Plus, ShieldCheck, Undo2, Upload } from "lucide-react";
+import { KeyRound, Play, Plus, ShieldCheck, Undo2, Upload } from "lucide-react";
 import { useCan } from "@/lib/auth";
 import { api, unwrap, type Schemas } from "@/lib/api";
 import { liveSummary, PROFILES } from "@/lib/suci";
 import { Page } from "@/components/layout/AppShell";
-import { Badge, Button, Callout, Card, CardHeader, Dot, ErrorBox, PageActionBar, PageHeader, Segmented, Spinner, Table, Td, Th } from "@/components/ui";
+import { SectionLayout } from "@/components/layout/SectionLayout";
+import { useSectionTab } from "@/components/layout/useSectionTab";
+import { pageSections } from "@/lib/sections";
+import { Badge, Button, Callout, Card, CardHeader, Dot, ErrorBox, PageActionBar, PageHeader, Spinner, Table, Td, Th } from "@/components/ui";
 import { HistoryButton } from "@/components/history/SettingsHistory";
 import { DeployStep, ReviewStep } from "@/components/core/CoreDeploy";
 import { KeyCard } from "@/components/suci/KeyCard";
@@ -21,13 +24,6 @@ import { SimProgramming } from "@/components/suci/SimProgramming";
 
 type Tab = "keys" | "sim" | "review" | "deploy";
 type State = Schemas["CoreSUCIState"];
-
-const tabs: { key: Tab; title: string; icon: typeof KeyRound }[] = [
-  { key: "keys", title: "Keys", icon: KeyRound },
-  { key: "sim", title: "SIM programming", icon: FileJson },
-  { key: "review", title: "Review", icon: FileDiff },
-  { key: "deploy", title: "Deploy", icon: Play },
-];
 
 /** The words of "how it works": every term the page uses. */
 const explain: { term: string; text: string }[] = [
@@ -63,9 +59,10 @@ export function SUCIPage() {
   const canDeploy = can("config.write");
   const qc = useQueryClient();
   const st = useQuery({ queryKey: ["suci"], queryFn: () => unwrap(api.GET("/core/suci")) });
-  const [tab, setTab] = useState<Tab>("keys");
-  const [simKey, setSimKey] = useState(0);
   const [jobId, setJobId] = useState<number>();
+  const navItems = pageSections<Tab>("/suci", { hidden: [...(canDeploy && st.data?.has_plan ? [] : ["review"]), ...(jobId ? [] : ["deploy"])] });
+  const [tab, setTab] = useSectionTab<Tab>("/suci", navItems, "keys", ["review", "deploy"]);
+  const [simKey, setSimKey] = useState(0);
   const [dialog, setDialog] = useState<{ kind: "generate" | "import" | "label" | "retire" | "delete"; id?: number }>();
 
   const settle = (s: State) => {
@@ -145,6 +142,7 @@ export function SUCIPage() {
   const sel = dialog?.id !== undefined ? keys.find((k) => k.id === dialog.id) : undefined;
 
   return (
+    <SectionLayout id="suci" title="SUCI Keys" sections={navItems} current={tab} onSelect={setTab}>
     <Page>
       <PageHeader
         icon={<KeyRound className="size-4.5" />}
@@ -203,24 +201,6 @@ export function SUCIPage() {
       )}
       <ErrorBox error={act.error} className="mb-4" />
 
-      <div className="mb-4 flex justify-center">
-        <Segmented<Tab>
-          value={tab}
-          onChange={setTab}
-          options={tabs.map((t) => {
-            const Icon = t.icon;
-            return {
-              value: t.key,
-              disabled: (t.key === "deploy" && !jobId) || (t.key === "review" && (!canDeploy || !s.has_plan)) || (deploy.isPending && t.key !== tab),
-              label: (
-                <>
-                  <Icon className="size-3.5" /> {t.title}
-                </>
-              ),
-            };
-          })}
-        />
-      </div>
 
       {tab === "keys" && (
         <div className="flex flex-col gap-4">
@@ -409,5 +389,6 @@ export function SUCIPage() {
         </>
       )}
     </Page>
+    </SectionLayout>
   );
 }

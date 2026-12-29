@@ -8,7 +8,7 @@ import { PhonesUtcHint, PhonesZoneRestart } from "@/components/chrony/NetworkZon
 import { browserZone, utcHint } from "@/lib/timezone";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Activity, ChevronDown, ChevronRight, Clock, Globe, Plus, RefreshCw, Save, Search, SlidersHorizontal, Trash2, Undo2 } from "lucide-react";
+import { ChevronDown, ChevronRight, Clock, Plus, RefreshCw, Save, Search, Trash2, Undo2 } from "lucide-react";
 import { api, unwrap, type Schemas } from "@/lib/api";
 import { useLiveQuery } from "@/lib/live";
 import { useCan } from "@/lib/auth";
@@ -25,7 +25,6 @@ import {
   Field,
   Input,
   PageActionBar,
-  Segmented,
   Spinner,
   Switch,
   Textarea,
@@ -40,25 +39,6 @@ type Server = TimeSettings["servers"][number];
 /** The views of the Chrony page: this panel, chronyc's status, every
  * directive as a form, or the files. */
 export type ChronyView = "time" | "status" | "settings" | "files";
-
-/** ChronyViewSwitch is the Chrony page's centred Time | Status | Settings |
- * Configuration files strip. */
-export function ChronyViewSwitch({ value, onChange }: { value: ChronyView; onChange: (v: ChronyView) => void }) {
-  return (
-    <div className="flex justify-center border-b border-line px-4 py-2">
-      <Segmented<ChronyView>
-        value={value}
-        onChange={onChange}
-        options={[
-          { value: "time", label: <><Clock className="size-3.5" /> Time</> },
-          { value: "status", label: <><Activity className="size-3.5" /> Status</> },
-          { value: "settings", label: <><SlidersHorizontal className="size-3.5" /> Settings</> },
-          { value: "files", label: <><Globe className="size-3.5" /> Configuration files</> },
-        ]}
-      />
-    </div>
-  );
-}
 
 export function fmtOffset(s?: number) {
   if (s === undefined) return "—";

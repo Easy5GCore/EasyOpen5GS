@@ -54,7 +54,7 @@ The **cell** a phone is in is a **cell identity**: 28 bits in 4G (the eNB ID, th
 | What | Permission |
 |---|---|
 | The page, radios, counts and values | `config.read` |
-| The phones (IMSIs and addresses) | `subscribers.read`; without it the **Phones** tab is disabled and phones show as "needs subscribers.read" |
+| The phones (IMSIs and addresses) | `subscribers.read`; without it the **Phones** section is disabled and phones show as "needs subscribers.read" |
 
 ## Using the page
 
@@ -75,7 +75,7 @@ The **cell** a phone is in is a **cell identity**: 28 bits in 4G (the eNB ID, th
 
 Hover a card for where its figure comes from.
 
-### Connected radios tab
+### Connected radios section
 
 One row per radio; click a row to list the phones whose last message came through it.
 
@@ -91,9 +91,9 @@ One row per radio; click a row to list the phones whose last message came throug
 
 The expanded row lists its phones with **IMSI**, **State**, **Cell · TAC** and **Sessions**. Idle phones keep the radio they last used, so a radio can show phones after they move.
 
-"No radio connected" means no eNodeB has an S1 association and no gNodeB an NG association. The **How radios connect** tab has what to set.
+"No radio connected" means no eNodeB has an S1 association and no gNodeB an NG association. The **How radios connect** section has what to set.
 
-### Phones tab
+### Phones section
 
 Every UE the MME or AMF holds, with its serving radio and each session's address. A phone on 4G and 5G at once has two rows.
 
@@ -105,7 +105,7 @@ Every UE the MME or AMF holds, with its serving radio and each session's address
 | **Cell · TAC** | The cell identity in hex and the tracking area of its last location report |
 | **Sessions** | Each data network and address, `ims` highlighted; "address not reported" when the SMF gave none |
 
-### How radios connect tab
+### How radios connect section
 
 **Where base stations connect** lists the RAN-facing listeners of the deployed core:
 
@@ -192,7 +192,7 @@ The header has **Block 4G**, **Block 5G** and **Block all**. The core cannot swi
 | eNodeBs reconnect every few minutes, phones detach, the MME log shows `eNB-S1[198.51.100.20] connection refused!!!` then `mme_gtp_send_release_all_ue_in_enb()` | The core's NIC MTU (for example 9000) is larger than the radio's path (1500) and no router sends ICMP frag-needed. S1AP/NGAP SCTP packets with DF set are dropped silently, retransmitted, and the association aborts | See [Radio links drop on a smaller path MTU](#radio-links-drop-on-a-smaller-path-mtu) |
 | Figures missing, **Some of the core didn't answer** | A function's metrics listener is down | [Health](/health) |
 | Radios stay silent after a deployment | The access technology is blocked (header badge) | Unblock it in the header |
-| **Phones** tab disabled | No `subscribers.read` | Ask an administrator |
+| **Phones** section disabled | No `subscribers.read` | Ask an administrator |
 
 The MME and AMF log every setup and its rejection cause: filter [Logs](/logs) on **MME** or **AMF (N2)**.
 
