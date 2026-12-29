@@ -209,7 +209,7 @@ Applying runs a job that snapshots the files, writes them, restarts or reloads t
 
 ## Chrony: the Time view
 
-The Chrony page (Settings, Chrony) has a second navbar with **Time**, **Status**, **Settings** and, under **Configuration Files**, **Settings** and **Advanced**. **Time** is a simple form for the host clock; **Status** shows what chrony measures; **Settings** edits every chrony directive; **Configuration Files** shows the usual file list and views (Settings and Advanced per file). Each is described below. Accurate time matters in a core: 4G and 5G authentication checks a sequence number (SQN) that depends on it, and so do TLS (Transport Layer Security) certificates, logs and charging records.
+The Chrony page (Settings, Chrony) has a second navbar with **Time**, **Status**, **Settings** and, under **Configuration Files**, **Directives** and **Advanced**. **Time** is a simple form for the host clock; **Status** shows what chrony measures; **Settings** edits every chrony directive; **Configuration Files** shows the usual file list, with each file's directives as a form (**Directives**) or as text (**Advanced**). Each is described below. Accurate time matters in a core: 4G and 5G authentication checks a sequence number (SQN) that depends on it, and so do TLS (Transport Layer Security) certificates, logs and charging records.
 
 **Clock card:**
 

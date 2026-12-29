@@ -323,7 +323,7 @@
         },
         {
           "id": "files",
-          "label": "Settings",
+          "label": "Directives",
           "group": "Configuration Files"
         },
         {
