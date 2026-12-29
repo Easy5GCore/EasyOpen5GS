@@ -5,6 +5,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { ExternalLink, Router } from "lucide-react";
 import { Badge, Button, Callout, Tip } from "@/components/ui";
+import { SectionBannerContext, useSectionBannerSlot } from "@/components/layout/SectionLayout";
 import { FENCE_KEEPS, areaOfPath, managedBy, managerURL, OWNED_AREA_TERMS } from "@/lib/owner";
 import { useOwner, useOwnedNote } from "./useOwner";
 
@@ -96,10 +97,12 @@ export function OwnedFence({ children }: { children: ReactNode }) {
     mo.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ["disabled"] });
     return () => mo.disconnect();
   }, [note, path]);
+  // A page with a section navbar shows the banner at the top of its right column, so the navbar runs the full height.
+  const slot = useSectionBannerSlot(<ManagedBanner path={path} />);
   return (
-    <>
-      <ManagedBanner path={path} />
+    <SectionBannerContext.Provider value={slot.value}>
+      {slot.shellShows && slot.value.node}
       <div ref={ref} className="min-h-0 flex-1">{children}</div>
-    </>
+    </SectionBannerContext.Provider>
   );
 }
