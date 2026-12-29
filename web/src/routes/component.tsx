@@ -345,11 +345,14 @@ export function ComponentPage() {
       ) : (
         <div className="flex min-h-0 flex-1">
           <SideNav id={`config.${component}`} count={files.length} className="border-r border-line bg-surface/40">
-            <FileTree
-              files={files}
-              selected={selected}
-              onSelect={setSelected}
-            />
+            {/* The file list is navigation: it stays usable on a read-only (owned) page. */}
+            <div data-owned-allow data-keep-enabled>
+              <FileTree
+                files={files}
+                selected={selected}
+                onSelect={setSelected}
+              />
+            </div>
           </SideNav>
           <section className="flex min-w-0 flex-1 flex-col">
             {/* File toolbar: the file and the file's own draft (Settings | Advanced are in the page's navbar) */}
