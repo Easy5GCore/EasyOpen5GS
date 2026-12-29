@@ -1,120 +1,336 @@
 {
-  "note": "The page sections: the second vertical navbar of each page (components/layout/SectionLayout.tsx) and the children GET /api/v1/ui/nav lists under the page (internal/api/ui_nav.go). Ids are the ?tab= values, the first section is the default (no ?tab). flow: a step of the page's own flow (Review, Deploy), not listed in the console. permission: the permission the console needs to list it. parent: the sidebar item whose children these are. sections.test.ts keeps this, the router's validators and the pages in step.",
+  "note": "The page sections: the second vertical navbar of each page (components/layout/SectionLayout.tsx). Ids are the ?tab= values, the first section is the default (no ?tab). flow: a step of the page's own flow (Review, Deploy), kept in page state, not in the URL. permission: the permission that gates the section. parent: the sidebar item the page belongs to. sections.test.ts keeps this, the router's validators and the pages in step.",
   "pages": {
     "/system": {
       "title": "System",
       "sections": [
-        { "id": "host", "label": "Host" },
-        { "id": "os", "label": "Operating System" },
-        { "id": "tls", "label": "Certificate" },
-        { "id": "cpu", "label": "CPU & NUMA" },
-        { "id": "diag", "label": "Diagnostics", "permission": "diag.run" },
-        { "id": "backup", "label": "Backup & Restore", "permission": "backup.full" },
-        { "id": "about", "label": "About" }
+        {
+          "id": "host",
+          "label": "Host"
+        },
+        {
+          "id": "os",
+          "label": "Operating System"
+        },
+        {
+          "id": "tls",
+          "label": "Certificate"
+        },
+        {
+          "id": "cpu",
+          "label": "CPU & NUMA"
+        },
+        {
+          "id": "diag",
+          "label": "Diagnostics",
+          "permission": "diag.run"
+        },
+        {
+          "id": "backup",
+          "label": "Backup & Restore",
+          "permission": "backup.full"
+        },
+        {
+          "id": "about",
+          "label": "About"
+        }
       ]
     },
     "/network": {
       "title": "Network",
       "sections": [
-        { "id": "interfaces", "label": "Interfaces" },
-        { "id": "routes", "label": "Routes" },
-        { "id": "routing", "label": "Dynamic Routing" },
-        { "id": "dns", "label": "DNS" },
-        { "id": "firewall", "label": "Firewall" },
-        { "id": "ip", "label": "IP Information" }
+        {
+          "id": "interfaces",
+          "label": "Interfaces"
+        },
+        {
+          "id": "routes",
+          "label": "Routes"
+        },
+        {
+          "id": "routing",
+          "label": "Dynamic Routing"
+        },
+        {
+          "id": "dns",
+          "label": "DNS"
+        },
+        {
+          "id": "firewall",
+          "label": "Firewall"
+        },
+        {
+          "id": "ip",
+          "label": "IP Information"
+        }
       ]
     },
     "/logs": {
       "title": "Logs",
       "sections": [
-        { "id": "live", "label": "Live Log" },
-        { "id": "shipping", "label": "Shipping", "permission": "logs.read" }
+        {
+          "id": "live",
+          "label": "Live Log"
+        },
+        {
+          "id": "shipping",
+          "label": "Shipping",
+          "permission": "logs.read"
+        }
       ]
     },
     "/dns": {
       "title": "DNS",
       "sections": [
-        { "id": "servers", "label": "EasyDNS Servers" },
-        { "id": "records", "label": "Records" },
-        { "id": "network", "label": "Network" },
-        { "id": "lookup", "label": "Lookup" },
-        { "id": "handover", "label": "Handover" },
-        { "id": "bind", "label": "Core BIND (Local)" }
+        {
+          "id": "servers",
+          "label": "EasyDNS Servers"
+        },
+        {
+          "id": "records",
+          "label": "Records"
+        },
+        {
+          "id": "network",
+          "label": "Network"
+        },
+        {
+          "id": "lookup",
+          "label": "Lookup"
+        },
+        {
+          "id": "handover",
+          "label": "Handover"
+        },
+        {
+          "id": "bind",
+          "label": "Core BIND (Local)"
+        }
       ]
     },
     "/ha": {
       "title": "High Availability",
       "sections": [
-        { "id": "overview", "label": "Overview" },
-        { "id": "settings", "label": "Settings" },
-        { "id": "actions", "label": "Actions" },
-        { "id": "pairing", "label": "Pairing" },
-        { "id": "history", "label": "History" }
+        {
+          "id": "overview",
+          "label": "Overview"
+        },
+        {
+          "id": "settings",
+          "label": "Settings"
+        },
+        {
+          "id": "actions",
+          "label": "Actions"
+        },
+        {
+          "id": "pairing",
+          "label": "Pairing"
+        },
+        {
+          "id": "history",
+          "label": "History"
+        }
       ]
     },
     "/ims": {
       "title": "IMS & Voice",
       "sections": [
-        { "id": "status", "label": "Status" },
-        { "id": "checklist", "label": "EasyIMS Checklist" },
-        { "id": "settings", "label": "Settings" },
-        { "id": "review", "label": "Review", "flow": true },
-        { "id": "deploy", "label": "Deploy", "flow": true }
+        {
+          "id": "status",
+          "label": "Status"
+        },
+        {
+          "id": "checklist",
+          "label": "EasyIMS Checklist"
+        },
+        {
+          "id": "settings",
+          "label": "Settings"
+        },
+        {
+          "id": "review",
+          "label": "Review",
+          "flow": true
+        },
+        {
+          "id": "deploy",
+          "label": "Deploy",
+          "flow": true
+        }
       ]
     },
     "/ran": {
       "title": "Radio Access",
       "sections": [
-        { "id": "radios", "label": "Connected Radios" },
-        { "id": "phones", "label": "Phones", "permission": "subscribers.read" },
-        { "id": "connect", "label": "How Radios Connect" }
+        {
+          "id": "radios",
+          "label": "Connected Radios"
+        },
+        {
+          "id": "phones",
+          "label": "Phones",
+          "permission": "subscribers.read"
+        },
+        {
+          "id": "connect",
+          "label": "How Radios Connect"
+        }
       ]
     },
     "/suci": {
       "title": "SUCI Keys",
       "sections": [
-        { "id": "keys", "label": "Keys" },
-        { "id": "sim", "label": "SIM Programming" },
-        { "id": "review", "label": "Review", "flow": true },
-        { "id": "deploy", "label": "Deploy", "flow": true }
+        {
+          "id": "keys",
+          "label": "Keys"
+        },
+        {
+          "id": "sim",
+          "label": "SIM Programming"
+        },
+        {
+          "id": "review",
+          "label": "Review",
+          "flow": true
+        },
+        {
+          "id": "deploy",
+          "label": "Deploy",
+          "flow": true
+        }
       ]
     },
     "/dnn": {
       "title": "Data Networks",
       "sections": [
-        { "id": "networks", "label": "Data Networks" },
-        { "id": "settings", "label": "Settings" },
-        { "id": "review", "label": "Review", "flow": true },
-        { "id": "deploy", "label": "Deploy", "flow": true }
+        {
+          "id": "networks",
+          "label": "Data Networks"
+        },
+        {
+          "id": "settings",
+          "label": "Settings"
+        },
+        {
+          "id": "review",
+          "label": "Review",
+          "flow": true
+        },
+        {
+          "id": "deploy",
+          "label": "Deploy",
+          "flow": true
+        }
       ]
     },
     "/users": {
       "title": "Users",
       "sections": [
-        { "id": "users", "label": "Users" },
-        { "id": "roles", "label": "Roles" },
-        { "id": "tokens", "label": "API Tokens" }
+        {
+          "id": "users",
+          "label": "Users"
+        },
+        {
+          "id": "roles",
+          "label": "Roles"
+        },
+        {
+          "id": "tokens",
+          "label": "API Tokens"
+        }
       ]
     },
     "/speedtests": {
       "title": "Speed Tests",
       "sections": [
-        { "id": "results", "label": "Results" },
-        { "id": "summary", "label": "Summary" },
-        { "id": "server", "label": "Server", "permission": "config.read" },
-        { "id": "settings", "label": "Settings" }
+        {
+          "id": "results",
+          "label": "Results"
+        },
+        {
+          "id": "summary",
+          "label": "Summary"
+        },
+        {
+          "id": "server",
+          "label": "Server",
+          "permission": "config.read"
+        },
+        {
+          "id": "settings",
+          "label": "Settings"
+        }
       ]
     },
     "/speedtests/iperf": {
       "title": "iperf3",
       "parent": "/speedtests",
       "sections": [
-        { "id": "results", "label": "iperf3 Results" },
-        { "id": "live", "label": "iperf3 Live" },
-        { "id": "run", "label": "iperf3 Run Test" },
-        { "id": "summary", "label": "iperf3 Summary" },
-        { "id": "server", "label": "iperf3 Server" },
-        { "id": "help", "label": "iperf3 Help" }
+        {
+          "id": "results",
+          "label": "iperf3 Results"
+        },
+        {
+          "id": "live",
+          "label": "iperf3 Live"
+        },
+        {
+          "id": "run",
+          "label": "iperf3 Run Test"
+        },
+        {
+          "id": "summary",
+          "label": "iperf3 Summary"
+        },
+        {
+          "id": "server",
+          "label": "iperf3 Server"
+        },
+        {
+          "id": "help",
+          "label": "iperf3 Help"
+        }
+      ]
+    },
+    "/config/$component": {
+      "title": "Component",
+      "sections": [
+        {
+          "id": "settings",
+          "label": "Settings"
+        },
+        {
+          "id": "advanced",
+          "label": "Advanced"
+        }
+      ]
+    },
+    "/config/chrony": {
+      "title": "Chrony",
+      "sections": [
+        {
+          "id": "time",
+          "label": "Time"
+        },
+        {
+          "id": "status",
+          "label": "Status"
+        },
+        {
+          "id": "settings",
+          "label": "Settings"
+        },
+        {
+          "id": "files",
+          "label": "Settings",
+          "group": "Configuration Files"
+        },
+        {
+          "id": "advanced",
+          "label": "Advanced",
+          "group": "Configuration Files"
+        }
       ]
     }
   }

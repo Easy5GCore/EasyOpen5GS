@@ -1,12 +1,10 @@
 // A page's sections in a second vertical navbar next to the main one (lib/sectionnav.ts says why and how). Shared
-// byte-identical by EasyManager, EasyOpen5GS, EasyIMS and EasyDNS: change all four repos together.
+// byte-identical by EasyOpen5GS, EasyIMS and EasyDNS: change the three repos together.
 //
 // Use it at the root of a page that has sections: the navbar on the left, the page (its header, the section's content
-// and its bottom action bar) on the right, scrolling on its own. Framed by EasyManager's console (EMBED) only the page
-// shows: the console's tree has the sections.
+// and its bottom action bar) on the right, scrolling on its own. It shows the same way when EasyManager frames the page.
 import type { ReactNode } from "react";
 import { SideNav, SideNavLabel } from "@/components/layout/SidePanel";
-import { EMBED } from "@/lib/base";
 import { groupSections, sectionToneClass, visibleSections, type SectionItem } from "@/lib/sectionnav";
 
 export interface SectionLayoutProps<T extends string> {
@@ -23,7 +21,6 @@ export interface SectionLayoutProps<T extends string> {
 }
 
 export function SectionLayout<T extends string>({ id, title, sections, current, onSelect, children }: SectionLayoutProps<T>) {
-  if (EMBED) return <>{children}</>;
   const shown = visibleSections(sections);
   return (
     <div className="flex h-full min-h-0" data-section-layout={id}>

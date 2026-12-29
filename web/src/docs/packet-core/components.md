@@ -85,7 +85,7 @@ The list fits its longest name. Drag its edge to resize it, double-click the edg
 
 ### The file toolbar
 
-Above the file: its full path, a **draft** badge when the file has unapplied changes, and **read-only** in Advanced when you may not edit there. In the centre, **Settings** | **Advanced** switches the view (**Settings** is greyed out for files without a form, such as zone files). On the right, the bin icon (**Discard this file's draft**) throws away this file's draft at once, without asking; the other files' drafts stay.
+Above the file: its full path, a **draft** badge when the file has unapplied changes, and **read-only** in Advanced when you may not edit there. **Settings** and **Advanced** are in the page's second navbar, on the left (**Settings** is left out for files without a form, such as zone files). On the right, the bin icon (**Discard this file's draft**) throws away this file's draft at once, without asking; the other files' drafts stay.
 
 If the file was changed outside EasyOpen5GS, a banner says so: the change is recorded as a revision, and EasyOpen5GS never reverts it automatically.
 
@@ -209,7 +209,7 @@ Applying runs a job that snapshots the files, writes them, restarts or reloads t
 
 ## Chrony: the Time view
 
-The Chrony page (Settings, Chrony) has centred tabs **Time**, **Status**, **Settings** and **Configuration files**. **Time** is a simple form for the host clock; **Status** shows what chrony measures; **Settings** edits every chrony directive; **Configuration files** shows the usual file list and views (Settings and Advanced per file). Each is described below. Accurate time matters in a core: 4G and 5G authentication checks a sequence number (SQN) that depends on it, and so do TLS (Transport Layer Security) certificates, logs and charging records.
+The Chrony page (Settings, Chrony) has a second navbar with **Time**, **Status**, **Settings** and, under **Configuration Files**, **Settings** and **Advanced**. **Time** is a simple form for the host clock; **Status** shows what chrony measures; **Settings** edits every chrony directive; **Configuration Files** shows the usual file list and views (Settings and Advanced per file). Each is described below. Accurate time matters in a core: 4G and 5G authentication checks a sequence number (SQN) that depends on it, and so do TLS (Transport Layer Security) certificates, logs and charging records.
 
 **Clock card:**
 

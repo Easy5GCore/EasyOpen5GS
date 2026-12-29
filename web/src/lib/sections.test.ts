@@ -1,5 +1,5 @@
-// The page sections (sections.json) are drawn by the pages' second vertical navbar, validated by the router and listed
-// by GET /ui/nav (internal/api/ui_nav_test.go checks the Go side). This fails when they drift apart.
+// The page sections (sections.json) are drawn by the pages' second vertical navbar and validated by the router.
+// This fails when they drift apart.
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
@@ -9,7 +9,7 @@ import { validateIPerfSearch } from "./iperf.ts";
 import { navItems } from "./nav.ts";
 import { networkTabs, validateNetworkSearch } from "./networktabs.ts";
 import { SYSTEM_TABS } from "./routesearch.ts";
-import { sectionIds, sectionPages, validateTabSearch } from "./sections.ts";
+import { sectionIds, sectionPages, validateConfigSearch, validateTabSearch } from "./sections.ts";
 import { validateSpeedSearch } from "./speedtests.ts";
 
 const web = new URL("../../", import.meta.url);
@@ -20,7 +20,7 @@ const routes = readdirSync(new URL("src/routes/", web)).filter((f) => f.endsWith
 test("every page with sections is in the sidebar, has unique ids and a Title Case label", () => {
   const paths = new Set(navItems.map((i) => i.path));
   for (const [page, pg] of Object.entries(sectionPages)) {
-    assert.ok(paths.has(pg.parent ?? page), `${page} is not in nav.json`);
+    assert.ok(page.startsWith("/config/") || paths.has(pg.parent ?? page), `${page} is not in nav.json`);
     const ids = pg.sections.map((s) => s.id);
     assert.equal(new Set(ids).size, ids.length, `${page}: ids twice`);
     assert.ok(pg.sections.length >= 2, page);
@@ -31,6 +31,10 @@ test("every page with sections is in the sidebar, has unique ids and a Title Cas
 
 test("each page draws its sections from the list, once", () => {
   for (const page of Object.keys(sectionPages)) {
+    if (page.startsWith("/config/")) {
+      assert.ok(read("src/routes/component.tsx").includes(`'${page}'`), `${page}: component.tsx`);
+      continue;
+    }
     const hits = routes.filter((f) => new RegExp(`pageSections<[^>]*>\\(["']${page}["']`).test(read(`src/routes/${f}`)));
     assert.equal(hits.length, 1, `${page}: drawn by ${hits.join(", ") || "no page"}`);
   }
@@ -43,6 +47,11 @@ test("the router keeps a section's ?tab= for every page", () => {
     "/speedtests/iperf": validateIPerfSearch,
   };
   for (const [page, pg] of Object.entries(sectionPages)) {
+    if (page.startsWith("/config/")) {
+      assert.ok(router.includes("validateConfigSearch"), "the component route keeps ?tab=");
+      for (const s of pg.sections) assert.equal(validateConfigSearch({ tab: s.id }).tab, s.id, `${page}?tab=${s.id}`);
+      continue;
+    }
     const check = own[page] ?? (router.includes(`validateTabSearch("${page}")`) ? validateTabSearch(page) : undefined);
     if (!check) {
       assert.ok(["/system", "/logs", "/dns", "/ha"].includes(page), `${page} has no ?tab= validator`);

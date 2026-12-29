@@ -55,7 +55,7 @@ The table at the bottom of the Dashboards page lists every target, its state, th
 | **MongoDB** | Connections, operations, documents, memory and cache, network, storage, lock queue, assertions |
 | **Host** | CPU, load, memory, file systems, disk I/O, traffic, packets, errors and link state per interface, the core's services and their restarts, Prometheus itself |
 
-Every per-function board has a **Node** picker, so on an HA pair you can look at one node or both. Pick a dashboard with the selector above it; **Open in Grafana** opens it full-size in a new tab, where the time range, zoom and panel menus are available.
+Every per-function board has a **Node** picker, so on an HA pair you can look at one node or both. Pick a dashboard in the page's second navbar; **Open in Grafana** opens it full-size in a new tab, where the time range, zoom and panel menus are available.
 
 ## What the figures mean, and what they don't
 

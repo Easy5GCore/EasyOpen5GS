@@ -21,7 +21,7 @@ import { validateIPerfSearch } from "@/lib/iperf";
 import { validateHASearch } from "@/lib/hapage";
 import { validateNetworkSearch } from "@/lib/networktabs";
 import { validateDNSSearch } from "@/lib/dnspage";
-import { validateTabSearch } from "@/lib/sections";
+import { validateConfigSearch, validateTabSearch } from "@/lib/sections";
 import { validateDashboardsSearch, validateLogsSearch, validateSystemSearch } from "@/lib/routesearch";
 import { RestorePage } from "@/components/backup/RestoreProgress";
 
@@ -260,7 +260,12 @@ export function makeRouter(qc: QueryClient) {
         validateSearch: validateHASearch,
       }),
       route("/config", () => <ConfigIndexPage />),
-      route("/config/$component", () => <ComponentPage />),
+      createRoute({
+        getParentRoute: () => app,
+        path: "/config/$component",
+        component: () => <ComponentPage />,
+        validateSearch: validateConfigSearch,
+      }),
       createRoute({
         getParentRoute: () => app,
         path: "/dashboards",

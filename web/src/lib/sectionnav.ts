@@ -1,14 +1,14 @@
 // Section navigation: a page's sections (what used to be a row of tabs across the top of a settings page) in a second
-// vertical navbar next to the main one, the way EasyManager's console lists a product's pages next to its own
-// sidebar. Owner rule 2026-12-29: every node, no settings page with a single horizontal navbar at the top.
+// vertical navbar next to the main one, the way EasyManager lists a product's pages in a second navbar next to its
+// own sidebar. Owner rule 2026-12-29: the nodes (EasyOpen5GS, EasyIMS, EasyDNS) look like EasyManager: no settings
+// page with a horizontal bar of tabs at the top. EasyManager itself stays as it is.
 //
-// Shared byte-identical by EasyManager, EasyOpen5GS, EasyIMS and EasyDNS: web/src/lib/sectionnav.ts,
-// web/src/lib/sectionnav.test.ts and web/src/components/layout/SectionLayout.tsx. Change all four repos together.
+// Shared byte-identical by EasyOpen5GS, EasyIMS and EasyDNS: web/src/lib/sectionnav.ts, web/src/lib/sectionnav.test.ts
+// and web/src/components/layout/SectionLayout.tsx. Change the three repos together.
 //
-// The section lives in the URL (?tab=<id>, or the key the page already uses), so a link, a reload, the docs and
-// EasyManager's tree reach it. Framed by EasyManager, a product hides its own section navbar: the console's tree lists
-// the same sections as children of the page (the product's /ui/nav manifest carries them, the first one with the
-// page's bare path), so nothing shows twice.
+// The section lives in the URL (?tab=<id>, or the key the page already uses), so a link, a reload and the docs reach
+// it. The navbar shows the same way when EasyManager frames the page: EasyManager's tree lists the pages, the page's
+// own navbar its sections.
 
 export type SectionTone = "ok" | "warn" | "err" | "info" | "neutral";
 
