@@ -29,11 +29,11 @@ Static routes are simple and predictable, and enough for most installations: one
 
 ## How EasyOpen5GS does it
 
-Routes are part of the host network model, written as systemd-networkd files and applied through the [confirm-or-rollback transaction](/docs/network/changes-and-rollback). The **Routes** tab on the Network page has four cards.
+Routes are part of the host network model, written as systemd-networkd files and applied through the [confirm-or-rollback transaction](/docs/network/changes-and-rollback). The **Routes** section on the Network page has four cards.
 
 ### This core's UE pools
 
-Read-only: each data network's pool from the core plan in force, with its gateway on `ogstun` (the UPF's tunnel interface) and how replies reach the phones: **NAT** toward the internet, **BGP** (announced to the core's BGP neighbours, EasyIMS), both, or neither (then your routers need a route to the pool via this host). They are edited in [Data networks](/dnn) and need no route on this host. The Dynamic routing tab lists them too.
+Read-only: each data network's pool from the core plan in force, with its gateway on `ogstun` (the UPF's tunnel interface) and how replies reach the phones: **NAT** toward the internet, **BGP** (announced to the core's BGP neighbours, EasyIMS), both, or neither (then your routers need a route to the pool via this host). They are edited in [Data networks](/dnn) and need no route on this host. The Dynamic routing section lists them too.
 
 ### UE pools on other packet cores
 
@@ -70,7 +70,7 @@ What the kernel is using now, from every source: connected subnets, static route
 
 ## Dynamic routing: OSPF and BGP
 
-EasyOpen5GS can also learn routes (a default route, the RAN's subnets, remote UE pools) over OSPF or BGP, and announce the NFs' addresses, with FRR. It stays a host: it never forwards traffic for others, never re-announces what it learns, and an always-on guard rejects any learned route toward the management network, the host's subnets or its own prefixes. Static routes stay primary unless you choose otherwise. Set it up on the **Dynamic routing** tab; [Dynamic routing](/docs/network/dynamic-routing) explains every setting.
+EasyOpen5GS can also learn routes (a default route, the RAN's subnets, remote UE pools) over OSPF or BGP, and announce the NFs' addresses, with FRR. It stays a host: it never forwards traffic for others, never re-announces what it learns, and an always-on guard rejects any learned route toward the management network, the host's subnets or its own prefixes. Static routes stay primary unless you choose otherwise. Set it up on the **Dynamic routing** section; [Dynamic routing](/docs/network/dynamic-routing) explains every setting.
 
 A UE pool on another host can be reached in one of three ways: a static route via its packet core (the default); a route learned over OSPF or BGP where your routers already carry the pools; or a direct BGP session in which that core announces only its pools to EasyOpen5GS while OSPF keeps rejecting them (see [BGP from the packet core for the UE pools only](/docs/network/dynamic-routing#bgp-from-the-packet-core-for-the-ue-pools-only)). For the learned ways, set the pool's **Route source**; with **Learned, static fallback** the static route is used while nothing is learned.
 

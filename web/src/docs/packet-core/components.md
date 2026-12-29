@@ -205,7 +205,7 @@ Applying runs a job that snapshots the files, writes them, restarts or reloads t
 
 ## History and rollback
 
-**History** has two tabs: **Component versions** (every version of all the component's files together: GUI edit, Core deploy, Rollback, Changed outside EasyOpen5GS, First seen, Package upgrade) and one named after the selected file (its revisions, each with a diff against the live file). From a version or revision: **Roll back the component to this version**, **Roll back to this version** (one file), or **Open in draft** to edit an old revision before applying it. A rollback is validated, applied by the same job and recorded as a new version. See [Version history and rollback](/docs/operations/configuration-and-deploy#version-history-and-rollback).
+**History** has two sections: **Component versions** (every version of all the component's files together: GUI edit, Core deploy, Rollback, Changed outside EasyOpen5GS, First seen, Package upgrade) and one named after the selected file (its revisions, each with a diff against the live file). From a version or revision: **Roll back the component to this version**, **Roll back to this version** (one file), or **Open in draft** to edit an old revision before applying it. A rollback is validated, applied by the same job and recorded as a new version. See [Version history and rollback](/docs/operations/configuration-and-deploy#version-history-and-rollback).
 
 ## Chrony: the Time view
 

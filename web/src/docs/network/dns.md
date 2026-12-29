@@ -19,7 +19,7 @@ The **DNS** page holds everything about this core's DNS. Once the core owns Easy
 
 ## Tabs
 
-The tabs sit centred above the page; **History** at the top right lists the core plan's versions.
+The sections sit centred above the page; **History** at the top right lists the core plan's versions.
 
 ### EasyDNS Servers
 
@@ -59,7 +59,7 @@ The **Source Link** card shows EasyDNS's own view of this core: its state, the r
 
 Each node's identity (role, management, transit, name server, pair link), then the shared model: interfaces with what the active node runs live, OSPF on each transit, the announced prefixes, BGP neighbors and static routes. Cost, priority, hello, dead and BFD are edited in place on each transit; **Advanced: Whole Model** opens the whole model as JSON for every other field.
 
-**BGP With The Core** lists every core node's session with every EasyDNS node (state, how long it has been up, prefixes sent and received, BFD), read from each core node's own FRR, then **Routes Back To The Phones**: whether EasyDNS's active node has a BGP route to each UE pool. Re-run the adoption on the EasyDNS Servers tab to set the peering up again.
+**BGP With The Core** lists every core node's session with every EasyDNS node (state, how long it has been up, prefixes sent and received, BFD), read from each core node's own FRR, then **Routes Back To The Phones**: whether EasyDNS's active node has a BGP route to each UE pool. Re-run the adoption on the EasyDNS Servers section to set the peering up again.
 
 **Review & Apply** in the bottom bar runs EasyDNS's own preview on the active node: whether anything changes, its problems and warnings, and the files it rewrites, as diffs. The core adds a problem when the model drops the management address it reaches the node at. **Apply** starts a job: the active node applies the change, the core confirms it before EasyDNS's deadline (unconfirmed, EasyDNS reverts it by itself), then the standby is brought up to date. **Last Change** shows the outcome:
 
@@ -76,7 +76,7 @@ Asks an EasyDNS name server for a name, as a phone or a network function would: 
 
 ### Handover
 
-Makes EasyDNS the only authoritative DNS of the core's names. The tab shows what changes on the core (the name servers, BIND on each core node, the resolver for the core's zones, each data network's UE DNS, the SMF's DNS list, the DNS address), the checks run now and the steps. **Hand Over to EasyDNS** in the bottom bar asks one confirmation, then runs a job:
+Makes EasyDNS the only authoritative DNS of the core's names. The section shows what changes on the core (the name servers, BIND on each core node, the resolver for the core's zones, each data network's UE DNS, the SMF's DNS list, the DNS address), the checks run now and the steps. **Hand Over to EasyDNS** in the bottom bar asks one confirmation, then runs a job:
 
 | Step | What it does |
 | --- | --- |
@@ -96,7 +96,7 @@ Any failed step rolls back in reverse: **EasyDNS Drops The Address**, **Core Bac
 
 ### Core BIND (Local)
 
-This core's own BIND: the state of `named.service`, the addresses it listens on, and in DNS mode local its recursion, the DNS servers handed to UEs and its zones; after the handover, the EasyDNS servers it forwards to (and no zones). **Edit the BIND Files** opens the BIND component (`/config/dns`), whose files are rendered from the core plan (hand edits are kept). Once EasyDNS is owned and before the handover, the tab says "EasyDNS is linked: hand over to make it the only authoritative DNS".
+This core's own BIND: the state of `named.service`, the addresses it listens on, and in DNS mode local its recursion, the DNS servers handed to UEs and its zones; after the handover, the EasyDNS servers it forwards to (and no zones). **Edit the BIND Files** opens the BIND component (`/config/dns`), whose files are rendered from the core plan (hand edits are kept). Once EasyDNS is owned and before the handover, the section says "EasyDNS is linked: hand over to make it the only authoritative DNS".
 
 ## API
 
@@ -119,14 +119,14 @@ This core's own BIND: the state of `named.service`, the addresses it listens on,
 
 | Symptom | Cause | Fix |
 | --- | --- | --- |
-| `easydns.not_adopted` on Network or Lookup | The core owns no EasyDNS server | Claim them on the EasyDNS Servers tab |
+| `easydns.not_adopted` on Network or Lookup | The core owns no EasyDNS server | Claim them on the EasyDNS Servers section |
 | `easydns.busy` on Apply | The setup, a release or another network change is running | Wait for it to finish |
 | Review shows "drops the management address" | The model no longer has the address the core reaches the node at | Keep that address, or change it on EasyDNS's console |
 | Last Change: Failed, reverted | The change cut the core off from EasyDNS before it confirmed | EasyDNS rolled it back by itself; fix the model and apply again |
 | Hand Over stays disabled | A blocker or a failed check (listed above the changes) | Fix what it names, then **Run Checks Again** |
-| Check "routes to the UE pools" failed | EasyDNS has no BGP route back to a pool | Check the sessions on the Network tab (TCP 179 and BFD through the router), re-run the adoption |
+| Check "routes to the UE pools" failed | EasyDNS has no BGP route back to a pool | Check the sessions on the Network section (TCP 179 and BFD through the router), re-run the adoption |
 | Check "phones on <DNN>" failed | A query from the pool's gateway gets no answer | The same: EasyDNS cannot route the answer back |
 | Last Change says Not In Step: revision | EasyDNS did not take the new revision | The Source Link card's state and last error (held, conflicts, unreachable) |
-| Last Change says Not In Step: a record at ns1 or ns2 | EasyDNS took the revision but answers otherwise (a conflict with another source, an override on EasyDNS) | Look the name up on the Lookup tab |
+| Last Change says Not In Step: a record at ns1 or ns2 | EasyDNS took the revision but answers otherwise (a conflict with another source, an override on EasyDNS) | Look the name up on the Lookup section |
 | Rolled Back at Route Withdrawn | Another router still announces the core's DNS /32 | Remove it there and hand over again |
 | Lookup: REFUSED | The name is outside EasyDNS's zones and recursion is not allowed for that server | Ask the recursive floating address, or check the zone on Records |

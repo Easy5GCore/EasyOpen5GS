@@ -65,6 +65,63 @@ type navDefinition struct {
 	ComponentsIcon   string   `json:"componentsIcon"`
 }
 
+// sectionsDefinition is web/src/lib/sections.json: the sections of the pages that have a second vertical navbar.
+type sectionsDefinition struct {
+	Pages map[string]struct {
+		Parent   string `json:"parent"`
+		Sections []struct {
+			ID         string `json:"id"`
+			Label      string `json:"label"`
+			Flow       bool   `json:"flow"`
+			Permission string `json:"permission"`
+		} `json:"sections"`
+	} `json:"pages"`
+}
+
+var (
+	secOnce sync.Once
+	secDef  sectionsDefinition
+	secErr  error
+)
+
+func loadSectionsDef() (*sectionsDefinition, error) {
+	secOnce.Do(func() { secErr = json.Unmarshal(web.SectionsJSON, &secDef) })
+	return &secDef, secErr
+}
+
+// sectionChildren are the pages sections as children of the page's item: the first is the page's bare path (its
+// default section), then <path>?tab=<id> for the others. Steps of a page's own flow (Review, Deploy) are not listed.
+// A section lists with its own permission, the parent's otherwise; only those the caller holds.
+func sectionChildren(it UINavItem, page string, can func(string) bool) []UINavItem {
+	sd, err := loadSectionsDef()
+	if err != nil {
+		return nil
+	}
+	pg, ok := sd.Pages[page]
+	if !ok {
+		return nil
+	}
+	var out []UINavItem
+	for i, s := range pg.Sections {
+		if s.Flow {
+			continue
+		}
+		perm := it.Permission
+		if s.Permission != "" {
+			perm = s.Permission
+		}
+		if perm != "" && !can(perm) {
+			continue
+		}
+		path := page
+		if i > 0 {
+			path = page + "?tab=" + s.ID
+		}
+		out = append(out, UINavItem{Path: path, Label: s.Label, Icon: it.Icon, Permission: perm, Scope: it.Scope, Exact: true})
+	}
+	return out
+}
+
 var (
 	navOnce sync.Once
 	navDef  navDefinition
@@ -109,7 +166,16 @@ func buildNav(def *navDefinition, comps []navComponent, can func(string) bool) U
 			if it.Permission != "" && !can(it.Permission) {
 				continue
 			}
-			sec.Items = append(sec.Items, UINavItem{Path: it.Path, Label: it.Label, Icon: it.Icon, Permission: it.Permission, Scope: it.Scope, Exact: it.Exact})
+			item := UINavItem{Path: it.Path, Label: it.Label, Icon: it.Icon, Permission: it.Permission, Scope: it.Scope, Exact: it.Exact}
+			item.Children = sectionChildren(item, it.Path, can)
+			if sd, err := loadSectionsDef(); err == nil {
+				for page, pg := range sd.Pages {
+					if pg.Parent == it.Path {
+						item.Children = append(item.Children, sectionChildren(item, page, can)...)
+					}
+				}
+			}
+			sec.Items = append(sec.Items, item)
 		}
 		if len(sec.Items) > 0 {
 			out.Sections = append(out.Sections, sec)

@@ -40,10 +40,10 @@ The **Data networks** page lists the data networks this core offers, the session
 ### Title row and bottom bar
 
 - **History** (top right): every deployed core version, with a diff and one-click rollback. It is the core's history, shared with Core settings and [IMS and voice](/docs/packet-core/ims-and-voice).
-- A notice lists the saved draft's problems; each links to the tab or step that fixes it.
+- A notice lists the saved draft's problems; each links to the section or step that fixes it.
 - The bottom bar shows `deployed` or `not deployed`, `read-only` without `config.write`, and `unsaved changes`. **Discard** drops the edits not yet saved; **Save draft** keeps them in the draft without deploying; **Review & deploy** saves and opens **Review**.
 
-### Data networks tab
+### Data networks section
 
 **Data networks in force**: the data networks the deployed core runs (not your draft). "The draft differs from what runs" shows when they differ, and each changed row has `changed in draft`.
 
@@ -56,7 +56,7 @@ The **Data networks** page lists the data networks this core offers, the session
 | **DNS** | The DNS servers, and the P-CSCF addresses on the IMS data network (wide screens only) |
 | **MTU** | The MTU. When it isn't the smallest, the value used is shown with this one struck through |
 
-### Settings tab
+### Settings section
 
 One card per data network (headed `voice over IMS` for `ims`), with **Remove** (the only `internet` can't be removed):
 
@@ -86,7 +86,7 @@ Under **Internet access**: what BIND (the core's DNS server) answers for phones 
 
 With clients (typed or automatic), the firewall opens UDP and TCP 53 on BIND's address to every source, because networks and access points change address; BIND's own access list (`acl "clients"`, in `allow-query` and `allow-recursion`) decides who is answered. In L2 mode without an IMS-facing address there is no address to answer on, and clients are refused.
 
-### Review and Deploy tabs
+### Review and Deploy sections
 
 **Review** saves the draft and shows what deploying would do: problems that stop it, warnings, the **Network** changes on this host, the **Listeners**, the **Files** (new, changed, unchanged; click one to compare it with the host) and the **Services** and what happens to each. Network changes that could cut you off must be acknowledged first. **Deploy** asks for confirmation and follows the job; if a step fails, the previous files and addresses are put back. See [First setup](/docs/getting-started/first-setup#step-4-review).
 

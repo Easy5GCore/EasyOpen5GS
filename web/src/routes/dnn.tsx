@@ -5,14 +5,17 @@
 import { useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
-import { Globe, ListChecks, Play, Rocket, Save, Settings2, Undo2 } from "lucide-react";
+import { Globe, Play, Save, Undo2 } from "lucide-react";
 import { api, unwrap, type CoreDNN as DNN } from "@/lib/api";
 import { useLiveQuery } from "@/lib/live";
 import { cidrIP, firstHost } from "@/lib/core";
 import { dnnLive, poolSize, sourcesDown } from "@/lib/ran";
 import { fmtRelative } from "@/lib/utils";
 import { Page } from "@/components/layout/AppShell";
-import { Badge, Button, Callout, Card, CardHeader, Confirm, Dot, Empty, ErrorBox, PageActionBar, PageHeader, Segmented, Spinner, Table, Td, Th, Tip } from "@/components/ui";
+import { SectionLayout } from "@/components/layout/SectionLayout";
+import { useSectionTab } from "@/components/layout/useSectionTab";
+import { pageSections } from "@/lib/sections";
+import { Badge, Button, Callout, Card, CardHeader, Confirm, Dot, Empty, ErrorBox, PageActionBar, PageHeader, Spinner, Table, Td, Th, Tip } from "@/components/ui";
 import { Meter } from "@/components/overview/parts";
 import { HistoryButton } from "@/components/history/SettingsHistory";
 import { DnnStep } from "@/components/core/steps";
@@ -27,7 +30,8 @@ export function DataNetworksPage() {
   const c = useCoreDraft();
   const ran = useRAN();
   const status = useLiveQuery({ topic: "status:core", queryKey: ["core-status"], queryFn: () => unwrap(api.GET("/core/status")) });
-  const [tab, setTab] = useState<Tab>("networks");
+  const dnnSections = pageSections<Tab>("/dnn", { hidden: [...(c.writable ? [] : ["review"]), ...(c.jobId ? [] : ["deploy"])] });
+  const [tab, setTab] = useSectionTab<Tab>("/dnn", dnnSections, "networks", ["review", "deploy"]);
   const [toReview, setToReview] = useState(false);
 
   if (!c.work || !c.st.data) {
@@ -47,9 +51,12 @@ export function DataNetworksPage() {
     setToReview(false);
     if (ok) setTab("review");
   };
+  const navItems = dnnSections;
+  const onSelect = (t: Tab) => (t === "review" ? void review() : setTab(t));
   const goStep = (s: string) => (s === "dnns" ? setTab("settings") : void navigate({ to: "/core" }));
 
   return (
+    <SectionLayout id="dnn" title="Data Networks" sections={navItems} current={tab} onSelect={onSelect}>
     <Page>
       <PageHeader
         icon={<Globe className="size-4.5" />}
@@ -67,18 +74,6 @@ export function DataNetworksPage() {
           <ProblemList problems={problems} goStep={goStep} />
         </Callout>
       )}
-      <div className="mb-4 flex justify-center">
-        <Segmented<Tab>
-          value={tab}
-          onChange={(t) => (t === "review" ? void review() : setTab(t))}
-          options={[
-            { value: "networks", label: <TabLabel icon={<Globe />} text="Data networks" /> },
-            { value: "settings", label: <TabLabel icon={<Settings2 />} text="Settings" /> },
-            { value: "review", label: <TabLabel icon={<ListChecks />} text="Review" />, disabled: !c.writable },
-            { value: "deploy", label: <TabLabel icon={<Rocket />} text="Deploy" />, disabled: !c.jobId, title: c.jobId ? undefined : "Starts from Review" },
-          ]}
-        />
-      </div>
 
       {tab === "networks" &&
         (applied ? (
@@ -159,15 +154,7 @@ export function DataNetworksPage() {
         Your data network changes are not saved and will be lost.
       </Confirm>
     </Page>
-  );
-}
-
-function TabLabel({ icon, text }: { icon: React.ReactNode; text: string }) {
-  return (
-    <span className="inline-flex items-center gap-1.5 [&>svg]:size-3.5">
-      {icon}
-      {text}
-    </span>
+    </SectionLayout>
   );
 }
 

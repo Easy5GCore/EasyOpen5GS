@@ -134,7 +134,7 @@ To roll back only part of a change, or edit an old version first, use **Load thi
 
 ### Settings history
 
-Settings that aren't files keep their own versions, under `/history/{kind}` in the API: `core` (the core setup), `network` (the Network page's **History** tab), `logship` (log shipping destinations) and `auth` (the sign-in policy). Putting one back is recorded as `<kind>.rollback`; rolling the core back to an earlier deployment runs as a `core.rollback` job.
+Settings that aren't files keep their own versions, under `/history/{kind}` in the API: `core` (the core setup), `network` (the Network page's **History** button), `logship` (log shipping destinations) and `auth` (the sign-in policy). Putting one back is recorded as `<kind>.rollback`; rolling the core back to an earlier deployment runs as a `core.rollback` job.
 <!-- verify: the core setup page and its history are still being built -->
 
 > [!TIP]

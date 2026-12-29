@@ -8,6 +8,8 @@ import { api, errorMessage, unwrap } from "@/lib/api";
 import { useLiveQuery } from "@/lib/live";
 import { useCan } from "@/lib/auth";
 import { Page } from "@/components/layout/AppShell";
+import { SectionLayout } from "@/components/layout/SectionLayout";
+import { pageSections } from "@/lib/sections";
 import { HistoryButton } from "@/components/history/SettingsHistory";
 import { SpeedServerTab } from "@/components/core/SpeedServer";
 import {
@@ -24,7 +26,6 @@ import {
   Input,
   PageActionBar,
   PageHeader,
-  Segmented,
   Select,
   Spinner,
   Table,
@@ -639,6 +640,7 @@ export function SpeedTestsPage() {
     void navigate({ to: "/speedtests", search: t === "results" ? {} : { tab: t }, replace: true });
   const qc = useQueryClient();
   return (
+    <SectionLayout id="speedtests" title="Speed Tests" sections={pageSections<Tab>("/speedtests", { hidden: can("config.read") ? [] : ["server"] })} current={tab} onSelect={setTab}>
     <Page wide>
       <PageHeader
         icon={<Gauge className="size-4.5" />}
@@ -664,18 +666,6 @@ export function SpeedTestsPage() {
         }
       />
       <SpeedToolSwitch value="browser" />
-      <div className="mb-4 flex justify-center">
-        <Segmented
-          value={tab}
-          onChange={setTab}
-          options={[
-            { value: "results", label: "Results" },
-            { value: "summary", label: "Summary" },
-            { value: "server", label: "Server", disabled: !can("config.read"), title: can("config.read") ? undefined : "Needs the config.read permission" },
-            { value: "settings", label: "Settings" },
-          ]}
-        />
-      </div>
       {(tab === "results" || tab === "summary") && <FilterBar f={f} set={set} setups={setups} />}
       {tab === "results" && <ResultsTab f={f} write={write} query={query} />}
       {tab === "summary" && (
@@ -695,5 +685,6 @@ export function SpeedTestsPage() {
       {tab === "server" && <SpeedServerTab />}
       {tab === "settings" && <SettingsTab write={write} />}
     </Page>
+    </SectionLayout>
   );
 }

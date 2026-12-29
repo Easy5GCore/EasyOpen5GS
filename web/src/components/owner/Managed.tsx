@@ -99,7 +99,7 @@ export function OwnedFence({ children }: { children: ReactNode }) {
   return (
     <>
       <ManagedBanner path={path} />
-      <div ref={ref}>{children}</div>
+      <div ref={ref} className="min-h-0 flex-1">{children}</div>
     </>
   );
 }

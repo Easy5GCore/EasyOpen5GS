@@ -8,15 +8,15 @@ tags: [iperf, run test, command builder, bitrate, rate, -b, core-initiated, iper
 
 The **iperf3** tool of **Speed tests** (under **Packet core**; pick **iperf3** at the top of the page, next to **Browser test**) is a built-in [iperf3](https://iperf.fr) server for phones. A phone with a data session runs any iperf3 client app against the core's gateway address (for the default internet pool, `10.45.0.1`) and measures what the radio, the UPF and the core carry. Unlike the [speed test](/docs/packet-core/speed-test) page it gives you the full iperf3 toolbox: TCP and UDP, upload, download and both ways at once, several streams, a fixed UDP rate. **Every test is logged** with its statistics, the UE that ran it and the RAT it ran on, so results compare themselves.
 
-The server is **off until you turn it on**. Everything about it is part of the core plan, so it is set in **Data networks** (the **iperf3 server** card) or on the page's **Server** tab: both edit the same settings. Applying them restarts only the iperf3 service and opens or closes its firewall ports; the Open5GS functions are never touched.
+The server is **off until you turn it on**. Everything about it is part of the core plan, so it is set in **Data networks** (the **iperf3 server** card) or on the page's **Server** section: both edit the same settings. Applying them restarts only the iperf3 service and opens or closes its firewall ports; the Open5GS functions are never touched.
 
 ## How the phone reaches it
 
 Each data network's **gateway** address (the first host of its UE pool) sits on the **ogstun** interface the UPF uses. A packet from a phone to its gateway goes up GTP-U to the UPF, which hands it to the host over ogstun; the host delivers it to the iperf3 server listening on that address. Replies take the reverse path. Every server process binds exactly one gateway address, so nothing listens on a management address, and the firewall opens the ports to the UE pools only.
 
-iperf3 serves **one test at a time**. The core therefore runs several **instances** on consecutive ports, on every gateway address: with the defaults, ports 5201 to 5204, so four phones can test at once. A phone that finds its port busy gets an error from iperf3; it uses the next port. The Help tab lists the exact commands for every address and port.
+iperf3 serves **one test at a time**. The core therefore runs several **instances** on consecutive ports, on every gateway address: with the defaults, ports 5201 to 5204, so four phones can test at once. A phone that finds its port busy gets an error from iperf3; it uses the next port. The Help section lists the exact commands for every address and port.
 
-## Fields (the iperf3 server card and the Server tab)
+## Fields (the iperf3 server card and the Server section)
 
 | Field | Meaning |
 |---|---|
@@ -30,7 +30,7 @@ iperf3 serves **one test at a time**. The core therefore runs several **instance
 | **Address phones connect to** | Read-only: the gateway of each chosen data network and the instance ports. |
 | **Data networks** | The data networks whose gateway serves iperf3. None selected: the first data network that is not for IMS or XCAP (the internet one). A phone reaches only the gateway of the network its own session is on, so select every network you want to test over. |
 
-The Server tab also holds **Retention** (see below). The settings are saved as part of the core draft: **Save draft**, then **Review & deploy**. Retention applies at once.
+The Server section also holds **Retention** (see below). The settings are saved as part of the core draft: **Save draft**, then **Review & deploy**. Retention applies at once.
 
 > [!NOTE]
 > The speed test and iperf3 must not share a port on the same address. The plan check refuses a first port range that contains the speed test's port.
@@ -93,10 +93,10 @@ Shared by Results and Summary: **Time** (all time, the last hour, 24 hours, 7 or
 
 In iperf3 the **client** sets the rate (`-b`), the number of streams, the duration, the direction and the protocol. A phone that runs the client controls them; the core's server can only cap the rate (**Bit rate limit**). Two tools give you control:
 
-- the **command builder** on the Help tab builds the exact command the phone runs;
+- the **command builder** on the Help section builds the exact command the phone runs;
 - **Run test** lets the core be the client toward a phone that runs an iperf3 **server** app, so the UI sets the rate in both directions.
 
-## Command builder (Help tab)
+## Command builder (Help section)
 
 Pick the data network (its gateway address is the server) and the instance port, then set the test; the command appears with a **Copy** button and every flag explained. It is checked against the server's limits (longest test, bit rate limit); an error disables Copy.
 
@@ -115,7 +115,7 @@ For example `iperf3 -c 10.45.0.1 -p 5201 -u -b 2M -t 20` is a UDP upload at 2 Mb
 
 ## Run test (the core as the client)
 
-The **Run test** tab starts an iperf3 client **on the core** toward a phone that runs an iperf3 server app. In iperf3's reverse mode the client's `-b` sets the server's sending rate, so the core controls the rate both ways:
+The **Run test** section starts an iperf3 client **on the core** toward a phone that runs an iperf3 server app. In iperf3's reverse mode the client's `-b` sets the server's sending rate, so the core controls the rate both ways:
 
 - **Phone download**: the core sends at the rate (`-b`).
 - **Phone upload**: the phone's server sends at the rate the core asks for (`-R -b`).
@@ -129,7 +129,7 @@ Start an iperf3 server app on the phone first and note its port (default 5201). 
 | **Protocol**, **Direction**, **Rate**, **Duration**, **Streams**, **Length** | As in the command builder. Direction is the phone's: download (core sends) or upload (phone sends). |
 | **Start**, **Stop** | Start runs the test; Stop interrupts it and the test is stored as **Aborted** (stopped by you). |
 
-While a test runs the card shows the rate each second with charts (the same data as the Live tab, where a core-started test carries a **core-initiated** badge and a Stop button). The card lists the exact command, with every flag explained, for example `iperf3 -c 198.51.100.7 -p 5201 -B 10.45.0.1 -4 --json-stream --forceflush -i 1 -t 20 --connect-timeout 5000 -u -b 2M -R`:
+While a test runs the card shows the rate each second with charts (the same data as the Live section, where a core-started test carries a **core-initiated** badge and a Stop button). The card lists the exact command, with every flag explained, for example `iperf3 -c 198.51.100.7 -p 5201 -B 10.45.0.1 -4 --json-stream --forceflush -i 1 -t 20 --connect-timeout 5000 -u -b 2M -R`:
 
 | Flag | Meaning |
 |---|---|
@@ -153,11 +153,11 @@ While a test runs the card shows the rate each second with charts (the same data
 
 ## Live
 
-The **Live** tab shows each running test with its client, UE, RAT, protocol and direction, its current rate and a chart of the intervals so far, refreshed every second or two, and every server instance with its state: **listening** (ready for a test), **busy**, or **waiting** (its address does not exist yet, or it is restarting). The live state is kept in memory only; a test is stored when it ends.
+The **Live** section shows each running test with its client, UE, RAT, protocol and direction, its current rate and a chart of the intervals so far, refreshed every second or two, and every server instance with its state: **listening** (ready for a test), **busy**, or **waiting** (its address does not exist yet, or it is restarting). The live state is kept in memory only; a test is stored when it ends.
 
 ## Summary
 
-The **Summary** tab shows, for the finished tests the filter selects, **median**, **p10**, **p90** and **best** throughput in Mbit/s (p10 and p90 are the 10th and 90th percentile), split by direction and protocol, in these tables:
+The **Summary** section shows, for the finished tests the filter selects, **median**, **p10**, **p90** and **best** throughput in Mbit/s (p10 and p90 are the 10th and 90th percentile), split by direction and protocol, in these tables:
 
 - **By RAT**: 4G LTE against 5G NR, and tests that moved between them (4G → 5G).
 - **By who started the test**: phone-initiated against core-initiated tests (shown when both exist); a core-started test holds the rate you set, so compare like with like.
@@ -168,7 +168,7 @@ Aborted and failed tests are counted ("not finished") but left out of the number
 
 ## Help
 
-The **Help** tab holds the command builder above, then lists, for each data network and instance, ready-made client commands:
+The **Help** section holds the command builder above, then lists, for each data network and instance, ready-made client commands:
 
 | Command | Meaning |
 |---|---|

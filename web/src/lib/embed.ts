@@ -37,14 +37,23 @@ type RouterLike = {
   state: { location: { pathname: string; search?: unknown; searchStr?: string } };
   subscribe: (ev: "onResolved", fn: () => void) => () => void;
   navigate: (o: { to: string }) => unknown;
+  /** A path with its query (/system?tab=tls): the history takes it whole, navigate({to}) would not read the query. */
+  history?: { push: (path: string) => void };
 };
+
+/** routePath is the path a route message carries: the pathname with its query, so the console can highlight a
+ * section of a page (/system?tab=tls). */
+export function routePath(l: { pathname: string; searchStr?: string }): string {
+  const q = l.searchStr ?? "";
+  return l.pathname + (q === "" || q.startsWith("?") ? q : "?" + q);
+}
 
 /** startEmbedBridge reports every resolved route to the console and follows its navigate messages. */
 export function startEmbedBridge(router: RouterLike): void {
   if (!EMBED || typeof window === "undefined" || window.parent === window) return;
   const report = (type: "ready" | "route") => {
     const l = router.state.location;
-    postToParent({ source: "easy-app", type, path: l.pathname + (l.searchStr ?? ""), title: document.title });
+    postToParent({ source: "easy-app", type, path: routePath(l), title: document.title });
   };
   let first = true;
   router.subscribe("onResolved", () => {
@@ -53,6 +62,8 @@ export function startEmbedBridge(router: RouterLike): void {
   });
   window.addEventListener("message", (e) => {
     const p = navigateTarget(e.origin, window.location.origin, e.data);
-    if (p) void router.navigate({ to: p });
+    if (!p) return;
+    if (router.history) router.history.push(p);
+    else void router.navigate({ to: p });
   });
 }

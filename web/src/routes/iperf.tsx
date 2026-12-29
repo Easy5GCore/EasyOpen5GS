@@ -13,6 +13,8 @@ import { api, errorMessage, unwrap } from "@/lib/api";
 import { useLiveQuery } from "@/lib/live";
 import { useCan } from "@/lib/auth";
 import { Page } from "@/components/layout/AppShell";
+import { SectionLayout } from "@/components/layout/SectionLayout";
+import { pageSections } from "@/lib/sections";
 import {
   Badge,
   Button,
@@ -28,7 +30,6 @@ import {
   Input,
   PageActionBar,
   PageHeader,
-  Segmented,
   Select,
   Spinner,
   Table,
@@ -821,6 +822,7 @@ export function IPerfPage() {
   const setTab = (t: IPerfTab) => void navigate({ to: "/speedtests/iperf", search: t === "results" ? {} : { tab: t }, replace: true });
   const qc = useQueryClient();
   return (
+    <SectionLayout id="iperf" title="iperf3" sections={pageSections<IPerfTab>("/speedtests/iperf")} current={tab} onSelect={setTab}>
     <Page wide>
       <PageHeader
         icon={<Activity className="size-4.5" />}
@@ -846,20 +848,6 @@ export function IPerfPage() {
         }
       />
       <SpeedToolSwitch value="iperf" />
-      <div className="mb-4 flex justify-center">
-        <Segmented
-          value={tab}
-          onChange={setTab}
-          options={[
-            { value: "results", label: "Results" },
-            { value: "live", label: "Live" },
-            { value: "run", label: "Run test" },
-            { value: "summary", label: "Summary" },
-            { value: "server", label: "Server" },
-            { value: "help", label: "Help" },
-          ]}
-        />
-      </div>
       {(tab === "results" || tab === "summary") && <FilterBar f={f} set={set} setups={setups} />}
       {tab === "results" && <ResultsTab f={f} write={write} query={query} />}
       {tab === "live" && <LiveTab canRun={can("iperf.run")} />}
@@ -880,5 +868,6 @@ export function IPerfPage() {
       {tab === "server" && <ServerTab iperfWrite={write} />}
       {tab === "help" && <HelpTab />}
     </Page>
+    </SectionLayout>
   );
 }

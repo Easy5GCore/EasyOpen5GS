@@ -38,7 +38,7 @@ The **Results** tab is a table, newest first, with times in your browser's local
 
 ## Summary
 
-The **Summary** tab shows the median, minimum and maximum download and upload and the median ping, for the filtered results:
+The **Summary** section shows the median, minimum and maximum download and upload and the median ping, for the filtered results:
 
 - **By user-plane setup**: one row per setup, newest setup first. The right column compares each setup's median download with the oldest setup's. The fastest one is marked.
 - **By RAT**: one row per RAT (4G LTE, 5G NR, Wi-Fi), one for each change of RAT (such as 4G → 5G, marked **mixed**) and one for tests whose RAT is unknown.
@@ -48,7 +48,7 @@ A group that holds tests whose RAT changed while they ran shows an amber **N mix
 
 ## Server
 
-The **Server** tab holds the speed test server's own settings (port, data networks, the test duration, streams and other page parameters, and **Log results**, which turns saving off): see [Speed test](/docs/packet-core/speed-test). It edits the core draft and has its own **Save draft** and **Review & deploy** bar; the History button at the top right shows the core's change history.
+The **Server** section holds the speed test server's own settings (port, data networks, the test duration, streams and other page parameters, and **Log results**, which turns saving off): see [Speed test](/docs/packet-core/speed-test). It edits the core draft and has its own **Save draft** and **Review & deploy** bar; the History button at the top right shows the core's change history.
 
 ## Settings
 

@@ -1,6 +1,6 @@
 ---
 title: CPU and NUMA
-summary: The CPU & NUMA tab of the System page. It shows the host's sockets, NUMA nodes, physical cores and logical CPUs, each NIC on its NUMA node, per-CPU load, NIC queue IRQs and where the UPF's workers, the SGW-U's relays and the control plane run. You can move, add and remove workers by drag and drop. The page also covers the checks, the suggested layout and what a VM sees.
+summary: The CPU & NUMA section of the System page. It shows the host's sockets, NUMA nodes, physical cores and logical CPUs, each NIC on its NUMA node, per-CPU load, NIC queue IRQs and where the UPF's workers, the SGW-U's relays and the control plane run. You can move, add and remove workers by drag and drop. The page also covers the checks, the suggested layout and what a VM sees.
 order: 6.5
 routes: [/system]
 tags: [CPU, NUMA, socket, core, SMT, hyper-threading, thread siblings, pinning, CPU affinity, cpu_affinity, workers, relay, glbx-fwd, glbx-relay, IRQ, smp_affinity, queues, isolated, isolcpus, offline, utilisation, heat, drag and drop, VM, hypervisor, suggested layout, reserved CPUs, control plane, MongoDB]

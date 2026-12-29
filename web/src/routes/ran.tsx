@@ -32,7 +32,10 @@ import { servedPLMNs, tacLabel as plmnTACs } from "@/lib/plmn";
 import { pei } from "@/lib/labels";
 import { cn, fmtRelative } from "@/lib/utils";
 import { Page } from "@/components/layout/AppShell";
-import { Badge, Button, Callout, Card, CardHeader, Dot, Empty, ErrorBox, PageHeader, Segmented, Spinner, Table, Td, Th, Tip } from "@/components/ui";
+import { SectionLayout } from "@/components/layout/SectionLayout";
+import { useSectionTab } from "@/components/layout/useSectionTab";
+import { pageSections } from "@/lib/sections";
+import { Badge, Button, Callout, Card, CardHeader, Dot, Empty, ErrorBox, PageHeader, Spinner, Table, Td, Th, Tip } from "@/components/ui";
 import { KpiCard, N } from "@/components/overview/parts";
 import { LiveState, RatBadge, Tag, useRAN } from "@/components/ran/parts";
 import { RanBlockBanner } from "@/components/ran/RanBlock";
@@ -45,13 +48,15 @@ export function RadioAccessPage() {
   const ran = useRAN();
   const site = useQuery({ queryKey: ["core-site"], queryFn: () => unwrap(api.GET("/core/site")), enabled: can("config.read") });
   const status = useLiveQuery({ topic: "status:core", queryKey: ["core-status"], queryFn: () => unwrap(api.GET("/core/status")) });
-  const [tab, setTab] = useState<Tab>("radios");
   const d = ran.data;
+  const navItems = pageSections<Tab>("/ran", { hidden: d?.ues_hidden ? ["phones"] : [] });
+  const [tab, onSelect] = useSectionTab<Tab>("/ran", navItems, "radios");
   const applied = site.data?.applied ?? undefined;
   const ct = applied?.core_type ?? "both";
   const down = sourcesDown(d);
 
   return (
+    <SectionLayout id="ran" title="Radio Access" sections={navItems} current={tab} onSelect={onSelect}>
     <Page>
       <PageHeader
         icon={<Antenna className="size-4.5" />}
@@ -81,17 +86,7 @@ export function RadioAccessPage() {
       )}
       {d ? <Kpis d={d} ct={ct} /> : <Spinner />}
 
-      <div className="my-4 flex justify-center">
-        <Segmented<Tab>
-          value={tab}
-          onChange={setTab}
-          options={[
-            { value: "radios", label: <TabLabel icon={<RadioTower />} text="Connected radios" /> },
-            { value: "phones", label: <TabLabel icon={<Smartphone />} text="Phones" />, disabled: !!d?.ues_hidden, title: d?.ues_hidden ? "Needs the subscribers.read permission" : undefined },
-            { value: "connect", label: <TabLabel icon={<Waypoints />} text="How radios connect" /> },
-          ]}
-        />
-      </div>
+      <div className="my-4" />
 
       {tab === "radios" && (d ? <RadiosTab d={d} ct={ct} /> : <TabLoading />)}
       {tab === "phones" && (d ? <PhonesTab d={d} /> : <TabLoading />)}
@@ -102,6 +97,7 @@ export function RadioAccessPage() {
         </div>
       )}
     </Page>
+    </SectionLayout>
   );
 }
 
@@ -112,15 +108,6 @@ function TabLoading() {
         <Spinner /> Reading the MME, AMF and SMF…
       </div>
     </Card>
-  );
-}
-
-function TabLabel({ icon, text }: { icon: React.ReactNode; text: string }) {
-  return (
-    <span className="inline-flex items-center gap-1.5 [&>svg]:size-3.5">
-      {icon}
-      {text}
-    </span>
   );
 }
 

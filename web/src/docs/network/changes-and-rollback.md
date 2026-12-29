@@ -41,7 +41,7 @@ Every apply, confirm and revert is written to the [audit log](/docs/operations/a
 
 ### Review network changes
 
-Edits on the Interfaces, Routes, Dynamic routing, DNS and Firewall tabs collect in one draft. **Review and apply** opens **Review network changes**:
+Edits on the Interfaces, Routes, Dynamic routing, DNS and Firewall sections collect in one draft. **Review and apply** opens **Review network changes**:
 
 - **Fix these first** lists problems. Apply stays disabled until they are fixed.
 - **Check before applying** lists risks to your session. Tick to acknowledge them.

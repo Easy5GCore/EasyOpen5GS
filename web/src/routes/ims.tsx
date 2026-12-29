@@ -14,13 +14,9 @@ import {
   CircleMinus,
   ClipboardCopy,
   Download,
-  ListChecks,
   Phone,
   Play,
-  Rocket,
   Save,
-  Settings2,
-  ShieldCheck,
   TriangleAlert,
   Undo2,
   XCircle,
@@ -32,7 +28,10 @@ import { checkCounts, checkWord, checklistMarkdown, imsChecklist, type CheckStat
 import { sourcesDown } from "@/lib/ran";
 import { cn, fmtDuration, fmtRelative } from "@/lib/utils";
 import { Page } from "@/components/layout/AppShell";
-import { Badge, Button, Callout, Card, CardHeader, Confirm, Dot, Empty, ErrorBox, PageActionBar, PageHeader, Segmented, Spinner, Table, Td, Th, Tip } from "@/components/ui";
+import { SectionLayout } from "@/components/layout/SectionLayout";
+import { useSectionTab } from "@/components/layout/useSectionTab";
+import { pageSections } from "@/lib/sections";
+import { Badge, Button, Callout, Card, CardHeader, Confirm, Dot, Empty, ErrorBox, PageActionBar, PageHeader, Spinner, Table, Td, Th, Tip } from "@/components/ui";
 import { Cell, N, Split, SplitCard } from "@/components/overview/parts";
 import { HistoryButton } from "@/components/history/SettingsHistory";
 import { ImsStep } from "@/components/core/ImsStep";
@@ -56,7 +55,8 @@ export function IMSVoicePage() {
     enabled: can("subscribers.read"),
     retry: false,
   });
-  const [tab, setTab] = useState<Tab>("status");
+  const imsSections = pageSections<Tab>("/ims", { hidden: [...(c.writable ? [] : ["review"]), ...(c.jobId ? [] : ["deploy"])] });
+  const [tab, setTab] = useSectionTab<Tab>("/ims", imsSections, "status", ["review", "deploy"]);
   const [toReview, setToReview] = useState(false);
 
   const st = c.st.data;
@@ -93,9 +93,13 @@ export function IMSVoicePage() {
   };
   const goStep = (s: string) => (s === "ims" ? setTab("settings") : s === "dnns" ? void navigate({ to: "/dnn" }) : void navigate({ to: "/core" }));
   const counts = checkCounts(checks);
+  const toFix = counts.action + counts.warn;
+  const navItems = imsSections.map((i) => (i.id === "checklist" && toFix ? { ...i, badge: toFix, tone: "warn" as const } : i));
+  const onSelect = (t: Tab) => (t === "review" ? void review() : setTab(t));
   const managed = applied?.ims?.managed_by;
 
   return (
+    <SectionLayout id="ims" title="IMS & Voice" sections={navItems} current={tab} onSelect={onSelect}>
     <Page>
       <PageHeader
         icon={<Phone className="size-4.5" />}
@@ -115,27 +119,6 @@ export function IMSVoicePage() {
           <ProblemList problems={imsProblems} goStep={goStep} />
         </Callout>
       )}
-      <div className="mb-4 flex justify-center">
-        <Segmented<Tab>
-          value={tab}
-          onChange={(t) => (t === "review" ? void review() : setTab(t))}
-          options={[
-            { value: "status", label: <TabLabel icon={<Phone />} text="Status" /> },
-            {
-              value: "checklist",
-              label: (
-                <TabLabel
-                  icon={<ListChecks />}
-                  text={`EasyIMS checklist${counts.action + counts.warn ? ` · ${counts.action + counts.warn}` : ""}`}
-                />
-              ),
-            },
-            { value: "settings", label: <TabLabel icon={<Settings2 />} text="Settings" /> },
-            { value: "review", label: <TabLabel icon={<ShieldCheck />} text="Review" />, disabled: !c.writable },
-            { value: "deploy", label: <TabLabel icon={<Rocket />} text="Deploy" />, disabled: !c.jobId, title: c.jobId ? undefined : "Starts from Review" },
-          ]}
-        />
-      </div>
 
       {/* L4: link status, pairing and approvals (components/ims/LinkPanel.tsx); brings its own mb-4. */}
       {tab === "status" && <IMSLinkPanel managedBy={managed} onSettings={() => setTab("settings")} />}
@@ -200,15 +183,7 @@ export function IMSVoicePage() {
         Your IMS settings are not saved and will be lost.
       </Confirm>
     </Page>
-  );
-}
-
-function TabLabel({ icon, text }: { icon: React.ReactNode; text: string }) {
-  return (
-    <span className="inline-flex items-center gap-1.5 [&>svg]:size-3.5">
-      {icon}
-      {text}
-    </span>
+    </SectionLayout>
   );
 }
 

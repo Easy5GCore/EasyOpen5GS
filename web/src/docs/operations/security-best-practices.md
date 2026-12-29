@@ -40,7 +40,7 @@ Before any log line leaves the agent, secrets are masked: K and OPc, authenticat
 
 ### The GUI
 
-- **HTTPS only.** The installer creates a self-signed certificate. On the [System](/system?tab=tls) page, **Certificate** tab, the card **Certificate the GUI is served with** shows its subject, issuer, validity and SHA-256 fingerprint, and offers **Issue from the appliance CA** (certificates valid 397 days, renewed automatically within 30 days of expiry; the **Appliance CA** is valid 10 years and can be downloaded) or **Upload your own** (PEM certificate, intermediates and key; the key is never shown again). List the names and addresses you reach the GUI by, so the issued certificate matches.
+- **HTTPS only.** The installer creates a self-signed certificate. On the [System](/system?tab=tls) page, **Certificate** section, the card **Certificate the GUI is served with** shows its subject, issuer, validity and SHA-256 fingerprint, and offers **Issue from the appliance CA** (certificates valid 397 days, renewed automatically within 30 days of expiry; the **Appliance CA** is valid 10 years and can be downloaded) or **Upload your own** (PEM certificate, intermediates and key; the key is never shown again). List the names and addresses you reach the GUI by, so the issued certificate matches.
 - **One address.** The GUI listens on one explicit address (by default the one holding the default route) on port 8443, never on all addresses.
 - **Sign-in protection**: argon2id passwords of at least 12 characters, two-factor sign-in with passkeys or TOTP, 12-hour sessions with a 30-minute idle timeout, lockout after 10 failures. See [Users, roles and tokens](/docs/operations/users-roles-and-tokens).
 
@@ -76,7 +76,7 @@ Keep the rest of the operating system patched according to your policy.
 ### Network and firewall
 
 - Keep the firewall in **appliance** mode.
-- **Keep the RAN on its own network.** Only your eNodeBs and gNodeBs should reach the S1-MME, N2, S1-U and N3 addresses; check **Exposure** on the Firewall tab.
+- **Keep the RAN on its own network.** Only your eNodeBs and gNodeBs should reach the S1-MME, N2, S1-U and N3 addresses; check **Exposure** on the Firewall section.
 - **Limit `@ue` and `@core`** to the UE pools and the packet-core hosts that need them.
 - **Watch firewall drops** (Logs, function Firewall) for scanning and misconfigured peers.
 

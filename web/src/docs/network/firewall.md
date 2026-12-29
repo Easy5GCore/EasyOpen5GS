@@ -28,7 +28,7 @@ The firewall expresses this with **address sets**, one per audience, and **servi
 
 ## Firewall settings
 
-Network page, **Firewall** tab.
+Network page, **Firewall** section.
 
 ### Mode
 

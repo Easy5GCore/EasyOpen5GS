@@ -26,11 +26,11 @@ export function haTabs(paired: boolean): HATab[] {
   return paired ? ["overview", "settings", "actions", "pairing", "history"] : ["overview", "pairing", "history"];
 }
 
-const TABS: HATab[] = ["overview", "settings", "actions", "pairing", "history"];
+export const HA_ALL_TABS: HATab[] = ["overview", "settings", "actions", "pairing", "history"];
 
 /** validateHASearch keeps a known tab from the address (?tab=). */
 export function validateHASearch(s: Record<string, unknown>): { tab?: HATab } {
-  return typeof s.tab === "string" && (TABS as string[]).includes(s.tab) ? { tab: s.tab as HATab } : {};
+  return typeof s.tab === "string" && (HA_ALL_TABS as string[]).includes(s.tab) ? { tab: s.tab as HATab } : {};
 }
 
 /* ------------------------------------------------------------ takeover */
