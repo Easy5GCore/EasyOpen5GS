@@ -91,8 +91,10 @@ ConnectPeer = "[[ .Site.IMS.PCSCFIdentity ]]" { Port = [[ .Site.IMS.PCSCFPort ]]
 [[- if .AAA ]]
 
 # VoWiFi: the ePDG's AAA server ([[ if eq .NF "hss" ]]SWx[[ else ]]S6b[[ end ]]). Its identity is outside the core's
-# zones, so ConnectTo gives its address.
+# zones, so ConnectTo gives its address. Its address moves to the other ePDG node with the control role: a short
+# watchdog (TwTimer, 6 s is the RFC 3539 minimum) finds the lost connection and a short TcTimer reconnects, so the
+# AAA is reached within seconds of a failover instead of the 30 s + 30 s defaults.
 [[- range .AAA ]]
-ConnectPeer = "[[ .Identity ]]" { ConnectTo = "[[ .Address ]]";[[ if ne .Port 3868 ]] Port = [[ .Port ]];[[ end ]] No_TLS; };
+ConnectPeer = "[[ .Identity ]]" { ConnectTo = "[[ .Address ]]";[[ if ne .Port 3868 ]] Port = [[ .Port ]];[[ end ]] No_TLS; TcTimer = 5; TwTimer = 6; };
 [[- end ]]
 [[- end ]]
