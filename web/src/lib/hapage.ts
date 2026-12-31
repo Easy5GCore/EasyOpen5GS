@@ -439,6 +439,8 @@ export const ACTION_TEXT: Record<string, string> = {
   "ha.cluster_switchover": "Cluster switchover (a node of a pair made active)",
   "ha.cluster.epdg": "ePDG nodes for the cluster view set",
   "ha.cluster.epdg_key": "ePDG switchover key set or removed",
+  "ha.cluster.agw": "Wi-Fi gateway nodes for the cluster view set",
+  "ha.cluster.agw_key": "Wi-Fi gateway switchover key set or removed",
   "ha.maintenance": "Maintenance mode",
   "ha.reseed": "Re-seed of the standby",
   "ha.force_release": "Forced release",
@@ -505,6 +507,12 @@ export const HA_FIELD_HELP: Record<string, string> = {
   "epdg_key.key_id": "A short fingerprint of the key (16 hex characters), never the key. The ePDG's role shows the same ID when the key is the pair's, so the two can be compared.",
   "epdg_key.match": "Whether the key this core holds is the one the ePDG pair uses, from the ePDG pair's switch status in the cluster view. A mismatch means the ePDG refuses the core's signed switchover.",
   "epdg_key.input": "The 64 hex characters that easycore-ha switchover-key prints on an ePDG node. Kept in the core's secret store and never shown again; only its key ID is.",
+  "agw_nodes.address": "A management address of a Wi-Fi gateway (EasyAGW) node: an IPv4 or IPv6 address, or address:port (IPv6 as [address]:port) when the node's role listens elsewhere than TCP 7846. The core reads http://<address>:7846/ha/role from it every few seconds; nothing is sent to the gateway. EasyManager sets it when it owns the pair.",
+  "agw_nodes.live": "What the core heard from that address on its last poll: the node's role (active or standby), or that it did not answer. An address that never answers is wrong, or the Wi-Fi gateway's role port is not reachable from the core; an ePDG node at that address is refused as not the gateway's.",
+  "agw_key.state": "Whether this core holds the Wi-Fi gateway pair's switchover key. With it the core switches the Wi-Fi gateway pair from any product's HA diagram; without it the pair can be read but not switched from here.",
+  "agw_key.key_id": "A short fingerprint of the key (16 hex characters), never the key. The Wi-Fi gateway's role shows the same ID when the key is the pair's, so the two can be compared.",
+  "agw_key.match": "Whether the key this core holds is the one the Wi-Fi gateway pair uses, from the pair's switch status in the cluster view. A mismatch means the gateway refuses the core's signed switchover (the ePDG's key is not the gateway's: each pair has its own).",
+  "agw_key.input": "The 64 hex characters that easycore-ha switchover-key prints on an EasyAGW node. Kept in the core's secret store and never shown again; only its key ID is.",
   // Heartbeats and the pair link.
   "heartbeat.link": "Heartbeat path 1: inside the encrypted pair link (UDP port shown), over the transit network.",
   "heartbeat.management": "Heartbeat path 2: between the management addresses, so a transit fault alone never looks like a dead peer.",
@@ -1393,6 +1401,9 @@ export const EPDG_KEY_COMMAND = "easycore-ha switchover-key";
 /** The field keys the ePDG key card shows: the coverage test checks each is explained. */
 export const EPDG_KEY_FIELDS = ["epdg_key.state", "epdg_key.key_id", "epdg_key.match", "epdg_key.input"];
 
+/** The field keys the Wi-Fi gateway's key card shows (the same card, for the agw pair). */
+export const AGW_KEY_FIELDS = ["agw_key.state", "agw_key.key_id", "agw_key.match", "agw_key.input"];
+
 /** normEpdgKey trims the pasted key and drops a "Switchover Key:" prefix, spaces and case. */
 export function normEpdgKey(v: string): string {
   return v.replace(/^\s*switchover key:?/i, "").replace(/\s+/g, "").toLowerCase();
@@ -1425,8 +1436,9 @@ export interface EpdgKeyState {
  * epdgKeyState reads GET /ha/cluster/epdg's switchover_key and the ePDG
  * pair's switch status (its reason says "ePDG Switchover Key Not Set" or
  * "... Does Not Match"). The key itself never reaches the page; only its ID.
+ * who names the pair ("Wi-Fi Gateway" for GET /ha/cluster/agw's).
  */
-export function epdgKeyState(key: { set: boolean; key_id?: string } | undefined | null, sw?: { available: boolean; reason: string } | null): EpdgKeyState {
+export function epdgKeyState(key: { set: boolean; key_id?: string } | undefined | null, sw?: { available: boolean; reason: string } | null, who = "ePDG"): EpdgKeyState {
   const set = !!key?.set;
   const text = set ? `Set (Key ID: ${key?.key_id ? key.key_id.slice(0, 4) + "…" : "Not Reported"})` : "Not Set";
   const reason = sw?.reason ?? "";
@@ -1437,13 +1449,13 @@ export function epdgKeyState(key: { set: boolean; key_id?: string } | undefined 
     matchText = "Not Set";
   } else if (/does not match/i.test(reason)) {
     match = "mismatch";
-    matchText = "Does Not Match The ePDG";
+    matchText = `Does Not Match The ${who}`;
   } else if (/key not set/i.test(reason)) {
     match = "unset";
-    matchText = "The ePDG Pair Has No Key Yet";
+    matchText = `The ${who} Pair Has No Key Yet`;
   } else if (sw && sw.available) {
     match = "match";
-    matchText = "Matches The ePDG";
+    matchText = `Matches The ${who}`;
   }
   return { set, text, tone: !set ? "warn" : match === "mismatch" ? "err" : match === "match" ? "ok" : "neutral", match, matchText };
 }
@@ -1452,6 +1464,9 @@ export function epdgKeyState(key: { set: boolean; key_id?: string } | undefined 
 
 /** The field keys the ePDG nodes card shows: the coverage test checks each is explained. */
 export const EPDG_NODE_FIELDS = ["epdg_nodes.address", "epdg_nodes.live"];
+
+/** The field keys the Wi-Fi gateway's nodes card shows (the same card, for the agw pair). */
+export const AGW_NODE_FIELDS = ["agw_nodes.address", "agw_nodes.live"];
 
 const V4 = /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/;
 const V6 = /^[0-9a-f:.]+$/i;

@@ -16,14 +16,16 @@ EasyCore is built to run as one cluster of pairs on the same routed network: the
 EasyIMS and the ePDG ([EasyCore-ePDG](https://github.com/Easy5GCore/EasyCore-ePDG) with its AAA), each an active/standby pair, each deciding
 from the same OSPF view. The ePDG pair is run by `easycore-ha` from
 [EasyCore-HA](https://github.com/Easy5GCore/EasyCore-HA) (`packaging/epdg`), the library both appliances use
-for their own pairs: the ePDG and its AAA run only on the active node, on floating addresses. A single host
-of any of the three still works.
+for their own pairs: the ePDG and its AAA run only on the active node, on floating addresses. A Wi-Fi gateway
+([EasyAGW](https://github.com/Easy5GCore/EasyAGW), trusted Wi-Fi over S2a) joins the cluster the same way when the
+stack has one: `easycore-ha` built for EasyAGW (`packaging/agw`), active/standby, the active node holding the floating
+RADIUS address the access points use. A single host of any of them still works.
 
 ### Switching any pair from any product
 
 Every product's HA page draws the same cluster diagram, and each node card of a pair offers **Make Active**: from
 EasyOpen5GS, EasyIMS or EasyDNS, any pair can be switched so that the chosen node becomes active
-(`POST /api/v1/ha/cluster/switchover` with `{"pair": "core"|"ims"|"epdg"|"dns", "node": "a"|"b"}`, `ha.write`).
+(`POST /api/v1/ha/cluster/switchover` with `{"pair": "core"|"ims"|"epdg"|"dns"|"agw", "node": "a"|"b"}`, `ha.write`).
 The request names the node to make active, never "the other one": the pair's active node checks that it is its
 standby, heard, eligible and caught up, and refuses with the reason otherwise. The node already active answers 200
 with `accepted: false` and `already active`; every refusal is a problem with the code `ha.cluster_switchover`.
@@ -38,6 +40,7 @@ The core owns the cluster, so every path goes through it:
 | dns | EasyDNS's `POST /ha/cluster/switchover` on the active EasyDNS node | the owner token the core got when it adopted EasyDNS (pinned TLS). Once EasyManager owns EasyDNS the core is its delegate and still switches it (EasyDNS's delegate scope holds the switchover only) |
 | ims | the active EasyIMS node posts its pair state every 3 s over the link (`POST /link/pair-state`, link token, pinned TLS); the answer carries the switchover, once; EasyIMS runs it with its own checks and posts the result (`POST /link/switchover-result`) as soon as its HA controller has accepted it, that is when the release starts, not when the peer has promoted. The core answers then, and waits up to 10 s for the node to pick the command up and 30 s in all. | the existing link: nothing new |
 | epdg | a signed `POST /ha/switchover` on the ePDG's public role port (TCP 7846), HMAC-SHA256 with a time (60 s window) and a nonce; the answer is signed back | the ePDG pair's switchover key, which both ePDG nodes derive from their pair key; give it to the core once (below) |
+| agw | the same signed call on the Wi-Fi gateway's role port (TCP 7846) | the Wi-Fi gateway pair's own switchover key (not the ePDG's), given to the core once (below) |
 
 EasyIMS switches its own pair itself and sends every other pair to the core; EasyDNS sends every pair to the core
 (the core owns its pair). Both use their link to the core (`POST /link/cluster-switchover`, link token, pinned TLS,
@@ -50,19 +53,26 @@ With EasyManager, Make Active on any pair also works from EasyManager (`POST /ap
 core and EasyIMS through this core, an ePDG node EasyManager owns through that node's own management API. See
 EasyManager's [Control](https://github.com/Easy5GCore/EasyManager/blob/main/docs/guides/control.md).
 
-The ePDG switchover key, once per ePDG pair (as root on either ePDG node; no API returns it yet):
+The core reads the ePDG and Wi-Fi gateway pairs from their nodes' public role (`GET http://<node>:7846/ha/role`):
+tell it the nodes' management addresses once (`PUT /api/v1/ha/cluster/epdg` and `PUT /api/v1/ha/cluster/agw` with
+`{"nodes": ["<node a>", "<node b>"]}`, or the HA page's Settings tab; EasyManager sets them when it owns the pairs). The
+Wi-Fi gateway is listed in `GET /api/v1/ha/cluster` after the four other pairs only when the stack has one (its nodes
+are set, or the core plan serves trusted Wi-Fi), with its service when its active node reports it (`agw`: sessions,
+sessions per access mode, STa to the AAA, S2a to the core).
+
+The switchover key, once per pair (as root on either node of the pair; no API returns it yet):
 
 ```
 easycore-ha switchover-key
 # Switchover Key: <64 hex characters>
 # Key ID: <16 hex characters>
 curl -X PUT https://<core>/api/v1/ha/cluster/epdg/switchover-key -H 'Content-Type: application/json' \
-     -d '{"key": "<64 hex characters>"}'    # signed in as an admin
+     -d '{"key": "<64 hex characters>"}'    # signed in as an admin; .../cluster/agw/switchover-key for a Wi-Fi gateway
 ```
 
 The core keeps it in its secret store (replicated to its standby) and shows only its key ID
-(`GET /api/v1/ha/cluster/epdg`); the ePDG's role shows the same `switchover.key_id` when the key is the pair's.
-`DELETE /api/v1/ha/cluster/epdg/switchover-key` forgets it. The key opens the switchover and nothing else; the
+(`GET /api/v1/ha/cluster/epdg`, `GET /api/v1/ha/cluster/agw`); the pair's role shows the same `switchover.key_id`
+when the key is the pair's. `DELETE` on the same path forgets it. The key opens the switchover and nothing else; the
 pair key cannot be recovered from it, and a new pair key makes a new switchover key.
 
 ## Concepts

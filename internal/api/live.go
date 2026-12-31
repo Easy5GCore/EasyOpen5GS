@@ -55,6 +55,7 @@ var LiveTopics = []LiveTopic{
 	{"status:ha-operation", "/ha/operation", []auth.Permission{auth.PermHARead}, 2 * period},
 	{"status:cluster", "/ha/cluster", []auth.Permission{auth.PermHARead}, 2 * period},
 	{"status:epdg", "/ha/cluster/epdg", []auth.Permission{auth.PermHARead}, 3 * period},
+	{"status:agw", "/ha/cluster/agw", []auth.Permission{auth.PermHARead}, 3 * period},
 	{"status:network", "/network", []auth.Permission{auth.PermNetworkRead}, 2 * period},
 	{"status:addresses", "/network/addresses", []auth.Permission{auth.PermNetworkRead}, 3 * period},
 	{"status:routing", "/network/routing/status", []auth.Permission{auth.PermNetworkRead}, 2 * period},
@@ -158,7 +159,7 @@ func (s *Server) registerLive(ar http.Handler) {
 // topics it can change; after one succeeds they are re-read now, and again
 // shortly after (a restart, a switchover or a deploy settles in seconds).
 var liveWriteTopics = map[string][]string{
-	"ha":          {"status:ha", "status:ha-ims", "status:ha-pairing", "status:ha-operation", "status:cluster", "status:epdg", "status:core", "status:overview"},
+	"ha":          {"status:ha", "status:ha-ims", "status:ha-pairing", "status:ha-operation", "status:cluster", "status:epdg", "status:agw", "status:core", "status:overview"},
 	"services":    {"status:services", "status:core", "status:health", "status:overview", "status:observability"},
 	"core":        {"status:core", "status:overview", "status:health", "status:services", "status:ran", "status:ran-block", "status:jobs", "status:network", "status:routing"},
 	"config":      {"status:services", "status:core", "status:jobs"},

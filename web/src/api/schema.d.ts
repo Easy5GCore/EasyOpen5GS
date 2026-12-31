@@ -2552,8 +2552,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * The whole EasyCore cluster: the core, EasyIMS, ePDG and EasyDNS pairs
-         * @description Every pair of the stack in one shape (schema easycore.cluster/v1), always in the order core, ims, epdg, dns: per node its addresses (management, transit, loopback, pair link), role and whether it answers; per pair the active node, the floating addresses, health and state (ok, degraded, down, unknown, absent). The core reads itself from its HA controller, EasyIMS from its link, EasyDNS from the EasyDNS API and the ePDG from its nodes' public role (PUT /ha/cluster/epdg). Per pair, switch says whether this core can switch it over now (POST /ha/cluster/switchover) and, when not, why. EasyIMS and EasyDNS get the same model in their link manifests (each sets switch for its own path). Needs ha.read. The standby serves it without a sign-in (like its /ha/status): the active node's model from its signed GET /ha/cluster-report, or, when that cannot be read, the core pair from its own HA controller and every other pair unknown.
+         * The whole EasyCore cluster: the core, EasyIMS, ePDG, EasyDNS and Wi-Fi gateway pairs
+         * @description Every pair of the stack in one shape (schema easycore.cluster/v1), always in the order core, ims, epdg, dns, then agw (the Wi-Fi gateway, EasyAGW) when the stack has one: per node its addresses (management, transit, loopback, pair link), role and whether it answers; per pair the active node, the floating addresses, health and state (ok, degraded, down, unknown, absent). The core reads itself from its HA controller, EasyIMS from its link, EasyDNS from the EasyDNS API, the ePDG and the Wi-Fi gateway from their nodes' public role (PUT /ha/cluster/epdg, PUT /ha/cluster/agw; the Wi-Fi gateway's active node may add its service: the agw block). Per pair, switch says whether this core can switch it over now (POST /ha/cluster/switchover) and, when not, why. EasyIMS and EasyDNS get the same model in their link manifests (each sets switch for its own path). Needs ha.read. The standby serves it without a sign-in (like its /ha/status): the active node's model from its signed GET /ha/cluster-report, or, when that cannot be read, the core pair from its own HA controller and every other pair unknown.
          */
         get: operations["getHACluster"];
         put?: never;
@@ -2579,6 +2579,54 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ha/cluster/agw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Where the core reads the Wi-Fi gateway pair from
+         * @description The Wi-Fi gateway (EasyAGW) nodes' management addresses the cluster view polls (GET http://<address>:7846/ha/role, 2 s timeout), and whether the core holds the pair's switchover key (its key ID, never the key; PUT /ha/cluster/agw/switchover-key). Needs ha.read.
+         */
+        get: operations["getHAClusterAGW"];
+        /**
+         * Set the Wi-Fi gateway nodes' management addresses for the cluster view
+         * @description One or two addresses (address, or address:port); empty turns the poll off and leaves the Wi-Fi gateway out of the cluster unless the core plan serves trusted Wi-Fi. Nothing is sent to the gateway: its role is public and read-only (a switchover is the one signed call, under the switchover key). EasyManager sets it when it owns the pair. Audited as ha.cluster.agw. Needs ha.write.
+         */
+        put: operations["putHAClusterAGW"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ha/cluster/agw/switchover-key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Give the core the Wi-Fi gateway pair's switchover key
+         * @description The key the core signs the Wi-Fi gateway's POST /ha/switchover with, so the pair can be switched from any product's HA diagram. Run `easycore-ha switchover-key` as root on either EasyAGW node (both derive the same key from their pair key) and paste the 64 hex characters; EasyManager sends it when it owns the pair. It is kept in the core's secret store and never shown again: GET /ha/cluster/agw shows its key ID, which the gateway's role shows too when it is the pair's key. Audited as ha.cluster.agw_key. Needs ha.write.
+         */
+        put: operations["setHAAGWSwitchoverKey"];
+        post?: never;
+        /**
+         * Forget the Wi-Fi gateway pair's switchover key
+         * @description The core no longer signs Wi-Fi gateway switchovers (the pair is then switched on its nodes, or from EasyManager, only). Audited as ha.cluster.agw_key. Needs ha.write.
+         */
+        delete: operations["deleteHAAGWSwitchoverKey"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2643,7 +2691,7 @@ export interface paths {
         put?: never;
         /**
          * Make a node of any pair of the cluster active
-         * @description Switches the named pair (core, ims, epdg or dns) over so that the named node becomes active: the pair's active node checks that the node is its standby, heard, eligible and caught up, and releases; the standby promotes. The core reaches each pair itself: its own HA controller, the EasyDNS pair it owns (owner token), the linked EasyIMS pair (its active node takes the switchover with its next pair-state post) and the ePDG pair (a signed call under the switchover key, PUT /ha/cluster/epdg/switchover-key). GET /ha/cluster says per pair whether this core can (switch.available). The node already active answers 200 with accepted false and the reason "already active"; any other refusal is a problem with the code ha.cluster_switchover that says why. Audited as ha.cluster_switchover. Needs ha.write (admin role only).
+         * @description Switches the named pair (core, ims, epdg, dns or agw) over so that the named node becomes active: the pair's active node checks that the node is its standby, heard, eligible and caught up, and releases; the standby promotes. The core reaches each pair itself: its own HA controller, the EasyDNS pair it owns (owner token), the linked EasyIMS pair (its active node takes the switchover with its next pair-state post), the ePDG pair and the Wi-Fi gateway pair (a signed call under each pair's switchover key, PUT /ha/cluster/epdg/switchover-key and PUT /ha/cluster/agw/switchover-key). GET /ha/cluster says per pair whether this core can (switch.available). The node already active answers 200 with accepted false and the reason "already active"; any other refusal is a problem with the code ha.cluster_switchover that says why. Audited as ha.cluster_switchover. Needs ha.write (admin role only).
          */
         post: operations["switchoverHACluster"];
         delete?: never;
@@ -6587,6 +6635,25 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AGWKeyInfo: {
+            /**
+             * @description The key's ID: the Wi-Fi gateway's GET /ha/role shows the same switchover.key_id when the key is the pair's
+             * @example 3f9a0c51d2e4b876
+             */
+            key_id?: string;
+            /** @description The core holds the Wi-Fi gateway pair's switchover key (it can switch the pair) */
+            set: boolean;
+        };
+        AGWSwitchoverKeyInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/AGWSwitchoverKeyInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description The Wi-Fi gateway pair's switchover key, 64 hex characters, as easycore-ha switchover-key prints it on an EasyAGW node (never the pair key) */
+            key: string;
+        };
         AMBR: {
             /** @description Network to UE */
             downlink: components["schemas"]["Bitrate"];
@@ -7737,6 +7804,105 @@ export interface components {
             sourcestats: components["schemas"]["ChronySourceStat"][];
             tracking?: components["schemas"]["TimeTracking"];
         };
+        ClusterAGWAAA: {
+            /**
+             * @description The AAA's address
+             * @example 203.0.113.11
+             */
+            address?: string;
+            /** @description The Diameter connection is open */
+            connected?: boolean;
+        };
+        ClusterAGWModeCounts: {
+            /**
+             * Format: int64
+             * @description Sessions in auth-only mode
+             */
+            auth_only?: number;
+            /**
+             * Format: int64
+             * @description Sessions in tunnel (GRE) mode
+             */
+            tunnel?: number;
+            /**
+             * Format: int64
+             * @description Sessions in VLAN mode
+             */
+            vlan?: number;
+        };
+        ClusterAGWS2a: {
+            /**
+             * @description The GTP echo: healthy, down (or another word for down) or unknown
+             * @example healthy
+             */
+            echo?: string;
+            /**
+             * @description The SMF's GTP-C address
+             * @example 198.51.100.37
+             */
+            peer?: string;
+        };
+        ClusterAGWSettings: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/ClusterAGWSettings.json
+             */
+            readonly $schema?: string;
+            /**
+             * @description The Wi-Fi gateway (EasyAGW) nodes' management addresses (address, or address:port when the role listens elsewhere than TCP 7846): the core reads each node's public role at http://<address>:7846/ha/role. Empty: the Wi-Fi gateway pair is not read (shown unknown when the core plan serves trusted Wi-Fi, left out of the cluster otherwise)
+             * @example [
+             *       "198.51.100.70",
+             *       "198.51.100.71"
+             *     ]
+             */
+            nodes: string[];
+        };
+        ClusterAGWState: {
+            /** @description STa: the Diameter connection to the AAA (the ePDG pair's AAA address in an EasyCore stack) */
+            aaa?: components["schemas"]["ClusterAGWAAA"];
+            /** @description The sessions per access mode */
+            by_access_mode?: components["schemas"]["ClusterAGWModeCounts"];
+            /**
+             * @description The access mode new access points get: auth_only (RADIUS only, the default), tunnel (GRE) or vlan
+             * @enum {string}
+             */
+            default_mode?: "" | "auth_only" | "tunnel" | "vlan";
+            /** @description The access points reach RADIUS over RadSec (RADIUS over TLS) */
+            radsec?: boolean;
+            /** @description S2a: the GTP path to the core's SMF and UPF */
+            s2a?: components["schemas"]["ClusterAGWS2a"];
+            /**
+             * Format: int64
+             * @description Trusted Wi-Fi sessions now
+             * @example 12
+             */
+            sessions?: number;
+            /**
+             * Format: int64
+             * @description Access point tunnels up (tunnel mode)
+             * @example 3
+             */
+            tunnels?: number;
+        };
+        ClusterAGWView: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/ClusterAGWView.json
+             */
+            readonly $schema?: string;
+            /**
+             * @description The Wi-Fi gateway (EasyAGW) nodes' management addresses (address, or address:port when the role listens elsewhere than TCP 7846): the core reads each node's public role at http://<address>:7846/ha/role. Empty: the Wi-Fi gateway pair is not read (shown unknown when the core plan serves trusted Wi-Fi, left out of the cluster otherwise)
+             * @example [
+             *       "198.51.100.70",
+             *       "198.51.100.71"
+             *     ]
+             */
+            nodes: string[];
+            /** @description The Wi-Fi gateway switchover key (never the key itself) */
+            switchover_key: components["schemas"]["AGWKeyInfo"];
+        };
         ClusterAddress: {
             /** @example 192.0.2.30 */
             address: string;
@@ -7746,7 +7912,7 @@ export interface components {
              */
             holder?: "" | "a" | "b";
             /**
-             * @description What it serves: core-nf (a service /32 of the core), ims (EasyIMS's), epdg (the ePDG's SWu address), aaa (its AAA address), epdg-service (another ePDG floating address), dns-auth, dns-recursive
+             * @description What it serves: core-nf (a service /32 of the core), ims (EasyIMS's), epdg (the ePDG's SWu address), aaa (its AAA address), epdg-service (another ePDG floating address), dns-auth, dns-recursive, agw (the Wi-Fi gateway's RADIUS address, TWAG_IP), agw-tunnel (its tunnel endpoint), agw-service (another Wi-Fi gateway floating address)
              * @example dns-auth
              */
             purpose: string;
@@ -7761,7 +7927,7 @@ export interface components {
              * @description The pair's kind
              * @enum {string}
              */
-            pair: "core" | "ims" | "epdg" | "dns";
+            pair: "core" | "ims" | "epdg" | "dns" | "agw";
         };
         ClusterBGPSession: {
             /** @description The neighbor address the core node peers with (the other node's loopback) */
@@ -7905,7 +8071,7 @@ export interface components {
             bgp?: components["schemas"]["ClusterBGPSession"][];
             /** @description The cluster's EasyManager, present while it owns this core (from the owner record, PUT /owner, and its last call): the diagram draws it as one node on the management and transit tubes */
             manager?: components["schemas"]["ClusterManager"];
-            /** @description Every pair of the stack, always in this order: core, ims, epdg, dns (one entry per kind, also when it is not set up) */
+            /** @description Every pair of the stack, always in this order: core, ims, epdg, dns (one entry per kind, also when it is not set up), then agw (the Wi-Fi gateway) only when the stack has one */
             pairs: components["schemas"]["ClusterPair"][];
             /**
              * @description The core node that built the model: a or b; empty on a single core
@@ -7968,6 +8134,8 @@ export interface components {
              * @enum {string}
              */
             active?: "" | "a" | "b";
+            /** @description The Wi-Fi gateway only (kind agw): its service as its active node reports it; absent when the gateway does not report it (the diagram then shows Not Known) */
+            agw?: components["schemas"]["ClusterAGWState"];
             /**
              * Format: date-time
              * @description When the entry's data was read
@@ -7980,10 +8148,10 @@ export interface components {
             /** @description The pair's own links as it reports them; absent when it does not */
             health?: components["schemas"]["ClusterHealth"];
             /**
-             * @description core: the packet core (EasyOpen5GS); ims: EasyIMS; epdg: the ePDG (EasyCore-ePDG); dns: EasyDNS
+             * @description core: the packet core (EasyOpen5GS); ims: EasyIMS; epdg: the ePDG (EasyCore-ePDG); dns: EasyDNS; agw: the Wi-Fi gateway (EasyAGW)
              * @enum {string}
              */
-            kind: "core" | "ims" | "epdg" | "dns";
+            kind: "core" | "ims" | "epdg" | "dns" | "agw";
             /** @description The pair's name (its first node's host name); empty when unknown */
             name?: string;
             /** @description The nodes, a first */
@@ -8034,10 +8202,10 @@ export interface components {
              */
             node: "a" | "b";
             /**
-             * @description The pair to switch over: core, ims (EasyIMS), epdg or dns (EasyDNS)
+             * @description The pair to switch over: core, ims (EasyIMS), epdg, dns (EasyDNS) or agw (the Wi-Fi gateway, EasyAGW)
              * @enum {string}
              */
-            pair: "core" | "ims" | "epdg" | "dns";
+            pair: "core" | "ims" | "epdg" | "dns" | "agw";
         };
         ComponentInfo: {
             /**
@@ -13432,7 +13600,7 @@ export interface components {
              * @description The pair to switch over
              * @enum {string}
              */
-            pair: "core" | "ims" | "epdg" | "dns";
+            pair: "core" | "ims" | "epdg" | "dns" | "agw";
             /** @description The user signed in on the peer who asked (the peer checked their ha.write) */
             user: string;
         };
@@ -25027,6 +25195,130 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HAClusterReportSigned"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getHAClusterAGW: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClusterAGWView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    putHAClusterAGW: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClusterAGWSettings"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClusterAGWSettings"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    setHAAGWSwitchoverKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AGWSwitchoverKeyInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClusterAGWView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    deleteHAAGWSwitchoverKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClusterAGWView"];
                 };
             };
             /** @description Error */

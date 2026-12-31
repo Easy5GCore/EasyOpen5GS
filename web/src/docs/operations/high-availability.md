@@ -68,7 +68,7 @@ right) lists the audit log's HA actions.
 | History | Role changes with their reasons and alerts raised and cleared (the controller's journal), and the HA actions of the audit log; filter by kind, text and period. |
 
 **Make Active** is on every node card of the cluster diagram (Overview), between the node's rows
-and its floating addresses, for every pair (the core, EasyIMS, the ePDG and EasyDNS) and on every
+and its floating addresses, for every pair (the core, EasyIMS, the ePDG, EasyDNS and the Wi-Fi gateway when the stack has one) and on every
 host. On a standby it switches that pair over to the node: it asks first (what the switchover does
 to the pair's users), then follows the pair until the node reports active (it says so after 90 s
 if the node has not). The button asks this node's own API (POST `/ha/cluster/switchover` with the
@@ -80,7 +80,9 @@ pair, the standby not healthy, attached or eligible.
 
 How each pair is reached: the core switches its own pair, the EasyDNS pair it owns, the linked EasyIMS pair (through the link) and
 the ePDG pair (a signed call under the ePDG's switchover key: run `easycore-ha switchover-key` as root on an ePDG
-node and give the key to the core once with `PUT /api/v1/ha/cluster/epdg/switchover-key`). An EasyDNS pair EasyManager owns is still switched from here: the core is then its delegate, and the switchover is the one high-availability operation a delegate may do. The chosen node must be
+node and give the key to the core once with `PUT /api/v1/ha/cluster/epdg/switchover-key`) and the Wi-Fi gateway pair
+(EasyAGW) the same way under its own key (`PUT /api/v1/ha/cluster/agw/switchover-key`; its nodes on the Settings tab,
+**Wi-Fi Gateway Nodes**, or `PUT /api/v1/ha/cluster/agw`). An EasyDNS pair EasyManager owns is still switched from here: the core is then its delegate, and the switchover is the one high-availability operation a delegate may do. The chosen node must be
 its pair's standby, heard, eligible and caught up. EasyIMS and EasyDNS pass every pair they do not switch themselves to the core over
 their link.
 

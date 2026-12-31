@@ -1,14 +1,15 @@
 package api
 
-// The ePDG pair's switchover from the core: the ePDG controller (EasyCore-HA
-// cmd/easycore-ha) serves a signed POST /ha/switchover beside its public,
-// read-only GET /ha/role (plain HTTP, TCP 7846). The key is the switchover
-// key, HMAC-SHA256(pair key, "easycore-ha epdg switchover v1"): both ePDG
-// nodes derive it from the pair key they share, and the operator gives it
+// The ePDG pair's switchover from the core, and the Wi-Fi gateway's
+// (EasyAGW) the same way: their controller (EasyCore-HA cmd/easycore-ha)
+// serves a signed POST /ha/switchover beside its public, read-only GET
+// /ha/role (plain HTTP, TCP 7846). The key is the switchover key, derived
+// from the pair key (EasyCore-HA signedreq.DeriveKey): both nodes derive it
+// from the pair key they share, and the operator, or EasyManager, gives it
 // to the core once (easycore-ha switchover-key prints it; PUT
-// /ha/cluster/epdg/switchover-key keeps it in the core's secret store). It
-// opens that one call and nothing else, and the pair key cannot be
-// recovered from it.
+// /ha/cluster/epdg/switchover-key, PUT /ha/cluster/agw/switchover-key keep
+// it in the core's secret store). It opens that one call and nothing else,
+// and the pair key cannot be recovered from it.
 //
 // A request carries X-EasyCore-Time (Unix seconds; the ePDG refuses more
 // than 60 s off), X-EasyCore-Nonce (16 random bytes, hex; refused when seen
@@ -70,31 +71,33 @@ func (s *Server) secretStore() secretKV {
 	return nil
 }
 
-// epdgKeyID names a switchover key as the ePDG's role does (16 hex).
+// epdgKeyID names a switchover key as the controller's role does (16 hex).
 func epdgKeyID(key []byte) string {
 	m := hmac.New(sha256.New, key)
 	m.Write([]byte(epdgKeyIDContext))
 	return hex.EncodeToString(m.Sum(nil))[:16]
 }
 
-var errNoEPDGKey = errors.New("the ePDG switchover key is not set")
+// epdgKey is the stored ePDG switchover key.
+func (s *Server) epdgKey(ctx context.Context) ([]byte, error) { return s.roleKey(ctx, epdgSpec) }
 
-// epdgKey is the stored switchover key.
-func (s *Server) epdgKey(ctx context.Context) ([]byte, error) {
+// roleKey is a pair's stored switchover key.
+func (s *Server) roleKey(ctx context.Context, sp rolePairSpec) ([]byte, error) {
+	notSet := fmt.Errorf("the %s switchover key is not set", sp.word)
 	st := s.secretStore()
 	if st == nil {
-		return nil, errNoEPDGKey
+		return nil, notSet
 	}
-	v, err := st.Get(ctx, epdgKeySecret)
+	v, err := st.Get(ctx, sp.keySecret)
 	if errors.Is(err, secretstore.ErrNotFound) {
-		return nil, errNoEPDGKey
+		return nil, notSet
 	}
 	if err != nil {
 		return nil, err
 	}
 	k, err := hex.DecodeString(strings.TrimSpace(v))
 	if err != nil || len(k) != 32 {
-		return nil, errors.New("the stored ePDG switchover key is unreadable: set it again")
+		return nil, fmt.Errorf("the stored %s switchover key is unreadable: set it again", sp.word)
 	}
 	return k, nil
 }
@@ -116,7 +119,7 @@ func epdgReplySig(key []byte, nonce string, status int, body []byte) string {
 	return "v1=" + hex.EncodeToString(m.Sum(nil))
 }
 
-// epdgSwitchBody is the ePDG's POST /ha/switchover.
+// epdgSwitchBody is the controller's POST /ha/switchover.
 type epdgSwitchBody struct {
 	Node   string `json:"node"`
 	User   string `json:"user"`
@@ -137,8 +140,8 @@ type epdgSwitchReply struct {
 var epdgClient = &http.Client{Timeout: epdgSwitchTimeout}
 
 // epdgCall sends one signed switchover to target (host:port) and checks
-// the answer's signature.
-func epdgCall(ctx context.Context, target string, key []byte, in epdgSwitchBody, now time.Time) (int, *epdgSwitchReply, error) {
+// the answer's signature; word names the pair in the error.
+func epdgCall(ctx context.Context, word, target string, key []byte, in epdgSwitchBody, now time.Time) (int, *epdgSwitchReply, error) {
 	body, _ := json.Marshal(in)
 	nonce := randomHex(16)
 	ts := strconv.FormatInt(now.Unix(), 10)
@@ -160,7 +163,7 @@ func epdgCall(ctx context.Context, target string, key []byte, in epdgSwitchBody,
 		return 0, nil, err
 	}
 	if !hmac.Equal([]byte(resp.Header.Get("X-EasyCore-Signature")), []byte(epdgReplySig(key, nonce, resp.StatusCode, raw))) {
-		return resp.StatusCode, nil, fmt.Errorf("HTTP %d, not signed with the switchover key (an older ePDG controller, or not the ePDG)", resp.StatusCode)
+		return resp.StatusCode, nil, fmt.Errorf("HTTP %d, not signed with the switchover key (an older %s controller, or not the %s)", resp.StatusCode, word, word)
 	}
 	var r epdgSwitchReply
 	if err := json.Unmarshal(raw, &r); err != nil {
@@ -169,18 +172,13 @@ func epdgCall(ctx context.Context, target string, key []byte, in epdgSwitchBody,
 	return resp.StatusCode, &r, nil
 }
 
-// epdgTargets are the configured nodes' host:port, the active one first.
-func epdgTargets(ctx context.Context, cfg ClusterEPDGSettings) ([]string, []epdgAnswer) {
-	var targets []string
-	for _, n := range cfg.Nodes {
-		if t, err := epdgTarget(n); err == nil {
-			targets = append(targets, t)
-		}
-	}
+// switchTargets are the configured nodes' host:port, the active one first.
+func (sp rolePairSpec) switchTargets(ctx context.Context, nodes []string) ([]string, []roleAnswer) {
+	targets := roleTargets(nodes)
 	if len(targets) == 0 {
 		return nil, nil
 	}
-	answers := pollEPDG(ctx, targets)
+	answers := sp.poll(ctx, targets)
 	ordered := []string{}
 	for _, a := range answers {
 		if a.role != nil && a.role.Role == "active" {
@@ -201,11 +199,17 @@ func (s *Server) epdgSwitch(ctx context.Context, p cluster.Pair) cluster.Switch 
 }
 
 func (s *Server) epdgSwitchFrom(ctx context.Context, cfg ClusterEPDGSettings, p cluster.Pair) cluster.Switch {
-	targets, answers := epdgTargets(ctx, cfg)
+	return s.roleSwitch(ctx, epdgSpec, cfg.Nodes, p)
+}
+
+// roleSwitch is whether this core can switch the pair p (read from its
+// nodes' role) now.
+func (s *Server) roleSwitch(ctx context.Context, sp rolePairSpec, nodes []string, p cluster.Pair) cluster.Switch {
+	targets, answers := sp.switchTargets(ctx, nodes)
 	if len(targets) == 0 {
-		return cluster.NoSwitch("ePDG Nodes Not Set")
+		return cluster.NoSwitch(sp.title + " Nodes Not Set")
 	}
-	var answered, signed []*epdgRole
+	var answered, signed []*pairRole
 	for _, a := range answers {
 		if a.role != nil {
 			answered = append(answered, a.role)
@@ -215,17 +219,17 @@ func (s *Server) epdgSwitchFrom(ctx context.Context, cfg ClusterEPDGSettings, p 
 		}
 	}
 	if len(answered) == 0 {
-		return cluster.NoSwitch("ePDG Not Answering")
+		return cluster.NoSwitch(sp.title + " Not Answering")
 	}
 	if !p.Paired {
 		return cluster.NoSwitch(cluster.SwitchSingle)
 	}
-	key, err := s.epdgKey(ctx)
+	key, err := s.roleKey(ctx, sp)
 	if err != nil {
-		return cluster.NoSwitch("ePDG Switchover Key Not Set")
+		return cluster.NoSwitch(sp.title + " Switchover Key Not Set")
 	}
 	if len(signed) == 0 {
-		return cluster.NoSwitch("ePDG Too Old To Switch")
+		return cluster.NoSwitch(sp.title + " Too Old To Switch")
 	}
 	id := epdgKeyID(key)
 	for _, r := range signed {
@@ -233,7 +237,7 @@ func (s *Server) epdgSwitchFrom(ctx context.Context, cfg ClusterEPDGSettings, p 
 			return cluster.CanSwitch()
 		}
 	}
-	return cluster.NoSwitch("ePDG Switchover Key Does Not Match")
+	return cluster.NoSwitch(sp.title + " Switchover Key Does Not Match")
 }
 
 // switchEPDG sends the signed switchover to the active ePDG node (and to the
@@ -243,22 +247,28 @@ func (s *Server) switchEPDG(ctx context.Context, req switchReq) (*HASwitchoverRe
 }
 
 func (s *Server) switchEPDGFrom(ctx context.Context, cfg ClusterEPDGSettings, req switchReq) (*HASwitchoverResult, error) {
-	key, err := s.epdgKey(ctx)
+	return s.switchRole(ctx, epdgSpec, cfg.Nodes, req)
+}
+
+// switchRole sends the signed switchover to the pair's active node (and to
+// the other one when the first is not active).
+func (s *Server) switchRole(ctx context.Context, sp rolePairSpec, nodes []string, req switchReq) (*HASwitchoverResult, error) {
+	key, err := s.roleKey(ctx, sp)
 	if err != nil {
-		return nil, switchErr(http.StatusConflict, "%v: run easycore-ha switchover-key on an ePDG node and PUT /ha/cluster/epdg/switchover-key", err)
+		return nil, switchErr(http.StatusConflict, "%v: run easycore-ha switchover-key on %s %s node and PUT %s/switchover-key", err, sp.an, sp.word, sp.path)
 	}
-	targets, _ := epdgTargets(ctx, cfg)
+	targets, _ := sp.switchTargets(ctx, nodes)
 	if len(targets) == 0 {
-		return nil, switchErr(http.StatusConflict, "the ePDG nodes' management addresses are not set (PUT /ha/cluster/epdg)")
+		return nil, switchErr(http.StatusConflict, "the %s nodes' management addresses are not set (PUT %s)", sp.word, sp.path)
 	}
 	in := epdgSwitchBody{Node: req.Node, User: req.User, Origin: req.Origin, Via: "EasyOpen5GS " + thisHost()}
 	var why []string
 	for _, t := range targets {
-		status, r, err := epdgCall(ctx, t, key, in, time.Now())
+		status, r, err := epdgCall(ctx, sp.word, t, key, in, time.Now())
 		if err != nil && status == http.StatusUnauthorized {
 			// Refused, and the answer is not under our key either: the
 			// core's key is not this pair's.
-			return nil, switchErr(http.StatusBadGateway, "the ePDG refused the signature and its answer is not under the core's key: the core's switchover key is not this pair's (run easycore-ha switchover-key and set it again)")
+			return nil, switchErr(http.StatusBadGateway, "the %s refused the signature and its answer is not under the core's key: the core's switchover key is not this pair's (run easycore-ha switchover-key and set it again)", sp.word)
 		}
 		if err != nil {
 			why = append(why, t+": "+err.Error())
@@ -273,16 +283,16 @@ func (s *Server) switchEPDGFrom(ctx context.Context, cfg ClusterEPDGSettings, re
 			why = append(why, t+": "+r.Reason)
 			continue
 		case status == http.StatusConflict:
-			return nil, switchErr(http.StatusConflict, "the ePDG refused: %s", r.Reason)
+			return nil, switchErr(http.StatusConflict, "the %s refused: %s", sp.word, r.Reason)
 		case status == http.StatusUnauthorized:
-			return nil, switchErr(http.StatusBadGateway, "the ePDG refused the signature: %s (is the core's switchover key the pair's current one?)", r.Reason)
+			return nil, switchErr(http.StatusBadGateway, "the %s refused the signature: %s (is the core's switchover key the pair's current one?)", sp.word, r.Reason)
 		case status == http.StatusServiceUnavailable:
-			return nil, switchErr(http.StatusServiceUnavailable, "the ePDG controller is busy: %s", r.Reason)
+			return nil, switchErr(http.StatusServiceUnavailable, "the %s controller is busy: %s", sp.word, r.Reason)
 		default:
-			return nil, switchErr(http.StatusBadGateway, "the ePDG answered %d: %s", status, r.Reason)
+			return nil, switchErr(http.StatusBadGateway, "the %s answered %d: %s", sp.word, status, r.Reason)
 		}
 	}
-	return nil, switchErr(http.StatusBadGateway, "no active ePDG node took the switchover: %s", strings.Join(why, "; "))
+	return nil, switchErr(http.StatusBadGateway, "no active %s node took the switchover: %s", sp.word, strings.Join(why, "; "))
 }
 
 // ------------------------------------------------------------ settings

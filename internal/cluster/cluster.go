@@ -1,6 +1,6 @@
 // Package cluster is the EasyCore cluster model: every high-availability
-// pair of the stack (the packet core, EasyIMS, the ePDG and EasyDNS), each
-// in the same shape, so one diagram draws any pair the same way. The core
+// pair of the stack (the packet core, EasyIMS, the ePDG, EasyDNS and, when
+// the stack has one, the Wi-Fi gateway EasyAGW), each in the same shape, so one diagram draws any pair the same way. The core
 // builds it (GET /ha/cluster) and publishes it to its peers in the link
 // manifests (GET /link/manifest for EasyIMS, GET /link/dns for EasyDNS),
 // where it is status, never content: it stays out of their content hashes
@@ -18,9 +18,15 @@ const (
 	KindIMS  = "ims"
 	KindEPDG = "epdg"
 	KindDNS  = "dns"
+	// KindAGW is the Wi-Fi gateway (EasyAGW, trusted Wi-Fi over S2a): listed
+	// after the four, and only when the stack has one.
+	KindAGW = "agw"
 )
 
-// Kinds is every pair kind, in the model's order.
+// Kinds is every pair kind the model always lists, in its order. The Wi-Fi
+// gateway (KindAGW) is not among them: it follows them only when the stack
+// has one, so a reader that fills in the pairs it could not read fills in
+// these four.
 var Kinds = []string{KindCore, KindIMS, KindEPDG, KindDNS}
 
 // Model is the whole cluster as one core node sees it.
@@ -30,7 +36,7 @@ type Model struct {
 	At time.Time `json:"at" doc:"When the reporting core node built the model"`
 	// Reporter is the core node that built it.
 	Reporter string `json:"reporter" example:"a" doc:"The core node that built the model: a or b; empty on a single core"`
-	Pairs    []Pair `json:"pairs" doc:"Every pair of the stack, always in this order: core, ims, epdg, dns (one entry per kind, also when it is not set up)"`
+	Pairs    []Pair `json:"pairs" doc:"Every pair of the stack, always in this order: core, ims, epdg, dns (one entry per kind, also when it is not set up), then agw (the Wi-Fi gateway) only when the stack has one"`
 	// BGP is every BGP session of the core nodes with the other pairs'
 	// nodes (empty, never nil, once Normalized).
 	// Manager is the cluster's EasyManager, present only while it owns this core.
@@ -61,7 +67,7 @@ func (m *Model) NormalizeBGP() {
 
 // BGPEnd is one end of a BGP session.
 type BGPEnd struct {
-	Pair string `json:"pair" enum:"core,ims,epdg,dns" doc:"The pair's kind"`
+	Pair string `json:"pair" enum:"core,ims,epdg,dns,agw" doc:"The pair's kind"`
 	Node string `json:"node" enum:"a,b" doc:"The pair's node"`
 }
 
@@ -79,7 +85,7 @@ type BGPSession struct {
 
 // Pair is one product's pair (or single node).
 type Pair struct {
-	Kind    string `json:"kind" enum:"core,ims,epdg,dns" doc:"core: the packet core (EasyOpen5GS); ims: EasyIMS; epdg: the ePDG (EasyCore-ePDG); dns: EasyDNS"`
+	Kind    string `json:"kind" enum:"core,ims,epdg,dns,agw" doc:"core: the packet core (EasyOpen5GS); ims: EasyIMS; epdg: the ePDG (EasyCore-ePDG); dns: EasyDNS; agw: the Wi-Fi gateway (EasyAGW)"`
 	Product string `json:"product" example:"EasyDNS" doc:"The product's name"`
 	Name    string `json:"name,omitempty" required:"false" doc:"The pair's name (its first node's host name); empty when unknown"`
 	// State says how much of the entry is known.
@@ -104,6 +110,40 @@ type Pair struct {
 	// Switch says whether the host serving the model can switch the pair
 	// over (every product sets its own: the path is the host's).
 	Switch Switch `json:"switch" doc:"Whether the host serving this model can switch the pair over now (POST /ha/cluster/switchover with this pair's kind); each product sets it for its own path"`
+	// AGW is the Wi-Fi gateway's service as its active node reports it
+	// (kind agw only; nil when it does not report it).
+	AGW *AGWState `json:"agw,omitempty" required:"false" doc:"The Wi-Fi gateway only (kind agw): its service as its active node reports it; absent when the gateway does not report it (the diagram then shows Not Known)"`
+}
+
+// AGWState is the Wi-Fi gateway's service: its sessions, access modes and
+// its two links, STa to the AAA and S2a to the core.
+type AGWState struct {
+	Sessions     *int           `json:"sessions,omitempty" required:"false" example:"12" doc:"Trusted Wi-Fi sessions now"`
+	ByAccessMode *AGWModeCounts `json:"by_access_mode,omitempty" required:"false" doc:"The sessions per access mode"`
+	DefaultMode  string         `json:"default_mode,omitempty" required:"false" enum:",auth_only,tunnel,vlan" doc:"The access mode new access points get: auth_only (RADIUS only, the default), tunnel (GRE) or vlan"`
+	Tunnels      *int           `json:"tunnels,omitempty" required:"false" example:"3" doc:"Access point tunnels up (tunnel mode)"`
+	AAA          *AGWAAA        `json:"aaa,omitempty" required:"false" doc:"STa: the Diameter connection to the AAA (the ePDG pair's AAA address in an EasyCore stack)"`
+	S2a          *AGWS2a        `json:"s2a,omitempty" required:"false" doc:"S2a: the GTP path to the core's SMF and UPF"`
+	RadSec       *bool          `json:"radsec,omitempty" required:"false" doc:"The access points reach RADIUS over RadSec (RADIUS over TLS)"`
+}
+
+// AGWModeCounts are the Wi-Fi gateway's sessions per access mode.
+type AGWModeCounts struct {
+	AuthOnly *int `json:"auth_only,omitempty" required:"false" doc:"Sessions in auth-only mode"`
+	Tunnel   *int `json:"tunnel,omitempty" required:"false" doc:"Sessions in tunnel (GRE) mode"`
+	VLAN     *int `json:"vlan,omitempty" required:"false" doc:"Sessions in VLAN mode"`
+}
+
+// AGWAAA is the Wi-Fi gateway's STa connection.
+type AGWAAA struct {
+	Address   string `json:"address,omitempty" required:"false" example:"203.0.113.11" doc:"The AAA's address"`
+	Connected *bool  `json:"connected,omitempty" required:"false" doc:"The Diameter connection is open"`
+}
+
+// AGWS2a is the Wi-Fi gateway's S2a path.
+type AGWS2a struct {
+	Peer string `json:"peer,omitempty" required:"false" example:"198.51.100.37" doc:"The SMF's GTP-C address"`
+	Echo string `json:"echo,omitempty" required:"false" example:"healthy" doc:"The GTP echo: healthy, down (or another word for down) or unknown"`
 }
 
 // Owner is the owner of a pair.
@@ -154,7 +194,7 @@ type Node struct {
 // Address is one floating service address.
 type Address struct {
 	Address string `json:"address" example:"192.0.2.30"`
-	Purpose string `json:"purpose" example:"dns-auth" doc:"What it serves: core-nf (a service /32 of the core), ims (EasyIMS's), epdg (the ePDG's SWu address), aaa (its AAA address), epdg-service (another ePDG floating address), dns-auth, dns-recursive"`
+	Purpose string `json:"purpose" example:"dns-auth" doc:"What it serves: core-nf (a service /32 of the core), ims (EasyIMS's), epdg (the ePDG's SWu address), aaa (its AAA address), epdg-service (another ePDG floating address), dns-auth, dns-recursive, agw (the Wi-Fi gateway's RADIUS address, TWAG_IP), agw-tunnel (its tunnel endpoint), agw-service (another Wi-Fi gateway floating address)"`
 	Holder  string `json:"holder,omitempty" required:"false" enum:",a,b" doc:"The node that holds it now; empty when unknown"`
 }
 

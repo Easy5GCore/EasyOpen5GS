@@ -252,6 +252,10 @@ function SettingsBody({ s }: { s: HASettings }) {
 
         <EpdgKeyCard />
 
+        <EpdgNodesCard pair="agw" />
+
+        <EpdgKeyCard pair="agw" />
+
         <Card>
           <CardHeader title={<HelpLabel label="Alert delivery" help="alert_delivery" />} description="Where the controller's alerts can be read." />
           <div className="space-y-2 px-4 py-3 text-[13px]">

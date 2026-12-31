@@ -14,16 +14,12 @@ package api
 
 import (
 	"context"
-	"encoding/json"
-	"fmt"
-	"net"
 	"net/http"
 	"net/netip"
 	"net/url"
 	"os"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -284,9 +280,6 @@ func (s *Server) clusterIMS(ctx context.Context) cluster.Pair {
 
 // ------------------------------------------------------------- the ePDG
 
-// epdgRolePort is the ePDG controller's public role port (EasyCore-HA).
-const epdgRolePort = "7846"
-
 // epdgSettingName keeps the ePDG nodes' management addresses (app_settings).
 const epdgSettingName = "cluster.epdg"
 
@@ -295,134 +288,40 @@ type ClusterEPDGSettings struct {
 	Nodes []string `json:"nodes" maxItems:"2" example:"[\"198.51.100.60\",\"198.51.100.61\"]" doc:"The ePDG nodes' management addresses (address, or address:port when the role listens elsewhere than TCP 7846): the core reads each node's public role at http://<address>:7846/ha/role. Empty: the ePDG pair is not read (shown unknown when the core has an ePDG address, absent otherwise)"`
 }
 
-// epdgRole is the ePDG controller's GET /ha/role (EasyCore-HA
-// cmd/easycore-ha/role.go).
-type epdgRole struct {
-	Product     string    `json:"product"`
-	Version     string    `json:"version"`
-	Paired      bool      `json:"paired"`
-	Maintenance bool      `json:"maintenance"`
-	Healthy     bool      `json:"healthy"`
-	Detail      string    `json:"detail"`
-	Floating    []string  `json:"floating"`
-	Updated     time.Time `json:"updated"`
-	epdgRoleNode
-	Peer struct {
-		epdgRoleNode
-		Lost          bool    `json:"lost"`
-		SilentSeconds float64 `json:"silent_seconds"`
-	} `json:"peer"`
-	// Health is the pair's own links as the answering node hears its peer
-	// (nil: an older controller that does not report it).
-	Health *struct {
-		LinkUp      bool       `json:"link_up"`
-		HeartbeatUp bool       `json:"heartbeat_up"`
-		LastPulse   *time.Time `json:"last_pulse"`
-	} `json:"health"`
-	// Switchover says the node serves the signed POST /ha/switchover and
-	// names its key (nil: an older controller).
-	Switchover *struct {
-		Signed int    `json:"signed"`
-		KeyID  string `json:"key_id"`
-	} `json:"switchover"`
-}
-
-type epdgRoleNode struct {
-	Node       string `json:"node"`
-	Hostname   string `json:"hostname"`
-	Role       string `json:"role"`
-	Management string `json:"management"`
-	Transit    string `json:"transit"`
-	Loopback   string `json:"loopback"`
-	Link       string `json:"link"`
-}
-
-// epdgAnswer is one configured node's poll.
-type epdgAnswer struct {
-	target string
-	role   *epdgRole
-	err    error
-}
-
-// epdgCache keeps the last poll a few seconds (the HA page and the
-// manifests both ask).
-type epdgCache struct {
-	mu   sync.Mutex
-	key  string
-	at   time.Time
-	last []epdgAnswer
-}
-
-var epdgPolls epdgCache
-
-const epdgPollTTL = 5 * time.Second
-
-// epdgTarget is host:port of a configured node.
-func epdgTarget(s string) (string, error) {
-	s = strings.TrimSpace(s)
-	if ap, err := netip.ParseAddrPort(s); err == nil {
-		return ap.String(), nil
-	}
-	a, err := netip.ParseAddr(s)
-	if err != nil {
-		return "", fmt.Errorf("%q is not an address (or address:port)", s)
-	}
-	return net.JoinHostPort(a.String(), epdgRolePort), nil
-}
-
-func pollEPDG(ctx context.Context, targets []string) []epdgAnswer {
-	key := strings.Join(targets, ",")
-	epdgPolls.mu.Lock()
-	if epdgPolls.key == key && time.Since(epdgPolls.at) < epdgPollTTL {
-		out := epdgPolls.last
-		epdgPolls.mu.Unlock()
-		return out
-	}
-	epdgPolls.mu.Unlock()
-	hc := &http.Client{Timeout: 2 * time.Second}
-	out := make([]epdgAnswer, len(targets))
-	var wg sync.WaitGroup
-	for i, t := range targets {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			out[i].target = t
-			req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+t+"/ha/role", nil)
-			if err != nil {
-				out[i].err = err
-				return
-			}
-			resp, err := hc.Do(req)
-			if err != nil {
-				out[i].err = err
-				return
-			}
-			defer resp.Body.Close()
-			if resp.StatusCode != http.StatusOK {
-				out[i].err = fmt.Errorf("HTTP %d", resp.StatusCode)
-				return
-			}
-			var r epdgRole
-			if err := json.NewDecoder(http.MaxBytesReader(nil, resp.Body, 64<<10)).Decode(&r); err != nil {
-				out[i].err = err
-				return
-			}
-			out[i].role = &r
-		}()
-	}
-	wg.Wait()
-	epdgPolls.mu.Lock()
-	epdgPolls.key, epdgPolls.at, epdgPolls.last = key, time.Now(), out
-	epdgPolls.mu.Unlock()
-	return out
+// epdgSpec is the ePDG pair as the core reads it from its role.
+var epdgSpec = rolePairSpec{
+	kind: cluster.KindEPDG, product: "EasyCore-ePDG", roleProduct: "epdg",
+	word: "ePDG", an: "an", title: "ePDG",
+	path: "/ha/cluster/epdg", setting: epdgSettingName, keySecret: epdgKeySecret,
+	polls:   &epdgPolls,
+	planned: epdgPlanned,
+	purpose: func(site *core.Site, _ int, a string) string { return epdgPurpose(site, a) },
 }
 
 func (s *Server) epdgSettings(ctx context.Context) ClusterEPDGSettings {
-	out := ClusterEPDGSettings{Nodes: []string{}}
-	if _, err := s.getSetting(ctx, epdgSettingName, &out); err != nil || out.Nodes == nil {
-		out.Nodes = []string{}
+	return ClusterEPDGSettings{Nodes: s.nodeSettings(ctx, epdgSettingName)}
+}
+
+// epdgPlanned is the ePDG's addresses in the core plan: its SWu addresses
+// and the AAA peers. The plan has an ePDG when it names any.
+func epdgPlanned(site *core.Site) ([]string, bool) {
+	planned := []string{}
+	if site != nil {
+		if a := hostAddr(site.IMS.EPDG); a != "" {
+			planned = append(planned, a)
+		}
+		for _, x := range site.IMS.EPDGSWu {
+			if a := hostAddr(x); a != "" && !slices.Contains(planned, a) {
+				planned = append(planned, a)
+			}
+		}
+		for _, p := range site.IMS.AAAPeers {
+			if a := hostAddr(p.Address); a != "" && !slices.Contains(planned, a) {
+				planned = append(planned, a)
+			}
+		}
 	}
-	return out
+	return planned, len(planned) > 0
 }
 
 // epdgPurpose names an ePDG floating address from the core plan: the
@@ -449,188 +348,7 @@ func (s *Server) clusterEPDG(ctx context.Context) cluster.Pair {
 
 // clusterEPDGFrom reads the ePDG pair at the nodes cfg names.
 func (s *Server) clusterEPDGFrom(ctx context.Context, cfg ClusterEPDGSettings) cluster.Pair {
-	site := s.appliedSite(ctx)
-	planned := []string{}
-	if site != nil {
-		if a := hostAddr(site.IMS.EPDG); a != "" {
-			planned = append(planned, a)
-		}
-		for _, x := range site.IMS.EPDGSWu {
-			if a := hostAddr(x); a != "" && !slices.Contains(planned, a) {
-				planned = append(planned, a)
-			}
-		}
-		for _, p := range site.IMS.AAAPeers {
-			if a := hostAddr(p.Address); a != "" && !slices.Contains(planned, a) {
-				planned = append(planned, a)
-			}
-		}
-	}
-	p := cluster.Pair{Kind: cluster.KindEPDG, Product: "EasyCore-ePDG", Source: "poll"}
-	floating := func(addrs []string, holder string) {
-		p.Floating = nil
-		for _, a := range addrs {
-			if a = hostAddr(a); a != "" && !slices.ContainsFunc(p.Floating, func(x cluster.Address) bool { return x.Address == a }) {
-				p.Floating = append(p.Floating, cluster.Address{Address: a, Purpose: epdgPurpose(site, a), Holder: holder})
-			}
-		}
-	}
-	var targets []string
-	for _, n := range cfg.Nodes {
-		if t, err := epdgTarget(n); err == nil {
-			targets = append(targets, t)
-		}
-	}
-	if len(targets) == 0 {
-		if len(planned) == 0 {
-			return cluster.Absent(cluster.KindEPDG, "EasyCore-ePDG")
-		}
-		p.Source, p.State, p.Reason = "none", "unknown", "the ePDG nodes' management addresses are not set (PUT /ha/cluster/epdg): its pair cannot be read"
-		floating(planned, "")
-		p.Normalize()
-		return p
-	}
-	now := time.Now().UTC()
-	p.At = &now
-	answers := pollEPDG(ctx, targets)
-	nodes := map[string]*cluster.Node{}
-	var why []string
-	var roles []*epdgRole
-	for i, a := range answers {
-		if a.role == nil {
-			why = append(why, a.target+": "+a.err.Error())
-			continue
-		}
-		r := a.role
-		roles = append(roles, r)
-		id := r.Node
-		if id == "" {
-			id = string(rune('a' + i))
-		}
-		nodes[id] = &cluster.Node{ID: id, Hostname: r.Hostname, Management: r.Management, Transit: r.Transit, Loopback: r.Loopback, Link: r.Link,
-			Role: orUnknown(r.Role), Answering: cluster.Bool(true), Version: r.Version}
-	}
-	if len(roles) == 0 {
-		p.State, p.Reason = "unknown", "no ePDG node answers its role: "+strings.Join(why, "; ")
-		for i, t := range targets {
-			host, _, _ := net.SplitHostPort(t)
-			id := string(rune('a' + i))
-			p.Nodes = append(p.Nodes, cluster.Node{ID: id, Management: host, Role: "unknown", Answering: cluster.Bool(false), Detail: answers[i].err.Error()})
-		}
-		floating(planned, "")
-		p.Normalize()
-		return p
-	}
-	var fl []string
-	for _, r := range roles {
-		p.Paired = p.Paired || r.Paired
-		fl = append(fl, r.Floating...)
-		if pr := r.Peer; r.Paired && pr.Node != "" && nodes[pr.Node] == nil {
-			cn := &cluster.Node{ID: pr.Node, Hostname: pr.Hostname, Management: pr.Management, Transit: pr.Transit, Loopback: pr.Loopback, Link: pr.Link,
-				Role: orUnknown(pr.Role)}
-			for i, t := range targets {
-				if host, _, _ := net.SplitHostPort(t); host == pr.Management && answers[i].err != nil {
-					cn.Answering, cn.Detail = cluster.Bool(false), answers[i].err.Error()
-				}
-			}
-			nodes[pr.Node] = cn
-		}
-	}
-	var lost, unhealthy, maint bool
-	var pulse *time.Time
-	for _, r := range roles {
-		if r.Peer.Lost {
-			lost = true
-		}
-		if !r.Healthy {
-			unhealthy = true
-			if r.Detail != "" {
-				why = append(why, r.Detail)
-			}
-		}
-		maint = maint || r.Maintenance
-		if r.Paired && !r.Peer.Lost && !r.Updated.IsZero() {
-			t := r.Updated.Add(-time.Duration(r.Peer.SilentSeconds * float64(time.Second))).UTC()
-			if peer := nodes[r.Peer.Node]; peer != nil {
-				peer.LastHeard = &t
-			}
-			if r.Role == "active" {
-				pulse = &t
-			}
-		}
-	}
-	for _, id := range []string{"a", "b"} {
-		if n := nodes[id]; n != nil {
-			if n.Role == "active" {
-				p.Active = id
-			}
-			p.Nodes = append(p.Nodes, *n)
-		}
-	}
-	if len(fl) == 0 {
-		fl = planned
-	}
-	floating(fl, p.Active)
-	p.Name = ""
-	if len(p.Nodes) > 0 {
-		p.Name = p.Nodes[0].Hostname
-	}
-	if p.Paired {
-		p.Health = &cluster.Health{HeartbeatUp: cluster.Bool(!lost), LastPulse: pulse}
-		// The ha0 link and the heartbeat as the controllers report them: the
-		// active node's word first, down when any answering node hears it down.
-		slices.SortStableFunc(roles, func(x, y *epdgRole) int { return boolRank(x.Role != "active") - boolRank(y.Role != "active") })
-		for _, r := range roles {
-			h := r.Health
-			if h == nil {
-				continue
-			}
-			if p.Health.LinkUp == nil || !h.LinkUp {
-				p.Health.LinkUp = cluster.Bool(h.LinkUp)
-			}
-			if !h.HeartbeatUp {
-				p.Health.HeartbeatUp = cluster.Bool(false)
-			}
-			if p.Health.LastPulse == nil && h.LastPulse != nil && !h.LastPulse.IsZero() {
-				t := h.LastPulse.UTC()
-				p.Health.LastPulse = &t
-			}
-		}
-	} else if len(p.Nodes) == 1 {
-		p.Nodes[0].Role = "single"
-		p.Active = p.Nodes[0].ID
-		floating(fl, p.Active)
-	}
-	switch {
-	case p.Paired && lost:
-		p.State, p.Degraded, p.Reason = "degraded", true, "the ePDG nodes do not hear each other"
-	case p.Active == "":
-		p.State, p.Degraded, p.Reason = "degraded", true, "no ePDG node is active"
-	case unhealthy:
-		p.State, p.Degraded, p.Reason = "degraded", true, "the ePDG reports itself unhealthy: "+strings.Join(why, "; ")
-	case len(why) > 0:
-		p.State, p.Reason = "degraded", "an ePDG node does not answer its role: "+strings.Join(why, "; ")
-	case maint:
-		p.State, p.Reason = "ok", "maintenance mode is on"
-	default:
-		p.State = "ok"
-	}
-	p.Normalize()
-	return p
-}
-
-func boolRank(b bool) int {
-	if b {
-		return 1
-	}
-	return 0
-}
-
-func orUnknown(r string) string {
-	if r == "" {
-		return "unknown"
-	}
-	return r
+	return epdgSpec.pair(ctx, s.appliedSite(ctx), cfg.Nodes)
 }
 
 // ------------------------------------------------------------- EasyDNS
@@ -661,6 +379,10 @@ func (s *Server) clusterModel(ctx context.Context) *cluster.Model {
 		m.Reporter = string(mode.Node.ID)
 	}
 	m.Pairs = []cluster.Pair{s.clusterCore(ctx), s.clusterIMS(ctx), s.clusterEPDG(ctx), s.clusterDNS(ctx)}
+	// The Wi-Fi gateway follows the four only when the stack has one.
+	if agw := s.clusterAGW(ctx); agw.State != "absent" {
+		m.Pairs = append(m.Pairs, agw)
+	}
 	m.BGP = clusterSessions(s.bgpReadings(ctx), m.Pairs)
 	s.annotateSwitch(ctx, m)
 	s.addManager(ctx, m)
@@ -735,12 +457,15 @@ func (s *Server) registerCluster() {
 	}
 	s.registerClusterReport()
 	s.registerClusterEPDGKey()
+	s.registerClusterAGW()
 	huma.Register(s.api, huma.Operation{OperationID: "getHACluster", Method: http.MethodGet, Path: "/ha/cluster", Tags: []string{"high-availability"},
-		Summary: "The whole EasyCore cluster: the core, EasyIMS, ePDG and EasyDNS pairs",
-		Description: "Every pair of the stack in one shape (schema easycore.cluster/v1), always in the order core, ims, epdg, dns: per node its " +
+		Summary: "The whole EasyCore cluster: the core, EasyIMS, ePDG, EasyDNS and Wi-Fi gateway pairs",
+		Description: "Every pair of the stack in one shape (schema easycore.cluster/v1), always in the order core, ims, epdg, dns, then agw (the Wi-Fi " +
+			"gateway, EasyAGW) when the stack has one: per node its " +
 			"addresses (management, transit, loopback, pair link), role and whether it answers; per pair the active node, the floating addresses, " +
 			"health and state (ok, degraded, down, unknown, absent). The core reads itself from its HA controller, EasyIMS from its link, EasyDNS " +
-			"from the EasyDNS API and the ePDG from its nodes' public role (PUT /ha/cluster/epdg). Per pair, switch says whether this core can switch " +
+			"from the EasyDNS API, the ePDG and the Wi-Fi gateway from their nodes' public role (PUT /ha/cluster/epdg, PUT /ha/cluster/agw; the Wi-Fi " +
+			"gateway's active node may add its service: the agw block). Per pair, switch says whether this core can switch " +
 			"it over now (POST /ha/cluster/switchover) and, when not, why. EasyIMS and EasyDNS get the same model in their " +
 			"link manifests (each sets switch for its own path). Needs ha.read. The standby serves it without a sign-in (like its /ha/status): the active node's model from its signed " +
 			"GET /ha/cluster-report, or, when that cannot be read, the core pair from its own HA controller and every other pair unknown."},
@@ -768,18 +493,11 @@ func (s *Server) registerCluster() {
 			if _, err := require(ctx, auth.PermHAWrite); err != nil {
 				return nil, err
 			}
-			out := ClusterEPDGSettings{Nodes: []string{}}
-			for i, n := range in.Body.Nodes {
-				if _, err := epdgTarget(n); err != nil {
-					return nil, problem(http.StatusUnprocessableEntity, "invalid", err.Error(),
-						&huma.ErrorDetail{Location: fmt.Sprintf("body.nodes[%d]", i), Message: err.Error(), Value: n})
-				}
-				if slices.Contains(out.Nodes, strings.TrimSpace(n)) {
-					return nil, problem(http.StatusUnprocessableEntity, "invalid", "each node once",
-						&huma.ErrorDetail{Location: fmt.Sprintf("body.nodes[%d]", i), Message: "listed twice", Value: n})
-				}
-				out.Nodes = append(out.Nodes, strings.TrimSpace(n))
+			nodes, err := checkNodes(in.Body.Nodes)
+			if err != nil {
+				return nil, err
 			}
+			out := ClusterEPDGSettings{Nodes: nodes}
 			if s.d.DB == nil {
 				return nil, problem(http.StatusServiceUnavailable, "", "no database")
 			}

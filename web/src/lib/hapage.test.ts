@@ -10,6 +10,8 @@ import {
   rekeyScopeLabel,
   alignRows,
   EPDG_NODE_FIELDS,
+  AGW_NODE_FIELDS,
+  AGW_KEY_FIELDS,
   epdgNodeError,
   epdgNodesBody,
   epdgNodesErrors,
@@ -811,6 +813,14 @@ test("ePDG nodes: address or address:port, port range, no duplicates, at most tw
   assert.deepEqual(epdgNodesErrors(["198.51.100.60", ""]), ["", ""]);
   assert.deepEqual(epdgNodesBody([" 198.51.100.60 ", "", "198.51.100.61", "203.0.113.1"]), ["198.51.100.60", "198.51.100.61"]);
   assert.deepEqual(epdgNodesBody(["", ""]), []);
+});
+
+test("Wi-Fi gateway nodes and switchover key: the same cards, their own fields explained, the key state names the gateway", () => {
+  for (const k of [...AGW_NODE_FIELDS, ...AGW_KEY_FIELDS]) assert.ok(fieldHelp(k).length >= 20, `${k} is not explained`);
+  const set = { set: true, key_id: "1ba3c0de11223344" };
+  assert.equal(epdgKeyState(set, { available: false, reason: "Wi-Fi Gateway Switchover Key Does Not Match" }, "Wi-Fi Gateway").matchText, "Does Not Match The Wi-Fi Gateway");
+  assert.equal(epdgKeyState(set, { available: false, reason: "Wi-Fi Gateway Switchover Key Not Set" }, "Wi-Fi Gateway").matchText, "The Wi-Fi Gateway Pair Has No Key Yet");
+  assert.equal(epdgKeyState(set, { available: true, reason: "" }, "Wi-Fi Gateway").matchText, "Matches The Wi-Fi Gateway");
 });
 
 test("ePDG nodes: live role from the cluster model; fields explained", () => {

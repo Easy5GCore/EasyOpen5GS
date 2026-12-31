@@ -142,6 +142,8 @@ export function describeSystemChange(r: AuditEntry): { what: string; detail: str
       };
     case "ha.cluster.epdg_key":
       return { what: d.set === true ? "Set the ePDG switchover key" : "Removed the ePDG switchover key", detail: str(d.key_id) && `key ID ${str(d.key_id)}` };
+    case "ha.cluster.agw_key":
+      return { what: d.set === true ? "Set the Wi-Fi gateway switchover key" : "Removed the Wi-Fi gateway switchover key", detail: str(d.key_id) && `key ID ${str(d.key_id)}` };
     case "ha.maintenance":
       return { what: d.on === true ? "Turned maintenance mode on" : "Turned maintenance mode off", detail: "" };
     default:

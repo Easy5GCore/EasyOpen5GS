@@ -18,7 +18,9 @@ package api
 //	epdg: the ePDG controller's signed POST /ha/switchover on its public role
 //	      port, under the switchover key the ePDG pair derives from its pair
 //	      key and the operator gives the core once (PUT
-//	      /ha/cluster/epdg/switchover-key; ha_cluster_epdg_switch.go).
+//	      /ha/cluster/epdg/switchover-key; ha_cluster_epdg_switch.go);
+//	agw:  the Wi-Fi gateway (EasyAGW) the same way, under its own pair's
+//	      switchover key (PUT /ha/cluster/agw/switchover-key).
 
 import (
 	"context"
@@ -81,7 +83,7 @@ const imsStartedReason = "releasing; the peer promotes when it sees the release"
 // ClusterSwitchoverInput is POST /ha/cluster/switchover.
 type ClusterSwitchoverInput struct {
 	Body struct {
-		Pair string `json:"pair" enum:"core,ims,epdg,dns" doc:"The pair to switch over: core, ims (EasyIMS), epdg or dns (EasyDNS)"`
+		Pair string `json:"pair" enum:"core,ims,epdg,dns,agw" doc:"The pair to switch over: core, ims (EasyIMS), epdg, dns (EasyDNS) or agw (the Wi-Fi gateway, EasyAGW)"`
 		Node string `json:"node" enum:"a,b" doc:"The node to make active: it must be the pair's standby, heard, eligible and caught up"`
 	}
 }
@@ -90,7 +92,7 @@ type ClusterSwitchoverInput struct {
 // EasyIMS or EasyDNS passes on a switchover its user asked for.
 type LinkClusterSwitchoverInput struct {
 	Body struct {
-		Pair string `json:"pair" enum:"core,ims,epdg,dns" doc:"The pair to switch over"`
+		Pair string `json:"pair" enum:"core,ims,epdg,dns,agw" doc:"The pair to switch over"`
 		Node string `json:"node" enum:"a,b" doc:"The node to make active"`
 		User string `json:"user" minLength:"1" maxLength:"128" doc:"The user signed in on the peer who asked (the peer checked their ha.write)"`
 		Host string `json:"host" maxLength:"128" doc:"The peer node's host name, for the audit log"`
@@ -160,8 +162,10 @@ func (s *Server) clusterSwitchover(ctx context.Context, req switchReq) (*HASwitc
 		p = s.clusterEPDG(ctx)
 	case cluster.KindDNS:
 		p = s.clusterDNS(ctx)
+	case cluster.KindAGW:
+		p = s.clusterAGW(ctx)
 	default:
-		return nil, "", switchErr(http.StatusUnprocessableEntity, "unknown pair %q: core, ims, epdg or dns", req.Pair)
+		return nil, "", switchErr(http.StatusUnprocessableEntity, "unknown pair %q: core, ims, epdg, dns or agw", req.Pair)
 	}
 	if req.Node != "a" && req.Node != "b" {
 		return nil, "", switchErr(http.StatusUnprocessableEntity, "unknown node %q: a or b", req.Node)
@@ -188,6 +192,9 @@ func (s *Server) clusterSwitchover(ctx context.Context, req switchReq) (*HASwitc
 	case cluster.KindIMS:
 		r, err := s.switchIMS(ctx, req)
 		return r, "easyims link", err
+	case cluster.KindAGW:
+		r, err := s.switchAGW(ctx, req)
+		return r, "agw signed", err
 	default:
 		r, err := s.switchEPDG(ctx, req)
 		return r, "epdg signed", err
@@ -439,6 +446,8 @@ func (s *Server) switchFor(ctx context.Context, p cluster.Pair) cluster.Switch {
 		}
 	case cluster.KindEPDG:
 		return s.epdgSwitch(ctx, p)
+	case cluster.KindAGW:
+		return s.agwSwitch(ctx, p)
 	case cluster.KindDNS:
 		if p.Source != "owner" {
 			return cluster.NoSwitch("EasyDNS Not Owned By This Core")
@@ -511,10 +520,10 @@ func (s *Server) registerClusterSwitchover() {
 	type swOut struct{ Body HASwitchoverResult }
 	huma.Register(s.api, huma.Operation{OperationID: "switchoverHACluster", Method: http.MethodPost, Path: "/ha/cluster/switchover", Tags: []string{"high-availability"},
 		Summary: "Make a node of any pair of the cluster active",
-		Description: "Switches the named pair (core, ims, epdg or dns) over so that the named node becomes active: the pair's active node checks that the node is its " +
+		Description: "Switches the named pair (core, ims, epdg, dns or agw) over so that the named node becomes active: the pair's active node checks that the node is its " +
 			"standby, heard, eligible and caught up, and releases; the standby promotes. The core reaches each pair itself: its own HA controller, the EasyDNS pair it owns " +
-			"(owner token), the linked EasyIMS pair (its active node takes the switchover with its next pair-state post) and the ePDG pair (a signed call under the " +
-			"switchover key, PUT /ha/cluster/epdg/switchover-key). GET /ha/cluster says per pair whether this core can (switch.available). The node already active " +
+			"(owner token), the linked EasyIMS pair (its active node takes the switchover with its next pair-state post), the ePDG pair and the Wi-Fi gateway pair " +
+			"(a signed call under each pair's switchover key, PUT /ha/cluster/epdg/switchover-key and PUT /ha/cluster/agw/switchover-key). GET /ha/cluster says per pair whether this core can (switch.available). The node already active " +
 			"answers 200 with accepted false and the reason \"already active\"; any other refusal is a problem with the code ha.cluster_switchover that says why. " +
 			"Audited as ha.cluster_switchover. Needs ha.write (admin role only)."},
 		func(ctx context.Context, in *ClusterSwitchoverInput) (*swOut, error) {

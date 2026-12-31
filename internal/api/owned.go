@@ -39,6 +39,7 @@ var ownedOps = map[string]owner.Area{
 	"retryHAPairing": owner.AreaHA, "startHAPairing": owner.AreaHA, "setHATransitBFD": owner.AreaHA,
 	"setHAUpstream": owner.AreaHA, "switchoverHA": owner.AreaHA, "switchoverHACluster": owner.AreaHA,
 	"putHAClusterEPDG": owner.AreaHA, "deleteHAEPDGSwitchoverKey": owner.AreaHA, "setHAEPDGSwitchoverKey": owner.AreaHA,
+	"putHAClusterAGW": owner.AreaHA, "deleteHAAGWSwitchoverKey": owner.AreaHA, "setHAAGWSwitchoverKey": owner.AreaHA,
 	// The EasyIMS link, as an administrator manages it.
 	"deleteLink": owner.AreaLinks, "approveLinkChange": owner.AreaLinks, "rejectLinkChange": owner.AreaLinks,
 	"linkRevokePairingCodes": owner.AreaLinks, "linkMintPairingCode": owner.AreaLinks, "putLinkSettings": owner.AreaLinks,
