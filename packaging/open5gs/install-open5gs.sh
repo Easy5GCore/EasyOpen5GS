@@ -568,7 +568,7 @@ chmod 0644 "$STATE/open5gs-version.new" && mv "$STATE/open5gs-version.new" "$STA
 # stop and disable them before the NFs restart on this build. Their files and
 # /etc/globex5gs stay where they are (EasyOpen5GS never read them), and each is
 # logged, so nothing is lost; it is a no-op on a host that never had them.
-legacy=$(systemctl list-unit-files --no-legend 'globex5gs-*.service' 2>/dev/null | awk '{print $1}')
+legacy=$(systemctl list-unit-files --no-legend 'globex5gs-*.service' 2>/dev/null | awk '{print $1}' || true)
 if [ -n "$legacy" ]; then
 	for u in $legacy; do
 		say "retiring $u (the fork's old name): stop and disable"
