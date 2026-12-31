@@ -1,0 +1,16 @@
+# Managed by EasyOpen5GS (the Open5GS package build has no gate of its own).
+# Waits until the core's names (/etc/easyopen5gs/dns-ready.names) resolve through BIND before the NFs start.
+[Unit]
+Description=EasyOpen5GS: wait until BIND answers the core's names
+Wants=named.service
+After=named.service systemd-resolved.service
+Before=open5gs-nrfd.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/sh -c 'for n in $$(cat /etc/easyopen5gs/dns-ready.names); do i=0; until getent ahostsv4 "$$n" >/dev/null; do i=$$((i+1)); if [ $$i -ge 120 ]; then echo "$$n does not resolve" >&2; exit 1; fi; sleep 0.5; done; done'
+TimeoutStartSec=90
+
+[Install]
+WantedBy=multi-user.target

@@ -84,3 +84,47 @@ func TestFirewallEPDGNodes(t *testing.T) {
 		t.Errorf("sources: %v", got)
 	}
 }
+
+// The TWAG nodes (trusted Wi-Fi, S2a) reach the SMF's GTP-C and the UPF's
+// GTP-U from their own set, next to the ePDG's; nothing else opens to them.
+func TestBindingsTWAG(t *testing.T) {
+	s := perNFSite(core.Core4G)
+	pn := s.Network.L2.PerNF.NFAddresses
+	froms := func(addr, proto, port string) []string {
+		var out []string
+		for _, b := range Bindings(s) {
+			if b.Address == addr && b.Proto == proto && b.Ports == port {
+				out = append(out, b.From)
+			}
+		}
+		return out
+	}
+	if got := froms(pn["smf"], "udp", "2123"); len(got) != 1 || got[0] != network.FromEPDG {
+		t.Fatalf("TWAG off: %v", got)
+	}
+	s.TWAG = core.TWAG{Enabled: true, Nodes: []string{"192.0.2.61", "192.0.2.62"}}
+	core.Normalize(&s)
+	for _, c := range []struct{ addr, proto, port string }{{pn["smf"], "udp", "2123"}, {pn["upf"], "udp", "2152"}} {
+		got := froms(c.addr, c.proto, c.port)
+		if len(got) != 2 || got[0] != network.FromEPDG || got[1] != network.FromTWAG {
+			t.Errorf("%s %s/%s from %v, want the ePDG and the TWAG", c.addr, c.proto, c.port, got)
+		}
+	}
+	if got := froms(pn["smf"], "tcp", "3868"); len(got) != 1 || got[0] != network.FromAAA {
+		t.Errorf("S6b from %v", got)
+	}
+	for _, b := range Bindings(s) {
+		if b.From == network.FromTWAG && !(b.Proto == "udp" && (b.Ports == "2123" || b.Ports == "2152")) {
+			t.Errorf("TWAG opened %+v", b)
+		}
+	}
+	// without an ePDG the TWAG's binding stands alone
+	s.IMS.EPDG, s.IMS.AAAPeers = "", nil
+	core.Normalize(&s)
+	if got := froms(pn["smf"], "udp", "2123"); len(got) != 1 || got[0] != network.FromTWAG {
+		t.Errorf("TWAG alone: %v", got)
+	}
+	if got := core.TWAGSources(s); len(got) != 2 {
+		t.Errorf("sources %v", got)
+	}
+}

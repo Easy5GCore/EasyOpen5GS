@@ -138,7 +138,7 @@ type SubscriberSessionDefault struct {
 // SubscriberDNNDefaults is one DNN of the core plan with its purpose and
 // session defaults.
 type SubscriberDNNDefaults struct {
-	Purpose string                   `json:"purpose" enum:",ims,ut" doc:"What the DNN is for: empty = data; ims = IMS signalling; ut = XCAP/Ut" example:"ims"`
+	Purpose string                   `json:"purpose" enum:",ims,ut,wifi" doc:"What the DNN is for: empty = data; ims = IMS signalling; ut = XCAP/Ut; wifi = the trusted Wi-Fi (TWAG, S2a) pool" example:"ims"`
 	Session SubscriberSessionDefault `json:"session"`
 }
 

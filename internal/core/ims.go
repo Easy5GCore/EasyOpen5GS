@@ -256,7 +256,9 @@ func ApplyIMS(s *Site, ims IMS) bool {
 	}
 	for i := range s.DNNs {
 		d := &s.DNNs[i]
-		if linking {
+		// The Wi-Fi pool is never announced: EasyIMS does not need to reach
+		// trusted Wi-Fi phones (VoWiFi goes through the ePDG).
+		if linking && d.Purpose != DNNPurposeWifi {
 			d.Announce = true
 		}
 		// EasyIMS reaches the ims and xcap UEs by their own addresses.

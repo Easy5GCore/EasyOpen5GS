@@ -149,6 +149,10 @@
           "label": "Settings"
         },
         {
+          "id": "twag",
+          "label": "TWAG / Hotspot 2.0"
+        },
+        {
           "id": "review",
           "label": "Review",
           "flow": true

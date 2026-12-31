@@ -47,6 +47,7 @@ type renderData struct {
 	MTU          int      // the smallest DNN MTU (SMF and ogstun have one)
 	PCSCF        []string // every DNN's P-CSCFs (SMF has one list)
 	S2b          *EPDGS2b // smf.s2b: nil unless an S2b peer option is on (and the IMS settings are)
+	S2a          *TWAGS2a // smf.s2a: nil unless the TWAG is on and an S2a peer option is
 	NAT          []natRule
 	// Diameter files only: the NF, its peer and application, the identities
 	// (TS 23.003 names in the EPC realm) and whether the Rx peer goes here.
@@ -219,6 +220,13 @@ func newRenderData(s Site) renderData {
 			o.EchoInterval = 60
 		}
 		d.S2b = &o
+	}
+	if TWAGOn(s) && s.TWAG.S2a.On() {
+		o := *s.TWAG.S2a
+		if o.PathFailureHold > 0 && o.EchoInterval == 0 {
+			o.EchoInterval = 60
+		}
+		d.S2a = &o
 	}
 	d.RmemMax, d.WmemMax = sysctlBufferLimits(s)
 	d.DNS = SMFDNS(s)

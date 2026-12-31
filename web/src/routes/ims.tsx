@@ -35,12 +35,13 @@ import { Badge, Button, Callout, Card, CardHeader, Confirm, Dot, Empty, ErrorBox
 import { Cell, N, Split, SplitCard } from "@/components/overview/parts";
 import { HistoryButton } from "@/components/history/SettingsHistory";
 import { ImsStep } from "@/components/core/ImsStep";
+import { TwagStep } from "@/components/core/TwagStep";
 import { DeployStep, ProblemList, ReviewStep } from "@/components/core/CoreDeploy";
 import { useCoreDraft } from "@/components/core/useCoreDraft";
 import { IMSLinkBadge, IMSLinkPanel } from "@/components/ims/LinkPanel";
 import { RatBadge, useRAN } from "@/components/ran/parts";
 
-type Tab = "status" | "checklist" | "settings" | "review" | "deploy";
+type Tab = "status" | "checklist" | "settings" | "twag" | "review" | "deploy";
 
 export function IMSVoicePage() {
   const can = useCan();
@@ -84,14 +85,14 @@ export function IMSVoicePage() {
     );
   }
   const problems = st.problems ?? [];
-  const imsProblems = problems.filter((p) => p.field.startsWith("ims") || p.field.startsWith("dnns"));
+  const imsProblems = problems.filter((p) => p.field.startsWith("ims") || p.field.startsWith("twag") || p.field.startsWith("dnns"));
   const review = async () => {
     setToReview(true);
     const ok = await c.saveNow();
     setToReview(false);
     if (ok) setTab("review");
   };
-  const goStep = (s: string) => (s === "ims" ? setTab("settings") : s === "dnns" ? void navigate({ to: "/dnn" }) : void navigate({ to: "/core" }));
+  const goStep = (s: string) => (s === "ims" ? setTab("settings") : s === "twag" ? setTab("twag") : s === "dnns" ? void navigate({ to: "/dnn" }) : void navigate({ to: "/core" }));
   const counts = checkCounts(checks);
   const toFix = counts.action + counts.warn;
   const navItems = imsSections.map((i) => (i.id === "checklist" && toFix ? { ...i, badge: toFix, tone: "warn" as const } : i));
@@ -114,7 +115,7 @@ export function IMSVoicePage() {
         }
       />
       <ErrorBox error={c.save.error} className="mb-4" />
-      {imsProblems.length > 0 && (tab === "settings" || tab === "status") && (
+      {imsProblems.length > 0 && (tab === "settings" || tab === "twag" || tab === "status") && (
         <Callout tone={imsProblems.some((p) => p.severity === "error") ? "warn" : "info"} title="The saved draft has problems here" className="mb-4">
           <ProblemList problems={imsProblems} goStep={goStep} />
         </Callout>
@@ -127,6 +128,11 @@ export function IMSVoicePage() {
       {tab === "settings" && (
         <fieldset disabled={!c.writable} className="min-w-0">
           <ImsStep site={c.work} set={c.set} problems={problems} facts={c.facts} writable={c.writable} />
+        </fieldset>
+      )}
+      {tab === "twag" && (
+        <fieldset disabled={!c.writable} className="min-w-0">
+          <TwagStep site={c.work} set={c.set} problems={problems} facts={c.facts} writable={c.writable} />
         </fieldset>
       )}
       {tab === "review" && (
