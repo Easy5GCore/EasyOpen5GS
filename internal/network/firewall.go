@@ -40,6 +40,9 @@ const (
 	// the carriers, an empty set means nobody.
 	FromEPDG = "epdg"
 	FromAAA  = "aaa"
+	// FromTWAG is the trusted Wi-Fi gateways' addresses (S2a: GTP-C and
+	// GTP-U to the core). Like the ePDG's, an empty set means nobody.
+	FromTWAG = "twag"
 )
 
 // Firewall is the firewall part of the model.
@@ -71,7 +74,7 @@ type Binding struct {
 	UsedBy  string `json:"used_by"`
 	Proto   string `json:"proto,omitempty" required:"false" doc:"tcp, udp, tcp+udp, sctp or esp"`
 	Ports   string `json:"ports,omitempty" required:"false"`
-	From    string `json:"from,omitempty" required:"false" enum:"mgmt,ue,core,carriers,epdg,aaa,any,local,"`
+	From    string `json:"from,omitempty" required:"false" enum:"mgmt,ue,core,carriers,epdg,aaa,twag,any,local,"`
 }
 
 // DefaultFirewall is what a new installation starts with.
@@ -216,6 +219,7 @@ func FirewallSets(f *Firewall, auto map[string][]string) map[string]addrSet {
 		"carriers": splitFamilies(auto["carriers"]),
 		"epdg":     splitFamilies(auto["epdg"]),
 		"aaa":      splitFamilies(auto["aaa"]),
+		"twag":     splitFamilies(auto["twag"]),
 	}
 }
 
@@ -291,8 +295,8 @@ func sourceMatches(sources []string, sets map[string]addrSet) []string {
 		if strings.HasPrefix(s, "@") {
 			name := strings.TrimPrefix(s, "@")
 			set := sets[name]
-			if set.empty() && (name == FromCarriers || name == FromEPDG || name == FromAAA) {
-				continue // no carrier, ePDG or AAA addresses: nobody
+			if set.empty() && (name == FromCarriers || name == FromEPDG || name == FromAAA || name == FromTWAG) {
+				continue // no carrier, ePDG, TWAG or AAA addresses: nobody
 			}
 			if set.empty() {
 				return []string{""} // an empty set means anywhere
@@ -359,7 +363,7 @@ func RenderFirewallHA(m Model, bindings []Binding, auto map[string][]string, h *
 	w("table inet easyopen5gs")
 	w("delete table inet easyopen5gs")
 	w("table inet easyopen5gs {")
-	names := []string{"mgmt", "ue", "core", "carriers", "epdg", "aaa"}
+	names := []string{"mgmt", "ue", "core", "carriers", "epdg", "aaa", "twag"}
 	for _, n := range names {
 		s := sets[n]
 		// auto-merge: entries may overlap (a typed 10.45.0.0/16 and the
@@ -475,6 +479,8 @@ func fromToSources(from string) []string {
 		return []string{"@epdg"}
 	case FromAAA:
 		return []string{"@aaa"}
+	case FromTWAG:
+		return []string{"@twag"}
 	}
 	return nil
 }
@@ -623,7 +629,7 @@ func reachOrder(r string) int {
 }
 
 func setLabel(from string) string {
-	return map[string]string{FromMgmt: "management sources", FromUE: "UE pools", FromCore: "core peers", FromCarriers: "carrier peers", FromEPDG: "ePDG", FromAAA: "ePDG AAA servers"}[from]
+	return map[string]string{FromMgmt: "management sources", FromUE: "UE pools", FromCore: "core peers", FromCarriers: "carrier peers", FromEPDG: "ePDG", FromAAA: "ePDG AAA servers", FromTWAG: "TWAG"}[from]
 }
 
 // MgmtAllowed reports whether a client may reach the management UI under f.

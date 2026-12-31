@@ -190,6 +190,20 @@ func siteL3EasyIMSFull() (Site, HostFacts) {
 	return s, h
 }
 
+// siteL3TWAG is the full EasyIMS core with an ePDG (S2b options on) and
+// trusted Wi-Fi: two TWAG nodes, the S2a options on and the wifi data network.
+func siteL3TWAG() (Site, HostFacts) {
+	s, h := siteL3EasyIMSFull()
+	s.IMS.EPDG = "192.0.2.50"
+	s.IMS.EPDGNodes = []string{"192.0.2.51", "192.0.2.52"}
+	s.IMS.EPDGS2b = &EPDGS2b{ReplaceCrossPeer: true, PathFailureHold: 90}
+	s.TWAG = TWAG{Enabled: true, Nodes: []string{"192.0.2.61", "192.0.2.62"}, S2a: &TWAGS2a{ReplaceCrossPeer: true, PeerRestartCleanup: true, PathFailureHold: 120}}
+	d := WifiDNN(s)
+	s.DNNs = append(s.DNNs, d)
+	Normalize(&s)
+	return s, h
+}
+
 // siteL3NativeUPF is the full EasyIMS core with the UPF's native data
 // plane: four workers pinned to CPUs 4-7.
 func siteL3NativeUPF() (Site, HostFacts) {
@@ -243,6 +257,7 @@ var goldenCases = []fixture{
 	{"l3-native-upf", siteL3NativeUPF},
 	{"l3-dns-clients", siteL3DNSClients},
 	{"l3-speedtest", siteL3SpeedTest},
+	{"l3-twag", siteL3TWAG},
 }
 
 // defaultsL2 is Defaults switched to L2: most fixtures are L2 plans, and

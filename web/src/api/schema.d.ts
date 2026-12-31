@@ -8361,10 +8361,10 @@ export interface components {
             nat: boolean;
             pcscf?: string[];
             /**
-             * @description What the DNN is for: empty = data; ims = IMS signalling (new subscriber sessions on it default to QCI/5QI 5, ARP 1); ut = XCAP/Ut for supplementary services
+             * @description What the DNN is for: empty = data; ims = IMS signalling (new subscriber sessions on it default to QCI/5QI 5, ARP 1); ut = XCAP/Ut for supplementary services; wifi = the pool of trusted Wi-Fi (TWAG, S2a): a data network of its own, never in OSPF
              * @enum {string}
              */
-            purpose?: "" | "ims" | "ut";
+            purpose?: "" | "ims" | "ut" | "wifi";
             subnet: string;
         };
         CoreDNS: {
@@ -9384,6 +9384,7 @@ export interface components {
             sgwu?: components["schemas"]["CoreSGWU"];
             speedtest?: components["schemas"]["CoreSpeedTest"];
             suci?: components["schemas"]["CoreSUCI"];
+            twag?: components["schemas"]["CoreTWAG"];
             upf?: components["schemas"]["CoreUPF"];
         };
         CoreSlice: {
@@ -9482,6 +9483,36 @@ export interface components {
             nfs: components["schemas"]["CoreNFStatus"][];
             ospf: components["schemas"]["CoreOSPF"];
             ran: components["schemas"]["CoreRAN"];
+        };
+        CoreTWAG: {
+            /** @description Serve trusted Wi-Fi (Hotspot 2.0) through TWAG nodes over S2a: the firewall lets the nodes' addresses reach the SMF's GTP-C and the UPF's GTP-U, and the Wi-Fi data network is checked. Off: nothing below applies; S2a sessions the SMF would accept are still unreachable because the firewall does not open the ports */
+            enabled: boolean;
+            /**
+             * @description The TWAG nodes' own IPv4 addresses (one per node, the node loopbacks): each sends S2a GTP-C and GTP-U from its own address. The firewall's TWAG set holds them. They reach the SMF and UPF on the same addresses the ePDG uses for S2b
+             * @example [
+             *       "192.0.2.61",
+             *       "192.0.2.62"
+             *     ]
+             */
+            nodes?: string[] | null;
+            /** @description Advanced. The SMF's S2a peer handling for the TWAG nodes, all off by default. Omitted or all off: smf.yaml has no s2a section and the SMF behaves as before */
+            s2a?: components["schemas"]["CoreTWAGS2a"];
+        };
+        CoreTWAGS2a: {
+            /**
+             * Format: int64
+             * @description Seconds between Echo Requests while path_failure_hold is on; 0 = the default, 60. Below 60 the SMF logs a warning (TS 23.007 20.1)
+             */
+            echo_interval: number;
+            /**
+             * Format: int64
+             * @description Seconds an unreachable TWAG may stay silent before its sessions are released locally; the SMF sends GTP-C Echo Requests to every TWAG with sessions. 0: no Echo Requests
+             */
+            path_failure_hold: number;
+            /** @description Release a TWAG's sessions locally when its GTP-C Restart Counter changes (TS 23.007 17.1A.1). Needs the GTP-C restart counter, which is on */
+            peer_restart_cleanup: boolean;
+            /** @description Release the old session of a phone that attaches through another TWAG node only after the new session's Gx CCR-I succeeded. Off: the old context is dropped at once */
+            replace_cross_peer: boolean;
         };
         CoreUPF: {
             /**
@@ -16036,7 +16067,7 @@ export interface components {
         NetworkBinding: {
             address: string;
             /** @enum {string} */
-            from?: "mgmt" | "ue" | "core" | "carriers" | "epdg" | "aaa" | "any" | "local" | "";
+            from?: "mgmt" | "ue" | "core" | "carriers" | "epdg" | "aaa" | "twag" | "any" | "local" | "";
             ports?: string;
             /** @description tcp, udp, tcp+udp, sctp or esp */
             proto?: string;
@@ -19426,11 +19457,11 @@ export interface components {
         };
         SubscriberDNNDefaults: {
             /**
-             * @description What the DNN is for: empty = data; ims = IMS signalling; ut = XCAP/Ut
+             * @description What the DNN is for: empty = data; ims = IMS signalling; ut = XCAP/Ut; wifi = the trusted Wi-Fi (TWAG, S2a) pool
              * @example ims
              * @enum {string}
              */
-            purpose: "" | "ims" | "ut";
+            purpose: "" | "ims" | "ut" | "wifi";
             session: components["schemas"]["SubscriberSessionDefault"];
         };
         SubscriberFacetCount: {

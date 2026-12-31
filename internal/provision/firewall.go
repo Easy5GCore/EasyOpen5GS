@@ -51,6 +51,16 @@ func Bindings(s core.Site) []network.Binding {
 				from, used = network.FromAAA, fmt.Sprintf("Open5GS %s %s (ePDG AAA)", NFTitle(l.NF), l.Role)
 			}
 		}
+		// The TWAG (trusted Wi-Fi): S2a GTP-C and GTP-U open to its nodes. A
+		// binding has one source set, so next to the ePDG's it is a second
+		// binding on the same listener; alone it replaces the local one.
+		twag := false
+		if a, err := netip.ParseAddr(l.Address); err == nil && !a.IsLoopback() && !l.External && core.TWAGOpens(s, l.NF, l.Role) {
+			twag = true
+			if from == network.FromLocal {
+				from, used, twag = network.FromTWAG, fmt.Sprintf("Open5GS %s %s (TWAG)", NFTitle(l.NF), l.Role), false
+			}
+		}
 		if l.External {
 			from = network.FromAny
 			if l.RAN != "" {
@@ -63,6 +73,9 @@ func Bindings(s core.Site) []network.Binding {
 		}
 		seen[k] = true
 		out = append(out, network.Binding{Address: l.Address, UsedBy: used, Proto: l.Proto, Ports: strconv.Itoa(l.Port), From: from})
+		if twag {
+			out = append(out, network.Binding{Address: l.Address, UsedBy: fmt.Sprintf("Open5GS %s %s (TWAG)", NFTitle(l.NF), l.Role), Proto: l.Proto, Ports: strconv.Itoa(l.Port), From: network.FromTWAG})
+		}
 	}
 	// BIND also answers EasyIMS (the epc/5gc zones) on the IMS-facing
 	// address (L2) or its own /32 (L3); BIND is not an NF, so it has no
@@ -187,4 +200,22 @@ func (p *Provisioner) FirewallBindings(ctx context.Context) []network.Binding {
 	a := st.Applied.Clone()
 	core.Normalize(&a)
 	return Bindings(a)
+}
+
+// FirewallTWAG are the TWAG nodes' addresses (the firewall's "twag" set),
+// from the plan in force (or the one a deployment acts for).
+func (p *Provisioner) FirewallTWAG(ctx context.Context) []string {
+	of := func(s core.Site) []string {
+		s = s.Clone()
+		core.Normalize(&s)
+		return core.TWAGSources(s)
+	}
+	if s := siteFrom(ctx); s != nil {
+		return of(*s)
+	}
+	st, _, err := p.load(ctx)
+	if err != nil || st.Applied == nil || !st.Deployed {
+		return nil
+	}
+	return of(*st.Applied)
 }

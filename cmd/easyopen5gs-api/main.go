@@ -453,6 +453,7 @@ func netServices(cfg appconfig.Config, prov **provision.Provisioner) func(ctx co
 			out.Bindings = append(out.Bindings, p.FirewallBindings(ctx)...)
 			out.CorePeers = append(out.CorePeers, p.FirewallPeers(ctx)...)
 			out.EPDGPeers, out.AAAPeers = p.FirewallEPDG(ctx)
+			out.TWAGPeers = p.FirewallTWAG(ctx)
 			out.UEPools = append(out.UEPools, p.FirewallUEPools(ctx)...)
 		}
 		return out

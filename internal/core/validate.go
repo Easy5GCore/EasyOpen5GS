@@ -131,6 +131,7 @@ func Validate(s Site, h HostFacts) []Problem {
 	validateNAT(&p, s, h)
 	validateBGP(&p, s, h)
 	validateIMS(&p, s)
+	validateTWAG(&p, s)
 	validateUPF(&p, s, h)
 	validateSGWU(&p, s, h)
 	validateDNS(&p, s)

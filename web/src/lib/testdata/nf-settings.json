@@ -257,6 +257,14 @@
   "yaml:smf.p-cscf[0]",
   "yaml:smf.pfcp.client.upf[0].address",
   "yaml:smf.pfcp.server[0].address",
+  "yaml:smf.s2a.echo_interval",
+  "yaml:smf.s2a.path_failure_hold",
+  "yaml:smf.s2a.peer_restart_cleanup",
+  "yaml:smf.s2a.replace_cross_peer",
+  "yaml:smf.s2b.echo_interval",
+  "yaml:smf.s2b.path_failure_hold",
+  "yaml:smf.s2b.peer_restart_cleanup",
+  "yaml:smf.s2b.replace_cross_peer",
   "yaml:smf.sbi.client.nrf[0].uri",
   "yaml:smf.sbi.client.scp[0].uri",
   "yaml:smf.sbi.server[0].address",
@@ -269,7 +277,10 @@
   "yaml:smf.session[1].subnet",
   "yaml:smf.session[2].dnn",
   "yaml:smf.session[2].gateway",
-  "yaml:smf.session[2].subnet"
+  "yaml:smf.session[2].subnet",
+  "yaml:smf.session[3].dnn",
+  "yaml:smf.session[3].gateway",
+  "yaml:smf.session[3].subnet"
  ],
  "udm": [
   "yaml:global.max.ue",
@@ -326,6 +337,10 @@
   "yaml:upf.session[2].dev",
   "yaml:upf.session[2].dnn",
   "yaml:upf.session[2].gateway",
-  "yaml:upf.session[2].subnet"
+  "yaml:upf.session[2].subnet",
+  "yaml:upf.session[3].dev",
+  "yaml:upf.session[3].dnn",
+  "yaml:upf.session[3].gateway",
+  "yaml:upf.session[3].subnet"
  ]
 }

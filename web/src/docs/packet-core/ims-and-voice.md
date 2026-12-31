@@ -159,6 +159,17 @@ Off, the section offers **Work next to EasyIMS**, which turns the settings on wi
 
 **What EasyIMS configures on its side** sums up the realm, the PCRF, N5 and BGP values EasyIMS needs.
 
+### TWAG / Hotspot 2.0 section
+
+Trusted Wi-Fi (Hotspot 2.0, Passpoint) reaches the core through a TWAG over S2a. This section is the core's side of it. It sits in the core plan's own `twag` block (not in `ims`, which EasyIMS owns while paired):
+
+- **Serve Trusted Wi-Fi** turns it on. The firewall then lets the TWAG nodes reach the SMF's GTP-C (UDP 2123) and the UPF's GTP-U (UDP 2152), the same addresses the ePDG uses for S2b, and nobody else.
+- **TWAG Node Addresses** are the nodes' own addresses (the node loopbacks), one per node.
+- **Advanced options** (replace a session across nodes, clean up after a restart, path failure hold, echo interval) render the SMF's `smf.s2a` block with the same four keys as `smf.s2b`. All off by default; with all off there is no `s2a` key in `smf.yaml`, and the `s2b` block never changes.
+- **Wi-Fi Data Network** is the APN `wifi` with a pool of its own (proposed: the first free /24 from 10.64.0.0). Its gateway, the pool's `.1`, is the TWAG's virtual gateway on the access points' VLAN: the SMF never hands it out, so the first phone gets `.2`. It is NATed like the internet APN, is never advertised into OSPF and is not announced over BGP (EasyIMS does not need to reach these phones; Wi-Fi calling goes through the ePDG).
+
+A subscriber uses the APN once its profile has a session on `wifi` (add it on the subscriber's page, in a CSV import, or through the link's IMS access call with `wifi` in its `dnns`).
+
 ### Review and Deploy sections
 
 The same review and deployment as [Data networks](/docs/packet-core/data-networks#review-and-deploy-sections). An IMS change restarts the SMF when the P-CSCF list changes (every data session drops for a moment) and the PCRF or PCF when Rx or N5 changes.

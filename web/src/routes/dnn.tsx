@@ -216,6 +216,7 @@ function Networks({
               const used = live?.ipv4 ?? 0;
               const ims = d.purpose === "ims" || d.name.toLowerCase() === "ims";
               const ut = d.purpose === "ut" || d.name.toLowerCase() === "xcap";
+              const wifi = d.purpose === "wifi" || d.name.toLowerCase() === "wifi";
               return (
                 <tr key={d.name}>
                   <Td>
@@ -225,6 +226,13 @@ function Networks({
                         <Tip content="IMS signalling: SIP and voice to EasyIMS. New subscriber sessions on it default to QCI/5QI 5, ARP 1; the SMF hands out the P-CSCF addresses.">
                           <span className="cursor-default">
                             <Badge tone="info">IMS</Badge>
+                          </span>
+                        </Tip>
+                      )}
+                      {wifi && (
+                        <Tip content="Trusted Wi-Fi (Hotspot 2.0): the TWAG's pool over S2a. NATed like internet, never in OSPF and not announced over BGP; the gateway (.1) is the TWAG's virtual gateway, so the first phone gets .2.">
+                          <span className="cursor-default">
+                            <Badge tone="info">Wi-Fi / TWAG</Badge>
                           </span>
                         </Tip>
                       )}

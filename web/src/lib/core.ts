@@ -389,7 +389,7 @@ export type WizardStep = (typeof WIZARD_STEPS)[number]
 /** The wizard step where a problem's field is edited. */
 export function stepOfField(field: string): WizardStep {
   if (field.startsWith('network.nat_interface') || field.startsWith('dnns')) return 'dnns'
-  if (field.startsWith('ims') || field.startsWith('bgp')) return 'ims'
+  if (field.startsWith('ims') || field.startsWith('twag') || field.startsWith('bgp')) return 'ims'
   if (field.startsWith('network')) return 'networking'
   return 'core'
 }

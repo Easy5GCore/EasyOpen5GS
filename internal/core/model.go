@@ -51,6 +51,9 @@ type Site struct {
 	// IPerf is the iperf3 server on the UE pools' gateways (off by default;
 	// see iperf.go).
 	IPerf IPerf `json:"iperf" required:"false"`
+	// TWAG is the trusted Wi-Fi (Hotspot 2.0) side: the TWAG nodes that
+	// reach the PGW over S2a and the smf.s2a options (see twag.go).
+	TWAG TWAG `json:"twag" required:"false"`
 }
 
 // CoreDNS is the DNS BIND offers to phones and other networks, beyond the
@@ -408,7 +411,7 @@ type DNN struct {
 	// Purpose says what the DNN is for: "" (data), "ims" (IMS signalling:
 	// subscriber sessions default to QCI/5QI 5, ARP 1) or "ut" (XCAP/Ut).
 	// Set by the EasyIMS settings for the DNNs they add or name.
-	Purpose string `json:"purpose,omitempty" required:"false" enum:",ims,ut" doc:"What the DNN is for: empty = data; ims = IMS signalling (new subscriber sessions on it default to QCI/5QI 5, ARP 1); ut = XCAP/Ut for supplementary services"`
+	Purpose string `json:"purpose,omitempty" required:"false" enum:",ims,ut,wifi" doc:"What the DNN is for: empty = data; ims = IMS signalling (new subscriber sessions on it default to QCI/5QI 5, ARP 1); ut = XCAP/Ut for supplementary services; wifi = the pool of trusted Wi-Fi (TWAG, S2a): a data network of its own, never in OSPF"`
 }
 
 // HostFacts is what the agent observed on the host.
@@ -572,6 +575,11 @@ func (s Site) Clone() Site {
 	if s.IMS.EPDGS2b != nil {
 		v := *s.IMS.EPDGS2b
 		c.IMS.EPDGS2b = &v
+	}
+	c.TWAG.Nodes = slices.Clone(s.TWAG.Nodes)
+	if s.TWAG.S2a != nil {
+		v := *s.TWAG.S2a
+		c.TWAG.S2a = &v
 	}
 	c.DNS.Clients = slices.Clone(s.DNS.Clients)
 	c.SpeedTest.DNNs = slices.Clone(s.SpeedTest.DNNs)

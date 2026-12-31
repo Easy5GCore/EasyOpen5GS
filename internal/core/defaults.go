@@ -279,6 +279,7 @@ func Normalize(s *Site) {
 	if ims.EPDGS2b != nil && *ims.EPDGS2b == (EPDGS2b{}) {
 		ims.EPDGS2b = nil
 	}
+	normalizeTWAG(&s.TWAG)
 	s.DNS.Clients = trimAll(s.DNS.Clients)
 	if s.DNS.Clients == nil {
 		s.DNS.Clients = []string{}
@@ -341,6 +342,10 @@ func Normalize(s *Site) {
 			case ims.XCAP && strings.EqualFold(d.Name, XCAPDNN):
 				d.Purpose = DNNPurposeUt
 			}
+		}
+		// The data network called wifi is the trusted Wi-Fi pool (twag.go).
+		if d.Purpose == "" && strings.EqualFold(d.Name, WifiDNNName) {
+			d.Purpose = DNNPurposeWifi
 		}
 		d.Subnet = strings.TrimSpace(d.Subnet)
 		d.Gateway = strings.TrimSpace(d.Gateway)
