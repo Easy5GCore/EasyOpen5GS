@@ -1,7 +1,7 @@
 {
   "uid": "eo5gs-udm",
   "title": "UDM: unified data management",
-  "description": "The UDM's authentication-info requests, AMF registrations and subscription data gets, with their failures, and the UE contexts and sessions it holds. From the UDM's own metrics server (Globex5GS fork).",
+  "description": "The UDM's authentication-info requests, AMF registrations and subscription data gets, with their failures, and the UE contexts and sessions it holds. From the UDM's own metrics server (EasyCore-gOpen5GS fork).",
   "tags": [
     "easyopen5gs",
     "core",

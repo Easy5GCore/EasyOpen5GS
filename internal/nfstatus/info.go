@@ -1,6 +1,6 @@
 package nfstatus
 
-// The live RAN picture from the Open5GS JSON info API. Globex5GS 2.8 serves
+// The live RAN picture from the Open5GS JSON info API. EasyCore-gOpen5GS 2.8 serves
 // it on each NF's metrics server (the same listener as /metrics):
 //
 //	MME  /enb-info  eNodeBs: ID, name, PLMN, SCTP peer, S1 Setup, TAs, UEs
@@ -251,7 +251,7 @@ type infoMMEUE struct {
 	} `json:"enb"`
 	Location struct {
 		TAI       infoTAI `json:"tai"`
-		Timestamp float64 `json:"timestamp"` // µs; Globex prints it as a double (1.797e+15)
+		Timestamp float64 `json:"timestamp"` // µs; EasyCore prints it as a double (1.797e+15)
 	} `json:"location"`
 	AMBR infoAMBR `json:"ambr"`
 	PDN  []struct {
@@ -279,7 +279,7 @@ type infoAMFUE struct {
 		CellID uint64 `json:"cell_id"`
 	} `json:"gnb"`
 	Location struct {
-		Timestamp float64 `json:"timestamp"` // µs; Globex prints it as a double (1.797e+15)
+		Timestamp float64 `json:"timestamp"` // µs; EasyCore prints it as a double (1.797e+15)
 		TAI       infoTAI `json:"nr_tai"`
 		CGI       struct {
 			NCI uint64 `json:"nci"`

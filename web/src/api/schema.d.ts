@@ -5844,7 +5844,7 @@ export interface paths {
         };
         /**
          * This host's CPU and NUMA topology, its data NICs and where the user plane runs
-         * @description Read from the local /sys and /proc only, never from a hypervisor: inside a VM this is the topology the hypervisor presents. topology: sockets (physical_package_id), NUMA nodes, physical cores (core_id, thread_siblings) and logical CPUs, online, offline and isolated CPUs, memory per node. nics: each device-backed interface's NUMA node (-1: unknown), queues and queue IRQs with their smp_affinity_list, and the roles the core plan gives it (s1u, n3, n6). threads: the UPF's and SGW-U's main threads and workers (glbx-fwd-N, glbx-relay-N) with the CPUs each may run on and the one it last ran on, then the other Open5GS functions (control) and MongoDB (database). usage: per-CPU utilisation from /proc/stat over the last sample. Pinning is changed in the core plan (upf.cpu_affinity, sgwu.cpu_affinity); control-plane pinning and IRQ affinity are shown only.
+         * @description Read from the local /sys and /proc only, never from a hypervisor: inside a VM this is the topology the hypervisor presents. topology: sockets (physical_package_id), NUMA nodes, physical cores (core_id, thread_siblings) and logical CPUs, online, offline and isolated CPUs, memory per node. nics: each device-backed interface's NUMA node (-1: unknown), queues and queue IRQs with their smp_affinity_list, and the roles the core plan gives it (s1u, n3, n6). threads: the UPF's and SGW-U's main threads and workers (ecg-fwd-N, ecg-relay-N) with the CPUs each may run on and the one it last ran on, then the other Open5GS functions (control) and MongoDB (database). usage: per-CPU utilisation from /proc/stat over the last sample. Pinning is changed in the core plan (upf.cpu_affinity, sgwu.cpu_affinity); control-plane pinning and IRQ affinity are shown only.
          */
         get: operations["getSystemCPU"];
         put?: never;
@@ -8272,7 +8272,7 @@ export interface components {
             commit: string;
             /**
              * @description The core's name: the source build's (e.g. a fork of Open5GS), or Open5GS for the packages
-             * @example Globex5GS
+             * @example EasyCore-gOpen5GS
              */
             name: string;
             /** @description The source repository */
@@ -9163,7 +9163,7 @@ export interface components {
         };
         CoreSGWU: {
             /**
-             * @description socket (default): the SGW-U relays 4G user data in one thread; native: relay worker threads, for more LTE throughput (Globex5GS)
+             * @description socket (default): the SGW-U relays 4G user data in one thread; native: relay worker threads, for more LTE throughput (EasyCore-gOpen5GS)
              * @example native
              * @enum {string}
              */
@@ -9485,7 +9485,7 @@ export interface components {
         };
         CoreUPF: {
             /**
-             * @description socket (default): the UPF moves packets in one thread; native: worker threads on a multi-queue TUN, for more throughput (Globex5GS)
+             * @description socket (default): the UPF moves packets in one thread; native: worker threads on a multi-queue TUN, for more throughput (EasyCore-gOpen5GS)
              * @example native
              * @enum {string}
              */
@@ -9616,7 +9616,7 @@ export interface components {
              * @description The CPU it last ran on; -1: unknown
              */
             last_cpu: number;
-            /** @description The thread's name (glbx-fwd-0, glbx-relay-1, open5gs-upfd...) */
+            /** @description The thread's name (ecg-fwd-0, ecg-relay-1, open5gs-upfd...) */
             name: string;
             /** @description upf, sgwu, the control-plane function (amf, smf...), or mongod */
             nf: string;
@@ -9633,7 +9633,7 @@ export interface components {
             tid: number;
             /**
              * Format: int64
-             * @description The worker number N of glbx-fwd-N or glbx-relay-N; -1 for other threads
+             * @description The worker number N of ecg-fwd-N or ecg-relay-N; -1 for other threads
              */
             worker: number;
         };

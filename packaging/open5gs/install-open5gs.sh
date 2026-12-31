@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds EasyOpen5GS's core (Open5GS; today the Globex5GS fork) on this host
+# Builds EasyOpen5GS's core (Open5GS; today the EasyCore-gOpen5GS fork) on this host
 # from the one pinned source (source.env), with the distribution profile
 # (profiles/<name>.env) and any hotfixes in patches/, and installs it:
 #   - the build under /usr/lib/easyopen5gs/open5gs-builds/<id>, made active by
@@ -119,7 +119,7 @@ fi
 [[ "${SOURCE_REF:-}" =~ ^[0-9a-f]{40}$ ]] || die "source.env: SOURCE_REF must be a full 40-character commit sha"
 profile=$here/profiles/$PROFILE.env
 [ -f "$profile" ] || die "no distribution profile $profile"
-# shellcheck source=profiles/globex5gs.env
+# shellcheck source=profiles/easycore.env
 . "$profile"
 : "${NF_BINARY_FORMAT:?profile: NF_BINARY_FORMAT}" "${BINDIR:?profile: BINDIR}" "${LIBDIR:?profile: LIBDIR}" "${FD_EXT_DIR:?profile: FD_EXT_DIR}"
 : "${STOCK_CONFIG_DIR:?profile: STOCK_CONFIG_DIR}" "${STOCK_FD_CONFIG_DIR:?profile: STOCK_FD_CONFIG_DIR}"
@@ -562,6 +562,20 @@ chmod 0644 "$STAMP.new" && mv "$STAMP.new" "$STAMP"
 version=$(sed -n 's/^version=//p' "$STAMP")
 printf '%s %s @ %s\n' "$SOURCE_NAME" "$version" "$short" >"$STATE/open5gs-version.new"
 chmod 0644 "$STATE/open5gs-version.new" && mv "$STATE/open5gs-version.new" "$STATE/open5gs-version"
+
+# Units of the fork under its old name (globex5gs-<nf>d.service, from the fork's
+# own packages or a hand install) would hold the same ports as open5gs-<nf>d:
+# stop and disable them before the NFs restart on this build. Their files and
+# /etc/globex5gs stay where they are (EasyOpen5GS never read them), and each is
+# logged, so nothing is lost; it is a no-op on a host that never had them.
+legacy=$(systemctl list-unit-files --no-legend 'globex5gs-*.service' 2>/dev/null | awk '{print $1}')
+if [ -n "$legacy" ]; then
+	for u in $legacy; do
+		say "retiring $u (the fork's old name): stop and disable"
+		systemctl stop "$u" >>"$STATE/open5gs-migration.log" 2>&1 || true
+		systemctl disable "$u" >>"$STATE/open5gs-migration.log" 2>&1 || true
+	done
+fi
 
 # Enablement as before (links to the packages' unit files are replaced by
 # links to ours), then one restart of each NF that was running.

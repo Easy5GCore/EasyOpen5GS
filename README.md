@@ -8,7 +8,7 @@
 **A complete Open5GS 4G EPC and 5G SA core, installed on one Ubuntu server and run entirely from a web GUI.**
 
 ![Ubuntu 26.04](https://img.shields.io/badge/Ubuntu-26.04%20LTS-E95420?logo=ubuntu&logoColor=white)
-![Open5GS 2.8](https://img.shields.io/badge/Open5GS-2.8%20(Globex5GS%20build)-0B7A75)
+![Open5GS 2.8](https://img.shields.io/badge/Open5GS-2.8%20(EasyCore-gOpen5GS%20build)-0B7A75)
 ![4G + 5G SA](https://img.shields.io/badge/core-4G%20EPC%20%2B%205G%20SA-2D7FC1)
 ![L3 routed](https://img.shields.io/badge/networking-L2%20or%20L3%20(OSPF%2FBGP)-2E8B57)
 ![Status](https://img.shields.io/badge/status-active%20development-orange)
@@ -204,7 +204,7 @@ sudo ./install.sh                 # --listen ADDRESS, --port PORT, --yes
 ```
 
 The installer sets up everything:
-- Open5GS 2.8 as the Globex5GS fork, built on the host from a pinned commit (the first run takes
+- Open5GS 2.8 as the EasyCore-gOpen5GS fork, built on the host from a pinned commit (the first run takes
   several minutes; every network function stays stopped until you deploy a core);
 - MongoDB 8.0, MariaDB, chrony, nftables, FRR and BIND;
 - Prometheus and Grafana;
@@ -234,7 +234,7 @@ EasyManager first: **[Deployment workflows](https://github.com/Easy5GCore/EasyMa
 
 | Component | Role | Version |
 |---|---|---|
-| [Open5GS](https://open5gs.org) (Globex5GS fork) | The 4G and 5G network functions | 2.8, built from a pinned commit ([packaging/open5gs](packaging/open5gs/README.md)) |
+| [Open5GS](https://open5gs.org) (EasyCore-gOpen5GS fork) | The 4G and 5G network functions | 2.8, built from a pinned commit ([packaging/open5gs](packaging/open5gs/README.md)) |
 | [MongoDB](https://www.mongodb.com/) | Subscriber store | 8.0 |
 | [FRRouting](https://frrouting.org/) | OSPF, BGP and BFD | Ubuntu 26.04 package |
 | [BIND](https://www.isc.org/bind/) | DNS for phones and the core's names | Ubuntu 26.04 package |

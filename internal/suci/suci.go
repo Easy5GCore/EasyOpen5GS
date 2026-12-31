@@ -478,7 +478,7 @@ func (p PublicKey) Equal(o PublicKey) bool {
 // published are home-network keys whose private half is public: the six
 // sample keys every Open5GS source tree and package ships
 // (configs/open5gs/hnet, installed to /etc/open5gs/hnet by
-// debian/open5gs-udm.install; Globex5GS ships the same files) and the
+// debian/open5gs-udm.install; EasyCore-gOpen5GS ships the same files) and the
 // TS 33.501 Annex C.4 test vectors (UERANSIM's sample ue.yaml uses the
 // profile A one). Public keys only, in Hex() form.
 var published = map[string]string{

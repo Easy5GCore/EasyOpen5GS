@@ -1,4 +1,4 @@
-# Every YAML key the Globex5GS 2.8.0 config parsers accept, per NF, recovered from the
+# Every YAML key the EasyCore-gOpen5GS 2.8.0 config parsers accept, per NF, recovered from the
 # C source by cmd/catalog-gen; TestOpen5GSCoverage checks the catalog documents each one.
 # Columns: nf, key path ([] marks list items), status (ok, undocumented, unmapped).
 amf	amf	ok

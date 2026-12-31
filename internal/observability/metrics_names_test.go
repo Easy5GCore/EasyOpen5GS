@@ -128,17 +128,17 @@ func TestBootstrapFilesMarked(t *testing.T) {
 	}
 }
 
-// TestGlobexNativeCounterPattern: the Globex5GS native datapath counters
+// TestEasyCoreNativeCounterPattern: the EasyCore-gOpen5GS native datapath counters
 // (SGW-U relay, UPF workers) are exported without _total and get it from the
 // open5gs scrape job; the UPF's GTP-U counters already carry it.
-func TestGlobexNativeCounterPattern(t *testing.T) {
+func TestEasyCoreNativeCounterPattern(t *testing.T) {
 	re := regexp.MustCompile(`^(?:` + Open5GSCounterPattern + `)$`)
-	for _, n := range []string{"globex5gs_sgwu_relay_transmit_sent", "globex5gs_sgwu_relay_transmit_wait_timeouts", "globex5gs_upf_native_transmit_drops", "globex5gs_upf_native_uplink_bytes"} {
+	for _, n := range []string{"easycore_sgwu_relay_transmit_sent", "easycore_sgwu_relay_transmit_wait_timeouts", "easycore_upf_native_transmit_drops", "easycore_upf_native_uplink_bytes"} {
 		if !re.MatchString(n) {
 			t.Errorf("%s does not match Open5GSCounterPattern", n)
 		}
 	}
-	for _, n := range []string{"globex5gs_upf_gtpu_receive_calls_total", "globex5gs_upf_multicast_drops_total", "up"} {
+	for _, n := range []string{"easycore_upf_gtpu_receive_calls_total", "easycore_upf_multicast_drops_total", "up"} {
 		if re.MatchString(n) {
 			t.Errorf("%s matches Open5GSCounterPattern", n)
 		}
@@ -146,7 +146,7 @@ func TestGlobexNativeCounterPattern(t *testing.T) {
 }
 
 // TestSBICounterPattern: the counters of the SBI-only functions and the SGW-C
-// (Globex5GS fork metrics servers) get _total from the open5gs scrape job;
+// (EasyCore-gOpen5GS fork metrics servers) get _total from the open5gs scrape job;
 // their gauges keep their names.
 func TestSBICounterPattern(t *testing.T) {
 	re := regexp.MustCompile(`^(?:` + Open5GSCounterPattern + `)$`)

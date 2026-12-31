@@ -488,7 +488,7 @@
   desc: >-
     UPF only. In stock Open5GS, true copies a downlink IPv6 multicast packet that matches no PDR
     (Packet Detection Rule) to the first PDU session with an IPv6 address instead of dropping it. In
-    Globex5GS (the build EasyOpen5GS installs) it no longer forwards anything: the UPF only logs a
+    EasyCore-gOpen5GS (the build EasyOpen5GS installs) it no longer forwards anything: the UPF only logs a
     warning pointing to upf.multicast, which configures multicast per TUN and DNN. Ignored by
     other NFs. Default false.
 - match: "global.parameter.use_openair"
@@ -886,7 +886,7 @@
   desc: >-
     T3502 settings (5G registration retry timer). Only the AMF uses it; the app library of the other
     NFs accepts the key and ignores it. Write it as a mapping with a value (t3502: {value: 720}): in
-    Globex5GS a bare number, a missing value or a repeated key stops the AMF at start-up.
+    EasyCore-gOpen5GS a bare number, a missing value or a repeated key stops the AMF at start-up.
 - match: "NF.time.t3502.value"
   group: "NAS timers"
   type: "int"
@@ -908,7 +908,7 @@
   desc: >-
     T3512 settings (5G periodic registration timer). Only the AMF uses it, and it is required there;
     the app library of the other NFs accepts the key and ignores it. Write it as a mapping with a
-    value (t3512: {value: 540}); in Globex5GS anything else stops the AMF at start-up.
+    value (t3512: {value: 540}); in EasyCore-gOpen5GS anything else stops the AMF at start-up.
 - match: "NF.time.t3512.value"
   group: "NAS timers"
   type: "int"
@@ -930,7 +930,7 @@
     value: 720
   desc: >-
     T3402 settings (4G attach/TAU retry timer). Only the MME uses it; the app library of the other
-    NFs accepts the key and ignores it. Write it as a mapping with a value; in Globex5GS a bare
+    NFs accepts the key and ignores it. Write it as a mapping with a value; in EasyCore-gOpen5GS a bare
     number or a missing value stops the MME at start-up.
 - match: "NF.time.t3402.value"
   group: "NAS timers"
@@ -952,7 +952,7 @@
     value: 3240
   desc: >-
     T3412 settings (4G periodic TAU timer). Only the MME uses it; the AMF and the app library of the
-    other NFs accept the key and ignore it. Write it as a mapping with a value; in Globex5GS a bare
+    other NFs accept the key and ignore it. Write it as a mapping with a value; in EasyCore-gOpen5GS a bare
     number or a missing value stops the MME at start-up.
 - match: "NF.time.t3412.value"
   group: "NAS timers"
@@ -975,7 +975,7 @@
     value: 720
   desc: >-
     T3423 settings (4G ISR deactivation timer). Only the MME uses it; the app library of the other
-    NFs accepts the key and ignores it. Write it as a mapping with a value; in Globex5GS a bare
+    NFs accepts the key and ignores it. Write it as a mapping with a value; in EasyCore-gOpen5GS a bare
     number or a missing value stops the MME at start-up.
 - match: "NF.time.t3423.value"
   group: "NAS timers"
@@ -997,8 +997,8 @@
     value: 720
   desc: >-
     T3396 settings (4G session management back-off timer), used by the MME; the other NFs accept the
-    key and ignore it (stock Open5GS 2.8.0 logs a harmless "unknown key `t3396`" warning; Globex5GS
-    knows the key). Write it as a mapping with a value; in Globex5GS a bare number or a missing value
+    key and ignore it (stock Open5GS 2.8.0 logs a harmless "unknown key `t3396`" warning; EasyCore-gOpen5GS
+    knows the key). Write it as a mapping with a value; in EasyCore-gOpen5GS a bare number or a missing value
     stops the MME at start-up.
 - match: "NF.time.t3396.value"
   group: "NAS timers"
@@ -1630,8 +1630,8 @@
         port: 9090
   wizard: true
   desc: >-
-    Prometheus metrics HTTP server of this NF (every NF; in Globex5GS also the SGW-U, which exports its
-    native relay counters globex5gs_sgwu_relay_*). It answers GET /
+    Prometheus metrics HTTP server of this NF (every NF; in EasyCore-gOpen5GS also the SGW-U, which exports its
+    native relay counters easycore_sgwu_relay_*). It answers GET /
     with "OK" (health check) and GET /metrics with Prometheus text-format counters and gauges (UEs,
     sessions, gNBs/eNBs, procedures). Some NFs add JSON pages, paged with ?page=N&page_size=M
     (default size 100): AMF /gnb-info and /ue-info, MME /enb-info and /ue-info, SMF /pdu-info.

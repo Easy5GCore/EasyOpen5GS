@@ -1,7 +1,7 @@
 {
   "uid": "eo5gs-nssf",
   "title": "NSSF: network slice selection",
-  "description": "The NSSF's slice selection requests, successes and failures. From the NSSF's own metrics server (Globex5GS fork).",
+  "description": "The NSSF's slice selection requests, successes and failures. From the NSSF's own metrics server (EasyCore-gOpen5GS fork).",
   "tags": [
     "easyopen5gs",
     "core",

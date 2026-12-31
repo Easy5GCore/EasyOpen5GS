@@ -10,7 +10,7 @@ import (
 	"github.com/goccy/go-yaml"
 )
 
-// The performance block of sgwu.yaml and upf.yaml (Globex5GS): the SGW-U and
+// The performance block of sgwu.yaml and upf.yaml (EasyCore-gOpen5GS): the SGW-U and
 // UPF data-plane backend, read back from a file so the file page can apply the
 // core plan's rules to a hand edit and the plan can follow the file.
 

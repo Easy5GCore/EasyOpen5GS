@@ -8,7 +8,7 @@ Anything else fails the build. The patches are part of the build's inputs, so
 adding, changing or removing one causes one rebuild.
 
 The folder is empty: the source carries all the fixes EasyOpen5GS needs.
-Those include the four EasyIMS VoWiFi fixes, which are commits on Globex5GS
+Those include the four EasyIMS VoWiFi fixes, which are commits on EasyCore-gOpen5GS
 `main`. The build checks for them through the profile's `REQUIRED_STRINGS`.
 
 Use this folder only for a fix that cannot wait for a commit on the source

@@ -18,7 +18,7 @@ func mustDefault(t *testing.T) *Catalog {
 	return c
 }
 
-// TestOpen5GSCoverage checks that every key the Open5GS (Globex5GS) config
+// TestOpen5GSCoverage checks that every key the Open5GS (EasyCore-gOpen5GS) config
 // parsers accept, as recovered from the C source by cmd/catalog-gen
 // (testdata/open5gs-parser-keys.txt), is in the catalog with a description
 // for the NF that reads it.
@@ -122,10 +122,12 @@ func TestHostCatalogs(t *testing.T) {
 	}
 	for path, want := range map[string]string{
 		"/etc/open5gs/amf.yaml":                 Open5GS,
-		"/etc/globex5gs/upf.yaml":               Open5GS,
+		"/etc/easycore/upf.yaml":                Open5GS,
 		"/etc/freeDiameter/mme.conf":            FreeDiameter,
+		"/etc/easycore/freeDiameter/eir.conf":   FreeDiameter,
+		"/etc/easycore/trusted-lan.yaml":        "",
+		"/etc/globex5gs/upf.yaml":               Open5GS, // builds from before the rename
 		"/etc/globex5gs/freeDiameter/eir.conf":  FreeDiameter,
-		"/etc/globex5gs/trusted-lan.yaml":       "",
 		"/etc/chrony/sources.d/lab.sources":     Chrony,
 		"/etc/bind/named.conf.options":          Bind,
 		"/etc/mongod.conf":                      MongoDB,

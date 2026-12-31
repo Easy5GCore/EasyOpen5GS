@@ -1,7 +1,7 @@
 {
   "uid": "eo5gs-nrf",
   "title": "NRF: NF registry",
-  "description": "The NRF's registered network function instances and the registrations, discovery and subscription requests it handles. From the NRF's own metrics server (Globex5GS fork).",
+  "description": "The NRF's registered network function instances and the registrations, discovery and subscription requests it handles. From the NRF's own metrics server (EasyCore-gOpen5GS fork).",
   "tags": [
     "easyopen5gs",
     "core",

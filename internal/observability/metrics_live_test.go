@@ -45,7 +45,7 @@ var metricOwners = []struct {
 	{regexp.MustCompile(`^(gx_|rx_)`), "pcrf"},
 	{regexp.MustCompile(`^(fivegs_amffunction_|ran_ue$|amf_session$|gnb$)`), "amf"},
 	{regexp.MustCompile(`^(fivegs_smffunction_|ues_active$|bearers_active$|gtp\w*_active$|pfcp_sessions_active$|s5c_|gn_)`), "smf"},
-	{regexp.MustCompile(`^(fivegs_upffunction_|upf_|globex5gs_upf_)`), "upf"},
+	{regexp.MustCompile(`^(fivegs_upffunction_|upf_|easycore_upf_)`), "upf"},
 	{regexp.MustCompile(`^fivegs_pcffunction_`), "pcf"},
 }
 

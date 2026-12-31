@@ -49,7 +49,7 @@ func cpuTree(t *testing.T) string {
 		return s + " " + cpu + " 0 0\n"
 	}
 	w("proc/100/comm", "open5gs-upfd\n")
-	for tid, name := range map[string]string{"100": "open5gs-upfd", "101": "glbx-fwd-0", "102": "glbx-fwd-1"} {
+	for tid, name := range map[string]string{"100": "open5gs-upfd", "101": "ecg-fwd-0", "102": "ecg-fwd-1"} {
 		d := filepath.Join("proc/100/task", tid)
 		w(filepath.Join(d, "comm"), name+"\n")
 		cpus := map[string]string{"100": "0-3", "101": "2", "102": "3"}[tid]

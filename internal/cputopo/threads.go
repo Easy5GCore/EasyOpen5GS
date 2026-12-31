@@ -9,9 +9,11 @@ import (
 	"strings"
 )
 
+// ecg-* are the fork's worker thread names; glbx-* are the names of builds
+// from before the identifier rename, still seen on a node until it restarts.
 var (
-	fwdRe   = regexp.MustCompile(`^glbx-fwd-(\d+)$`)
-	relayRe = regexp.MustCompile(`^glbx-relay-(\d+)$`)
+	fwdRe   = regexp.MustCompile(`^(?:ecg|glbx)-fwd-(\d+)$`)
+	relayRe = regexp.MustCompile(`^(?:ecg|glbx)-relay-(\d+)$`)
 )
 
 var roleOrder = map[string]int{

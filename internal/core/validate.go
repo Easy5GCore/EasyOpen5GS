@@ -140,7 +140,7 @@ func Validate(s Site, h HostFacts) []Problem {
 	return p
 }
 
-// validateUPF checks the UPF data plane (Globex5GS upf.performance limits).
+// validateUPF checks the UPF data plane (EasyCore-gOpen5GS upf.performance limits).
 func validateUPF(p *problems, s Site, h HostFacts) {
 	u := s.UPF
 	switch u.Backend {
@@ -194,7 +194,7 @@ func validateUPF(p *problems, s Site, h HostFacts) {
 	}
 }
 
-// validateSGWU checks the SGW-U data plane (Globex5GS sgwu.performance
+// validateSGWU checks the SGW-U data plane (EasyCore-gOpen5GS sgwu.performance
 // limits). The SGW-U only runs with 4G, so a 5G-only core ignores it.
 func validateSGWU(p *problems, s Site, h HostFacts) {
 	g := s.SGWU

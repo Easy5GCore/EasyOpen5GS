@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// The SGW-U exports its native relay counters (globex5gs_sgwu_relay_*) from
+// The SGW-U exports its native relay counters (easycore_sgwu_relay_*) from
 // a metrics server like every other NF: the rendered file carries the block,
 // the plan lists the listener on 127.0.9.<order>:9090, and the 4G and 5G
 // layouts agree.

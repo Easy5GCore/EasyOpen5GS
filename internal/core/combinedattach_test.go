@@ -11,7 +11,7 @@ import (
 
 // identity.eps_only_combined_attach: off by default, it leaves mme.yaml as
 // before; on, the MME gets combined_attach_without_sgsap: eps_only
-// (Globex5GS) and answers combined attach and TAU as EPS only with EMM cause
+// (EasyCore-gOpen5GS) and answers combined attach and TAU as EPS only with EMM cause
 // #18.
 func TestEPSOnlyCombinedAttachRender(t *testing.T) {
 	const line = "\n  combined_attach_without_sgsap: eps_only\n"

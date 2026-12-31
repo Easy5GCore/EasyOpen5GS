@@ -44,7 +44,7 @@ openapi:
 
 # catalog regenerates the settings catalogs (internal/catalog/data) and the
 # parser key list the coverage test checks. OPEN5GS_SRC is a checkout of
-# the Globex5GS source the appliance installs (read as data, never built);
+# the EasyCore-gOpen5GS source the appliance installs (read as data, never built);
 # without it the pinned upstream Open5GS release is downloaded instead.
 # Downloads are cached in CATALOG_CACHE.
 OPEN5GS_SRC   ?=
@@ -90,7 +90,7 @@ dist: build
 	rm -rf $(DIST)
 	@echo $(DIST).tar.gz "($$(du -h $(DIST).tar.gz | cut -f1))"
 
-# open5gs-prebuilt builds the core (the pinned Globex5GS commit) on THIS host,
+# open5gs-prebuilt builds the core (the pinned EasyCore-gOpen5GS commit) on THIS host,
 # which must be an Ubuntu 26.04 builder like the nodes, and writes the bundle
 # make dist OFFLINE=1 puts in a release. Needs root, the build dependencies and
 # internet; it changes nothing on the host (nothing is activated).

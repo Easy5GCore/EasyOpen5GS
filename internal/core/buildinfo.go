@@ -9,7 +9,7 @@ import (
 // Open5GS or a fork of it (the build stamp, BuildStampPath), or the Open5GS
 // packages. GET /core/host and the link's core manifest report it.
 type BuildInfo struct {
-	Name            string `json:"name" example:"Globex5GS" doc:"The core's name: the source build's (e.g. a fork of Open5GS), or Open5GS for the packages"`
+	Name            string `json:"name" example:"EasyCore-gOpen5GS" doc:"The core's name: the source build's (e.g. a fork of Open5GS), or Open5GS for the packages"`
 	Upstream        string `json:"upstream" example:"open5gs" doc:"The project it is compatible with"`
 	UpstreamVersion string `json:"upstream_version" example:"2.8.0" doc:"The Open5GS version line it is compatible with (major.minor.patch)"`
 	Version         string `json:"version" example:"2.8.0" doc:"The build's own version string"`

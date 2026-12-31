@@ -145,7 +145,7 @@ type o5Source struct{ path, name, version, url string }
 var (
 	mesonProjectRe = regexp.MustCompile(`(?s)project\(\s*'([^']+)'.*?version\s*:\s*'([^']+)'`)
 	githubRemoteRe = regexp.MustCompile(`^(?:https://github\.com/|git@github\.com:)([^/]+/[^/]+?)(?:\.git)?/?$`)
-	knownNames     = map[string]string{"open5gs": "Open5GS", "globex5gs": "Globex5GS"}
+	knownNames     = map[string]string{"open5gs": "Open5GS", "easycore": "EasyCore-gOpen5GS", "globex5gs": "Globex5GS"}
 )
 
 // detect fills what the flags left empty: the pinned Open5GS release, or

@@ -60,7 +60,7 @@ def colors(mapping):
 # _total to every name this matches (Open5GSCounterPattern in
 # internal/observability/observability.go; keep the two the same). Queries
 # below use the names Open5GS exposes; _targets adds the suffix.
-O5GS_COUNTER = r"fivegs_(?:amf|smf|upf|pcf|nrf|bsf|ausf|udm|udr|nssf)function_\w+(?:req|succ|fail|reject|update|report)|fivegs_(?:nrf|scp|bsf)function_(?:nfregistrations|nfderegistrations|requestsreceived|requestsforwarded|discoveriessent|errors|binding_registrations|binding_deregistrations|discovery_notfound)|fivegs_udrfunction_db_notfound|sgwc_s11_create_session_(?:requests|failures)|fivegs_ep_n3_gtp_[a-z0-9]+|(?:s6a|cx|swx|gx|rx)_(?:rx|tx)_[a-z]+(?:_error)?|(?:gtp_node_)?(?:s5c|gn)_rx_(?:[a-z]+|parse_failed)|gtp_new_node_failed|globex5gs_(?:sgwu_relay|upf_native)_[a-z_]+"
+O5GS_COUNTER = r"fivegs_(?:amf|smf|upf|pcf|nrf|bsf|ausf|udm|udr|nssf)function_\w+(?:req|succ|fail|reject|update|report)|fivegs_(?:nrf|scp|bsf)function_(?:nfregistrations|nfderegistrations|requestsreceived|requestsforwarded|discoveriessent|errors|binding_registrations|binding_deregistrations|discovery_notfound)|fivegs_udrfunction_db_notfound|sgwc_s11_create_session_(?:requests|failures)|fivegs_ep_n3_gtp_[a-z0-9]+|(?:s6a|cx|swx|gx|rx)_(?:rx|tx)_[a-z]+(?:_error)?|(?:gtp_node_)?(?:s5c|gn)_rx_(?:[a-z]+|parse_failed)|gtp_new_node_failed|(?:easycore|globex5gs)_(?:sgwu_relay|upf_native)_[a-z_]+"
 
 
 def o5gs_total(expr):
@@ -380,7 +380,7 @@ b = Board("eo5gs-5gc", "5GC: AMF, SMF, PCF and the SBI functions",
           "The 5G core's control plane in detail: the AMF's registrations, authentication, paging and configuration "
           "updates; the SMF's PDU sessions, QoS flows and N4 (PFCP); the PCF's policy associations. From each "
           "function's own metrics server (Open5GS v2.8 metrics.c); the NRF, SCP, AUSF, UDM, UDR, NSSF and BSF "
-          "export theirs from the Globex5GS fork.",
+          "export theirs from the EasyCore-gOpen5GS fork.",
           ["core", "5gc", "amf", "smf", "pcf", "nrf", "scp", "ausf", "udm", "udr", "nssf", "bsf"])
 b.row("AMF")
 up(b, "AMF metrics", f'{OPEN5GS},nf="amf"', "Prometheus can read the AMF's metrics server.")
@@ -468,7 +468,7 @@ b.ts("Policy associations", "AM (access and mobility, from the AMF) and SM (sess
     (rate("fivegs_pcffunction_pa_policysmassoreq"), "SM requested"),
     (rate("fivegs_pcffunction_pa_policysmassosucc"), "SM completed"),
 ], unit="reqps", w=12, palette={"AM requested": "accent", "AM completed": "ok", "SM requested": "info", "SM completed": "violet"})
-# The SBI-only functions (Globex5GS fork metrics servers; names from src/<nf>/metrics.c).
+# The SBI-only functions (EasyCore-gOpen5GS fork metrics servers; names from src/<nf>/metrics.c).
 b.row("NRF and SCP")
 up(b, "NRF metrics", f'{OPEN5GS},nf="nrf"', "Prometheus can read the NRF's metrics server.", w=6)
 b.stat("NF instances", "NF instances registered at the NRF right now (fivegs_nrffunction_nf_instances).",
@@ -544,7 +544,7 @@ b.save("20-5gc.json")
 # ---------------------------------------------------------------- EPC
 b = Board("eo5gs-epc", "EPC: MME, HSS, PCRF and SGW",
           "The 4G core in detail: the MME's eNodeBs and UEs, the HSS's S6a (and Cx/SWx) Diameter traffic, the PCRF's "
-          "Gx and Rx, and the SMF acting as PGW-C on S5-C. The SGW-C exports its own metrics (Globex5GS "
+          "Gx and Rx, and the SMF acting as PGW-C on S5-C. The SGW-C exports its own metrics (EasyCore-gOpen5GS "
           "fork); the SGW-U's relay counters are on the user plane board.",
           ["core", "epc", "mme", "hss", "pcrf"])
 b.row("MME")
@@ -635,7 +635,7 @@ b.save("30-epc.json")
 # ---------------------------------------------------------------- user plane
 b = Board("eo5gs-user-plane", "User plane: UPF, N3 and S1-U",
           "The UPF's sessions and PFCP (N4), the traffic it forwards, measured on the host's interfaces: ogstun "
-          "(the UEs' side) and the RAN-facing interfaces carrying N3 and S1-U GTP-U, and the Globex5GS UPF's own "
+          "(the UEs' side) and the RAN-facing interfaces carrying N3 and S1-U GTP-U, and the EasyCore-gOpen5GS UPF's own "
           "GTP-U datapath counters. Open5GS's per-QoS N3 packet and volume counters are compiled out (they slow the "
           "data plane), so throughput comes from the kernel's interface counters.",
           ["core", "upf", "user-plane"])
@@ -679,126 +679,126 @@ b.ts("UDP errors (GTP-U)", "UDP datagrams the kernel could not deliver: GTP-U (U
     (f"clamp_min(sum(deriv(node_netstat_Udp_InErrors[{RI}])), 0)", "input errors"),
     (f"clamp_min(sum(deriv(node_netstat_Udp_RcvbufErrors[{RI}])), 0)", "receive buffer full"),
 ], unit="pps", w=12, palette={"input errors": "err", "receive buffer full": "warn"})
-# Globex5GS adds GTP-U datapath counters to the UPF (globex5gs_upf_*, already
+# EasyCore-gOpen5GS adds GTP-U datapath counters to the UPF (easycore_upf_*, already
 # named with _total); stock Open5GS has none.
-b.row("GTP-U datapath (Globex5GS UPF)")
+b.row("GTP-U datapath (EasyCore-gOpen5GS UPF)")
 b.ts("GTP-U datagrams", "GTP-U datagrams the UPF received on N3/S1-U (before validation) and sent through its "
-     "transmit batch queue, per second. From the Globex5GS UPF's own counters, so it includes every tunnel the UPF "
+     "transmit batch queue, per second. From the EasyCore-gOpen5GS UPF's own counters, so it includes every tunnel the UPF "
      "serves whatever interface it arrives on.", [
-    (f"sum(rate(globex5gs_upf_gtpu_received_datagrams_total[{RI}]))", "received"),
-    (f"sum(rate(globex5gs_upf_gtpu_transmit_batch_datagrams_total[{RI}]))", "sent"),
+    (f"sum(rate(easycore_upf_gtpu_received_datagrams_total[{RI}]))", "received"),
+    (f"sum(rate(easycore_upf_gtpu_transmit_batch_datagrams_total[{RI}]))", "sent"),
 ], unit="pps", w=8, palette={"received": "accent", "sent": "info"})
 b.ts("GTP-U drops", "Datagrams the UPF dropped: on receive (invalid size, or no buffer left) and on send (the "
      "transmit batch queue's send failed). Any steady rate here is lost user traffic.", [
-    (f"sum(rate(globex5gs_upf_gtpu_receive_drops_total[{RI}]))", "receive"),
-    (f"sum(rate(globex5gs_upf_gtpu_transmit_batch_drops_total[{RI}]))", "send"),
+    (f"sum(rate(easycore_upf_gtpu_receive_drops_total[{RI}]))", "receive"),
+    (f"sum(rate(easycore_upf_gtpu_transmit_batch_drops_total[{RI}]))", "send"),
 ], unit="pps", w=8, palette={"receive": "err", "send": "warn"})
 b.ts("Datagrams per system call", "How well the UPF batches: datagrams moved per receive and per transmit "
      "system call. Near 1 at low load; it rises under load as each call carries more datagrams, which is what keeps "
      "the UPF's CPU use down.", [
-    (f"sum(rate(globex5gs_upf_gtpu_received_datagrams_total[{RI}])) / sum(rate(globex5gs_upf_gtpu_receive_calls_total[{RI}]))", "receive"),
-    (f"sum(rate(globex5gs_upf_gtpu_transmit_batch_datagrams_total[{RI}])) / sum(rate(globex5gs_upf_gtpu_transmit_batch_calls_total[{RI}]))", "transmit"),
+    (f"sum(rate(easycore_upf_gtpu_received_datagrams_total[{RI}])) / sum(rate(easycore_upf_gtpu_receive_calls_total[{RI}]))", "receive"),
+    (f"sum(rate(easycore_upf_gtpu_transmit_batch_datagrams_total[{RI}])) / sum(rate(easycore_upf_gtpu_transmit_batch_calls_total[{RI}]))", "transmit"),
 ], unit="none", w=8)
 b.ts("Multicast", "IP multicast the UPF replicates to UEs: packets accepted on trusted tunnels, copies handed to "
      "access delivery, copies buffered by the downlink FAR, and packets or copies denied by policy or lost to errors "
      "(copy allocation, TUN write or PFCP report). Flat at zero unless multicast is in use.", [
-    (f"sum(rate(globex5gs_upf_multicast_ingress_total[{RI}]))", "accepted"),
-    (f"sum(rate(globex5gs_upf_multicast_replicas_total[{RI}]))", "copies"),
-    (f"sum(rate(globex5gs_upf_multicast_buffered_total[{RI}]))", "buffered"),
-    (f"sum(rate(globex5gs_upf_multicast_drops_total[{RI}]))", "denied"),
-    (f"sum(rate(globex5gs_upf_multicast_errors_total[{RI}]))", "errors"),
+    (f"sum(rate(easycore_upf_multicast_ingress_total[{RI}]))", "accepted"),
+    (f"sum(rate(easycore_upf_multicast_replicas_total[{RI}]))", "copies"),
+    (f"sum(rate(easycore_upf_multicast_buffered_total[{RI}]))", "buffered"),
+    (f"sum(rate(easycore_upf_multicast_drops_total[{RI}]))", "denied"),
+    (f"sum(rate(easycore_upf_multicast_errors_total[{RI}]))", "errors"),
 ], unit="pps", w=24, h=7, palette={"denied": "warn", "errors": "err"})
-# Globex5GS native datapath counters, one series per worker (label "worker"), exported when the NF has a
+# EasyCore-gOpen5GS native datapath counters, one series per worker (label "worker"), exported when the NF has a
 # metrics server (the SGW-U's is on by default). The NF exposes them without _total; the open5gs scrape job adds it.
-b.row("SGW-U relay (Globex5GS native)")
+b.row("SGW-U relay (EasyCore-gOpen5GS native)")
 up(b, "SGW-U metrics", f'{OPEN5GS},nf="sgwu"', "Prometheus can read the SGW-U's metrics server. No data means the SGW-U is not running or its metrics block is not deployed yet.")
 b.ts("SGW-U relayed packets", "G-PDUs the SGW-U relay workers forwarded per second, toward the PGW-U/UPF (uplink, "
-     "globex5gs_sgwu_relay_uplink_packets) and toward the eNB (downlink, globex5gs_sgwu_relay_downlink_packets).", [
-    (rate("globex5gs_sgwu_relay_uplink_packets"), "uplink"),
-    (rate("globex5gs_sgwu_relay_downlink_packets"), "downlink"),
+     "easycore_sgwu_relay_uplink_packets) and toward the eNB (downlink, easycore_sgwu_relay_downlink_packets).", [
+    (rate("easycore_sgwu_relay_uplink_packets"), "uplink"),
+    (rate("easycore_sgwu_relay_downlink_packets"), "downlink"),
 ], unit="pps", w=8, palette={"uplink": "accent", "downlink": "info"})
 b.ts("SGW-U relayed bytes", "Payload bits per second the SGW-U relay forwarded, uplink and downlink "
-     "(globex5gs_sgwu_relay_uplink_bytes, _downlink_bytes).", [
-    (f"sum(rate(globex5gs_sgwu_relay_uplink_bytes[{RI}])) * 8", "uplink"),
-    (f"sum(rate(globex5gs_sgwu_relay_downlink_bytes[{RI}])) * 8", "downlink"),
+     "(easycore_sgwu_relay_uplink_bytes, _downlink_bytes).", [
+    (f"sum(rate(easycore_sgwu_relay_uplink_bytes[{RI}])) * 8", "uplink"),
+    (f"sum(rate(easycore_sgwu_relay_downlink_bytes[{RI}])) * 8", "downlink"),
 ], unit="bps", w=8, palette={"uplink": "accent", "downlink": "info"})
 b.ts("SGW-U packets by worker", "G-PDUs each relay worker forwarded per second, both directions "
      "(uplink plus downlink packets). Steering hashes the TEID, so one busy bearer stays on one worker.", [
-    (f"sum by (worker) (rate(globex5gs_sgwu_relay_uplink_packets[{RI}]) + rate(globex5gs_sgwu_relay_downlink_packets[{RI}]))", "worker {{worker}}"),
+    (f"sum by (worker) (rate(easycore_sgwu_relay_uplink_packets[{RI}]) + rate(easycore_sgwu_relay_downlink_packets[{RI}]))", "worker {{worker}}"),
 ], unit="pps", w=8)
 
 b.ts("SGW-U transmit: sent", "Datagrams the kernel accepted from the relay workers when sending, per second, per worker and in total "
-     "(globex5gs_sgwu_relay_transmit_sent).", [
-    (rate("globex5gs_sgwu_relay_transmit_sent", "worker"), "worker {{worker}}"),
-    (rate("globex5gs_sgwu_relay_transmit_sent"), "total"),
+     "(easycore_sgwu_relay_transmit_sent).", [
+    (rate("easycore_sgwu_relay_transmit_sent", "worker"), "worker {{worker}}"),
+    (rate("easycore_sgwu_relay_transmit_sent"), "total"),
 ], unit="pps", w=12, palette={"total": "accent"})
 b.ts("SGW-U transmit: send buffer full", "Calls that found the send buffer full (EAGAIN), waits for buffer space and those "
-     "that ran out (globex5gs_sgwu_relay_transmit_eagain, _waits, _wait_timeouts), per second, all workers. EAGAIN and waits "
+     "that ran out (easycore_sgwu_relay_transmit_eagain, _waits, _wait_timeouts), per second, all workers. EAGAIN and waits "
      "without timeouts is backpressure the wait absorbed.", [
-    (rate("globex5gs_sgwu_relay_transmit_eagain"), "EAGAIN"),
-    (rate("globex5gs_sgwu_relay_transmit_waits"), "waits"),
-    (rate("globex5gs_sgwu_relay_transmit_wait_timeouts"), "wait timeouts"),
+    (rate("easycore_sgwu_relay_transmit_eagain"), "EAGAIN"),
+    (rate("easycore_sgwu_relay_transmit_waits"), "waits"),
+    (rate("easycore_sgwu_relay_transmit_wait_timeouts"), "wait timeouts"),
 ], unit="reqps", w=12, palette={"EAGAIN": "info", "waits": "warn", "wait timeouts": "err"})
-b.ts("SGW-U transmit: drops and errors", "Datagrams not sent (globex5gs_sgwu_relay_transmit_drops, errors included) and "
-     "datagrams the kernel refused on their own (globex5gs_sgwu_relay_transmit_errors), per second, all workers. Any steady rate "
+b.ts("SGW-U transmit: drops and errors", "Datagrams not sent (easycore_sgwu_relay_transmit_drops, errors included) and "
+     "datagrams the kernel refused on their own (easycore_sgwu_relay_transmit_errors), per second, all workers. Any steady rate "
      "is lost user traffic.", [
-    (rate("globex5gs_sgwu_relay_transmit_drops"), "drops"),
-    (rate("globex5gs_sgwu_relay_transmit_errors"), "errors"),
-    (rate("globex5gs_sgwu_relay_drops"), "all packet drops"),
+    (rate("easycore_sgwu_relay_transmit_drops"), "drops"),
+    (rate("easycore_sgwu_relay_transmit_errors"), "errors"),
+    (rate("easycore_sgwu_relay_drops"), "all packet drops"),
 ], unit="pps", w=12, palette={"drops": "warn", "errors": "err", "all packet drops": "err"})
-b.ts("SGW-U transmit: drops by worker", "Datagrams each worker could not send (globex5gs_sgwu_relay_transmit_drops), per second.", [
-    (rate("globex5gs_sgwu_relay_transmit_drops", "worker"), "worker {{worker}}"),
+b.ts("SGW-U transmit: drops by worker", "Datagrams each worker could not send (easycore_sgwu_relay_transmit_drops), per second.", [
+    (rate("easycore_sgwu_relay_transmit_drops", "worker"), "worker {{worker}}"),
 ], unit="pps", w=12)
-b.ts("SGW-U exception packets", "Packets the relay handed to the reference path (globex5gs_sgwu_relay_exception_packets), per second.", [
-    (rate("globex5gs_sgwu_relay_exception_packets"), "exceptions"),
+b.ts("SGW-U exception packets", "Packets the relay handed to the reference path (easycore_sgwu_relay_exception_packets), per second.", [
+    (rate("easycore_sgwu_relay_exception_packets"), "exceptions"),
 ], unit="pps", w=12)
 b.ts("SGW-U batching", "Datagrams per system call: sent per transmit batch and offered per receive batch "
      "(transmit_sent over transmit_batches, uplink plus downlink packets over receive_batches).", [
-    (f"sum(rate(globex5gs_sgwu_relay_transmit_sent[{RI}])) / sum(rate(globex5gs_sgwu_relay_transmit_batches[{RI}]))", "transmit"),
-    (f"sum(rate(globex5gs_sgwu_relay_uplink_packets[{RI}]) + rate(globex5gs_sgwu_relay_downlink_packets[{RI}])) / sum(rate(globex5gs_sgwu_relay_receive_batches[{RI}]))", "receive"),
+    (f"sum(rate(easycore_sgwu_relay_transmit_sent[{RI}])) / sum(rate(easycore_sgwu_relay_transmit_batches[{RI}]))", "transmit"),
+    (f"sum(rate(easycore_sgwu_relay_uplink_packets[{RI}]) + rate(easycore_sgwu_relay_downlink_packets[{RI}])) / sum(rate(easycore_sgwu_relay_receive_batches[{RI}]))", "receive"),
 ], unit="none", w=12)
-b.row("UPF native workers (Globex5GS)")
+b.row("UPF native workers (EasyCore-gOpen5GS)")
 b.ts("UPF native packets", "Packets the UPF's native workers forwarded per second: written to N6 (uplink, "
-     "globex5gs_upf_native_uplink_packets) and sent on N3 (downlink, _downlink_packets). Flat at zero with the socket backend.", [
-    (rate("globex5gs_upf_native_uplink_packets"), "uplink"),
-    (rate("globex5gs_upf_native_downlink_packets"), "downlink"),
+     "easycore_upf_native_uplink_packets) and sent on N3 (downlink, _downlink_packets). Flat at zero with the socket backend.", [
+    (rate("easycore_upf_native_uplink_packets"), "uplink"),
+    (rate("easycore_upf_native_downlink_packets"), "downlink"),
 ], unit="pps", w=8, palette={"uplink": "accent", "downlink": "info"})
-b.ts("UPF native bytes", "Inner payload bits per second the UPF's native workers forwarded (globex5gs_upf_native_uplink_bytes, "
+b.ts("UPF native bytes", "Inner payload bits per second the UPF's native workers forwarded (easycore_upf_native_uplink_bytes, "
      "_downlink_bytes).", [
-    (f"sum(rate(globex5gs_upf_native_uplink_bytes[{RI}])) * 8", "uplink"),
-    (f"sum(rate(globex5gs_upf_native_downlink_bytes[{RI}])) * 8", "downlink"),
+    (f"sum(rate(easycore_upf_native_uplink_bytes[{RI}])) * 8", "uplink"),
+    (f"sum(rate(easycore_upf_native_downlink_bytes[{RI}])) * 8", "downlink"),
 ], unit="bps", w=8, palette={"uplink": "accent", "downlink": "info"})
 b.ts("UPF native packets by worker", "Packets each native worker forwarded per second, both directions.", [
-    (f"sum by (worker) (rate(globex5gs_upf_native_uplink_packets[{RI}]) + rate(globex5gs_upf_native_downlink_packets[{RI}]))", "worker {{worker}}"),
+    (f"sum by (worker) (rate(easycore_upf_native_uplink_packets[{RI}]) + rate(easycore_upf_native_downlink_packets[{RI}]))", "worker {{worker}}"),
 ], unit="pps", w=8)
 
 b.ts("UPF N3 transmit: sent", "Datagrams the kernel accepted from the native workers when sending, per second, per worker and in total "
-     "(globex5gs_upf_native_transmit_sent).", [
-    (rate("globex5gs_upf_native_transmit_sent", "worker"), "worker {{worker}}"),
-    (rate("globex5gs_upf_native_transmit_sent"), "total"),
+     "(easycore_upf_native_transmit_sent).", [
+    (rate("easycore_upf_native_transmit_sent", "worker"), "worker {{worker}}"),
+    (rate("easycore_upf_native_transmit_sent"), "total"),
 ], unit="pps", w=12, palette={"total": "accent"})
 b.ts("UPF N3 transmit: send buffer full", "Calls that found the send buffer full (EAGAIN), waits for buffer space and those "
-     "that ran out (globex5gs_upf_native_transmit_eagain, _waits, _wait_timeouts), per second, all workers. EAGAIN and waits "
+     "that ran out (easycore_upf_native_transmit_eagain, _waits, _wait_timeouts), per second, all workers. EAGAIN and waits "
      "without timeouts is backpressure the wait absorbed.", [
-    (rate("globex5gs_upf_native_transmit_eagain"), "EAGAIN"),
-    (rate("globex5gs_upf_native_transmit_waits"), "waits"),
-    (rate("globex5gs_upf_native_transmit_wait_timeouts"), "wait timeouts"),
+    (rate("easycore_upf_native_transmit_eagain"), "EAGAIN"),
+    (rate("easycore_upf_native_transmit_waits"), "waits"),
+    (rate("easycore_upf_native_transmit_wait_timeouts"), "wait timeouts"),
 ], unit="reqps", w=12, palette={"EAGAIN": "info", "waits": "warn", "wait timeouts": "err"})
-b.ts("UPF N3 transmit: drops and errors", "Datagrams not sent (globex5gs_upf_native_transmit_drops, errors included) and "
-     "datagrams the kernel refused on their own (globex5gs_upf_native_transmit_errors), per second, all workers. Any steady rate "
+b.ts("UPF N3 transmit: drops and errors", "Datagrams not sent (easycore_upf_native_transmit_drops, errors included) and "
+     "datagrams the kernel refused on their own (easycore_upf_native_transmit_errors), per second, all workers. Any steady rate "
      "is lost user traffic.", [
-    (rate("globex5gs_upf_native_transmit_drops"), "drops"),
-    (rate("globex5gs_upf_native_transmit_errors"), "errors"),
-    (rate("globex5gs_upf_native_drops"), "all packet drops"),
+    (rate("easycore_upf_native_transmit_drops"), "drops"),
+    (rate("easycore_upf_native_transmit_errors"), "errors"),
+    (rate("easycore_upf_native_drops"), "all packet drops"),
 ], unit="pps", w=12, palette={"drops": "warn", "errors": "err", "all packet drops": "err"})
-b.ts("UPF N3 transmit: drops by worker", "Datagrams each worker could not send (globex5gs_upf_native_transmit_drops), per second.", [
-    (rate("globex5gs_upf_native_transmit_drops", "worker"), "worker {{worker}}"),
+b.ts("UPF N3 transmit: drops by worker", "Datagrams each worker could not send (easycore_upf_native_transmit_drops), per second.", [
+    (rate("easycore_upf_native_transmit_drops", "worker"), "worker {{worker}}"),
 ], unit="pps", w=12)
-b.ts("UPF native fallback and stalls", "Packets queued for exceptional forwarding (globex5gs_upf_native_fallback_packets), "
+b.ts("UPF native fallback and stalls", "Packets queued for exceptional forwarding (easycore_upf_native_fallback_packets), "
      "local worker drops (_drops) and accounting queue backpressure events (_accounting_stalls), per second.", [
-    (rate("globex5gs_upf_native_fallback_packets"), "fallback packets"),
-    (rate("globex5gs_upf_native_drops"), "worker drops"),
-    (rate("globex5gs_upf_native_accounting_stalls"), "accounting stalls"),
+    (rate("easycore_upf_native_fallback_packets"), "fallback packets"),
+    (rate("easycore_upf_native_drops"), "worker drops"),
+    (rate("easycore_upf_native_accounting_stalls"), "accounting stalls"),
 ], unit="pps", w=24, palette={"worker drops": "err", "accounting stalls": "warn"})
 b.row("N4 (PFCP)")
 b.ts("N4 sessions at the UPF", "PFCP session establishments the UPF received, those it rejected (by cause, TS 29.244 "
@@ -1078,7 +1078,7 @@ b.save("80-host.json")
 
 # ---------------------------------------------------------------- per-function boards
 # One board for each function that exports its own metrics server in the
-# Globex5GS fork (names from src/<nf>/metrics.c at the pinned core, and
+# EasyCore-gOpen5GS fork (names from src/<nf>/metrics.c at the pinned core, and
 # src/sgwu/dataplane/relay.c for the SGW-U). Every board has a node picker
 # (an HA pair runs the function on both nodes), the function's gauges, the
 # rate of each counter, ratios where a request/success/failure set exists,
@@ -1148,7 +1148,7 @@ PCT = [{"color": C["ok"], "value": None}, {"color": C["warn"], "value": 0.01}, {
 
 # ---- NRF
 b = nfboard("eo5gs-nrf", "NRF: NF registry", "The NRF's registered network function instances and the registrations, "
-            "discovery and subscription requests it handles. From the NRF's own metrics server (Globex5GS fork).",
+            "discovery and subscription requests it handles. From the NRF's own metrics server (EasyCore-gOpen5GS fork).",
             "nrf", "5gc", ["sbi"])
 head(b, "nrf", "NRF")
 b.stat("NF instances", "NF instances registered at the NRF right now (fivegs_nrffunction_nf_instances).",
@@ -1180,7 +1180,7 @@ b.save("21-nrf.json")
 
 # ---- SCP
 b = nfboard("eo5gs-scp", "SCP: service communication proxy", "The SCP's requests received and forwarded, the "
-            "discoveries it sent to the NRF and its routing errors. From the SCP's own metrics server (Globex5GS fork).",
+            "discoveries it sent to the NRF and its routing errors. From the SCP's own metrics server (EasyCore-gOpen5GS fork).",
             "scp", "5gc", ["sbi"])
 head(b, "scp", "SCP")
 b.stat("Received (1 h)", "Requests the SCP received in the last hour (fivegs_scpfunction_requestsreceived).",
@@ -1212,7 +1212,7 @@ b.save("22-scp.json")
 # ---- AUSF
 b = nfboard("eo5gs-ausf", "AUSF: authentication server", "5G authentication at the AUSF: UE authentication "
             "requests, successes and failures, and the UE contexts it holds. From the AUSF's own metrics server "
-            "(Globex5GS fork).", "ausf", "5gc", ["sbi", "auth"])
+            "(EasyCore-gOpen5GS fork).", "ausf", "5gc", ["sbi", "auth"])
 head(b, "ausf", "AUSF")
 b.stat("UE contexts", "UE authentication contexts the AUSF holds (fivegs_ausffunction_ue_contexts).",
        g("ausf", "fivegs_ausffunction_ue_contexts"), w=6, graph=True)
@@ -1239,7 +1239,7 @@ b.save("23-ausf.json")
 # ---- UDM
 b = nfboard("eo5gs-udm", "UDM: unified data management", "The UDM's authentication-info requests, AMF "
             "registrations and subscription data gets, with their failures, and the UE contexts and sessions it "
-            "holds. From the UDM's own metrics server (Globex5GS fork).", "udm", "5gc", ["sbi"])
+            "holds. From the UDM's own metrics server (EasyCore-gOpen5GS fork).", "udm", "5gc", ["sbi"])
 head(b, "udm", "UDM")
 b.stat("UE contexts", "UE contexts the UDM holds (fivegs_udmfunction_ue_contexts).",
        g("udm", "fivegs_udmfunction_ue_contexts"), w=6, graph=True)
@@ -1276,7 +1276,7 @@ b.save("24-udm.json")
 # ---- UDR
 b = nfboard("eo5gs-udr", "UDR: unified data repository", "The UDR's data queries (authentication, context, "
             "subscription, policy) and lookups that found no subscriber in MongoDB. From the UDR's own metrics "
-            "server (Globex5GS fork).", "udr", "5gc", ["sbi", "mongodb"])
+            "server (EasyCore-gOpen5GS fork).", "udr", "5gc", ["sbi", "mongodb"])
 head(b, "udr", "UDR")
 b.stat("Queries (1 h)", "Data queries the UDR answered in the last hour (authdata, contextdata, subsdata and "
        "policydata requests).",
@@ -1305,7 +1305,7 @@ b.save("25-udr.json")
 
 # ---- NSSF
 b = nfboard("eo5gs-nssf", "NSSF: network slice selection", "The NSSF's slice selection requests, successes and "
-            "failures. From the NSSF's own metrics server (Globex5GS fork).", "nssf", "5gc", ["sbi", "slicing"])
+            "failures. From the NSSF's own metrics server (EasyCore-gOpen5GS fork).", "nssf", "5gc", ["sbi", "slicing"])
 head(b, "nssf", "NSSF")
 b.stat("Selections (1 h)", "Slice selection requests the NSSF handled in the last hour.",
        f"sum(increase(fivegs_nssffunction_nsselection_req{{{nfsel('nssf')}}}[1h]))", w=6)
@@ -1330,7 +1330,7 @@ b.save("26-nssf.json")
 
 # ---- BSF
 b = nfboard("eo5gs-bsf", "BSF: binding support function", "The BSF's PCF session bindings, registrations, "
-            "deregistrations and discovery requests. From the BSF's own metrics server (Globex5GS fork).",
+            "deregistrations and discovery requests. From the BSF's own metrics server (EasyCore-gOpen5GS fork).",
             "bsf", "5gc", ["sbi", "policy"])
 head(b, "bsf", "BSF")
 b.stat("Active bindings", "PCF session bindings the BSF holds (fivegs_bsffunction_active_bindings).",
@@ -1358,7 +1358,7 @@ b.save("27-bsf.json")
 # ---- SGW-C
 b = nfboard("eo5gs-sgwc", "SGW-C: serving gateway control plane", "The SGW-C's UEs, PDN sessions and bearers, and "
             "the S11 Create Session Requests it received from the MME with their failures. From the SGW-C's own "
-            "metrics server (Globex5GS fork).", "sgwc", "epc", ["s11"])
+            "metrics server (EasyCore-gOpen5GS fork).", "sgwc", "epc", ["s11"])
 head(b, "sgwc", "SGW-C")
 b.stat("UEs", "UEs the SGW-C holds a context for (sgwc_ues).", g("sgwc", "sgwc_ues"), w=6, graph=True)
 b.stat("Sessions", "PDN sessions the SGW-C holds (sgwc_sessions).", g("sgwc", "sgwc_sessions"), w=6, graph=True)
@@ -1384,14 +1384,14 @@ process_row(b, "sgwc", "SGW-C")
 b.save("31-sgwc.json")
 
 # ---- SGW-U
-SW = "globex5gs_sgwu_relay_"
+SW = "easycore_sgwu_relay_"
 b = nfboard("eo5gs-sgwu", "SGW-U: serving gateway user plane", "The SGW-U relay's packets and bytes in each "
             "direction, its transmit path (batches, send buffer full, waits, drops, errors) and exception packets, "
-            "per worker. From the SGW-U's own metrics server (Globex5GS fork).", "sgwu", "epc", ["s1u", "userplane"])
+            "per worker. From the SGW-U's own metrics server (EasyCore-gOpen5GS fork).", "sgwu", "epc", ["s1u", "userplane"])
 head(b, "sgwu", "SGW-U")
 b.stat("Uplink (pps)", "G-PDUs per second toward the PGW-U/UPF.", r("sgwu", SW + "uplink_packets"), unit="pps", w=6)
 b.stat("Downlink (pps)", "G-PDUs per second toward the eNodeB.", r("sgwu", SW + "downlink_packets"), unit="pps", w=6)
-b.stat("Drops (1 h)", "Datagrams the relay did not send in the last hour (globex5gs_sgwu_relay_drops).",
+b.stat("Drops (1 h)", "Datagrams the relay did not send in the last hour (easycore_sgwu_relay_drops).",
        f"sum(increase({SW}drops{{{nfsel('sgwu')}}}[1h]))", w=6, steps=WARN1)
 b.row("Traffic")
 b.ts("Packets", "G-PDUs the relay forwarded per second toward the PGW-U/UPF (uplink) and the eNodeB (downlink).", [

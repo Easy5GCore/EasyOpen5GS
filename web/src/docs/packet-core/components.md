@@ -16,7 +16,7 @@ Each item under **Components** in the sidebar opens the page of one piece of sof
 
 **Two views of one file.** The **Settings** view lists the file's settings as a form. The **Advanced** view is the file itself in a code editor. Both edit the same draft, so you can switch freely.
 
-**The settings catalog.** To show settings that are *not* in the file yet, with their default and an explanation, EasyOpen5GS ships a catalog generated from each project's own source code and documentation: the Open5GS functions (from the Globex5GS fork EasyOpen5GS installs), freeDiameter, chrony, BIND and MongoDB. Prometheus, Grafana and the small `/etc/default` and resolver files have no catalog: their pages list only the settings already in the file.
+**The settings catalog.** To show settings that are *not* in the file yet, with their default and an explanation, EasyOpen5GS ships a catalog generated from each project's own source code and documentation: the Open5GS functions (from the EasyCore-gOpen5GS fork EasyOpen5GS installs), freeDiameter, chrony, BIND and MongoDB. Prometheus, Grafana and the small `/etc/default` and resolver files have no catalog: their pages list only the settings already in the file.
 
 **Core setup comes first.** The [Core setup](/core) wizard describes the whole core (PLMN, addresses, which functions run) and renders the functions' files from it. The component pages are for everything else, and for fine-tuning. Values the wizard owns are marked **wizard** (see [Wizard values](#wizard-values)).
 
@@ -107,7 +107,7 @@ If the file was changed outside EasyOpen5GS, a banner says so: the change is rec
 | **Set by Core setup** | Values the wizard writes (only when there are any) |
 | **Changed in draft** | Settings your draft changes |
 
-- At the right, the catalog the page uses (for example "chrony 4.8" or the Globex5GS version); hover it for the upstream sources it was generated from. "Changes go to the draft; nothing is live until you apply."
+- At the right, the catalog the page uses (for example "chrony 4.8" or the EasyCore-gOpen5GS version); hover it for the upstream sources it was generated from. "Changes go to the draft; nothing is live until you apply."
 
 ### Groups
 

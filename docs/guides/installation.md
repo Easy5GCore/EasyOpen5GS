@@ -220,7 +220,7 @@ The installer prints one line per stage:
 2. **Installing host services (MariaDB, chrony, nftables)**.
 3. **Setting up crash recording (systemd-coredump, size caps)**.
 4. **Installing MongoDB 8.0 (the subscriber store)**.
-5. **Building the core (Open5GS/Globex5GS from source; the first time takes several minutes)**.
+5. **Building the core (Open5GS/EasyCore-gOpen5GS from source; the first time takes several minutes)**.
 6. **Installing FRR (L3 networking, off until set up)**.
 7. **Installing BIND (names the core's NFs, off until the core is deployed)**.
 8. **Installing EasyOpen5GS `<VERSION>`**.
@@ -252,7 +252,7 @@ EasyOpen5GS is installed.
 | `mariadb-server`, `chrony`, `nftables`, `iproute2`, `ca-certificates`, `curl`, `gnupg`, `tcpdump`, `software-properties-common`, `sqlite3` | Ubuntu archive | EasyOpen5GS's database, time, firewall and tools. `sqlite3` makes consistent copies of Grafana's database in full backups. |
 | `systemd-coredump` setup | Ubuntu archive | Crashes recorded in the journal, cores kept compressed within size caps. |
 | `mongodb-org` 8.0 | `repo.mongodb.org` (the `noble` suite: MongoDB publishes none for 26.04, and it runs fine) | The subscriber store every Open5GS function reads. |
-| Open5GS (the Globex5GS fork) | Built on the host from one pinned commit | The 16 network functions, `open5gs-<nf>d`, under `/usr/lib/easyopen5gs/open5gs`. |
+| Open5GS (the EasyCore-gOpen5GS fork) | Built on the host from one pinned commit | The 16 network functions, `open5gs-<nf>d`, under `/usr/lib/easyopen5gs/open5gs`. |
 | FRR and its exporter | Ubuntu archive | OSPF, BGP and BFD. Installed stopped; it starts when routing is set up. |
 | BIND | Ubuntu archive | DNS for the core's network function names, phones and Wi-Fi networks. Installed off until the core is deployed. |
 | Prometheus, exporters, Grafana and the dashboards | Ubuntu archive and `apt.grafana.com` | Metrics and dashboards. They listen on loopback only; the GUI serves Grafana behind its own login. |
@@ -261,7 +261,7 @@ EasyOpen5GS is installed.
 ### The core build
 
 The installer compiles the core on the target, once per version, from **one pinned commit** of the
-[Globex5GS](https://github.com/Easy5GCore/EasyCore-gOpen5GS) fork of Open5GS 2.8 (the pin is in
+[EasyCore-gOpen5GS](https://github.com/Easy5GCore/EasyCore-gOpen5GS) fork of Open5GS 2.8 (the pin is in
 `packaging/open5gs/source.env`). The fork carries four fixes Wi-Fi calling needs, listed in
 [packaging/open5gs/README.md](../../packaging/open5gs/README.md), which also explains the build, the
 paths and how to bump the pin. Build dependencies are removed again after the build. Running

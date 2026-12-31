@@ -1,7 +1,7 @@
 {
   "uid": "eo5gs-5gc",
   "title": "5GC: AMF, SMF, PCF and the SBI functions",
-  "description": "The 5G core's control plane in detail: the AMF's registrations, authentication, paging and configuration updates; the SMF's PDU sessions, QoS flows and N4 (PFCP); the PCF's policy associations. From each function's own metrics server (Open5GS v2.8 metrics.c); the NRF, SCP, AUSF, UDM, UDR, NSSF and BSF export theirs from the Globex5GS fork.",
+  "description": "The 5G core's control plane in detail: the AMF's registrations, authentication, paging and configuration updates; the SMF's PDU sessions, QoS flows and N4 (PFCP); the PCF's policy associations. From each function's own metrics server (Open5GS v2.8 metrics.c); the NRF, SCP, AUSF, UDM, UDR, NSSF and BSF export theirs from the EasyCore-gOpen5GS fork.",
   "tags": [
     "easyopen5gs",
     "core",

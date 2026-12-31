@@ -81,7 +81,7 @@ type DNSRecord struct {
 	Override bool `json:"override,omitempty" required:"false" doc:"Type A only: the name is one of the core's own and this address replaces the one the plan gives it (the NF still listens on its own)"`
 }
 
-// UPF and SGW-U data-plane backends (Globex5GS upf.performance.backend and
+// UPF and SGW-U data-plane backends (EasyCore-gOpen5GS upf.performance.backend and
 // sgwu.performance.backend).
 const (
 	UPFSocket = "socket"
@@ -94,14 +94,14 @@ const (
 	N6Kernel = "kernel"
 )
 
-// UPF is the UPF's data plane (Globex5GS upf.performance). The native
+// UPF is the UPF's data plane (EasyCore-gOpen5GS upf.performance). The native
 // backend runs worker threads on a multi-queue TUN: EasyOpen5GS then makes
 // ogstun multi-queue and gives the UPF CAP_BPF (fixed N6 steering with
 // several workers loads a socket-steering program). The other fields only
 // apply to the native backend and are kept while the socket one is chosen
 // (the two buffer sizes apply to both backends).
 type UPF struct {
-	Backend        string `json:"backend" enum:",socket,native" example:"native" doc:"socket (default): the UPF moves packets in one thread; native: worker threads on a multi-queue TUN, for more throughput (Globex5GS)"`
+	Backend        string `json:"backend" enum:",socket,native" example:"native" doc:"socket (default): the UPF moves packets in one thread; native: worker threads on a multi-queue TUN, for more throughput (EasyCore-gOpen5GS)"`
 	Workers        int    `json:"workers" minimum:"0" maximum:"32" example:"4" doc:"Native: worker threads, 1-32; 0: one per CPU in cpu_affinity, else up to four the UPF picks"`
 	CPUAffinity    []int  `json:"cpu_affinity" required:"false" nullable:"true" example:"[4,5,6,7]" doc:"Native: distinct CPU numbers, one per worker (each worker is pinned to one); empty: the workers run on any CPU"`
 	N6Steering     string `json:"n6_steering" enum:",fixed,kernel" example:"fixed" doc:"Native: fixed (default) keeps each downlink flow on one queue; kernel uses Linux's own mapping (for diagnostics; it can reorder a flow)"`
@@ -111,7 +111,7 @@ type UPF struct {
 	TransmitBuffer int    `json:"transmit_buffer" minimum:"0" maximum:"16777216" example:"0" doc:"GTP-U socket send buffer in bytes, either backend, 0-16777216; 0: the kernel default. Linux caps the request at net.core.wmem_max, which the deploy raises when it is lower"`
 }
 
-// Limits and default of the GTP-U socket buffers (Globex5GS receive_buffer
+// Limits and default of the GTP-U socket buffers (EasyCore-gOpen5GS receive_buffer
 // and transmit_buffer, bytes).
 const (
 	MaxGTPUBuffer            = 16777216
@@ -124,7 +124,7 @@ func (u UPF) HasBuffers() bool { return u.ReceiveBuffer > 0 || u.TransmitBuffer 
 // Native reports whether the UPF uses the native backend.
 func (u UPF) Native() bool { return u.Backend == UPFNative }
 
-// SGWU is the SGW-U's data plane (Globex5GS sgwu.performance). The native
+// SGWU is the SGW-U's data plane (EasyCore-gOpen5GS sgwu.performance). The native
 // backend relays established S1-U and S5/S8-U bearers on worker threads
 // that share the SGW-U's GTP-U address; anything else (idle buffering,
 // End Markers, indirect forwarding during a handover) stays on the SGW-U's
@@ -132,7 +132,7 @@ func (u UPF) Native() bool { return u.Backend == UPFNative }
 // The other fields only apply to the native backend and are kept while the
 // socket one is chosen (the two buffer sizes apply to both backends).
 type SGWU struct {
-	Backend        string `json:"backend" enum:",socket,native" example:"native" doc:"socket (default): the SGW-U relays 4G user data in one thread; native: relay worker threads, for more LTE throughput (Globex5GS)"`
+	Backend        string `json:"backend" enum:",socket,native" example:"native" doc:"socket (default): the SGW-U relays 4G user data in one thread; native: relay worker threads, for more LTE throughput (EasyCore-gOpen5GS)"`
 	Workers        int    `json:"workers" minimum:"0" maximum:"32" example:"2" doc:"Native: relay threads, 1-32; 0: one per CPU in cpu_affinity, else up to four the SGW-U picks"`
 	CPUAffinity    []int  `json:"cpu_affinity" required:"false" nullable:"true" example:"[2,3]" doc:"Native: distinct CPU numbers, one per worker (each worker is pinned to one); empty: the workers run on any CPU"`
 	ReceiveBatch   int    `json:"receive_batch" minimum:"0" maximum:"32" doc:"Native: packets read per call, 1-32; 0: 16"`
@@ -282,7 +282,7 @@ type Identity struct {
 	// EPSOnlyCombinedAttach makes the MME accept a combined EPS/IMSI attach
 	// or TAU for EPS only, with EMM cause #18 (CS domain not available),
 	// since this core has no SGs link to an MSC/VLR: mme.yaml then sets
-	// combined_attach_without_sgsap: eps_only (Globex5GS). Off: the stock
+	// combined_attach_without_sgsap: eps_only (EasyCore-gOpen5GS). Off: the stock
 	// combined accept, which phones read as CS being there.
 	EPSOnlyCombinedAttach bool `json:"eps_only_combined_attach,omitempty" required:"false" doc:"4G: answer a phone's combined attach or tracking area update (EPS and CS together) as EPS only, with EMM cause #18 (CS domain not available): the core has no SGs link to an MSC/VLR, so circuit-switched calls and SMS (CS fallback) cannot work. The phone then stops asking for CS on this network until it is switched off and uses IMS for voice and SMS; a voice-centric phone without IMS voice instead turns LTE off to look for 2G or 3G, so turn this on only once phones get IMS voice (a warning says so while no IMS is set up). Off (default): the MME accepts the combined request as combined, as stock Open5GS does, and phones may still try CS fallback, which fails. Writes combined_attach_without_sgsap: eps_only into mme.yaml only when on"`
 }

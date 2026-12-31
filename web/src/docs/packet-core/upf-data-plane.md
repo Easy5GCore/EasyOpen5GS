@@ -13,7 +13,7 @@ The UPF forwards every packet of every phone: uplink from the radios (GTP-U on S
 | Backend | What it does | When |
 |---|---|---|
 | **Socket** (default) | One thread reads and writes ogstun and the GTP-U socket. This is Open5GS's classic path. | Small sites, labs, or when in doubt. |
-| **Native** | Several worker threads. Each has its own queue on a multi-queue ogstun and its own GTP-U socket. The kernel spreads the radios' tunnels over the workers. | Many phones or high throughput. This is part of the Globex5GS core that EasyOpen5GS builds. |
+| **Native** | Several worker threads. Each has its own queue on a multi-queue ogstun and its own GTP-U socket. The kernel spreads the radios' tunnels over the workers. | Many phones or high throughput. This is part of the EasyCore-gOpen5GS core that EasyOpen5GS builds. |
 
 ## Fields (native only)
 
@@ -45,7 +45,7 @@ LTE data crosses two GTP-U hops: the eNodeB sends it to the SGW-U (S1-U), and th
 | Backend | What it does |
 |---|---|
 | **Socket** (default) | One thread relays every packet. |
-| **Native** | Relay worker threads, each with its own GTP-U socket on the SGW-U's S1-U address, so the eNodeBs and the UPF still see one endpoint. The kernel keeps each bearer on one worker, so its packets leave in the order they arrived, and spreads the bearers of different phones over the workers. Some eNodeBs lose much of their throughput when one bearer's packets arrive interleaved from several CPUs. A worker swaps the tunnel header and sends the packet on; it never reads the phone's packet. Anything else stays on the SGW-U's own thread: idle phones (their downlink is buffered while they are paged), End Markers, handover forwarding tunnels and GTP-U signalling. Part of the Globex5GS core that EasyOpen5GS builds. |
+| **Native** | Relay worker threads, each with its own GTP-U socket on the SGW-U's S1-U address, so the eNodeBs and the UPF still see one endpoint. The kernel keeps each bearer on one worker, so its packets leave in the order they arrived, and spreads the bearers of different phones over the workers. Some eNodeBs lose much of their throughput when one bearer's packets arrive interleaved from several CPUs. A worker swaps the tunnel header and sends the packet on; it never reads the phone's packet. Anything else stays on the SGW-U's own thread: idle phones (their downlink is buffered while they are paged), End Markers, handover forwarding tunnels and GTP-U signalling. Part of the EasyCore-gOpen5GS core that EasyOpen5GS builds. |
 
 | Field (native only) | Meaning |
 |---|---|

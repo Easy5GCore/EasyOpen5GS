@@ -1,7 +1,7 @@
 {
   "uid": "eo5gs-epc",
   "title": "EPC: MME, HSS, PCRF and SGW",
-  "description": "The 4G core in detail: the MME's eNodeBs and UEs, the HSS's S6a (and Cx/SWx) Diameter traffic, the PCRF's Gx and Rx, and the SMF acting as PGW-C on S5-C. The SGW-C exports its own metrics (Globex5GS fork); the SGW-U's relay counters are on the user plane board.",
+  "description": "The 4G core in detail: the MME's eNodeBs and UEs, the HSS's S6a (and Cx/SWx) Diameter traffic, the PCRF's Gx and Rx, and the SMF acting as PGW-C on S5-C. The SGW-C exports its own metrics (EasyCore-gOpen5GS fork); the SGW-U's relay counters are on the user plane board.",
   "tags": [
     "easyopen5gs",
     "core",

@@ -1,7 +1,7 @@
 {
   "uid": "eo5gs-bsf",
   "title": "BSF: binding support function",
-  "description": "The BSF's PCF session bindings, registrations, deregistrations and discovery requests. From the BSF's own metrics server (Globex5GS fork).",
+  "description": "The BSF's PCF session bindings, registrations, deregistrations and discovery requests. From the BSF's own metrics server (EasyCore-gOpen5GS fork).",
   "tags": [
     "easyopen5gs",
     "core",

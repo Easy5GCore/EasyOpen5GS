@@ -10,7 +10,7 @@ import (
 	"github.com/Easy5GCore/EasyOpen5GS/internal/cfgformat"
 )
 
-// goldenYAML returns the rendered Globex Open5GS configs of every core
+// goldenYAML returns the rendered EasyCore Open5GS configs of every core
 // golden: component -> path -> content (one golden per component suffices
 // for the shape, but every layout is checked).
 func goldenYAML(t *testing.T) map[string]string {

@@ -1,7 +1,7 @@
 {
   "uid": "eo5gs-udr",
   "title": "UDR: unified data repository",
-  "description": "The UDR's data queries (authentication, context, subscription, policy) and lookups that found no subscriber in MongoDB. From the UDR's own metrics server (Globex5GS fork).",
+  "description": "The UDR's data queries (authentication, context, subscription, policy) and lookups that found no subscriber in MongoDB. From the UDR's own metrics server (EasyCore-gOpen5GS fork).",
   "tags": [
     "easyopen5gs",
     "core",

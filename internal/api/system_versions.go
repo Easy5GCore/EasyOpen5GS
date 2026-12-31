@@ -94,7 +94,7 @@ func readSystemVersions() SystemVersions {
 		if v, ok := got[sw.Package]; ok {
 			sw.Installed, sw.Version = true, v
 		} else if sw.Key == "open5gs" && core.CoreBuild.Source == "built-from-source" {
-			// A source build (e.g. Globex5GS) has no package: its stamp says
+			// A source build (e.g. EasyCore-gOpen5GS) has no package: its stamp says
 			// what is installed.
 			b := core.CoreBuild
 			sw.Title, sw.Package, sw.Installed = b.Name, "built from source", true

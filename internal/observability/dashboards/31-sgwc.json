@@ -1,7 +1,7 @@
 {
   "uid": "eo5gs-sgwc",
   "title": "SGW-C: serving gateway control plane",
-  "description": "The SGW-C's UEs, PDN sessions and bearers, and the S11 Create Session Requests it received from the MME with their failures. From the SGW-C's own metrics server (Globex5GS fork).",
+  "description": "The SGW-C's UEs, PDN sessions and bearers, and the S11 Create Session Requests it received from the MME with their failures. From the SGW-C's own metrics server (EasyCore-gOpen5GS fork).",
   "tags": [
     "easyopen5gs",
     "core",

@@ -1,7 +1,7 @@
 {
   "uid": "eo5gs-ausf",
   "title": "AUSF: authentication server",
-  "description": "5G authentication at the AUSF: UE authentication requests, successes and failures, and the UE contexts it holds. From the AUSF's own metrics server (Globex5GS fork).",
+  "description": "5G authentication at the AUSF: UE authentication requests, successes and failures, and the UE contexts it holds. From the AUSF's own metrics server (EasyCore-gOpen5GS fork).",
   "tags": [
     "easyopen5gs",
     "core",

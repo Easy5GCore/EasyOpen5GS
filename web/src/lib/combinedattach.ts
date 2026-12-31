@@ -1,6 +1,6 @@
 // Combined attach as EPS only (identity.eps_only_combined_attach): the
 // texts of its switch on the Core setup's identity step. On, the MME's
-// mme.yaml gets combined_attach_without_sgsap: eps_only (Globex5GS), and a
+// mme.yaml gets combined_attach_without_sgsap: eps_only (EasyCore-gOpen5GS), and a
 // combined attach or TAU without an SGs link is accepted for EPS only with
 // EMM cause #18 (TS 24.301 5.5.1.3.4.3, 5.5.3.3.4.3).
 

@@ -7,12 +7,12 @@ import (
 
 // Additional PLMNs (identity.extra_plmns). The core serves them next to the
 // primary PLMN on the same network functions, user plane, UE pools and
-// slices. What Globex5GS needs for each PLMN, read from its sources:
+// slices. What EasyCore-gOpen5GS needs for each PLMN, read from its sources:
 //
 //   - MME (src/mme/mme-context.c): one gummei entry whose plmn_id lists every
 //     PLMN (the MME has one identity, MMEGI and MMEC, for all of them) and
 //     a tai entry per PLMN (a tai entry holds one PLMN). The GUTI carries
-//     the PLMN of the phone's cell when the gummei lists it (Globex5GS
+//     the PLMN of the phone's cell when the gummei lists it (EasyCore-gOpen5GS
 //     mme_ue_guti_plmn_id). The MME sends S6a to its own realm, so the local HSS
 //     answers any IMSI (no hss_map), and the HSS derives KASME from the
 //     Visited-PLMN-Id the MME sends: the PLMN of the phone's cell (EPS AKA
@@ -20,7 +20,7 @@ import (
 //   - AMF (src/amf/context.c): a guami entry (the same AMF ID), a tai entry
 //     and a plmn_support entry (the same slices). The serving network name
 //     of 5G AKA comes from the phone's TAI, and the 5G-GUTI from the guami
-//     of that TAI's PLMN (Globex5GS amf_find_served_guami_by_plmn_id).
+//     of that TAI's PLMN (EasyCore-gOpen5GS amf_find_served_guami_by_plmn_id).
 //   - NRF (lib/app/ogs-config.c, lib/sbi/nnrf-handler.c): a serving entry.
 //     Every NF learns the serving PLMNs from the NRF when it registers, and
 //     the AMF, SMF, PCF and SCP treat a SUPI outside them as roaming (the
@@ -34,7 +34,7 @@ import (
 // dnns) needs no NF configuration of its own either: EasyIMS serves the
 // PLMN's IMS home domain (ims.mnc<MNC>.mcc<MCC>.3gppnetwork.org) as an
 // additional home domain, and the core only takes that domain's DNS zones
-// from it (link.ExtraIMSZones). From the Globex5GS sources:
+// from it (link.ExtraIMSZones). From the EasyCore-gOpen5GS sources:
 //
 //   - SMF (src/smf/context.c, smf_pco_build): one P-CSCF list for every
 //     session; a phone gets it when its PCO asks for a P-CSCF, whatever its
@@ -49,10 +49,10 @@ import (
 // The subscriber's own profile still decides whether a SIM may open the IMS
 // DNN; ims and dnns here say what the PLMN offers and gate the IMS zones.
 //
-// Every TAI goes into the one tai list. Globex5GS reads each repeated tai
+// Every TAI goes into the one tai list. EasyCore-gOpen5GS reads each repeated tai
 // key as a separate served TAI list, but YAML parsers (the deploy's check,
 // the Advanced editor) refuse a repeated key, so the core uses the other
-// documented form: one list naming every PLMN's TAIs. Globex5GS sends a
+// documented form: one list naming every PLMN's TAIs. EasyCore-gOpen5GS sends a
 // phone only the TAIs of that list on its own PLMN, the PLMN of its cell
 // (mme_ue_served_tai_list, amf_ue_served_tai_list): a phone takes TAIs of
 // another PLMN only from an equivalent PLMN, and the core sends no
@@ -62,7 +62,7 @@ import (
 // 24.501 9.11.3.9). Paging reaches every base station serving one of the
 // phone's TAIs and, while it is connected, the phone's last one.
 
-// PLMN limits of Globex5GS (lib/proto/types.h).
+// PLMN limits of EasyCore-gOpen5GS (lib/proto/types.h).
 const (
 	// MaxPLMNsMME is OGS_MAX_NUM_OF_PLMN_PER_MME: the PLMNs of the MME's
 	// one gummei entry.

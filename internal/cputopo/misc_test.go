@@ -117,12 +117,12 @@ func TestThreads(t *testing.T) {
 	f := newTree(t)
 	addProc(f, 100, 100, "open5gs-upfd", "0-1", 0)
 	for i := 0; i < 4; i++ {
-		addProc(f, 100, 101+i, fmt.Sprintf("glbx-fwd-%d", i), fmt.Sprint(2+i), 2+i)
+		addProc(f, 100, 101+i, fmt.Sprintf("ecg-fwd-%d", i), fmt.Sprint(2+i), 2+i)
 	}
 	addProc(f, 100, 110, "timer-thread", "0-1", 1)
 	addProc(f, 200, 200, "open5gs-sgwud", "0-3", 3)
-	addProc(f, 200, 201, "glbx-relay-0", "2", 2)
-	addProc(f, 200, 202, "glbx-relay-1", "3", 3)
+	addProc(f, 200, 201, "ecg-relay-0", "2", 2)
+	addProc(f, 200, 202, "ecg-relay-1", "3", 3)
 	addProc(f, 300, 300, "open5gs-amfd", "0-7", 5)
 	addProc(f, 400, 400, "mongod", "0-7", 6)
 	addProc(f, 400, 401, "conn1", "0-7", 6)
@@ -140,13 +140,13 @@ func TestThreads(t *testing.T) {
 	}
 	want := []string{
 		"upf-main/upf/-1/100/open5gs-upfd",
-		"upf-worker/upf/0/101/glbx-fwd-0",
-		"upf-worker/upf/1/102/glbx-fwd-1",
-		"upf-worker/upf/2/103/glbx-fwd-2",
-		"upf-worker/upf/3/104/glbx-fwd-3",
+		"upf-worker/upf/0/101/ecg-fwd-0",
+		"upf-worker/upf/1/102/ecg-fwd-1",
+		"upf-worker/upf/2/103/ecg-fwd-2",
+		"upf-worker/upf/3/104/ecg-fwd-3",
 		"sgwu-main/sgwu/-1/200/open5gs-sgwud",
-		"sgwu-worker/sgwu/0/201/glbx-relay-0",
-		"sgwu-worker/sgwu/1/202/glbx-relay-1",
+		"sgwu-worker/sgwu/0/201/ecg-relay-0",
+		"sgwu-worker/sgwu/1/202/ecg-relay-1",
 		"control/amf/-1/300/open5gs-amfd",
 		"database/mongod/-1/400/mongod",
 	}

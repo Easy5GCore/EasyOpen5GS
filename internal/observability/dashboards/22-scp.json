@@ -1,7 +1,7 @@
 {
   "uid": "eo5gs-scp",
   "title": "SCP: service communication proxy",
-  "description": "The SCP's requests received and forwarded, the discoveries it sent to the NRF and its routing errors. From the SCP's own metrics server (Globex5GS fork).",
+  "description": "The SCP's requests received and forwarded, the discoveries it sent to the NRF and its routing errors. From the SCP's own metrics server (EasyCore-gOpen5GS fork).",
   "tags": [
     "easyopen5gs",
     "core",

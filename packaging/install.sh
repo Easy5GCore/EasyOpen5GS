@@ -3,7 +3,7 @@
 #
 # Installs and bootstraps the whole appliance on a fresh Ubuntu 26.04 host:
 #   - Open5GS (every 4G and 5G network function, built from the pinned
-#     Globex5GS commit in packaging/open5gs, see its README; stopped until
+#     EasyCore-gOpen5GS commit in packaging/open5gs, see its README; stopped until
 #     the core is deployed) and
 #     MongoDB 8.0, its subscriber store;
 #   - the host services it relies on: MariaDB, chrony, nftables and FRR;
@@ -400,12 +400,12 @@ for _ in $(seq 1 30); do
 	sleep 1
 done
 
-# The core: Open5GS (the Globex5GS fork, with the EasyIMS VoWiFi fixes),
+# The core: Open5GS (the EasyCore-gOpen5GS fork, with the EasyIMS VoWiFi fixes),
 # built on this host from the commit pinned in packaging/open5gs/source.env
 # (ADR-0033); once per version, so a rerun takes seconds. A host on the old
 # Open5GS Ubuntu packages is moved over (NFs restarted once). The NFs stay
 # stopped and disabled until the core is deployed.
-step "Building the core (Open5GS/Globex5GS from source; the first time takes several minutes)"
+step "Building the core (Open5GS/EasyCore-gOpen5GS from source; the first time takes several minutes)"
 run bash "$HERE/packaging/open5gs/install-open5gs.sh"
 note "$(cat /var/lib/easyopen5gs/open5gs-version)"
 

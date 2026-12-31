@@ -1671,7 +1671,7 @@ const upfDefaults: UPF = {
   transmit_buffer: 0,
 };
 
-/** The UPF's data plane: the socket backend, or Globex5GS's native one (worker threads on a multi-queue TUN). */
+/** The UPF's data plane: the socket backend, or EasyCore-gOpen5GS's native one (worker threads on a multi-queue TUN). */
 function UpfCard({ site, set, problems, facts }: Pick<StepProps, "site" | "set" | "problems" | "facts">) {
   const err = (f: string) => fieldError(problems, f);
   const warn = (f: string) => fieldWarning(problems, f);
@@ -1821,7 +1821,7 @@ const sgwuDefaults: SGWU = {
   transmit_buffer: 0,
 };
 
-/** The SGW-U's data plane (4G): the socket backend, or Globex5GS's native relay workers. */
+/** The SGW-U's data plane (4G): the socket backend, or EasyCore-gOpen5GS's native relay workers. */
 function SgwuCard({ site, set, problems, facts }: Pick<StepProps, "site" | "set" | "problems" | "facts">) {
   const err = (f: string) => fieldError(problems, f);
   const warn = (f: string) => fieldWarning(problems, f);

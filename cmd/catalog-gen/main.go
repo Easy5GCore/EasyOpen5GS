@@ -32,16 +32,16 @@
 //
 //	go run ./cmd/catalog-gen -cache /path/to/cache -out internal/catalog/data
 //
-// The appliance installs Globex5GS (an Open5GS 2.8 fork), so the shipped
-// Open5GS catalog is built from a Globex5GS checkout (make catalog
-// OPEN5GS_SRC=/path/to/Globex5GS). The name, version and source links come
+// The appliance installs EasyCore-gOpen5GS (an Open5GS 2.8 fork), so the shipped
+// Open5GS catalog is built from a EasyCore-gOpen5GS checkout (make catalog
+// OPEN5GS_SRC=/path/to/EasyCore-gOpen5GS). The name, version and source links come
 // from the checkout (meson project, git commit, origin URL) unless
 // -open5gs-name/-version/-url say otherwise. Keys that no item of
 // cmd/catalog-gen/open5gs/*.yaml documents are still catalogued (typed from
 // the parser), logged and marked "undocumented" in the key list, which
 // fails the coverage test until they are documented:
 //
-//	go run ./cmd/catalog-gen -open5gs-src /path/to/Globex5GS
+//	go run ./cmd/catalog-gen -open5gs-src /path/to/EasyCore-gOpen5GS
 package main
 
 import (
@@ -92,8 +92,8 @@ func main() {
 	out := flag.String("out", "internal/catalog/data", "output directory")
 	keysOut := flag.String("keys", "internal/catalog/testdata/open5gs-parser-keys.txt", "where to write the Open5GS parser key list")
 	only := flag.String("only", "", "comma-separated projects to build (default: all)")
-	flag.StringVar(&o5src.path, "open5gs-src", "", "Open5GS (or fork, e.g. Globex) source: a checked-out tree or a .tar.gz; default: download the pinned v"+open5gsVersion+" tarball")
-	flag.StringVar(&o5src.name, "open5gs-name", "", "name of the build the catalog documents (default: from the source's meson project, e.g. Globex5GS)")
+	flag.StringVar(&o5src.path, "open5gs-src", "", "Open5GS (or fork, e.g. EasyCore) source: a checked-out tree or a .tar.gz; default: download the pinned v"+open5gsVersion+" tarball")
+	flag.StringVar(&o5src.name, "open5gs-name", "", "name of the build the catalog documents (default: from the source's meson project, e.g. EasyCore-gOpen5GS)")
 	flag.StringVar(&o5src.version, "open5gs-version", "", "its version (default: meson version and git commit)")
 	flag.StringVar(&o5src.url, "open5gs-url", "", "base URL of its source files, linking each key to its parser line (default: from the git origin and commit)")
 	flag.Parse()

@@ -127,9 +127,9 @@ func ForPath(p string) Format {
 }
 
 // isFreeDiameter reports whether a path is in a freeDiameter directory
-// (Open5GS's /etc/freeDiameter, Globex5GS's /etc/globex5gs/freeDiameter).
+// (Open5GS's /etc/freeDiameter, EasyCore-gOpen5GS's /etc/easycore/freeDiameter).
 func isFreeDiameter(slash string) bool {
-	return strings.HasPrefix(slash, "/etc/freeDiameter/") || strings.HasPrefix(slash, "/etc/globex5gs/freeDiameter/")
+	return strings.HasPrefix(slash, "/etc/freeDiameter/") || strings.HasPrefix(slash, "/etc/easycore/freeDiameter/") || strings.HasPrefix(slash, "/etc/globex5gs/freeDiameter/")
 }
 
 // LanguageFor returns the Monaco language id for a file.

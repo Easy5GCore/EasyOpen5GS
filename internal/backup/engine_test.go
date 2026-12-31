@@ -216,7 +216,7 @@ func TestCreateInspectRestore(t *testing.T) {
 	write(t, root+"/var/lib/easyopen5gs/tls/cert.pem", "cert v1\n")
 	write(t, root+"/var/lib/easyopen5gs/build/big", "build output\n")
 	write(t, root+"/var/lib/easyopen5gs/open5gs-build", "version=1\n")
-	write(t, root+"/var/lib/easyopen5gs/open5gs-version", "Globex5GS 1 @ abc\n")
+	write(t, root+"/var/lib/easyopen5gs/open5gs-version", "EasyCore-gOpen5GS 1 @ abc\n")
 	write(t, root+"/var/lib/easyopen5gs/net/tx.json", "backup net\n")
 	write(t, root+"/etc/open5gs/amf.yaml", "amf v1 # hand edit\n")
 	write(t, root+"/etc/open5gs/tls/ca.key", "ca key v1\n")
@@ -271,7 +271,7 @@ func TestCreateInspectRestore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if h := r.Manifest().Host; h == nil || h.Open5GSBuild != "Globex5GS 1 @ abc" {
+	if h := r.Manifest().Host; h == nil || h.Open5GSBuild != "EasyCore-gOpen5GS 1 @ abc" {
 		t.Fatalf("host facts %+v", h)
 	}
 	got := map[string]string{}
@@ -392,7 +392,7 @@ func TestCreateInspectRestore(t *testing.T) {
 	ch := ins.Changes
 	if ch.FilesAdded != 2 || ch.FilesChanged != 3 || ch.FilesKept != 3 || ch.FilesRemoved != 1 || !slices.Contains(ch.Paths, "/etc/open5gs/hnet/curve25519-1.key") ||
 		!slices.Contains(ch.Paths, "/etc/open5gs/hnet/eo5gs-hnet-2-x25519.key") ||
-		!slices.Equal(ch.Restart, []string{"chrony.service", "systemd-resolved.service"}) || ch.HostBuild != "Globex5GS 1 @ abc" {
+		!slices.Equal(ch.Restart, []string{"chrony.service", "systemd-resolved.service"}) || ch.HostBuild != "EasyCore-gOpen5GS 1 @ abc" {
 		t.Fatalf("changes %+v", ch)
 	}
 	if i := slices.IndexFunc(ch.Counts, func(c agentapi.BackupCount) bool { return c.Key == "subscribers" }); i < 0 || ch.Counts[i].Backup != 5 || ch.Counts[i].Host != 7 {

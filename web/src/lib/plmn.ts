@@ -5,7 +5,7 @@
 import type { CoreDNN as DNN, CoreExtraPLMN as ExtraPLMN, CoreSite as Site } from './api.ts'
 import { has4G, has5G } from './core.ts'
 
-/** The PLMN limits of Globex5GS (internal/core/plmn.go). */
+/** The PLMN limits of EasyCore-gOpen5GS (internal/core/plmn.go). */
 export const MAX_PLMNS_MME = 32 // the PLMNs of the MME's one GUMMEI (OGS_MAX_NUM_OF_PLMN_PER_MME)
 export const MAX_PLMNS_AMF = 12 // plmn_support and the NRF's serving list (OGS_MAX_NUM_OF_PLMN)
 export const MAX_TACS_PER_PLMN = 16
@@ -209,7 +209,7 @@ export const NOT_COVERED =
 
 /**
  * What the GUTI the core gives a phone of an additional PLMN means, from
- * the Globex5GS sources: the MME takes the PLMN of the phone's tracking
+ * the EasyCore-gOpen5GS sources: the MME takes the PLMN of the phone's tracking
  * area when its GUMMEI lists it (mme_ue_guti_plmn_id), the AMF the GUAMI of
  * that PLMN (amf_find_served_guami_by_plmn_id); both send the phone only
  * that PLMN's tracking areas.
@@ -220,7 +220,7 @@ export function gutiNote(site: Site): string[] {
   const ct = site.core_type
   if (has4G(ct)) {
     out.push(
-      `4G: the MME gives a phone a GUTI of the PLMN of the cell it attached on (Globex5GS takes the PLMN of its tracking area from the GUMMEI), so a SIM that attached on an additional PLMN stays registered on that PLMN, and its tracking area list holds only that PLMN's areas. A phone that attached on ${primary} gets ${primary}.`,
+      `4G: the MME gives a phone a GUTI of the PLMN of the cell it attached on (EasyCore-gOpen5GS takes the PLMN of its tracking area from the GUMMEI), so a SIM that attached on an additional PLMN stays registered on that PLMN, and its tracking area list holds only that PLMN's areas. A phone that attached on ${primary} gets ${primary}.`,
     )
   }
   if (ct === '5g' || ct === 'both') {

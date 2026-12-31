@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { blockSummary, isBlockRow } from "./settingsblock.ts";
 
 test("server-marked blocks are block rows", () => {
-  // upf.pfcp.client in the Globex 2.8 render: "client:" with its keys commented out.
+  // upf.pfcp.client in the EasyCore 2.8 render: "client:" with its keys commented out.
   assert.equal(isBlockRow({ kind: "yaml", type: "block", value: "" }), true);
 });
 

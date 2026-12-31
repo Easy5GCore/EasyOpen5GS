@@ -9,7 +9,7 @@ import (
 )
 
 // open5gsNFs are the NFs whose YAML files EasyOpen5GS manages; o5Keys adds
-// the NFs a fork brings (Globex5GS's EIR). The SEPP (roaming) is left out.
+// the NFs a fork brings (EasyCore-gOpen5GS's EIR). The SEPP (roaming) is left out.
 var open5gsNFs = []string{"amf", "ausf", "bsf", "hss", "mme", "nrf", "nssf", "pcf", "pcrf", "scp", "sgwc", "sgwu", "smf", "udm", "udr", "upf"}
 
 var o5Skip = map[string]bool{"sepp": true}
