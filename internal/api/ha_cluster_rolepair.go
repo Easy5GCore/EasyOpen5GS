@@ -30,9 +30,6 @@ import (
 // roleRolePort is the EasyCore-HA controller's public role port.
 const roleRolePort = "7846"
 
-// epdgRolePort is the ePDG controller's public role port.
-const epdgRolePort = roleRolePort
-
 // rolePairSpec is what differs between the pairs read from their role.
 type rolePairSpec struct {
 	kind, product string
@@ -132,9 +129,6 @@ func roleTarget(s string) (string, error) {
 	}
 	return net.JoinHostPort(a.String(), roleRolePort), nil
 }
-
-// epdgTarget is roleTarget (the ePDG's name for it).
-func epdgTarget(s string) (string, error) { return roleTarget(s) }
 
 // roleTargets are the configured nodes' host:port (those that parse).
 func roleTargets(nodes []string) []string {
