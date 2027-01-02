@@ -71,6 +71,12 @@ export function ReviewDialog({ component, open, onOpenChange, onJump, onHistory 
     qc.invalidateQueries({ queryKey: ['component', component.name] })
     qc.invalidateQueries({ queryKey: ['file', component.name] })
     qc.invalidateQueries({ queryKey: ['services'] })
+    if (component.name === 'chrony') {
+      // The Chrony page's views read chronyd's configuration and state.
+      qc.invalidateQueries({ queryKey: ['chrony-config'] })
+      qc.invalidateQueries({ queryKey: ['chrony-status'] })
+      qc.invalidateQueries({ queryKey: ['host-time'] })
+    }
     if (job.data.status === 'succeeded') toast.success(`${component.title} configuration applied`)
     else toast.error(`${component.title}: apply ${job.data.status.replace('_', ' ')}`, { description: job.data.error })
   }, [done, job.data, qc, component.name, component.title])

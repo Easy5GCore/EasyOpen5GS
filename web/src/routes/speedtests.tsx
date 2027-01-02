@@ -5,8 +5,11 @@ import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { Download, Gauge, RefreshCw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { api, errorMessage, unwrap } from "@/lib/api";
+import { useLiveQuery } from "@/lib/live";
 import { useCan } from "@/lib/auth";
 import { Page } from "@/components/layout/AppShell";
+import { SectionLayout } from "@/components/layout/SectionLayout";
+import { pageSections } from "@/lib/sections";
 import { HistoryButton } from "@/components/history/SettingsHistory";
 import { SpeedServerTab } from "@/components/core/SpeedServer";
 import {
@@ -23,7 +26,6 @@ import {
   Input,
   PageActionBar,
   PageHeader,
-  Segmented,
   Select,
   Spinner,
   Table,
@@ -267,8 +269,8 @@ function ResultsTab({
   const [del, setDel] = useState<SpeedResult>();
   const key = JSON.stringify(query);
   useEffect(() => setPage(0), [key]);
-  const q = useQuery({
-    queryKey: ["speedtests", key, page],
+  const q = useLiveQuery({
+    topic: "status:speedtests", mode: "invalidate", queryKey: ["speedtests", key, page],
     queryFn: () =>
       unwrap(
         api.GET("/speedtests", {
@@ -276,7 +278,6 @@ function ResultsTab({
         }),
       ),
     placeholderData: (p) => p,
-    refetchInterval: 15_000,
   });
   const remove = useMutation({
     mutationFn: (id: number) => unwrap(api.DELETE("/speedtests/{id}", { params: { path: { id } } })),
@@ -529,10 +530,9 @@ function SummaryTab({
 }
 
 function useSummary(query: Record<string, string>) {
-  return useQuery({
-    queryKey: ["speedtests-summary", JSON.stringify(query)],
+  return useLiveQuery({
+    topic: "status:speedtests", mode: "invalidate", queryKey: ["speedtests-summary", JSON.stringify(query)],
     queryFn: () => unwrap(api.GET("/speedtests/summary", { params: { query: query as never } })),
-    refetchInterval: 30_000,
   });
 }
 
@@ -640,6 +640,7 @@ export function SpeedTestsPage() {
     void navigate({ to: "/speedtests", search: t === "results" ? {} : { tab: t }, replace: true });
   const qc = useQueryClient();
   return (
+    <SectionLayout id="speedtests" title="Speed Tests" sections={pageSections<Tab>("/speedtests", { hidden: can("config.read") ? [] : ["server"] })} current={tab} onSelect={setTab}>
     <Page wide>
       <PageHeader
         icon={<Gauge className="size-4.5" />}
@@ -665,18 +666,6 @@ export function SpeedTestsPage() {
         }
       />
       <SpeedToolSwitch value="browser" />
-      <div className="mb-4 flex justify-center">
-        <Segmented
-          value={tab}
-          onChange={setTab}
-          options={[
-            { value: "results", label: "Results" },
-            { value: "summary", label: "Summary" },
-            { value: "server", label: "Server", disabled: !can("config.read"), title: can("config.read") ? undefined : "Needs the config.read permission" },
-            { value: "settings", label: "Settings" },
-          ]}
-        />
-      </div>
       {(tab === "results" || tab === "summary") && <FilterBar f={f} set={set} setups={setups} />}
       {tab === "results" && <ResultsTab f={f} write={write} query={query} />}
       {tab === "summary" && (
@@ -696,5 +685,6 @@ export function SpeedTestsPage() {
       {tab === "server" && <SpeedServerTab />}
       {tab === "settings" && <SettingsTab write={write} />}
     </Page>
+    </SectionLayout>
   );
 }

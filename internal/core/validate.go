@@ -55,6 +55,13 @@ func onlyHostRoutes(hi HostIf) bool {
 	return true
 }
 
+// expectedInBlock reports host interfaces whose addresses sit inside the
+// service block on purpose: the HA pair link (ha0) and the BGP loopback.
+// The IP planner already skips them when it proposes service addresses.
+func expectedInBlock(name string) bool {
+	return name == "ha0" || name == "dummy-bgp" || name == "dummy-loopback"
+}
+
 func hostAddrs(h HostFacts) []hostAddr {
 	var out []hostAddr
 	for _, hi := range h.Interfaces {
@@ -124,15 +131,17 @@ func Validate(s Site, h HostFacts) []Problem {
 	validateNAT(&p, s, h)
 	validateBGP(&p, s, h)
 	validateIMS(&p, s)
+	validateTWAG(&p, s)
 	validateUPF(&p, s, h)
 	validateSGWU(&p, s, h)
 	validateDNS(&p, s)
+	validateDNSMode(&p, s)
 	validateSpeedTest(&p, s)
 	validateIPerf(&p, s)
 	return p
 }
 
-// validateUPF checks the UPF data plane (Globex5GS upf.performance limits).
+// validateUPF checks the UPF data plane (EasyCore-gOpen5GS upf.performance limits).
 func validateUPF(p *problems, s Site, h HostFacts) {
 	u := s.UPF
 	switch u.Backend {
@@ -186,7 +195,7 @@ func validateUPF(p *problems, s Site, h HostFacts) {
 	}
 }
 
-// validateSGWU checks the SGW-U data plane (Globex5GS sgwu.performance
+// validateSGWU checks the SGW-U data plane (EasyCore-gOpen5GS sgwu.performance
 // limits). The SGW-U only runs with 4G, so a 5G-only core ignores it.
 func validateSGWU(p *problems, s Site, h HostFacts) {
 	g := s.SGWU
@@ -291,6 +300,11 @@ func validateIdentity(p *problems, s Site) {
 		if id.MMECode < 0 || id.MMECode > 255 {
 			p.err("identity.mme_code", "MME code must be 0 to 255.")
 		}
+		// EMM cause #18 sends a voice-centric phone without IMS voice off
+		// LTE to look for 2G or 3G (TS 24.301 5.5.1.3.4.3).
+		if id.EPSOnlyCombinedAttach && !imsVoiceOffered(s) {
+			p.warn("identity.eps_only_combined_attach", "No IMS voice on this core: the EasyIMS settings are off and no data network gives phones IMS server addresses. Told the CS domain is not available, a voice-centric phone without IMS voice turns LTE off and looks for 2G or 3G. Turn this on once phones get IMS voice.")
+		}
 	}
 	if has5G(s.CoreType) {
 		if id.AMFRegion < 0 || id.AMFRegion > 255 {
@@ -320,6 +334,7 @@ func validateIdentity(p *problems, s Site) {
 		}
 		seen[sl] = true
 	}
+	validateExtraPLMNs(p, s, maxTAC)
 }
 
 func validateDNNs(p *problems, s Site, h HostFacts) {
@@ -537,7 +552,7 @@ func validatePerNF(p *problems, s Site, h HostFacts) {
 	sub, subOK := parseV4Prefix(pn.Subnet)
 	switch {
 	case !subOK:
-		p.err(f+"subnet", "The subnet must be an IPv4 CIDR such as 10.0.51.0/24.")
+		p.err(f+"subnet", "The subnet must be an IPv4 CIDR such as 10.10.51.0/24.")
 	case sub.Bits() < 8 || sub.Bits() > 29:
 		p.err(f+"subnet", "The subnet prefix must be /8 to /29 so it holds the functions' addresses and the router.")
 		subOK = false
@@ -614,6 +629,9 @@ func validatePerNF(p *problems, s Site, h HostFacts) {
 	case v != "":
 		check(f+"dns_address", "BIND", v)
 	}
+	if v := pn.NTPAddress; v != "" {
+		check(f+"ntp_address", "the NTP service", v)
+	}
 	// S1-U (SGW-U) and N3 (UPF) both bind UDP 2152: each is its function's
 	// own address, so they differ (a hand edit making them equal is caught
 	// above as a duplicate).
@@ -650,7 +668,7 @@ func validateL3(p *problems, s Site, h HostFacts) {
 	transit, transitOK := parseV4Prefix(l3.TransitAddress)
 	switch {
 	case !transitOK:
-		p.err(f+"transit_address", "Transit address must be IPv4 with a prefix, e.g. 192.168.253.225/24.")
+		p.err(f+"transit_address", "Transit address must be IPv4 with a prefix, e.g. 203.0.113.225/24.")
 	case badHost(transit.Addr()) != "":
 		p.err(f+"transit_address", "%s %s.", transit.Addr(), badHost(transit.Addr()))
 		transitOK = false
@@ -713,7 +731,7 @@ func validateL3(p *problems, s Site, h HostFacts) {
 			p.err(f+"block", "Service block overlaps the transit subnet %s.", transit.Masked())
 		}
 		for _, ha := range hostAddrs(h) {
-			if ha.iface != l3.TransitInterface && ha.p.Overlaps(block) {
+			if ha.iface != l3.TransitInterface && !expectedInBlock(ha.iface) && ha.p.Overlaps(block) {
 				p.warn(f+"block", "Service block overlaps %s on interface %s.", ha.p.Masked(), ha.iface)
 			}
 		}
@@ -791,6 +809,41 @@ func validateL3(p *problems, s Site, h HostFacts) {
 			}
 		}
 	}
+
+	// The NTP service /32 (optional; the planner proposes one).
+	nf := f + "ntp_address"
+	nv := strings.TrimSpace(l3.NTPAddress)
+	na, nok := parseV4(nv)
+	switch {
+	case nv == "":
+	case !nok:
+		p.err(nf, "%q is not an IPv4 address.", nv)
+	case badHost(na) != "":
+		p.err(nf, "%s %s.", na, badHost(na))
+	default:
+		if who, dup := owner[na]; dup {
+			p.err(nf, "%s is already assigned to %s; the NTP service needs its own /32.", na, strings.ToUpper(who))
+		}
+		if ok && na == a {
+			p.err(nf, "%s is BIND's /32; the NTP service needs its own.", na)
+		}
+		if blockOK && !block.Contains(na) {
+			p.warn(nf, "%s is outside the service block %s.", na, block.Masked())
+		}
+		if transitOK && transit.Contains(na) {
+			p.err(nf, "%s is inside the transit subnet %s.", na, transit.Masked())
+		}
+		for _, ha := range hostAddrs(h) {
+			if ha.p.Addr() == na {
+				p.err(nf, "%s is already on host interface %s.", na, ha.iface)
+			}
+		}
+		for i, d := range s.DNNs {
+			if sub, ok := parseV4Prefix(d.Subnet); ok && sub.Contains(na) {
+				p.err(nf, "%s is inside the UE pool of DNN %q.", na, s.DNNs[i].Name)
+			}
+		}
+	}
 }
 
 func validArea(a string) bool {
@@ -841,6 +894,9 @@ func planAddrs(s Site, h HostFacts) []netip.Prefix {
 				}
 			}
 			if a := DNSServiceAddress(s); a != "" {
+				out = append(out, netip.MustParsePrefix(a+"/32"))
+			}
+			if a := NTPServiceAddress(s); a != "" {
 				out = append(out, netip.MustParsePrefix(a+"/32"))
 			}
 		}
@@ -1009,6 +1065,23 @@ func validateIMS(p *problems, s Site) {
 			p.err(f+"epdg", "The ePDG address %q is not a usable IPv4 address.", ims.EPDG)
 		}
 	}
+	validateEPDGAddresses(p, s)
+	if o := ims.EPDGS2b; o != nil {
+		for _, c := range []struct {
+			k string
+			v int
+		}{{"path_failure_hold", o.PathFailureHold}, {"echo_interval", o.EchoInterval}} {
+			if c.v < 0 || c.v > 3600 {
+				p.err(f+"epdg_s2b."+c.k, "Whole seconds from 0 to 3600.")
+			}
+		}
+		if o.EchoInterval > 0 && o.EchoInterval < 60 {
+			p.warn(f+"epdg_s2b.echo_interval", "Below 60 seconds the SMF logs a warning (TS 23.007 20.1 asks for at least 60).")
+		}
+		if o.PathFailureHold > 0 && !has4G(s.CoreType) {
+			p.warn(f+"epdg_s2b", "S2b is a 4G interface: a 5G-only core has no ePDG sessions.")
+		}
+	}
 	if len(ims.AAAPeers) > 4 {
 		p.err(f+"aaa_peers", "At most 4 AAA servers.")
 	}
@@ -1057,5 +1130,91 @@ func validateGTPUBuffers(p *problems, nf string, rx, tx int) {
 		if b.v < 0 || b.v > MaxGTPUBuffer {
 			p.err(b.field, "A GTP-U buffer is 0 to %d bytes (0: the kernel default).", MaxGTPUBuffer)
 		}
+	}
+}
+
+// imsVoiceOffered reports whether phones can get IMS voice from this core:
+// the EasyIMS settings are on, or a data network hands out a P-CSCF.
+func imsVoiceOffered(s Site) bool {
+	if imsOn(s) {
+		return true
+	}
+	for _, d := range s.DNNs {
+		if len(d.PCSCF) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// validateEPDGAddresses checks ims.epdg_nodes and ims.epdg_swu: usable IPv4
+// addresses, no duplicates, none equal to ims.epdg or to an address the plan
+// already uses (the P-CSCF, EasyIMS's DNS, an AAA server or a core
+// function's listener), and no address in both lists.
+func validateEPDGAddresses(p *problems, s Site) {
+	ims := s.IMS
+	if len(ims.EPDGNodes) == 0 && len(ims.EPDGSWu) == 0 {
+		return
+	}
+	const f = "ims."
+	used := map[string]string{}
+	claim := func(v, who string) {
+		if a, ok := parseV4(v); ok {
+			if _, dup := used[a.String()]; !dup {
+				used[a.String()] = who
+			}
+		}
+	}
+	claim(ims.PCSCFAddress, "the P-CSCF's Rx address")
+	for _, a := range ims.PCSCF {
+		claim(a, "a P-CSCF address")
+	}
+	claim(ims.DNS, "EasyIMS's DNS")
+	for _, a := range ims.AAAPeers {
+		claim(a.Address, "an AAA server")
+	}
+	for _, l := range Listeners(s) {
+		claim(l.Address, "the "+strings.ToUpper(l.NF))
+	}
+	own := map[string]string{}
+	if a, ok := parseV4(ims.EPDG); ok {
+		own[a.String()] = "ims.epdg"
+	}
+	check := func(field string, list []string) {
+		seen := map[string]bool{}
+		for k, v := range list {
+			ff := fmt.Sprintf("%s%s[%d]", f, field, k)
+			a, ok := parseV4(v)
+			switch {
+			case !ok:
+				p.err(ff, "%q is not an IPv4 address.", v)
+				continue
+			case badHost(a) != "":
+				p.err(ff, "%s %s.", a, badHost(a))
+				continue
+			}
+			key := a.String()
+			switch {
+			case seen[key]:
+				p.err(ff, "%s is listed twice.", key)
+			case own[key] != "":
+				p.err(ff, "%s is already %s; give each address once.", key, own[key])
+			case used[key] != "":
+				p.err(ff, "%s is already used by %s.", key, used[key])
+			}
+			seen[key] = true
+		}
+		for _, v := range list {
+			if a, ok := parseV4(v); ok {
+				if _, taken := own[a.String()]; !taken {
+					own[a.String()] = "ims." + field
+				}
+			}
+		}
+	}
+	check("epdg_nodes", ims.EPDGNodes)
+	check("epdg_swu", ims.EPDGSWu)
+	if len(ims.EPDGSWu) > 0 && ims.EPDG == "" {
+		p.warn(f+"epdg_swu", "The ePDG name is published only while the ePDG address (ims.epdg) is set: these addresses are not answered yet.")
 	}
 }

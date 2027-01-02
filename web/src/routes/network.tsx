@@ -8,15 +8,17 @@ import {
   Trash2,
 } from "lucide-react";
 import { api, unwrap, type Schemas } from "@/lib/api";
+import { useLiveQuery } from "@/lib/live";
 import { useCan } from "@/lib/auth";
 import { actorLabel, listenerText, routeOrigin } from "@/lib/labels";
 import { cn, fmtRelative, fmtTime } from "@/lib/utils";
 import { isChangeMine, markChangeMine } from "@/lib/history";
 import { Page } from "@/components/layout/AppShell";
+import { SectionLayout } from "@/components/layout/SectionLayout";
+import { pageSections } from "@/lib/sections";
 import {
   networkSearch,
   networkTab,
-  networkTabs,
   type NetworkTab,
 } from "@/lib/networktabs";
 import {
@@ -50,6 +52,7 @@ import {
 import { RoutingTab } from "@/routes/network/routing/RoutingTab";
 import { CorePoolsCard } from "@/routes/network/routing/pools";
 import { InterfaceCards } from "@/components/network/InterfaceCards";
+import { IPInformation } from "@/components/network/IPInformation";
 import { useRoutingStatus } from "@/routes/network/routing/status";
 import { fmtUptime, stateTone as routingTone, summary as routingSummary } from "@/lib/routing";
 import { listText, parseList } from "@/lib/listfield";
@@ -133,10 +136,9 @@ export function NetworkPage() {
     data: st,
     error,
     isLoading,
-  } = useQuery({
-    queryKey: ["network"],
+  } = useLiveQuery({
+    topic: "status:network", queryKey: ["network"],
     queryFn: () => unwrap(api.GET("/network")),
-    refetchInterval: 3000,
   });
   const [draft, setDraft] = useState<Model | null>(null);
   // The open tab is in the address (/network?tab=routing), so other pages
@@ -194,6 +196,7 @@ export function NetworkPage() {
   );
 
   return (
+    <SectionLayout id="network" title="Network" sections={pageSections<NetworkTab>("/network")} current={tab} onSelect={setTab}>
     <Page wide>
       <PageHeader
         title="Network"
@@ -315,13 +318,6 @@ export function NetworkPage() {
 
 
 
-      <div className="mb-4 flex justify-center">
-        <Segmented
-          value={tab}
-          onChange={setTab}
-          options={networkTabs.map((t) => ({ value: t.key, label: t.label }))}
-        />
-      </div>
 
 
       {tab === "interfaces" && (
@@ -389,6 +385,7 @@ export function NetworkPage() {
           onChange={(fn) => change((m) => fn(m))}
         />
       )}
+      {tab === "ip" && <IPInformation />}
       {tab === "routing" && (
         <RoutingTab
           model={model}
@@ -496,6 +493,7 @@ export function NetworkPage() {
         />
       )}
     </Page>
+    </SectionLayout>
   );
 }
 

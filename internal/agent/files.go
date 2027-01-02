@@ -282,6 +282,12 @@ func (s *Server) writeBatch(req agentapi.FileWriteBatchRequest) ([]agentapi.File
 				cleanup()
 				return nil, fmt.Errorf("%s: %w", p, err)
 			}
+			if rel, ok := chronyConfigFile(p); ok {
+				if err := checkChronyContent(rel, content, string(cur)); err != nil {
+					cleanup()
+					return nil, fmt.Errorf("%v: %w", err, errInvalid)
+				}
+			}
 			if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 				cleanup()
 				return nil, err

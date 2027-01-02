@@ -26,6 +26,9 @@ func netErr(err error) error {
 		}
 		return huma.Error502BadGateway(re.Msg)
 	}
+	if errors.Is(err, network.ErrConfirmAddress) {
+		return problem(http.StatusConflict, "network.confirm_wrong_address", err.Error())
+	}
 	return huma.Error503ServiceUnavailable(err.Error())
 }
 

@@ -1,3 +1,5 @@
+import { BASE, EMBED, withBase } from "@/lib/base";
+import { notifyAuth } from "@/lib/embed";
 import { lazy, Suspense } from "react";
 import {
   createRootRoute,
@@ -16,7 +18,10 @@ import { SetupPage } from "@/routes/setup";
 import { SecuritySetupPage } from "@/routes/security-setup";
 import { validateSpeedSearch } from "@/lib/speedtests";
 import { validateIPerfSearch } from "@/lib/iperf";
+import { validateHASearch } from "@/lib/hapage";
 import { validateNetworkSearch } from "@/lib/networktabs";
+import { validateDNSSearch } from "@/lib/dnspage";
+import { validateConfigSearch, validateTabSearch } from "@/lib/sections";
 import { validateDashboardsSearch, validateLogsSearch, validateSystemSearch } from "@/lib/routesearch";
 import { RestorePage } from "@/components/backup/RestoreProgress";
 
@@ -37,6 +42,7 @@ const JobPage = page(() => import("@/routes/jobs"), (m) => m.JobPage);
 const AuditPage = page(() => import("@/routes/audit"), (m) => m.AuditPage);
 const UsersPage = page(() => import("@/routes/users"), (m) => m.UsersPage);
 const ServiceAccountsPage = page(() => import("@/routes/service-accounts"), (m) => m.ServiceAccountsPage);
+const OwnerPage = page(() => import("@/routes/owner"), (m) => m.OwnerPage);
 const ProfilePage = page(() => import("@/routes/profile"), (m) => m.ProfilePage);
 const SecretsPage = page(() => import("@/routes/secrets"), (m) => m.SecretsPage);
 const CoreSetupPage = page(() => import("@/routes/core-setup"), (m) => m.CoreSetupPage);
@@ -45,6 +51,7 @@ const SubscriberDetailPage = page(() => import("@/routes/subscriber-detail"), (m
 const SUCIPage = page(() => import("@/routes/suci"), (m) => m.SUCIPage);
 const NetworkPage = page(() => import("@/routes/network"), (m) => m.NetworkPage);
 const SystemPage = page(() => import("@/routes/system"), (m) => m.SystemPage);
+const HAPage = page(() => import("@/routes/ha"), (m) => m.HAPage);
 const DashboardsPage = page(() => import("@/routes/dashboards"), (m) => m.DashboardsPage);
 const RadioAccessPage = page(() => import("@/routes/ran"), (m) => m.RadioAccessPage);
 const DataNetworksPage = page(() => import("@/routes/dnn"), (m) => m.DataNetworksPage);
@@ -52,6 +59,7 @@ const IPerfPage = page(() => import("@/routes/iperf"), (m) => m.IPerfPage);
 const MonitorPage = page(() => import("@/routes/monitor"), (m) => m.MonitorPage);
 const SpeedTestsPage = page(() => import("@/routes/speedtests"), (m) => m.SpeedTestsPage);
 const IMSVoicePage = page(() => import("@/routes/ims"), (m) => m.IMSVoicePage);
+const DNSPage = page(() => import("@/routes/dns"), (m) => m.DNSPage);
 
 // The component workspace pulls in Monaco; load it on demand.
 const ComponentPage = lazy(() =>
@@ -118,10 +126,15 @@ export function makeRouter(qc: QueryClient) {
         staleTime: 60_000,
       });
       if (!me) {
+        // Framed by EasyManager: it signs in (owner SSO); there is no sign-in page here.
+        if (EMBED) {
+          notifyAuth();
+          throw redirect({ to: "/embed-signin" });
+        }
         const { data } = await api.GET("/setup/status");
         if (data?.needs_setup) throw redirect({ to: "/setup" });
         throw redirect({
-          href: `/login?next=${encodeURIComponent(location.href)}`,
+          href: withBase(`/login?next=${encodeURIComponent(location.href)}`),
         });
       }
       if (me.mfa_setup_required) throw redirect({ to: "/security-setup" });
@@ -145,7 +158,18 @@ export function makeRouter(qc: QueryClient) {
   const route = <P extends string>(path: P, component: () => React.ReactNode) =>
     createRoute({ getParentRoute: () => app, path, component });
 
+  const embedSignin = createRoute({
+    getParentRoute: () => root,
+    path: "/embed-signin",
+    component: () => (
+      <div className="grid h-full place-items-center p-8 text-sm text-fg-muted" data-embed-auth>
+        Waiting for EasyManager to sign you in…
+      </div>
+    ),
+  });
+
   const tree = root.addChildren([
+    embedSignin,
     login,
     setup,
     restore,
@@ -163,10 +187,30 @@ export function makeRouter(qc: QueryClient) {
       route("/core", () => <CoreSetupPage />),
       route("/subscribers", () => <SubscribersPage />),
       route("/subscribers/$imsi", () => <SubscriberDetailPage />),
-      route("/suci", () => <SUCIPage />),
-      route("/ran", () => <RadioAccessPage />),
-      route("/dnn", () => <DataNetworksPage />),
-      route("/ims", () => <IMSVoicePage />),
+      createRoute({
+        getParentRoute: () => app,
+        path: "/suci",
+        component: () => <SUCIPage />,
+        validateSearch: validateTabSearch("/suci"),
+      }),
+      createRoute({
+        getParentRoute: () => app,
+        path: "/ran",
+        component: () => <RadioAccessPage />,
+        validateSearch: validateTabSearch("/ran"),
+      }),
+      createRoute({
+        getParentRoute: () => app,
+        path: "/dnn",
+        component: () => <DataNetworksPage />,
+        validateSearch: validateTabSearch("/dnn"),
+      }),
+      createRoute({
+        getParentRoute: () => app,
+        path: "/ims",
+        component: () => <IMSVoicePage />,
+        validateSearch: validateTabSearch("/ims"),
+      }),
       createRoute({
         getParentRoute: () => app,
         path: "/speedtests",
@@ -197,12 +241,33 @@ export function makeRouter(qc: QueryClient) {
       }),
       createRoute({
         getParentRoute: () => app,
+        path: "/dns",
+        component: () => <DNSPage />,
+        validateSearch: validateDNSSearch,
+      }),
+      createRoute({
+        getParentRoute: () => app,
         path: "/system",
         component: () => <SystemPage />,
         validateSearch: validateSystemSearch,
+        // High availability moved to its own page; the old address still works.
+        beforeLoad: ({ search }) => {
+          if (search.tab === "ha") throw redirect({ to: "/ha", replace: true });
+        },
+      }),
+      createRoute({
+        getParentRoute: () => app,
+        path: "/ha",
+        component: () => <HAPage />,
+        validateSearch: validateHASearch,
       }),
       route("/config", () => <ConfigIndexPage />),
-      route("/config/$component", () => <ComponentPage />),
+      createRoute({
+        getParentRoute: () => app,
+        path: "/config/$component",
+        component: () => <ComponentPage />,
+        validateSearch: validateConfigSearch,
+      }),
       createRoute({
         getParentRoute: () => app,
         path: "/dashboards",
@@ -212,8 +277,14 @@ export function makeRouter(qc: QueryClient) {
       route("/jobs", () => <JobsPage />),
       route("/jobs/$id", () => <JobPage />),
       route("/audit", () => <AuditPage />),
-      route("/users", () => <UsersPage />),
+      createRoute({
+        getParentRoute: () => app,
+        path: "/users",
+        component: () => <UsersPage />,
+        validateSearch: validateTabSearch("/users"),
+      }),
       route("/service-accounts", () => <ServiceAccountsPage />),
+      route("/owner", () => <OwnerPage />),
       route("/profile", () => <ProfilePage />),
       route("/secrets", () => <SecretsPage />),
       route("/docs", () => <DocsPage />),
@@ -226,6 +297,7 @@ export function makeRouter(qc: QueryClient) {
 
   return createRouter({
     routeTree: tree,
+    basepath: BASE || undefined,
     defaultPreload: "intent",
     context: {},
   });

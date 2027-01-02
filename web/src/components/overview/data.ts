@@ -2,6 +2,7 @@
 // of the last 24 hours and the trends) and the subscriber count.
 import { useQuery } from "@tanstack/react-query";
 import { api, unwrap, type Schemas } from "@/lib/api";
+import { useLiveQuery } from "@/lib/live";
 
 export type Overview = Schemas["CoreOverview"];
 export type Trend = Schemas["OverviewTrend"];
@@ -51,14 +52,13 @@ export function fromStatus(status: Schemas["CoreStatus"]): Overview {
 }
 
 export function useCoreOverview(enabled = true) {
-  return useQuery({
-    queryKey: ["core-overview"],
+  return useLiveQuery({
+    topic: "status:overview", queryKey: ["core-overview"],
     queryFn: async () => {
       const r = await api.GET("/core/overview");
       if (r.response.status === 404) return fromStatus(await unwrap(api.GET("/core/status")));
       return unwrap(Promise.resolve(r));
     },
-    refetchInterval: 5_000,
     enabled,
   });
 }
@@ -69,7 +69,7 @@ export function useSubscriberTotal(enabled = true) {
     queryKey: ["subscribers", "total"],
     queryFn: () => unwrap(api.GET("/subscribers", { params: { query: { limit: 1 } } })),
     enabled,
-    refetchInterval: 30_000,
+    refetchInterval: 5_000,
   });
 }
 

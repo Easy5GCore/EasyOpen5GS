@@ -24,7 +24,7 @@ type RuleChange struct {
 	Address string `json:"address"`
 	Proto   string `json:"proto"`
 	Ports   string `json:"ports"`
-	From    string `json:"from" doc:"Source set: mgmt, ue, core, carriers, epdg, aaa or any"`
+	From    string `json:"from" doc:"Source set: mgmt, ue, core, carriers, epdg, aaa, twag or any"`
 }
 
 // DiffServiceRules lists the service rules that are opened and closed
@@ -90,9 +90,9 @@ func (s *Service) FirewallSnapshot(ctx context.Context) (FirewallState, error) {
 
 // restoreRequest is the network transaction that loads fs's ruleset
 // without changing the interfaces (their files are rendered unchanged).
-func restoreRequest(m Model, fs FirewallState) agentapi.NetApplyRequest {
+func restoreRequest(m Model, fs FirewallState, h *HA) agentapi.NetApplyRequest {
 	files := []agentapi.NetFile{}
-	for _, f := range Render(m) {
+	for _, f := range RenderHA(m, h) {
 		files = append(files, agentapi.NetFile{Name: f.Name, Content: f.Content})
 	}
 	meta, _ := json.Marshal(txMeta{Model: m})
@@ -121,7 +121,7 @@ func (s *Service) RestoreFirewall(ctx context.Context, fs FirewallState, actor a
 	if st.Firewall == fs.Ruleset && (st.FirewallActive || !fs.Active) {
 		return nil
 	}
-	t, err := s.agent.NetApply(ctx, restoreRequest(*m, fs))
+	t, err := s.agent.NetApply(ctx, restoreRequest(*m, fs, s.haOrNil()))
 	if err == nil {
 		if _, err = s.agent.NetCommit(ctx, t.ID); err != nil {
 			_, _ = s.agent.NetRollback(context.WithoutCancel(ctx), t.ID)

@@ -22,3 +22,7 @@ sgwu:
   gtpu:
     server:
       - address: s1u.sgwu.epc.mnc070.mcc999.3gppnetwork.org
+  metrics:
+    server:
+      - address: metrics.sgwu.epc.mnc070.mcc999.3gppnetwork.org
+        port: 9090

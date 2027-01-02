@@ -2,7 +2,10 @@
 # Edit it here if you need to: it is kept across reinstalls and upgrades;
 # check it with "promtool check config" before restarting prometheus.
 #
-# Every target is on this host. The Open5GS network functions' metrics
+# Every target is on this host, except the cluster_hosts job: the node-exporter
+# metrics of hosts without a Prometheus of their own (the ePDG nodes,
+# EasyManager's host), which EasyManager pushes to easyopen5gs-api; it serves
+# them on its loopback listener. The Open5GS network functions' metrics
 # endpoints follow the core plan: each core deployment rewrites
 # easyopen5gs-open5gs-targets.json, and the network change that turns
 # dynamic routing on or off rewrites easyopen5gs-frr-targets.json.
@@ -36,7 +39,7 @@ scrape_configs:
       - files: ["/etc/prometheus/easyopen5gs-open5gs-targets.json"]
     metric_relabel_configs:
       - source_labels: [__name__]
-        regex: '(fivegs_(?:amf|smf|upf|pcf)function_\w+(?:req|succ|fail|reject|update|report)|fivegs_ep_n3_gtp_[a-z0-9]+|(?:s6a|cx|swx|gx|rx)_(?:rx|tx)_[a-z]+(?:_error)?|(?:gtp_node_)?(?:s5c|gn)_rx_(?:[a-z]+|parse_failed)|gtp_new_node_failed)'
+        regex: '(fivegs_(?:amf|smf|upf|pcf|nrf|bsf|ausf|udm|udr|nssf)function_\w+(?:req|succ|fail|reject|update|report)|fivegs_(?:nrf|scp|bsf)function_(?:nfregistrations|nfderegistrations|requestsreceived|requestsforwarded|discoveriessent|errors|binding_registrations|binding_deregistrations|discovery_notfound)|fivegs_udrfunction_db_notfound|sgwc_s11_create_session_(?:requests|failures)|fivegs_ep_n3_gtp_[a-z0-9]+|(?:s6a|cx|swx|gx|rx)_(?:rx|tx)_[a-z]+(?:_error)?|(?:gtp_node_)?(?:s5c|gn)_rx_(?:[a-z]+|parse_failed)|gtp_new_node_failed|(?:easycore|globex5gs)_(?:sgwu_relay|upf_native)_[a-z_]+)'
         target_label: __name__
         replacement: "${1}_total"
 
@@ -57,3 +60,13 @@ scrape_configs:
   - job_name: frr
     file_sd_configs:
       - files: ["/etc/prometheus/easyopen5gs-frr-targets.json"]
+
+  # Cluster hosts without a Prometheus (the ePDG nodes, EasyManager): their
+  # node-exporter metrics, pushed by EasyManager through the API
+  # (PUT /observability/hosts/{host}) and served by easyopen5gs-api on
+  # loopback. The host list comes from there (HTTP service discovery); a host
+  # EasyManager stops pushing for shows up=0 after a minute.
+  - job_name: cluster_hosts
+    http_sd_configs:
+      - url: "http://127.0.0.1:9216/hosts/sd"
+        refresh_interval: 15s

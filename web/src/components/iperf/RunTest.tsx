@@ -4,10 +4,11 @@
 // phone's server sending at it (iperf3 -R). The live view is the same /iperf/live
 // the Live tab draws; the finished test is stored with the others.
 import { useEffect, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Play, Square } from "lucide-react";
 import { toast } from "sonner";
 import { api, errorMessage, unwrap } from "@/lib/api";
+import { useLiveQuery } from "@/lib/live";
 import { useCan } from "@/lib/auth";
 import { Badge, Button, Callout, Card, CardHeader, Empty, ErrorBox, Field, Input, Select, Spinner } from "@/components/ui";
 import { RatBadge, SeriesChart } from "@/components/iperf/parts";
@@ -22,8 +23,8 @@ export function RunTest({ onOpenResult }: { onOpenResult: () => void }) {
   const set = (p: Partial<RunForm>) => setF((x) => ({ ...x, ...p }));
   const [errors, setErrors] = useState<string[]>([]);
   const [runID, setRunID] = useState<string>();
-  const targets = useQuery({ queryKey: ["iperf-run-targets"], queryFn: () => unwrap(api.GET("/iperf/run/targets")), refetchInterval: 4000 });
-  const live = useQuery({ queryKey: ["iperf-live"], queryFn: () => unwrap(api.GET("/iperf/live")), refetchInterval: 1000, enabled: !!runID });
+  const targets = useLiveQuery({ topic: "status:iperf-targets", queryKey: ["iperf-run-targets"], queryFn: () => unwrap(api.GET("/iperf/run/targets")) });
+  const live = useLiveQuery({ topic: "status:iperf-live", queryKey: ["iperf-live"], queryFn: () => unwrap(api.GET("/iperf/live")) });
   const d = targets.data;
   const current = d?.runs.find((r) => r.id === runID);
   const running = live.data?.running.find((r) => r.run_id === runID);

@@ -2,6 +2,7 @@
 // cells, the summary's rows and the CSV export link. Pure functions only
 // (tested in speedtests.test.ts).
 import type { Schemas } from './api.ts'
+import { withBase } from "./base.ts";
 
 export type SpeedResult = Schemas['SpeedTestResult']
 export type SpeedSummary = Schemas['SpeedTestSummaryView']
@@ -73,7 +74,7 @@ export function filterActive(f: SpeedFilter): boolean {
 export function exportURL(f: SpeedFilter, now: Date = new Date()): string {
   const p = new URLSearchParams(filterQuery(f, now))
   const s = p.toString()
-  return '/api/v1/speedtests/export' + (s ? '?' + s : '')
+  return withBase('/api/v1/speedtests/export') + (s ? '?' + s : '')
 }
 
 /** validateSpeedSearch keeps a UE filter in the URL (/speedtests?imsi=...), so the subscriber page can link to it. */

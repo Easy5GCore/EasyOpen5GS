@@ -53,17 +53,21 @@ else (networking, PLMN, data networks, subscribers) is done in the web GUI.
 
 ## The full stack
 
-EasyOpen5GS is deployed together with two other hosts, every time:
+EasyOpen5GS is deployed as part of one cluster, each product an active/standby pair (or a single host):
 
 | Host | Product | Role |
 |---|---|---|
-| Core | **EasyOpen5GS** (this guide) | 4G and 5G core, subscribers, routing, DNS |
+| Manager | [EasyManager](https://github.com/Easy5GCore/EasyManager) | The start point: one console and API that owns every pair |
+| Core | **EasyOpen5GS** (this guide) | 4G and 5G core, subscribers, routing, the records EasyDNS serves |
+| DNS | [EasyDNS](https://github.com/Easy5GCore/EasyDNS) | ns1 and ns2 for the phones and the core, fed by the core |
 | IMS | [EasyIMS](https://github.com/Easy5GCore/EasyIMS) | Voice and messaging: VoLTE, VoNR, SMS |
 | ePDG | [EasyCore-ePDG](https://github.com/Easy5GCore/EasyCore-ePDG) (EasyCore's fork of VectorCore's ePDG) and VectorCore's AAA | Wi-Fi calling (VoWiFi): the phones' IPsec tunnels end here, and the AAA authenticates them against the core's HSS |
 
-Install EasyOpen5GS first (this guide), then EasyIMS and the ePDG. The [reference lab
-guide](reference-lab.md) builds all three on a routed network, including the ePDG's host setup and
-the core's side of the Wi-Fi calling connection (the AAA peers, the ePDG address and the DNS names).
+The order: EasyManager, the core pair (this guide), EasyDNS (adopted by the core), EasyIMS, the ePDG, the links
+and subscribers, then EasyManager takes ownership. Every step, and why in that order, is in EasyManager's
+[deployment workflows](https://github.com/Easy5GCore/EasyManager/blob/main/docs/guides/deployment-workflows.md). The
+[reference lab guide](reference-lab.md) builds a standalone core, EasyIMS and ePDG by hand, including the ePDG's host
+setup and the core's side of the Wi-Fi calling connection (the AAA peers, the ePDG address and the DNS names).
 
 ## Requirements
 
@@ -125,17 +129,21 @@ that the [reference lab guide](reference-lab.md) uses.
 |---|---|---|
 | PLMN (MCC, MNC), TAC, slices | Core setup, step 1 | 001 / 01, TAC 1, SST 1 SD 19cde1 and SST 1 |
 | Transit interface, address, area | Core setup, step 2 | `ens19`, 192.0.2.11/24, area 0.0.0.0 |
-| Service block and per-function /32s | Core setup, step 2 | 10.0.51.0/26, from 10.0.51.30 |
+| Service block and per-function /32s | Core setup, step 2 | 10.10.51.0/26, from 10.10.51.30 |
 | UE pools and gateways | Core setup, step 3 | 10.45.0.0/24, 10.46.0.0/24, 10.47.0.0/24 |
-| EasyIMS addresses and the ePDG | Core setup, step 4 | 10.0.50.30 to .36, 10.0.52.30 and .31 |
-| BGP AS numbers and loopbacks | Core setup step 4, Network | 65030 / 65010, 10.0.51.47 / 10.0.50.36 |
-| Radio addresses | The radios | eNodeB to the MME 10.0.51.30, gNodeB to the AMF 10.0.51.32 |
-| Wi-Fi phone subnet and its DNS | The Wi-Fi network's DHCP, Core DNS | 203.0.113.0/24, DNS 10.0.51.39 |
+| EasyIMS addresses and the ePDG | Core setup, step 4 | 10.10.50.30 to .36, 10.10.52.30 and .31 |
+| BGP AS numbers and loopbacks | Core setup step 4, Network | 65030 / 65010 (the defaults), 10.10.51.47 / 10.10.50.36 |
+| Radio addresses | The radios | eNodeB to the MME 10.10.51.30, gNodeB to the AMF 10.10.51.32 |
+| Wi-Fi phone subnet and its DNS | The Wi-Fi network's DHCP, Core DNS | 203.0.113.0/24, DNS 10.10.51.39 |
 | Passwords, subscriber keys, SUCI keys | Sign-in, Subscribers, SUCI keys | yours; never reuse an example |
 
 ## Get the release tarball
 
-### Download a release (recommended)
+> [!IMPORTANT]
+> Build from `main` ([Build it from source](#build-it-from-source)) until the next release. The only release,
+> `v0.1.0`, predates the HA pairs, EasyDNS and EasyManager.
+
+### Download a release
 
 Each release on [GitHub Releases](https://github.com/Easy5GCore/EasyOpen5GS/releases) has the tarball
 `easyopen5gs-<version>-linux-amd64.tar.gz` and a `SHA256SUMS` file. Download both onto the target
@@ -152,7 +160,7 @@ sudo ./install.sh
 The tarball is the application only: the installer builds Open5GS on the host from the commit pinned
 in `packaging/open5gs/source.env`. Then go on with [Run the installer](#run-the-installer).
 
-### Build it from source (alternative)
+### Build it from source
 
 On a build machine with **Go 1.27 or later** and **Node.js 22 or later**, from a checkout of this
 repository:
@@ -196,6 +204,8 @@ sudo ./install.sh --yes --listen 192.0.2.30
 | `--port PORT` | `8443` | The web GUI's HTTPS port. |
 | `--yes`, `-y` | Off | Doesn't ask for confirmation. Without a terminal the installer doesn't ask anyway. |
 | `--force-os` | Off | Installs on a release other than Ubuntu 26.04. Unsupported; it skips only the OS release check. |
+| `--answers FILE` | None | Unattended install from a JSON answer file (address, host name, time zone, a preseeded setup token hash, the owner preseed for claim at birth). Implies `--yes`; flags win. See [Unattended install](unattended-install.md). |
+| `--keep-answers` | Off | Keeps the answer file; by default one with an owner preseed is shredded once its contents are in place. |
 | `-h`, `--help` | | Prints the options. |
 
 The installer logs every command it runs to `/var/log/easyopen5gs-install.log`. When a command fails,
@@ -210,7 +220,7 @@ The installer prints one line per stage:
 2. **Installing host services (MariaDB, chrony, nftables)**.
 3. **Setting up crash recording (systemd-coredump, size caps)**.
 4. **Installing MongoDB 8.0 (the subscriber store)**.
-5. **Building the core (Open5GS/Globex5GS from source; the first time takes several minutes)**.
+5. **Building the core (Open5GS/EasyCore-gOpen5GS from source; the first time takes several minutes)**.
 6. **Installing FRR (L3 networking, off until set up)**.
 7. **Installing BIND (names the core's NFs, off until the core is deployed)**.
 8. **Installing EasyOpen5GS `<VERSION>`**.
@@ -242,7 +252,7 @@ EasyOpen5GS is installed.
 | `mariadb-server`, `chrony`, `nftables`, `iproute2`, `ca-certificates`, `curl`, `gnupg`, `tcpdump`, `software-properties-common`, `sqlite3` | Ubuntu archive | EasyOpen5GS's database, time, firewall and tools. `sqlite3` makes consistent copies of Grafana's database in full backups. |
 | `systemd-coredump` setup | Ubuntu archive | Crashes recorded in the journal, cores kept compressed within size caps. |
 | `mongodb-org` 8.0 | `repo.mongodb.org` (the `noble` suite: MongoDB publishes none for 26.04, and it runs fine) | The subscriber store every Open5GS function reads. |
-| Open5GS (the Globex5GS fork) | Built on the host from one pinned commit | The 16 network functions, `open5gs-<nf>d`, under `/usr/lib/easyopen5gs/open5gs`. |
+| Open5GS (the EasyCore-gOpen5GS fork) | Built on the host from one pinned commit | The 16 network functions, `open5gs-<nf>d`, under `/usr/lib/easyopen5gs/open5gs`. |
 | FRR and its exporter | Ubuntu archive | OSPF, BGP and BFD. Installed stopped; it starts when routing is set up. |
 | BIND | Ubuntu archive | DNS for the core's network function names, phones and Wi-Fi networks. Installed off until the core is deployed. |
 | Prometheus, exporters, Grafana and the dashboards | Ubuntu archive and `apt.grafana.com` | Metrics and dashboards. They listen on loopback only; the GUI serves Grafana behind its own login. |
@@ -251,7 +261,7 @@ EasyOpen5GS is installed.
 ### The core build
 
 The installer compiles the core on the target, once per version, from **one pinned commit** of the
-[Globex5GS](https://github.com/Easy5GCore/EasyCore-gOpen5GS) fork of Open5GS 2.8 (the pin is in
+[EasyCore-gOpen5GS](https://github.com/Easy5GCore/EasyCore-gOpen5GS) fork of Open5GS 2.8 (the pin is in
 `packaging/open5gs/source.env`). The fork carries four fixes Wi-Fi calling needs, listed in
 [packaging/open5gs/README.md](../../packaging/open5gs/README.md), which also explains the build, the
 paths and how to bump the pin. Build dependencies are removed again after the build. Running
@@ -342,8 +352,10 @@ deploy.
 
 ## Upgrading
 
-Download the new release, check it against `SHA256SUMS` (see
-[Get the release tarball](#get-the-release-tarball)) and run the installer again from it. The short
+The way to upgrade is by API: push the release to the node and start the install
+([Upgrade by API](upgrade.md); EasyManager does it standby first). Running the installer again from
+the extracted release is the break-glass way, for a node whose API is down (check the tarball
+against `SHA256SUMS` first, see [Get the release tarball](#get-the-release-tarball)). The short
 version, with rollback, is in [Upgrade and roll back](upgrading.md).
 
 ```sh

@@ -42,3 +42,30 @@ func TestRenderFirewallEPDG(t *testing.T) {
 		t.Errorf("scoped mode lacks the drop for everyone else:\n%s", r)
 	}
 }
+
+// The TWAG's services (S2a GTP-C and GTP-U) are open to the TWAG nodes only,
+// next to the ePDG's on the same listener; an empty set opens nothing.
+func TestRenderFirewallTWAG(t *testing.T) {
+	m, b, _ := fwFixture()
+	b = append(b,
+		Binding{Address: "198.51.100.33", UsedBy: "Open5GS SMF gtpc (ePDG)", Proto: "udp", Ports: "2123", From: FromEPDG},
+		Binding{Address: "198.51.100.33", UsedBy: "Open5GS SMF gtpc (TWAG)", Proto: "udp", Ports: "2123", From: FromTWAG},
+		Binding{Address: "198.51.100.34", UsedBy: "Open5GS UPF gtpu (TWAG)", Proto: "udp", Ports: "2152", From: FromTWAG},
+	)
+	auto := map[string][]string{"core": {"192.0.2.168"}, "epdg": {"192.0.2.50"}, "twag": {"192.0.2.61", "192.0.2.62"}}
+	r := RenderFirewall(m, b, auto)
+	for _, want := range []string{
+		"set twag_v4 {", "elements = { 192.0.2.61, 192.0.2.62 }",
+		`ip daddr 198.51.100.33 ip saddr @epdg_v4 udp dport 2123 accept`,
+		`ip daddr 198.51.100.33 ip saddr @twag_v4 udp dport 2123 accept comment "Open5GS SMF gtpc (TWAG)"`,
+		`ip daddr 198.51.100.34 ip saddr @twag_v4 udp dport 2152 accept comment "Open5GS UPF gtpu (TWAG)"`,
+	} {
+		if !strings.Contains(r, want) {
+			t.Errorf("ruleset lacks %q", want)
+		}
+	}
+	r = RenderFirewall(m, b, map[string][]string{"core": {"192.0.2.168"}, "epdg": {"192.0.2.50"}})
+	if strings.Contains(r, "198.51.100.34") || strings.Contains(r, "@twag_v4 udp") {
+		t.Errorf("an empty TWAG set must open nothing:\n%s", r)
+	}
+}

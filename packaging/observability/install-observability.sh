@@ -24,6 +24,27 @@
 # Safe to run again: it installs what is missing and restarts the services.
 set -euo pipefail
 
+# apt_update [apt-get update args]: DPkg::Lock::Timeout covers only the dpkg
+# lock, not the apt lists lock, so another apt (the apt-daily timer) updating
+# at the same moment fails "apt-get update" at once. Wait for it (10 s steps,
+# up to 15 minutes); any other failure fails at once.
+# shellcheck disable=SC2120
+apt_update() {
+	local out rc=0 waited=0 step="${APT_LOCK_WAIT:-10}" pid
+	while :; do
+		rc=0
+		out=$(apt-get -q -o DPkg::Lock::Timeout=900 update "$@" 2>&1) || rc=$?
+		[ -z "$out" ] || printf '%s\n' "$out"
+		[ "$rc" -ne 0 ] || return 0
+		printf '%s' "$out" | grep -Eq 'Could not get lock|Unable to lock' || return "$rc"
+		[ "$waited" -lt 900 ] || return "$rc"
+		pid=$(printf '%s' "$out" | sed -n 's/.*held by process \([0-9][0-9]*\).*/\1/p' | head -n 1)
+		echo "waiting for another apt process (${pid:+pid $pid: $(ps -o args= -p "$pid" 2>/dev/null || true)})" >&2
+		sleep "$step"
+		waited=$((waited + step))
+	done
+}
+
 GRAFANA_MAJOR="13"
 GRAFANA_REPO="https://apt.grafana.com"
 GRAFANA_KEY_URL="https://apt.grafana.com/gpg.key"
@@ -72,6 +93,19 @@ trap restore_policy EXIT
 printf '#!/bin/sh\n# install-observability.sh: no service starts during installation.\nexit 101\n' > "$POLICY"
 chmod 0755 "$POLICY"
 
+# Offline (a release pushed to a node, install.sh --offline): the packages are
+# there already; no key, no repository, no package index is fetched.
+offline_pkgs=(prometheus promtool prometheus-node-exporter prometheus-bind-exporter grafana)
+offline_have=0
+if [ "${EASY_OFFLINE:-0}" = 1 ]; then
+	offline_have=1
+	for p in "${offline_pkgs[@]}"; do
+		dpkg-query -W -f='${Status}' "$p" 2>/dev/null | grep -q '^install ok installed$' || offline_have=0
+	done
+fi
+if [ "$offline_have" -eq 1 ]; then
+	say "offline: Prometheus, the exporters and Grafana are installed"
+else
 # --- Grafana Labs repository ------------------------------------------------
 apt-get -o DPkg::Lock::Timeout=900 install -y --no-install-recommends ca-certificates curl gnupg >/dev/null
 
@@ -115,7 +149,7 @@ Pin-Priority: 100
 EOF
 chmod 0644 "$SOURCES" "$PREFS"
 
-apt-get -o DPkg::Lock::Timeout=900 update -qq
+apt_update -qq
 
 # --- Packages ------------------------------------------------------------------
 pkgs=(prometheus promtool prometheus-node-exporter prometheus-bind-exporter grafana)
@@ -142,6 +176,7 @@ for v in $VERIFIED; do
 	*) say "note: $p $have is installed; the dashboards were checked with $want" ;;
 	esac
 done
+fi
 
 # --- Configuration -----------------------------------------------------------------
 # put FILE MODE GROUP: install the bootstrap copy of FILE. A file this script

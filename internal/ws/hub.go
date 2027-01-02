@@ -35,9 +35,21 @@ type Authorizer func(topic string) bool
 // the first subscriber joins and stopped when the last leaves.
 type StreamStarter func(ctx context.Context, topic string, emit func(Event)) (stop func(), err error)
 
+// StatusSource serves the "status:*" topics (internal/live): it starts a
+// shared poller while a topic has subscribers and keeps the current value.
+type StatusSource interface {
+	Handles(topic string) bool
+	// Open adds a subscriber and returns the function that removes it.
+	Open(topic string) (stop func())
+	// Current returns the last published value, if any.
+	Current(topic string) (any, bool)
+}
+
 // Hub fans out events to subscribed clients.
 type Hub struct {
 	log *slog.Logger
+
+	status StatusSource
 
 	mu      sync.Mutex
 	clients map[*client]struct{}
@@ -61,6 +73,9 @@ type client struct {
 func NewHub(log *slog.Logger) *Hub {
 	return &Hub{log: log, clients: map[*client]struct{}{}, streams: map[string]*stream{}}
 }
+
+// SetStatusSource installs the source of the "status:*" topics.
+func (h *Hub) SetStatusSource(s StatusSource) { h.mu.Lock(); h.status = s; h.mu.Unlock() }
 
 // SetStreamStarter installs the on-demand stream factory.
 func (h *Hub) SetStreamStarter(s StreamStarter) { h.starter = s }
@@ -128,11 +143,20 @@ func (h *Hub) Serve(w http.ResponseWriter, r *http.Request, authz Authorizer) {
 			switch m.Op {
 			case "subscribe":
 				if !c.authz(t) {
-					c.trySend(Event{Topic: t, Type: "error", Data: "forbidden"})
+					typ := "error"
+					if strings.HasPrefix(t, "status:") {
+						typ = "denied"
+					}
+					c.trySend(Event{Topic: t, Type: typ, Data: "forbidden"})
 					continue
 				}
 				h.subscribe(c, t)
 				c.trySend(Event{Topic: t, Type: "subscribed"})
+				if src := h.statusSource(); src != nil && src.Handles(t) {
+					if cur, ok := src.Current(t); ok {
+						c.trySend(Event{Topic: t, Type: "update", Data: cur})
+					}
+				}
 			case "unsubscribe":
 				h.unsubscribe(c, t)
 			}
@@ -179,6 +203,12 @@ func (h *Hub) writeLoop(ctx context.Context, c *client) {
 	}
 }
 
+func (h *Hub) statusSource() StatusSource {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.status
+}
+
 func (h *Hub) subscribe(c *client, topic string) {
 	h.mu.Lock()
 	if c.topics[topic] {
@@ -187,6 +217,9 @@ func (h *Hub) subscribe(c *client, topic string) {
 	}
 	c.topics[topic] = true
 	starter := h.starter
+	if src := h.status; src != nil && src.Handles(topic) {
+		starter = func(context.Context, string, func(Event)) (func(), error) { return src.Open(topic), nil }
+	}
 	st, running := h.streams[topic]
 	if running {
 		st.refs++

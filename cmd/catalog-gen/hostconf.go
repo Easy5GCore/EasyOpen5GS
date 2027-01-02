@@ -447,12 +447,92 @@ func chronyEntries(doc string) []catalog.Entry {
 		if len(examples) > 0 {
 			e.Example = examples[0]
 		}
+		e.Options = chronyOptions(body)
 		if slices.Contains(chronyMulti, name) {
 			e.Multi = true
 		}
 		out = append(out, e)
 	}
 	return out
+}
+
+// chronyItemRe is an item of a definition list in a directive's body: an
+// option ("*minpoll* _poll_:::"), a mode or driver ("*PPS*:::"), or a
+// driver's own option ("*perm*=_mode_::::").
+var chronyItemRe = regexp.MustCompile(`^\*([A-Za-z_0-9-]+)\*(.*?)(:{3,4})\s*$`)
+
+// chronyOptions reads the options a directive's body documents, each with
+// its text; four-colon items are options of the item before (a refclock
+// driver's parameters). "{blank}:::" continues the text of the item the
+// nested list belongs to, "{blank}::" the directive's own text.
+func chronyOptions(body []string) []catalog.Option {
+	var out []catalog.Option
+	var cur *catalog.Option
+	var text []string
+	flush := func() {
+		if cur != nil && len(text) > 0 {
+			d := chronyBody(text, nil)
+			switch {
+			case d == "":
+				// Blank lines after a "{blank}:::" keep the item's text.
+				d = cur.Description
+			case cur.Description != "":
+				d = cur.Description + "\n\n" + d
+			}
+			cur.Description = d
+			if m := chronyDefRe.FindStringSubmatch(d); m != nil && cur.DefaultText == "" {
+				if v := strings.TrimSpace(m[1]); len(v) <= 60 {
+					cur.DefaultText = v
+				}
+			}
+		}
+		text = nil
+	}
+	for _, raw := range body {
+		l := strings.TrimSpace(raw)
+		if m := chronyItemRe.FindStringSubmatch(l); m != nil {
+			flush()
+			o := catalog.Option{Name: m[1], Arg: strings.TrimPrefix(collapse(asciiText(m[2])), " ")}
+			if len(m[3]) == 3 {
+				out = append(out, o)
+				cur = &out[len(out)-1]
+			} else if len(out) > 0 {
+				p := &out[len(out)-1]
+				p.Sub = append(p.Sub, o)
+				cur = &p.Sub[len(p.Sub)-1]
+			}
+			continue
+		}
+		if strings.HasPrefix(l, "{blank}") {
+			flush()
+			if strings.HasSuffix(l, ":::") && len(out) > 0 {
+				cur = &out[len(out)-1]
+			} else {
+				cur = nil
+			}
+			continue
+		}
+		if cur != nil {
+			text = append(text, raw)
+		}
+	}
+	flush()
+	shareText(out)
+	return out
+}
+
+// shareText gives items listed together without text of their own
+// ("*ipv4*:::" right before "*ipv6*::: These options force...") the text
+// of the next item of the group.
+func shareText(os []catalog.Option) {
+	for i := len(os) - 2; i >= 0; i-- {
+		if os[i].Description == "" && len(os[i].Sub) == 0 {
+			os[i].Description, os[i].DefaultText = os[i+1].Description, os[i+1].DefaultText
+		}
+	}
+	for i := range os {
+		shareText(os[i].Sub)
+	}
 }
 
 // chronyBody turns an asciidoc directive body into plain paragraphs; option

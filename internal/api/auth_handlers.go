@@ -2,7 +2,6 @@ package api
 
 import (
 	"context"
-	"crypto/subtle"
 	"errors"
 	"fmt"
 	"net/http"
@@ -26,11 +25,13 @@ type MeBody struct {
 	// MFASetupRequired: the sign-in policy requires two-factor sign-in and
 	// this session has none yet; only enrolment and sign-out work.
 	MFASetupRequired bool `json:"mfa_setup_required"`
+	// ViaOwner: an SSO session EasyManager opened (it may change owned areas).
+	ViaOwner bool `json:"via_owner" doc:"An SSO session EasyManager opened: it may change what only EasyManager changes"`
 }
 
 func meOf(p *auth.Principal) MeBody {
 	return MeBody{ID: p.UserID, Username: p.Username, DisplayName: p.DisplayName, Roles: p.Roles,
-		Permissions: p.PermissionList(), Via: p.Via, CSRFToken: p.CSRFToken, MFASetupRequired: p.MFASetupRequired}
+		Permissions: p.PermissionList(), Via: p.Via, CSRFToken: p.CSRFToken, MFASetupRequired: p.MFASetupRequired, ViaOwner: p.ViaOwner}
 }
 
 type meOutput struct {
@@ -67,7 +68,7 @@ type setupStatusOutput struct {
 
 type setupAdminInput struct {
 	Body struct {
-		SetupToken  string `json:"setup_token" minLength:"1" doc:"The one-time token written to /var/lib/easyopen5gs/setup-token at install time"`
+		SetupToken  string `json:"setup_token" minLength:"1" doc:"The one-time token written to /var/lib/easyopen5gs/setup-token at install time, or the one whose SHA-256 the installer's answer file preseeded (setup_token_sha256)"`
 		Username    string `json:"username" minLength:"2" maxLength:"64"`
 		DisplayName string `json:"display_name,omitempty" maxLength:"128"`
 		Password    string `json:"password" minLength:"12" maxLength:"1024"`
@@ -102,7 +103,7 @@ func (s *Server) registerSetup() {
 			if n > 0 || tok == "" {
 				return nil, huma.Error409Conflict("setup has already been completed")
 			}
-			if subtle.ConstantTimeCompare([]byte(in.Body.SetupToken), []byte(tok)) != 1 {
+			if !SetupTokenMatches(tok, in.Body.SetupToken) {
 				s.auditWrite(ctx, audit.Entry{Action: "setup.admin", Result: audit.ResultDenied, Error: "invalid setup token"})
 				return nil, huma.Error403Forbidden("invalid setup token")
 			}

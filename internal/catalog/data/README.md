@@ -6,7 +6,7 @@ versions the appliance installs. Do not edit them by hand.
 
 | File | Documents |
 | --- | --- |
-| `open5gs.json.gz` | Globex5GS (Open5GS) NF YAML files |
+| `open5gs.json.gz` | EasyCore-gOpen5GS (Open5GS) NF YAML files |
 | `freediameter.json.gz` | freeDiameter `*.conf` |
 | `chrony.json.gz` | chrony `chrony.conf` and `sources.d` |
 | `bind.json.gz` | BIND `named.conf*` |

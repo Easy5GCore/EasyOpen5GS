@@ -51,6 +51,16 @@ func Bindings(s core.Site) []network.Binding {
 				from, used = network.FromAAA, fmt.Sprintf("Open5GS %s %s (ePDG AAA)", NFTitle(l.NF), l.Role)
 			}
 		}
+		// The TWAG (trusted Wi-Fi): S2a GTP-C and GTP-U open to its nodes. A
+		// binding has one source set, so next to the ePDG's it is a second
+		// binding on the same listener; alone it replaces the local one.
+		twag := false
+		if a, err := netip.ParseAddr(l.Address); err == nil && !a.IsLoopback() && !l.External && core.TWAGOpens(s, l.NF, l.Role) {
+			twag = true
+			if from == network.FromLocal {
+				from, used, twag = network.FromTWAG, fmt.Sprintf("Open5GS %s %s (TWAG)", NFTitle(l.NF), l.Role), false
+			}
+		}
 		if l.External {
 			from = network.FromAny
 			if l.RAN != "" {
@@ -63,11 +73,15 @@ func Bindings(s core.Site) []network.Binding {
 		}
 		seen[k] = true
 		out = append(out, network.Binding{Address: l.Address, UsedBy: used, Proto: l.Proto, Ports: strconv.Itoa(l.Port), From: from})
+		if twag {
+			out = append(out, network.Binding{Address: l.Address, UsedBy: fmt.Sprintf("Open5GS %s %s (TWAG)", NFTitle(l.NF), l.Role), Proto: l.Proto, Ports: strconv.Itoa(l.Port), From: network.FromTWAG})
+		}
 	}
 	// BIND also answers EasyIMS (the epc/5gc zones) on the IMS-facing
 	// address (L2) or its own /32 (L3); BIND is not an NF, so it has no
 	// listener above.
-	if x := core.IMSDNSAddress(s); x != "" {
+	// In easydns mode BIND is stopped: no DNS opening at all.
+	if x := core.IMSDNSAddress(s); x != "" && !core.EasyDNSMode(s) {
 		for _, proto := range []string{"udp", "tcp"} {
 			out = append(out, network.Binding{Address: x, UsedBy: "BIND DNS (EasyIMS)", Proto: proto, Ports: "53", From: network.FromCore})
 		}
@@ -77,10 +91,22 @@ func Bindings(s core.Site) []network.Binding {
 	// change address: open DNS on BIND's address to everyone and let BIND's
 	// own ACL ("clients", with allow-query and allow-recursion) restrict
 	// who is answered.
-	if x := core.DNSAddress(s); x != "" && len(core.DNSClients(s)) > 0 {
+	if x := core.DNSAddress(s); x != "" && len(core.DNSClients(s)) > 0 && !core.EasyDNSMode(s) {
 		for _, proto := range []string{"udp", "tcp"} {
 			out = append(out, network.Binding{Address: x, UsedBy: "BIND DNS (DNS clients)", Proto: proto, Ports: "53", From: network.FromAny})
 		}
+	}
+	// The NTP service: the RAN's base stations ask for the time there.
+	// They are anywhere the RAN is (like S1-MME and NGAP), so NTP is open to
+	// everyone on that address only; chrony's allow/deny decide who is
+	// answered.
+	// NTS clients first ask for keys on TCP 4460: open too, so an NTS
+	// server set on the Chrony page is reachable (nothing answers there
+	// until chronyd has an NTS certificate).
+	if x := core.NTPServiceAddress(s); x != "" {
+		out = append(out,
+			network.Binding{Address: x, UsedBy: "Chrony NTP (RAN time)", Proto: "udp", Ports: strconv.Itoa(core.NTPPort), From: network.FromAny},
+			network.Binding{Address: x, UsedBy: "Chrony NTS-KE (RAN time)", Proto: "tcp", Ports: strconv.Itoa(core.NTSKEPort), From: network.FromAny})
 	}
 	// The speed test answers the UE pools only, on the gateway addresses.
 	for _, l := range core.SpeedTestListen(s) {
@@ -174,4 +200,22 @@ func (p *Provisioner) FirewallBindings(ctx context.Context) []network.Binding {
 	a := st.Applied.Clone()
 	core.Normalize(&a)
 	return Bindings(a)
+}
+
+// FirewallTWAG are the TWAG nodes' addresses (the firewall's "twag" set),
+// from the plan in force (or the one a deployment acts for).
+func (p *Provisioner) FirewallTWAG(ctx context.Context) []string {
+	of := func(s core.Site) []string {
+		s = s.Clone()
+		core.Normalize(&s)
+		return core.TWAGSources(s)
+	}
+	if s := siteFrom(ctx); s != nil {
+		return of(*s)
+	}
+	st, _, err := p.load(ctx)
+	if err != nil || st.Applied == nil || !st.Deployed {
+		return nil
+	}
+	return of(*st.Applied)
 }

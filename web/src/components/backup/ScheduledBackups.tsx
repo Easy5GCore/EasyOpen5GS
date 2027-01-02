@@ -19,6 +19,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { api, unwrap, type Schemas } from "@/lib/api";
+import { useLiveQuery } from "@/lib/live";
 import { fmtBytes, fmtRelative, fmtTime } from "@/lib/utils";
 import { useDraftSection } from "@/components/layout/PageDrafts";
 import {
@@ -51,6 +52,7 @@ import {
   NewPassphraseFields,
   passphraseProblem,
 } from "./common";
+import { withBase } from "@/lib/base";
 
 type Settings = Schemas["BackupScheduleSettings"];
 type Entry = Schemas["ScheduleEntry"];
@@ -103,10 +105,9 @@ export function ScheduledBackups() {
 
 function StatusCard() {
   const qc = useQueryClient();
-  const q = useQuery({
-    queryKey: statusKey,
+  const q = useLiveQuery({
+    topic: "status:backup", queryKey: statusKey,
     queryFn: () => unwrap(api.GET("/backup/status")),
-    refetchInterval: 15000,
   });
   const [jobs, setJobs] = useState<Partial<Record<Kind, number>>>({});
   const run = useMutation({
@@ -1053,7 +1054,7 @@ function FilesDialog({ t, onClose }: { t: Target; onClose: () => void }) {
                 <Td className="whitespace-nowrap">{fmtTime(o.mod_time)}</Td>
                 <Td className="text-right whitespace-nowrap">
                   <a
-                    href={`/api/v1/backup/targets/${encodeURIComponent(t.id)}/files/${encodeURIComponent(o.name)}/download`}
+                    href={withBase(`/api/v1/backup/targets/${encodeURIComponent(t.id)}/files/${encodeURIComponent(o.name)}/download`)}
                     download={o.name}
                     className="inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium hover:bg-surface-3"
                   >
@@ -1387,10 +1388,9 @@ function TargetDialog({
 /* ---------- recent runs ---------- */
 
 function RunsCard() {
-  const q = useQuery({
-    queryKey: runsKey,
+  const q = useLiveQuery({
+    topic: "status:backup", mode: "invalidate", queryKey: runsKey,
     queryFn: () => unwrap(api.GET("/backup/runs")),
-    refetchInterval: 20000,
   });
   const runs: Run[] = q.data ?? [];
   if (runs.length === 0) return null;

@@ -16,13 +16,15 @@ import {
   Play,
   Regex,
   ScrollText,
-  Send,
 } from "lucide-react";
 import { api, errorMessage, unwrap, type Schemas } from "@/lib/api";
 import { socket, type WsEvent } from "@/lib/ws";
 import { cn } from "@/lib/utils";
 import { useCan } from "@/lib/auth";
 import { Page } from "@/components/layout/AppShell";
+import { SectionLayout } from "@/components/layout/SectionLayout";
+import { pickSection } from "@/lib/sectionnav";
+import { pageSections } from "@/lib/sections";
 import {
   Badge,
   Button,
@@ -34,7 +36,6 @@ import {
   Menu,
   MenuItem,
   PageHeader,
-  Segmented,
   Select,
   Spinner,
   Tip,
@@ -51,6 +52,7 @@ import {
 import { HistoryButton } from "@/components/history/SettingsHistory";
 import { fieldValueText, parseLogLine } from "@/lib/logline";
 import { LOGS_SEARCH_KEYS, validateLogsSearch, type LogsSearch } from "@/lib/routesearch";
+import { withBase } from "@/lib/base";
 
 type LogLine = Schemas["LogLine"];
 
@@ -563,7 +565,7 @@ function LiveLog({
   ];
   const canOlder = older.more || trimmed.current;
   const exportHref = (format: "jsonl" | "syslog") =>
-    `/api/v1/logs/export?${queryString(params, true)}${queryString(params, true) ? "&" : ""}format=${format}`;
+    withBase(`/api/v1/logs/export?${queryString(params, true)}${queryString(params, true) ? "&" : ""}format=${format}`);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
@@ -892,7 +894,8 @@ export function LogsPage() {
   const search = useSearch({ strict: false }) as LogsSearch;
   const navigate = useNavigate();
   const can = useCan();
-  const tab = search.tab === "shipping" ? "shipping" : "live";
+  const sections = pageSections<"live" | "shipping">("/logs", { hidden: can("logs.read") ? [] : ["shipping"] });
+  const tab = pickSection(sections, search.tab, "live") ?? "live";
   const set = useCallback(
     (patch: LogsSearch) =>
       navigate({
@@ -909,6 +912,7 @@ export function LogsPage() {
     [navigate],
   );
   return (
+    <SectionLayout id="logs" title="Logs" sections={sections} current={tab} onSelect={(id) => set({ tab: id === "live" ? undefined : id })}>
     <Page wide className="flex h-full flex-col">
       <PageHeader
         icon={<ScrollText className="size-4.5" />}
@@ -917,29 +921,6 @@ export function LogsPage() {
         actions={
           <>
             {tab === "shipping" && <HistoryButton kind="logship" />}
-        <Segmented
-          value={tab}
-          onChange={(v) => set({ tab: v === "live" ? undefined : v })}
-          options={[
-            {
-              value: "live",
-              label: (
-                <>
-                  <ScrollText className="size-3.5" /> Live log
-                </>
-              ),
-            },
-            {
-              value: "shipping",
-              label: (
-                <>
-                  <Send className="size-3.5" /> Shipping
-                </>
-              ),
-              disabled: !can("logs.read"),
-            },
-          ]}
-        />
           </>
         }
       />
@@ -949,5 +930,6 @@ export function LogsPage() {
         <ShippingPanel />
       )}
     </Page>
+    </SectionLayout>
   );
 }

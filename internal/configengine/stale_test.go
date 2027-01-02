@@ -195,3 +195,30 @@ func TestStaleDraftWithoutBase(t *testing.T) {
 		t.Fatalf("%v %+v", err, res)
 	}
 }
+
+// A draft that creates a file (a new conf.d file) lists it with the
+// component's files: the draft's file count and the file tree include it.
+func TestFilesListsDraftCreatedFiles(t *testing.T) {
+	r := newRollbackEnv(t)
+	ctx := context.Background()
+	r.apply(t, map[string]string{r.main: "a: 1\n"}, "initial")
+	if err := r.e.PutDraftFile(ctx, r.comp, r.extra, "b: 2\n", 0); err != nil {
+		t.Fatal(err)
+	}
+	fs, err := r.e.Files(ctx, r.comp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, f := range fs {
+		if f.InDraft {
+			got = append(got, f.Path)
+			if f.Path == r.extra && f.Exists {
+				t.Errorf("%s: listed as existing", f.Path)
+			}
+		}
+	}
+	if len(got) != 1 || got[0] != r.extra {
+		t.Fatalf("in draft: %q, want the new file %s", got, r.extra)
+	}
+}

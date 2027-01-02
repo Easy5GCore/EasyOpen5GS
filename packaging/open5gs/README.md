@@ -4,7 +4,7 @@ EasyOpen5GS no longer installs Open5GS from `ppa:open5gs/latest`. The installer
 builds the core on the target, once per version, from **one pinned commit of
 one git repository**, and installs it under EasyOpen5GS's own paths. The source
 is [EasyCore-gOpen5GS](https://github.com/Easy5GCore/EasyCore-gOpen5GS), the
-EasyCore fork of Globex5GS (itself an Open5GS 2.8 fork), and EasyOpen5GS builds
+EasyCore fork of EasyCore-gOpen5GS (itself an Open5GS 2.8 fork), and EasyOpen5GS builds
 from no other repository. Its `main` branch carries the four fixes EasyIMS VoWiFi needs and the
 PPA lacks:
 
@@ -25,6 +25,7 @@ compiled is compiled by the installer on the target from pinned sources
 | File | What it is |
 |---|---|
 | `source.env` | **The pin**: `SOURCE_NAME`, `SOURCE_REPO`, `SOURCE_REF` (a full commit sha) and `PROFILE`. |
+| `mirrors.env` | **Where the subprojects come from**: the Easy5GCore mirrors of freeDiameter and prometheus-client-c. Transport only (the commit is the profile's pin and is checked), so it is not part of the build ID. |
 | `profiles/<name>.env` | **The distribution profile**: everything specific to the fork. That is the daemon file names, the layout below the install root, the meson options, the subproject pins, the Ubuntu build dependencies, the fixes the daemons must contain, and per-NF systemd drop-ins. |
 | `patches/` | Optional hotfixes on top of the pin (empty today; see its README). |
 | `install-open5gs.sh` | Builds, installs, migrates and restarts. Run by `install.sh`; also runs standalone. |
@@ -50,7 +51,7 @@ bump changes nothing else:
 
 `/usr/lib/easyopen5gs/open5gs` is a symlink to the active build,
 `/usr/lib/easyopen5gs/open5gs-builds/<sha12>-<inputs8>/`. The previous build
-is kept next to it. Globex5GS names its daemons `globex5gs-<nf>d`, and the
+is kept next to it. EasyCore-gOpen5GS names its daemons `easycore-<nf>d`, and the
 build adds `open5gs-<nf>d` links to them. The daemons find their libraries
 through a DT_RPATH to `/usr/lib/easyopen5gs/open5gs/lib`. Nothing goes into
 the global library path, so the build's `libogs*`, `libfdcore` and
@@ -75,7 +76,9 @@ suite, and `--force` rebuilds):
    that `HEAD` is that commit.
 4. **Subprojects**: the meson wraps point at moving branches, so the build
    fetches the profile's pinned commits (freeDiameter, prometheus-client-c)
-   itself and runs meson with `--wrap-mode=nodownload`.
+   itself, from the Easy5GCore mirrors in `mirrors.env`, checks each commit,
+   and runs meson with `--wrap-mode=nodownload`. `BUILD_INFO` records where
+   each one came from (`subproject_sources`).
 5. **Patches**: `git apply --check`, then `git apply`. A patch the source
    already contains is skipped.
 6. **meson/ninja**: a release build, with prefix `/usr/lib/easyopen5gs/open5gs`,
@@ -105,15 +108,15 @@ idempotent:
 Measured on a 4-vCPU, 8 GB VM (Ubuntu 26.04): see "Measured" below.
 The stamp, `/var/lib/easyopen5gs/open5gs-build` (0644, `key=value`),
 holds the keys below. The agent and the API read it; the web UI shows
-"Core build: Globex5GS @ <sha12>".
+"Core build: EasyCore-gOpen5GS @ <sha12>".
 
 | Key | Example |
 |---|---|
-| `source_name` | Globex5GS |
+| `source_name` | EasyCore-gOpen5GS |
 | `source_repo` | https://github.com/Easy5GCore/EasyCore-gOpen5GS |
 | `source_ref` | the full sha |
 | `version` | 2.8.0 (meson project version) |
-| `profile` | globex5gs |
+| `profile` | easycore |
 | `build_id` | `<sha12>-<inputs8>` |
 | `inputs` | the inputs hash |
 | `subprojects` | the pinned subproject commits |
@@ -125,7 +128,7 @@ holds the keys below. The agent and the API read it; the web UI shows
 | `fd_ext_dir` | `/usr/lib/easyopen5gs/open5gs/lib/freeDiameter` |
 
 `/var/lib/easyopen5gs/open5gs-version` is the one-line display string:
-`Globex5GS 2.8.0 @ 2c5579575ce6`.
+`EasyCore-gOpen5GS 2.8.0 @ 2c5579575ce6`.
 
 ## Readiness units
 
@@ -168,9 +171,21 @@ installer cannot issue the final certificates. Instead:
   gets its own CA, and its certificates are issued again under the same
   names.
 
+## The fork's rename (globex5gs to easycore)
+
+The fork's technical names changed with its pin: the profile is `easycore` (was `globex5gs`), its daemons
+are `easycore-<nf>d` (linked as `open5gs-<nf>d`), its stock configuration is staged under `etc/easycore`, its
+metrics are `easycore_*` (were `globex5gs_*`) and its worker threads `ecg-fwd-N` and `ecg-relay-N` (were
+`glbx-*`). The installed names a node uses do not change: units, `/etc/open5gs`, `/var/log/open5gs` and the
+`open5gs` account stay. On a pin bump to a commit with the new names, `source.env` and the profile move
+together (one build), the NFs restart once on the new build, and the installer stops and disables any
+`globex5gs-*` unit left from a package or hand install of the fork. Metrics history under the old names stays
+in Prometheus; the dashboards use the new names from the restart on. To go back, use the previous build
+(Rollback); a build from an old pin needs the old profile name, which that pin's own tree carries.
+
 ## Upgrading the core (pin bump)
 
-New fixes land as commits on Globex5GS `main`. Globex releases are merged
+New fixes land as commits on EasyCore-gOpen5GS `main`. Globex5GS releases are merged
 from `globex-main` into `main`. To take them:
 
 1. Set `SOURCE_REF` in `source.env` to the new full sha of `main`
@@ -180,11 +195,11 @@ from `globex-main` into `main`. To take them:
 
 The NFs keep running on the old build while the new one compiles. Each
 running NF is then restarted once on the new build. The stamp records the
-new sha, and the web UI shows "Core build: Globex5GS @ <sha12>".
+new sha, and the web UI shows "Core build: EasyCore-gOpen5GS @ <sha12>".
 
 **Switching to another fork** is the same three lines in `source.env`
 (`SOURCE_REPO`, `SOURCE_REF`, `PROFILE`), plus a profile for that fork (copy
-`profiles/globex5gs.env` and adjust the names and layout).
+`profiles/easycore.env` and adjust the names and layout).
 
 ## Rollback
 
@@ -235,7 +250,7 @@ place. They are run by hand from a kept build tree; see "Measured".
 ## Measured
 
 On a test host (4 vCPU, 8 GB, Ubuntu 26.04.1), 2026-12-17,
-Globex5GS `c3315f995e64`:
+EasyCore-gOpen5GS `c3315f995e64`:
 
 | | |
 |---|---|
@@ -254,7 +269,7 @@ CONNECTED, and PFCP associated.
 
 The source's integration suites also passed, run by hand in a private
 network namespace with a scratch mongod (the fork's
-`docs/globex5gs/run-baseline-tests.sh` set-up):
+`docs/easycore/run-baseline-tests.sh` set-up):
 - `non3gpp` (the ePDG, i.e. S2b/WLAN, test);
 - `volte` (bearer, session, simple, rx, video and cx tests). These cover the
   SMF and PCRF paths the fixes touch. Every daemon resolves `libogs*`, `libfdcore`, `libfdproto`

@@ -18,4 +18,6 @@ metrics.smf                              IN A     198.51.100.33
 upf                                      IN A     198.51.100.34
 metrics.upf                              IN A     198.51.100.34
 nrf                                      IN A     198.51.100.37
+metrics.nrf                              IN A     127.0.9.9
 scp                                      IN A     198.51.100.38
+metrics.scp                              IN A     127.0.9.10

@@ -42,7 +42,8 @@ func TestL2PerNF(t *testing.T) {
 		t.Error("SGW-U and UPF share an address")
 	}
 	n := Network(s)
-	if len(n.ExtraAddresses) != 17 || n.Transit != nil || len(n.Advertise) != 0 || len(n.Dummies) != 0 {
+	// The functions', BIND's and the NTP service's addresses.
+	if len(n.ExtraAddresses) != 18 || n.Transit != nil || len(n.Advertise) != 0 || len(n.Dummies) != 0 {
 		t.Errorf("network: %d extra, transit %v, advertise %v, dummies %v", len(n.ExtraAddresses), n.Transit, n.Advertise, n.Dummies)
 	}
 	for _, b := range n.ExtraAddresses {

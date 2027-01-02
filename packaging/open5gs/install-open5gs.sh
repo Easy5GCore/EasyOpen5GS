@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds EasyOpen5GS's core (Open5GS; today the Globex5GS fork) on this host
+# Builds EasyOpen5GS's core (Open5GS; today the EasyCore-gOpen5GS fork) on this host
 # from the one pinned source (source.env), with the distribution profile
 # (profiles/<name>.env) and any hotfixes in patches/, and installs it:
 #   - the build under /usr/lib/easyopen5gs/open5gs-builds/<id>, made active by
@@ -7,16 +7,26 @@
 #     kept for a rollback);
 #   - our systemd units (open5gs-<nf>d.service, easyopen5gs-dns-ready,
 #     easyopen5gs-mongo-ready), /usr/bin/open5gs-<nf>d links, the open5gs
-#     account, /var/log/open5gs and its logrotate file;
+#     account, /var/log/open5gs and its logrotate file, /var/lib/open5gs;
 #   - per-host TLS certificates for freeDiameter, only where none exist, and
 #     /etc/open5gs/hnet for the SUCI keys the agent generates (the packages'
 #     sample keys no configuration names are removed: hnet-samples.sh);
 #   - the build stamp, /var/lib/easyopen5gs/open5gs-build.
 # Run as root by install.sh; why and how: README.md here, ADR-0033.
 #
-#   install-open5gs.sh [--test] [--force]
+#   install-open5gs.sh [--test] [--force] [--export DIR] [--print-id]
 #     --test   also run the source's quick test suite (profile TEST_SUITES)
 #     --force  rebuild even when the installed build matches the inputs
+#     --export DIR  build (nothing is activated, nothing restarted) and write
+#              DIR/<build id>.tar.gz, .sha256 and .pkgs: the prebuilt core that
+#              "make dist OFFLINE=1" puts in a release. Run it on a builder of
+#              the same Ubuntu release as the nodes.
+#
+# A release pushed to a node (install.sh --upgrade --offline) carries that
+# bundle in packaging/open5gs/prebuilt (EASY_PREBUILT_DIR). When the bundle's
+# build id matches this source, profile and patches, it is unpacked instead of
+# building (no GitHub); with EASY_OFFLINE=1 and no matching bundle the script
+# stops rather than reaching for the network.
 #
 # Nothing is rebuilt when the installed build matches source.env, the profile
 # and patches/ (and its files their checksums). Build dependencies are
@@ -26,6 +36,27 @@
 # the packages are removed with their services left running and their
 # configuration kept, then each NF that was running is restarted once.
 set -euo pipefail
+
+# apt_update [apt-get update args]: DPkg::Lock::Timeout covers only the dpkg
+# lock, not the apt lists lock, so another apt (the apt-daily timer) updating
+# at the same moment fails "apt-get update" at once. Wait for it (10 s steps,
+# up to 15 minutes); any other failure fails at once.
+# shellcheck disable=SC2120
+apt_update() {
+	local out rc=0 waited=0 step="${APT_LOCK_WAIT:-10}" pid
+	while :; do
+		rc=0
+		out=$(apt-get -q -o DPkg::Lock::Timeout=900 update "$@" 2>&1) || rc=$?
+		[ -z "$out" ] || printf '%s\n' "$out"
+		[ "$rc" -ne 0 ] || return 0
+		printf '%s' "$out" | grep -Eq 'Could not get lock|Unable to lock' || return "$rc"
+		[ "$waited" -lt 900 ] || return "$rc"
+		pid=$(printf '%s' "$out" | sed -n 's/.*held by process \([0-9][0-9]*\).*/\1/p' | head -n 1)
+		echo "waiting for another apt process (${pid:+pid $pid: $(ps -o args= -p "$pid" 2>/dev/null || true)})" >&2
+		sleep "$step"
+		waited=$((waited + step))
+	done
+}
 
 here=$(cd "$(dirname "$0")" && pwd)
 # Bump when the build steps change in a way that needs a rebuild.
@@ -52,15 +83,20 @@ die() {
 
 TEST=0
 FORCE=0
-for a in "$@"; do
-	case "$a" in
+EXPORT=""
+PRINT_ID=0
+while [ $# -gt 0 ]; do
+	case "$1" in
 	--test) TEST=1 ;;
 	--force) FORCE=1 ;;
-	*) die "unknown option $a (--test, --force)" ;;
+	--print-id) PRINT_ID=1 ;;
+	--export) EXPORT="${2:?--export needs a directory}"; shift ;;
+	*) die "unknown option $1 (--test, --force, --export DIR, --print-id)" ;;
 	esac
+	shift
 done
 
-[ "$(id -u)" -eq 0 ] || die "run as root"
+[ "$PRINT_ID" -eq 1 ] || [ "$(id -u)" -eq 0 ] || die "run as root"
 # Creates a directory that does not exist; never changes one that does.
 mkdir_new() { # mode owner:group dir...
 	local mode=$1 og=$2 d
@@ -69,9 +105,11 @@ mkdir_new() { # mode owner:group dir...
 		[ -d "$d" ] || install -d -m "$mode" -o "${og%%:*}" -g "${og#*:}" "$d"
 	done
 }
-mkdir_new 0750 root:root "$STATE"
-exec 9>/run/easyopen5gs-core-build.lock
-flock -n 9 || die "another core build is running"
+if [ "$PRINT_ID" -eq 0 ]; then
+	mkdir_new 0750 root:root "$STATE"
+	exec 9>/run/easyopen5gs-core-build.lock
+	flock -n 9 || die "another core build is running"
+fi
 
 # ------------------------------------------------------------- source, profile
 
@@ -81,7 +119,7 @@ flock -n 9 || die "another core build is running"
 [[ "${SOURCE_REF:-}" =~ ^[0-9a-f]{40}$ ]] || die "source.env: SOURCE_REF must be a full 40-character commit sha"
 profile=$here/profiles/$PROFILE.env
 [ -f "$profile" ] || die "no distribution profile $profile"
-# shellcheck source=profiles/globex5gs.env
+# shellcheck source=profiles/easycore.env
 . "$profile"
 : "${NF_BINARY_FORMAT:?profile: NF_BINARY_FORMAT}" "${BINDIR:?profile: BINDIR}" "${LIBDIR:?profile: LIBDIR}" "${FD_EXT_DIR:?profile: FD_EXT_DIR}"
 : "${STOCK_CONFIG_DIR:?profile: STOCK_CONFIG_DIR}" "${STOCK_FD_CONFIG_DIR:?profile: STOCK_FD_CONFIG_DIR}"
@@ -92,6 +130,12 @@ inputs=$( (cd "$here" && echo "schema=$BUILD_SCHEMA" && sha256sum source.env "pr
 build_id=${SOURCE_REF:0:12}-${inputs:0:8}
 target=$BUILDS/$build_id
 short=${SOURCE_REF:0:12}
+# --print-id: the build id this source, profile and patches make (what "make dist
+# OFFLINE=1" looks for in the prebuilt directory); changes nothing.
+if [ "$PRINT_ID" -eq 1 ]; then
+	echo "$build_id"
+	exit 0
+fi
 
 # What ran before this run changed anything: restored and restarted after.
 declare -A was_enabled was_active
@@ -138,7 +182,7 @@ runtime_packages() {
 }
 
 build() {
-	local t0 jobs mem_mb pin name sha wrap url dir p n version secs
+	local t0 jobs mem_mb pin name sha wrap url dir p n version secs mirror sources
 	t0=$(date +%s)
 	say "building $SOURCE_NAME $short (profile $PROFILE): this takes a while"
 	rm -rf -- "$WORK" && install -d -m 0700 "$WORK" && : >"$LOG"
@@ -148,7 +192,7 @@ build() {
 	before_pkgs=$(dpkg-query -W -f='${db:Status-Abbrev} ${Package}\n' | awk '$1 ~ /^.i/ {print $2}' | LC_ALL=C sort)
 	trap purge_build_deps EXIT
 	"${APT[@]}" install "${BUILD_DEPS[@]}" >>"$LOG" 2>&1 ||
-		{ apt-get -q -o DPkg::Lock::Timeout=900 update >>"$LOG" 2>&1 && "${APT[@]}" install "${BUILD_DEPS[@]}" >>"$LOG" 2>&1; } ||
+		{ apt_update >>"$LOG" 2>&1 && "${APT[@]}" install "${BUILD_DEPS[@]}" >>"$LOG" 2>&1; } ||
 		die "installing the build dependencies failed (see $LOG)"
 
 	# Exactly the pinned commit, checked after the fetch.
@@ -158,12 +202,19 @@ build() {
 	git -C "$WORK/src" -c advice.detachedHead=false checkout -q FETCH_HEAD
 	[ "$(git -C "$WORK/src" rev-parse HEAD)" = "$SOURCE_REF" ] || die "the fetched commit is not $SOURCE_REF"
 
-	# Subprojects at their pinned commits; meson must not download anything.
+	# Subprojects at their pinned commits; meson must not download anything. They come
+	# from the Easy5GCore mirrors in mirrors.env (transport only: the commit is checked).
+	# shellcheck source=mirrors.env
+	[ -f "$here/mirrors.env" ] && . "$here/mirrors.env"
+	sources=()
 	for pin in "${SUBPROJECTS[@]}"; do
 		name=${pin%%=*} sha=${pin#*=}
 		wrap=$WORK/src/subprojects/$name.wrap
 		[ -f "$wrap" ] || die "the source has no subprojects/$name.wrap"
 		url=$(sed -n 's/^[[:space:]]*url[[:space:]]*=[[:space:]]*//p' "$wrap" | head -n1)
+		mirror=SUBPROJECT_URL_${name//-/_}
+		[ -n "${!mirror:-}" ] && url=${!mirror}
+		sources+=("$name=$url")
 		dir=$(sed -n 's/^[[:space:]]*directory[[:space:]]*=[[:space:]]*//p' "$wrap" | head -n1)
 		dir=$WORK/src/subprojects/${dir:-$name}
 		git init -q "$dir"
@@ -247,6 +298,7 @@ build() {
 		echo "build_id=$build_id"
 		echo "inputs=$inputs"
 		echo "subprojects=${SUBPROJECTS[*]}"
+		echo "subproject_sources=${sources[*]}"
 		echo "patches=${applied[*]}"
 		echo "built=$(date -u +%FT%TZ)"
 		echo "build_seconds=$secs"
@@ -259,11 +311,56 @@ build() {
 	say "built $SOURCE_NAME $version @ $short in $((secs / 60))m$((secs % 60))s ($(du -sh "$target" | cut -f1))"
 }
 
+# use_prebuilt unpacks the release's prebuilt core for this build id, checks it
+# the way build_ok does, and installs the Ubuntu packages its libraries need.
+use_prebuilt() {
+	local dir=${EASY_PREBUILT_DIR:-} tgz sum new pkgs
+	tgz=$dir/$build_id.tar.gz
+	[ -n "$dir" ] && [ -f "$tgz" ] || return 1
+	if [ -f "$tgz.sha256" ]; then
+		(cd "$dir" && sha256sum -c --quiet "$build_id.tar.gz.sha256") >/dev/null 2>&1 || die "the prebuilt core $build_id.tar.gz does not match its sha256"
+	fi
+	say "unpacking the prebuilt core $build_id (no build, no download)"
+	new=$BUILDS/.new-$build_id
+	install -d -m 0755 "$BUILDS"
+	rm -rf -- "$new" "$BUILDS/.unpack-$build_id"
+	install -d -m 0755 "$BUILDS/.unpack-$build_id"
+	tar -C "$BUILDS/.unpack-$build_id" --no-same-owner -xzf "$tgz" || die "unpacking $tgz failed"
+	[ -d "$BUILDS/.unpack-$build_id/$build_id" ] || die "$tgz does not hold $build_id"
+	mv "$BUILDS/.unpack-$build_id/$build_id" "$new"
+	rm -rf -- "$BUILDS/.unpack-$build_id" "$target"
+	mv "$new" "$target"
+	build_ok "$target" || { rm -rf -- "$target"; die "the prebuilt core $build_id does not match its checksums or this source's inputs"; }
+	pkgs=$dir/$build_id.pkgs
+	if [ -s "$pkgs" ]; then
+		sum=$(tr -s ' \n' ' ' <"$pkgs")
+		# shellcheck disable=SC2086
+		"${APT[@]}" install $sum >>"$STATE/open5gs-prebuilt.log" 2>&1 || die "installing the libraries the prebuilt core needs failed (see $STATE/open5gs-prebuilt.log): $sum"
+	fi
+	return 0
+}
+
 if [ "$FORCE" -eq 0 ] && build_ok "$target"; then
 	say "$SOURCE_NAME @ $short is built ($build_id)"
+elif [ "$FORCE" -eq 0 ] && [ -z "$EXPORT" ] && use_prebuilt; then
+	built=1
+elif [ "${EASY_OFFLINE:-0}" = 1 ] && [ -z "$EXPORT" ]; then
+	die "offline: this release has no prebuilt core for $build_id (source $short); build the release with OFFLINE=1 (packaging/open5gs/README.md, Prebuilt core)"
 else
 	build
 	built=1
+fi
+
+# --export: the build is the product; write it out and stop before anything is
+# activated or restarted.
+if [ -n "$EXPORT" ]; then
+	install -d -m 0755 "$EXPORT"
+	tar -C "$BUILDS" -czf "$EXPORT/$build_id.tar.gz" "$build_id"
+	(cd "$EXPORT" && sha256sum "$build_id.tar.gz" >"$build_id.tar.gz.sha256")
+	runtime_packages "$target" | tr ' ' '\n' | sed '/^$/d' >"$EXPORT/$build_id.pkgs"
+	rm -rf -- "$WORK"
+	say "exported $build_id to $EXPORT ($(du -sh "$EXPORT/$build_id.tar.gz" | cut -f1))"
+	exit 0
 fi
 
 # ------------------------------------------------------------ activate
@@ -319,6 +416,10 @@ getent group open5gs >/dev/null || groupadd --system open5gs
 getent passwd open5gs >/dev/null ||
 	useradd --system --gid open5gs --home-dir /var/run/open5gs --no-create-home --shell /usr/sbin/nologin open5gs
 mkdir_new 0755 open5gs:open5gs /var/log/open5gs
+# The GTP-C restart counters (MME, SGW-C, SMF: <nf>-gtpc-restart-counter):
+# without the directory each start logs an error and counts from its start
+# time instead.
+mkdir_new 0750 open5gs:open5gs /var/lib/open5gs
 mkdir_new 0755 root:root /etc/open5gs /etc/freeDiameter /etc/open5gs/tls /etc/open5gs/hnet
 
 # TLS for freeDiameter, which requires a certificate whose owner is the NF's
@@ -461,6 +562,20 @@ chmod 0644 "$STAMP.new" && mv "$STAMP.new" "$STAMP"
 version=$(sed -n 's/^version=//p' "$STAMP")
 printf '%s %s @ %s\n' "$SOURCE_NAME" "$version" "$short" >"$STATE/open5gs-version.new"
 chmod 0644 "$STATE/open5gs-version.new" && mv "$STATE/open5gs-version.new" "$STATE/open5gs-version"
+
+# Units of the fork under its old name (globex5gs-<nf>d.service, from the fork's
+# own packages or a hand install) would hold the same ports as open5gs-<nf>d:
+# stop and disable them before the NFs restart on this build. Their files and
+# /etc/globex5gs stay where they are (EasyOpen5GS never read them), and each is
+# logged, so nothing is lost; it is a no-op on a host that never had them.
+legacy=$(systemctl list-unit-files --no-legend 'globex5gs-*.service' 2>/dev/null | awk '{print $1}' || true)
+if [ -n "$legacy" ]; then
+	for u in $legacy; do
+		say "retiring $u (the fork's old name): stop and disable"
+		systemctl stop "$u" >>"$STATE/open5gs-migration.log" 2>&1 || true
+		systemctl disable "$u" >>"$STATE/open5gs-migration.log" 2>&1 || true
+	done
+fi
 
 # Enablement as before (links to the packages' unit files are replaced by
 # links to ours), then one restart of each NF that was running.

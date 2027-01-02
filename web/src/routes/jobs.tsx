@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from '@tanstack/react-router'
-import { useQuery } from '@tanstack/react-query'
 import { Download, ListChecks, Search } from 'lucide-react'
 import { api, unwrap } from '@/lib/api'
+import { useLiveQuery } from '@/lib/live'
 import { useCan } from '@/lib/auth'
 import { actorLabel } from '@/lib/labels'
 import { fmtRelative, fmtTime } from '@/lib/utils'
@@ -10,6 +10,7 @@ import { Page } from '@/components/layout/AppShell'
 import { Badge, Button, Card, CardHeader, Empty, ErrorBox, Input, PageHeader, Select, Spinner, Table, Td, Th } from '@/components/ui'
 import { jobStatusLabel, jobTone, useJob } from '@/components/config/JobProgress'
 import { JobFiles, JobTimeline, fmtMs, jobDuration, plural, useJobEvents, useJobFiles } from '@/components/jobs/JobLog'
+import { withBase } from "@/lib/base";
 
 const kindLabel: Record<string, string> = {
   'core.deploy': 'Core deployment',
@@ -32,7 +33,7 @@ export function JobsPage() {
   const navigate = useNavigate()
   const [q, setQ] = useState('')
   const [kind, setKind] = useState('')
-  const { data, error, isLoading } = useQuery({ queryKey: ['jobs'], queryFn: () => unwrap(api.GET('/jobs', { params: { query: { limit: 200 } } })), refetchInterval: 5000 })
+  const { data, error, isLoading } = useLiveQuery({ topic: "status:jobs", queryKey: ['jobs'], queryFn: () => unwrap(api.GET('/jobs', { params: { query: { limit: 200 } } })) })
   const running = !!data?.some((j) => !j.finished_at)
   const now = useNow(running)
   const kinds = useMemo(() => Array.from(new Set((data ?? []).map((j) => j.kind))).sort(), [data])
@@ -200,7 +201,7 @@ export function JobPage() {
           j && (
             <>
               <Badge tone={jobTone(j.status)}>{jobStatusLabel[j.status] ?? j.status}</Badge>
-              <Button size="sm" onClick={() => download(`/api/v1/jobs/${j.id}/log`)}>
+              <Button size="sm" onClick={() => download(withBase(`/api/v1/jobs/${j.id}/log`))}>
                 <Download className="size-3.5" /> Download log
               </Button>
             </>

@@ -1,3 +1,4 @@
+import { withBase } from "@/lib/base";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Eye, EyeOff, History, KeyRound, Lock, RotateCcw, Send, ShieldAlert, Square, Wand2 } from "lucide-react";
@@ -129,7 +130,7 @@ export function TryIt({ spec, info, ops, ex }: { spec: Spec; info: OpInfo; ops: 
     if (useToken) headers.set("Authorization", `Bearer ${token.trim()}`);
     else appHeaders(method, headers);
     abort.current = new AbortController();
-    return fetch(target, {
+    return fetch(target.startsWith("/") ? withBase(target) : target, {
       method,
       headers,
       body: sendBody ? body : undefined,

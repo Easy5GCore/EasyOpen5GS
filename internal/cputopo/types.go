@@ -114,8 +114,8 @@ type Thread struct {
 	NF      string `json:"nf" doc:"upf, sgwu, the control-plane function (amf, smf...), or mongod"`
 	PID     int    `json:"pid"`
 	TID     int    `json:"tid"`
-	Name    string `json:"name" doc:"The thread's name (glbx-fwd-0, glbx-relay-1, open5gs-upfd...)"`
-	Worker  int    `json:"worker" doc:"The worker number N of glbx-fwd-N or glbx-relay-N; -1 for other threads"`
+	Name    string `json:"name" doc:"The thread's name (ecg-fwd-0, ecg-relay-1, open5gs-upfd...)"`
+	Worker  int    `json:"worker" doc:"The worker number N of ecg-fwd-N or ecg-relay-N; -1 for other threads"`
 	Allowed []int  `json:"allowed" doc:"The CPUs it may run on (Cpus_allowed_list)"`
 	LastCPU int    `json:"last_cpu" doc:"The CPU it last ran on; -1: unknown"`
 	Threads int    `json:"threads" doc:"For control and database entries: the process's thread count; 1 otherwise"`

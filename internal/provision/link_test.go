@@ -10,7 +10,7 @@ func linkSites() (core.Site, core.Site) {
 	h := core.HostFacts{
 		Interfaces: []core.HostIf{
 			{Name: "lo", Kind: "loopback", Addresses: []string{"127.0.0.1/8"}, Up: true},
-			{Name: "eth0", Kind: "ethernet", MAC: "bc:24:11:00:00:10", Addresses: []string{"198.51.100.20/24"}, Up: true},
+			{Name: "eth0", Kind: "ethernet", MAC: "02:00:00:00:00:10", Addresses: []string{"198.51.100.20/24"}, Up: true},
 		},
 		DefaultInterface: "eth0", MgmtAddress: "198.51.100.20/24",
 	}

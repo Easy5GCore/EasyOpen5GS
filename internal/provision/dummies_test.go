@@ -68,7 +68,7 @@ func TestMigrateLegacyDummy(t *testing.T) {
 	h := labHost()
 	old := labModel()
 	old.Interfaces = append(old.Interfaces, network.Interface{Name: core.LegacyDummyInterface, Kind: network.KindDummy, Enabled: true,
-		Addresses: []string{"10.0.50.97/32", "10.0.50.98/32"}})
+		Addresses: []string{"10.10.50.97/32", "10.10.50.98/32"}})
 	m, owned, err := coreModel(old, NetOwned{Interfaces: []string{core.LegacyDummyInterface}}, siteL3(h), h)
 	if err != nil {
 		t.Fatal(err)
@@ -98,7 +98,7 @@ func TestTakeOverDummies(t *testing.T) {
 		}
 	}
 	base := labModel()
-	base.Routing = &network.Routing{RouterID: "192.168.253.232", Transits: []network.Transit{}, Advertise: []network.Advertised{
+	base.Routing = &network.Routing{RouterID: "203.0.113.232", Transits: []network.Transit{}, Advertise: []network.Advertised{
 		{Prefix: mme, Kind: network.AdvServiceAddress, Interface: "dummy-s1mme", Via: []string{"ospf"}},
 	}, Import: network.ImportPolicy{Preset: network.ImportAll, Accept: []string{}}}
 

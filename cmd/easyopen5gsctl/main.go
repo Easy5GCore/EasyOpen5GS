@@ -43,9 +43,16 @@ Commands:
   user unlock USER                clear a lockout and re-enable the account
   user disable-mfa USER           remove two-factor sign-in (authenticator app and passkeys)
   audit verify                    verify the audit log hash chain
+  owner code [--json] [--address IP[:PORT]]
+                                  make an owner code for EasyManager (the break-glass way to
+                                  claim this node; --json for a guest agent: code, address,
+                                  fingerprint, expires)
   routing disable                 stop dynamic routing (FRR) now and turn it off in the
                                   saved network settings: the recovery when a routing
                                   change went wrong and the web UI can't be reached
+  hostjob run|revert|confirm ID | process | guard | reconcile
+                                  root job runner (the release-push upgrade's detached units and the
+                                  agent's helpers run it; not for typing by hand)
   kek generate                    print a new random key-encryption key (hex)
   backup create [--include-history] [--passphrase-file FILE | --recipient AGE1KEY]
                                   make a full backup (stored in /var/lib/easyopen5gs-backups)
@@ -89,6 +96,8 @@ func run(cfgPath string, args []string) error {
 		return nil
 	case "backup":
 		return backupCmd(cfgPath, args[1:])
+	case "hostjob":
+		return hostjobCmd(cfgPath, args[1:])
 	}
 
 	cfg, err := appconfig.Load(cfgPath)
@@ -140,6 +149,8 @@ func run(cfgPath string, args []string) error {
 		return fmt.Errorf("audit chain broken at record %d: %s", res.BrokenAt, res.Reason)
 	case "user":
 		return userCmd(ctx, cfg, d, args[1:])
+	case "owner":
+		return ownerCmd(ctx, cfg, d, args[1:], os.Stdout)
 	case "routing":
 		if len(args) < 2 || args[1] != "disable" {
 			return errors.New("usage: easyopen5gsctl routing disable")

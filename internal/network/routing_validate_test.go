@@ -128,7 +128,7 @@ func TestRoutingValidation(t *testing.T) {
 		{"advanced zebra filter", "advanced-snippet", func(m *Model) { m.Routing.Advanced = "no ip protocol ospf route-map EASYOPEN5GS-IN" }, "zebra's import filter"},
 		{"advanced redistribute", "advanced-snippet", func(m *Model) { m.Routing.Advanced = "router ospf\n redistribute connected\nexit" }, "announces only its Advertised networks"},
 		{"advanced bgp network", "advanced-snippet", func(m *Model) {
-			m.Routing.Advanced = "router bgp 65010\n address-family ipv4 unicast\n  network 172.16.0.0/24\n exit-address-family\nexit"
+			m.Routing.Advanced = "router bgp 65010\n address-family ipv4 unicast\n  network 198.51.100.0/24\n exit-address-family\nexit"
 		}, "announce prefixes under Advertised networks"},
 		{"advanced max-metric", "advanced-snippet", func(m *Model) { m.Routing.Advanced = "router ospf\n no max-metric router-lsa administrative\nexit" }, "max-metric keeps neighbors"},
 	}

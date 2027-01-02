@@ -3,7 +3,7 @@ title: Radio access
 summary: The eNodeBs and gNodeBs connected to the core, their S1 and NG setup, tracking areas and slices, every phone on them, and the values to type into a radio so it connects.
 order: 2
 routes: [/ran]
-tags: [RAN, radio, eNodeB, gNodeB, eNB, gNB, base station, S1, S1-MME, S1-U, S1AP, NG, N2, N3, NGAP, SCTP, GTP-U, S1 Setup, NG Setup, TAC, tracking area, PLMN, MCC, MNC, cell, S-NSSAI, GUMMEI, GUAMI, MME group, MME code, AMF region, AMF set, AMF pointer, UE context, connected, idle, paging, info API]
+tags: [RAN, radio, IMS home domain, Additional Home Domains, eNodeB, gNodeB, eNB, gNB, base station, S1, S1-MME, S1-U, S1AP, NG, N2, N3, NGAP, SCTP, GTP-U, S1 Setup, NG Setup, TAC, tracking area, PLMN, MCC, MNC, cell, S-NSSAI, GUMMEI, GUAMI, MME group, MME code, AMF region, AMF set, AMF pointer, UE context, connected, idle, paging, info API]
 ---
 
 The **Radio access** page shows the radios connected to this core now, the phones on each, and what to set in a radio so it connects. It reads live data and changes nothing; the values it lists are edited in [Core settings](/core).
@@ -54,7 +54,7 @@ The **cell** a phone is in is a **cell identity**: 28 bits in 4G (the eNB ID, th
 | What | Permission |
 |---|---|
 | The page, radios, counts and values | `config.read` |
-| The phones (IMSIs and addresses) | `subscribers.read`; without it the **Phones** tab is disabled and phones show as "needs subscribers.read" |
+| The phones (IMSIs and addresses) | `subscribers.read`; without it the **Phones** section is disabled and phones show as "needs subscribers.read" |
 
 ## Using the page
 
@@ -75,7 +75,7 @@ The **cell** a phone is in is a **cell identity**: 28 bits in 4G (the eNB ID, th
 
 Hover a card for where its figure comes from.
 
-### Connected radios tab
+### Connected radios section
 
 One row per radio; click a row to list the phones whose last message came through it.
 
@@ -91,9 +91,9 @@ One row per radio; click a row to list the phones whose last message came throug
 
 The expanded row lists its phones with **IMSI**, **State**, **Cell · TAC** and **Sessions**. Idle phones keep the radio they last used, so a radio can show phones after they move.
 
-"No radio connected" means no eNodeB has an S1 association and no gNodeB an NG association. The **How radios connect** tab has what to set.
+"No radio connected" means no eNodeB has an S1 association and no gNodeB an NG association. The **How radios connect** section has what to set.
 
-### Phones tab
+### Phones section
 
 Every UE the MME or AMF holds, with its serving radio and each session's address. A phone on 4G and 5G at once has two rows.
 
@@ -105,7 +105,7 @@ Every UE the MME or AMF holds, with its serving radio and each session's address
 | **Cell · TAC** | The cell identity in hex and the tracking area of its last location report |
 | **Sessions** | Each data network and address, `ims` highlighted; "address not reported" when the SMF gave none |
 
-### How radios connect tab
+### How radios connect section
 
 **Where base stations connect** lists the RAN-facing listeners of the deployed core:
 
@@ -150,6 +150,18 @@ Set in [Core settings](/core), step **Core**:
 | AMF pointer | 0 to 63 |
 | Slice | SST 1 to 255, SD empty or 6 hexadecimal characters; a 5G core needs at least one |
 | Network names | 1 to 64 printable ASCII characters |
+| Additional PLMNs | Up to 31 with the 4G core only (the MME's one GUMMEI lists 32 PLMNs), 11 once 5G is on (the AMF's and NRF's 12 PLMNs); at most 16 TACs per PLMN and 16 TAIs (tracking area identities) for all PLMNs together |
+
+### Additional PLMNs
+
+Step **Core** also takes **Additional PLMNs**: more PLMNs the same core serves, as when base stations broadcast several PLMNs (MOCN, multi-operator core network). Each has its MCC, MNC, TACs (empty: the primary PLMN's) and the data networks (APNs/DNNs) it offers. The MME gets one GUMMEI listing every PLMN (it has one identity, MMEGI and MMEC, for all of them) and a TAI per PLMN, the AMF a GUAMI, a TAI and the slices per PLMN, and the NRF lists every PLMN as a home PLMN (else 5G SIMs of the extra PLMN are treated as roamers). Every PLMN's TAIs go into one list, sent to phones whole.
+
+- **IMS** on an additional PLMN (VoLTE, VoNR, VoWiFi, SMS over IMS through EasyIMS) needs the core's EasyIMS settings on ([IMS & voice](/ims)). With IMS on, the PLMN must offer the ims data network, and should offer xcap too when the EasyIMS settings add it (iPhones need it for Ut); with IMS off, it can't pick either. The PLMN's IMS home domain itself, ims.mnc<MNC>.mcc<MCC>.3gppnetwork.org, is added in EasyIMS (IMS setup → Network identity → Additional Home Domains), and the core takes that domain's DNS zones from EasyIMS only while IMS is on for the PLMN.
+- IMS on an additional PLMN changes no network function file: the SMF hands the same P-CSCF list to every session that asks, the PCRF matches the P-CSCF's Rx requests to sessions by the phone's address, and the MME and AMF tell every phone that IMS voice is supported. The core's own 3GPP zones (EPC, 5GC) stay on the primary PLMN.
+- The data networks picked are what the PLMN offers; each subscriber's profile still decides what a SIM may use. Give SIMs of an extra PLMN those data networks only, ims (and xcap) included when IMS is on.
+- The base stations must broadcast the PLMN in their PLMN list with its TACs.
+- 4G: the MME gives every phone a GUTI (globally unique temporary identity) of the primary PLMN, so a phone of an extra PLMN counts the primary PLMN as the one it is registered on. If it also sees a cell of the primary PLMN it may pick that one after a restart and attach as a roamer. Keep a test PLMN on its own cells.
+- 5G: the AMF gives a phone that registers with its SUCI (subscription concealed identifier) a 5G-GUTI of the SIM's home PLMN.
 
 ## Phones on Wi-Fi Calling (VoWiFi)
 
@@ -180,7 +192,7 @@ The header has **Block 4G**, **Block 5G** and **Block all**. The core cannot swi
 | eNodeBs reconnect every few minutes, phones detach, the MME log shows `eNB-S1[198.51.100.20] connection refused!!!` then `mme_gtp_send_release_all_ue_in_enb()` | The core's NIC MTU (for example 9000) is larger than the radio's path (1500) and no router sends ICMP frag-needed. S1AP/NGAP SCTP packets with DF set are dropped silently, retransmitted, and the association aborts | See [Radio links drop on a smaller path MTU](#radio-links-drop-on-a-smaller-path-mtu) |
 | Figures missing, **Some of the core didn't answer** | A function's metrics listener is down | [Health](/health) |
 | Radios stay silent after a deployment | The access technology is blocked (header badge) | Unblock it in the header |
-| **Phones** tab disabled | No `subscribers.read` | Ask an administrator |
+| **Phones** section disabled | No `subscribers.read` | Ask an administrator |
 
 The MME and AMF log every setup and its rejection cause: filter [Logs](/logs) on **MME** or **AMF (N2)**.
 

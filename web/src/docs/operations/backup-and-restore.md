@@ -159,7 +159,29 @@ Type the host's name to confirm, and **Restore this backup**. Then:
 5. **Sign in again.** Every session ends; the users are the backup's.
 
 The page you started from follows the restore without a sign-in (easyopen5gs-api restarts during
-it) and shows each step. The last restore stays on the **Backup & restore** tab.
+it) and shows each step. The last restore stays on the **Backup & restore** section.
+
+### Mock restore
+
+Under the preview, **Mock Restore** lists every item a restore would write, with nothing restored:
+each file the backup holds against the live file, the subscribers (one block per IMSI, sorted), the
+other MongoDB collections, the EasyOpen5GS database in groups (users and roles, API tokens,
+settings, core plan versions, the secret store, links, jobs, the audit log), Grafana's database and
+the encryption key. Columns: **Item**, **Kind**, **Status** and **Summary**. Status is **Added** (in
+the backup, not on this host), **Removed** (on this host, not in the backup: the restore deletes
+it, as with a SUCI key file the backup lacks), **Changed**, **Kept** (the restore keeps this
+host's own: listen address, firewall, network records) or **Unchanged**. Only changed, added and
+removed items show until you turn on **Show All**.
+
+Click an item for a read-only side-by-side diff: **Now** on the left, **Backup** on the right. The
+host's databases are only read (a fresh dump made the way a backup is made is parsed and thrown
+away, never loaded anywhere). Secrets never show: a key, password, hash, token, K or OPc is
+replaced by `«secret 1a2b3c4d»`, the start of a keyed hash made for this preview and held only in
+memory, so a changed secret differs and an unchanged one is equal. A certificate shows its subject,
+names, expiry and public-key pin; a key file only its type and fingerprint. Each side shows at most
+1 MiB, and a binary file only its size and sha256. The API is
+`GET /backups/full/inspect/{stage}/items` and `.../items/{id}` (the id URL-escaped); it needs
+`backup.full`.
 
 ### On a new host
 

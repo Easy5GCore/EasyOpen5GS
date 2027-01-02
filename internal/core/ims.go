@@ -124,6 +124,14 @@ func bgpPeers(s Site) []bgpPeer {
 			out = append(out, bgpPeer{field: "bgp.neighbors[" + strconv.Itoa(i) + "]", n: n})
 		}
 	}
+	for i, n := range s.DNS.BGP {
+		if !slices.ContainsFunc(out, func(p bgpPeer) bool { return p.n.Address == n.Address }) {
+			if n.Description == "" {
+				n.Description = "EasyDNS"
+			}
+			out = append(out, bgpPeer{field: "dns.bgp[" + strconv.Itoa(i) + "]", n: n})
+		}
+	}
 	if imsOn(s) && s.IMS.BGP != nil {
 		n := *s.IMS.BGP
 		if !slices.ContainsFunc(out, func(p bgpPeer) bool { return p.n.Address == n.Address }) {
@@ -248,7 +256,9 @@ func ApplyIMS(s *Site, ims IMS) bool {
 	}
 	for i := range s.DNNs {
 		d := &s.DNNs[i]
-		if linking {
+		// The Wi-Fi pool is never announced: EasyIMS does not need to reach
+		// trusted Wi-Fi phones (VoWiFi goes through the ePDG).
+		if linking && d.Purpose != DNNPurposeWifi {
 			d.Announce = true
 		}
 		// EasyIMS reaches the ims and xcap UEs by their own addresses.
@@ -417,6 +427,21 @@ func DNSServiceAddress(s Site) string {
 		if a, ok := parseV4(d); ok {
 			return a.String()
 		}
+	}
+	return ""
+}
+
+// NTPServiceAddress is the NTP service address (network.l3.ntp_address, or
+// network.l2.per_nf.ntp_address): chrony serves the time there to the
+// RAN's base stations; in L3 it is a /32 on dummy-ntp advertised into OSPF,
+// in L2 an address on the per-NF interface. "" when the plan has none (or
+// in the older L2 plan, which has no addresses of its own).
+func NTPServiceAddress(s Site) string {
+	if !OwnAddresses(s) {
+		return ""
+	}
+	if a, ok := parseV4(ntpAddressPlan(s)); ok {
+		return a.String()
 	}
 	return ""
 }

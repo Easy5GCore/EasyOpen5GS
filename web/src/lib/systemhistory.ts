@@ -12,12 +12,18 @@ export interface AuditGroup {
 
 export const systemHistoryGroups: AuditGroup[] = [
   { key: "host", label: "Host", actions: ["host.settings"] },
+  {
+    key: "os",
+    label: "Operating system",
+    actions: ["os.swap", "os.sysctl", "os.access", "os.storage.", "os.updates.", "os.job.", "os.shutdown", "os.reboot"],
+  },
   { key: "tls", label: "Certificate", actions: ["tls."] },
   {
     key: "backup",
     label: "Backup & restore",
     actions: ["backup.schedule", "backup.age_key", "backup.settings", "backup.target.", "backup.restore"],
   },
+  { key: "ha", label: "High availability", actions: ["ha."] },
 ];
 
 /** The audit record fields the history reads. */
@@ -65,6 +71,29 @@ export function describeSystemChange(r: AuditEntry): { what: string; detail: str
           .filter(Boolean)
           .join(" · "),
       };
+    case "os.swap":
+      return { what: "Set the swap file", detail: Number(d.size_mb) ? `${str(d.size_mb)} MiB` : "off" };
+    case "os.sysctl":
+      return { what: "Set kernel parameters", detail: list(d.keys).join(", ") };
+    case "os.access":
+      return {
+        what: "Set the SSH access",
+        detail: [d.enabled === false ? "SSH off" : `listens on ${str(d.listen)}`, d.password_auth === true ? "passwords allowed" : "keys only", `${str(d.break_glass_keys) || "0"} break-glass keys`].join(" · "),
+      };
+    case "os.storage.grow":
+      return { what: "Grew the root file system", detail: "" };
+    case "os.updates.apply":
+      return { what: "Installed OS updates", detail: str(d.scope) };
+    case "os.updates.policy":
+      return { what: "Set the update policy", detail: d.security_auto === false ? "security updates not automatic" : "security updates automatic" };
+    case "os.job.confirm":
+      return { what: "Kept a change that waited for its confirm", detail: r.target_id ?? "" };
+    case "os.job.revert":
+      return { what: "Reverted a change that waited for its confirm", detail: r.target_id ?? "" };
+    case "os.shutdown":
+      return { what: "Shut the host down", detail: str(d.reason) };
+    case "os.reboot":
+      return { what: "Rebooted the host", detail: str(d.reason) };
     case "tls.issue":
       return {
         what: "Issued a certificate from the appliance CA",
@@ -104,6 +133,19 @@ export function describeSystemChange(r: AuditEntry): { what: string; detail: str
       return { what: "Made a new SSH key for a target", detail: target };
     case "backup.restore":
       return { what: "Started a restore from a full backup", detail: "" };
+    case "ha.switchover":
+      return { what: "Switched the pair over", detail: str(d.reason) };
+    case "ha.cluster_switchover":
+      return {
+        what: `Made node ${str(d.node).toUpperCase() || "?"} of the ${str(d.pair) || "?"} pair active`,
+        detail: [str(d.origin) && `from ${str(d.origin)}`, str(d.user) && `by ${str(d.user)}`, str(d.reason)].filter(Boolean).join(" · "),
+      };
+    case "ha.cluster.epdg_key":
+      return { what: d.set === true ? "Set the ePDG switchover key" : "Removed the ePDG switchover key", detail: str(d.key_id) && `key ID ${str(d.key_id)}` };
+    case "ha.cluster.agw_key":
+      return { what: d.set === true ? "Set the Wi-Fi gateway switchover key" : "Removed the Wi-Fi gateway switchover key", detail: str(d.key_id) && `key ID ${str(d.key_id)}` };
+    case "ha.maintenance":
+      return { what: d.on === true ? "Turned maintenance mode on" : "Turned maintenance mode off", detail: "" };
     default:
       return { what: r.action, detail: str(r.target_id) };
   }

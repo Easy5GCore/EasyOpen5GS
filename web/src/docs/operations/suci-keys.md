@@ -38,7 +38,7 @@ Anyone holding a private key can reveal every SUCI made with its public key. The
 - The **protection scheme** and **key ID**, and the **public key** (profile B: the compressed form).
 - **Routing indicator** `0000` (Open5GS has one UDM and doesn't route on it).
 - USIM service **n°124** (subscription identifier privacy) on. Service **n°125** off when the phone computes the SUCI (any 5G phone can), on when the SIM computes it (the SIM must support the profile).
-- Or simply the `EF.SUCI_Calc_Info` JSON from the SIM programming tab.
+- Or simply the `EF.SUCI_Calc_Info` JSON from the SIM programming section.
 
 ## Rotation, step by step
 

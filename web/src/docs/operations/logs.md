@@ -22,7 +22,7 @@ Logs leave the appliance for two reasons: to keep them longer than the host's di
 - **Functions.** Lines are grouped by function rather than unit name: one per Open5GS NF (**MME**, **AMF (N2)**, **SMF (PGW-C)**, **UPF (PGW-U, N3)** and so on, each its `open5gs-<nf>d.service`), **Subscriber database** (MongoDB), plus host functions **Time** (chrony), **Network** (systemd-networkd and systemd-resolved), **Dynamic routing** (FRR), **Firewall** (dropped packets from the kernel log; shown only when picked) and **EasyOpen5GS** (the API, the agent, the network guard and the firewall service). They are grouped as EPC (4G), 5G core, Data stores, Host and Management.
 - **No separate retention.** EasyOpen5GS reads the journal as it is; how long lines are kept depends on the host's journald settings and disk.
 
-## The Live log tab
+## The Live log section
 
 | Control | What it does |
 |---|---|
@@ -36,7 +36,7 @@ Logs leave the appliance for two reasons: to keep them longer than the host's di
 
 The live view starts with the last 100 lines and streams new ones over a WebSocket.
 
-## The Shipping tab
+## The Shipping section
 
 Log shipping copies the central log to remote servers in batches over SFTP. Each destination has its own SSH key.
 

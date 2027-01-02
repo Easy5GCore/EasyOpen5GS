@@ -574,13 +574,13 @@ func (c *Catalog) Managed(component, catalogKey string) bool {
 func ProjectFor(component, filePath string) string {
 	base := path.Base(filePath)
 	switch {
-	case strings.HasSuffix(base, ".conf") && (strings.HasPrefix(filePath, "/etc/freeDiameter/") || strings.HasPrefix(filePath, "/etc/globex5gs/freeDiameter/")):
+	case strings.HasSuffix(base, ".conf") && (strings.HasPrefix(filePath, "/etc/freeDiameter/") || strings.HasPrefix(filePath, "/etc/easycore/freeDiameter/") || strings.HasPrefix(filePath, "/etc/globex5gs/freeDiameter/")):
 		return FreeDiameter
 	case base == "trusted-lan.yaml":
-		return "" // Globex5GS's trusted-LAN relay, not an NF file
-	case strings.HasSuffix(base, ".yaml") && (strings.HasPrefix(filePath, "/etc/open5gs/") || strings.HasPrefix(filePath, "/etc/globex5gs/")):
-		// Globex5GS, the Open5GS fork the appliance installs, keeps its
-		// files in /etc/globex5gs (freeDiameter's in /etc/globex5gs/freeDiameter).
+		return "" // EasyCore-gOpen5GS's trusted-LAN relay, not an NF file
+	case strings.HasSuffix(base, ".yaml") && (strings.HasPrefix(filePath, "/etc/open5gs/") || strings.HasPrefix(filePath, "/etc/easycore/") || strings.HasPrefix(filePath, "/etc/globex5gs/")):
+		// EasyCore-gOpen5GS, the Open5GS fork the appliance installs, keeps its
+		// files in /etc/easycore (freeDiameter's in /etc/easycore/freeDiameter).
 		return Open5GS
 	case strings.HasPrefix(filePath, "/etc/chrony/") && (strings.HasSuffix(base, ".conf") || strings.HasSuffix(base, ".sources")):
 		return Chrony

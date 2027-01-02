@@ -40,8 +40,9 @@ type promReply struct {
 }
 
 type promSeries struct {
-	Value  []any   `json:"value"`
-	Values [][]any `json:"values"`
+	Metric map[string]string `json:"metric"`
+	Value  []any             `json:"value"`
+	Values [][]any           `json:"values"`
 }
 
 func (p Prom) get(ctx context.Context, path string, v url.Values) (*promReply, error) {
@@ -98,6 +99,46 @@ func (p Prom) Query(ctx context.Context, q string) (float64, error) {
 		return sampleValue(vs[0].Value)
 	}
 	return 0, fmt.Errorf("prometheus: unexpected result type %q", r.Data.ResultType)
+}
+
+// Sample is one series of an instant query: its labels and value.
+type Sample struct {
+	Labels map[string]string `json:"labels" doc:"The series' labels (job, instance, nf and so on)"`
+	Value  float64           `json:"value"`
+}
+
+// Vector evaluates an instant query and returns every series that has a
+// value (NaN and infinities are left out). No series is an empty list, not an
+// error.
+func (p Prom) Vector(ctx context.Context, q string) ([]Sample, error) {
+	r, err := p.get(ctx, "/api/v1/query", url.Values{"query": {q}})
+	if err != nil {
+		return nil, err
+	}
+	switch r.Data.ResultType {
+	case "scalar":
+		var s []any
+		if err := json.Unmarshal(r.Data.Result, &s); err != nil {
+			return nil, err
+		}
+		if v, err := sampleValue(s); err == nil {
+			return []Sample{{Labels: map[string]string{}, Value: v}}, nil
+		}
+		return []Sample{}, nil
+	case "vector":
+		var vs []promSeries
+		if err := json.Unmarshal(r.Data.Result, &vs); err != nil {
+			return nil, err
+		}
+		out := make([]Sample, 0, len(vs))
+		for _, x := range vs {
+			if v, err := sampleValue(x.Value); err == nil {
+				out = append(out, Sample{Labels: x.Metric, Value: v})
+			}
+		}
+		return out, nil
+	}
+	return nil, fmt.Errorf("prometheus: unexpected result type %q", r.Data.ResultType)
 }
 
 // QueryRange evaluates q every step from start to end and returns its

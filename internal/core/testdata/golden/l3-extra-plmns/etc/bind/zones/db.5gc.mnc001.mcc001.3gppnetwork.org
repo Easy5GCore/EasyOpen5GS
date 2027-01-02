@@ -1,0 +1,41 @@
+; Zone 5gc.mnc001.mcc001.3gppnetwork.org: the 5G core (TS 23.003 §28.3.2).
+; Managed by EasyOpen5GS: rendered from the core plan. Your edits are kept:
+; the next core deployment merges them into its new rendering.
+$ORIGIN 5gc.mnc001.mcc001.3gppnetwork.org.
+$TTL 300
+@ IN SOA ns.5gc.mnc001.mcc001.3gppnetwork.org. hostmaster.5gc.mnc001.mcc001.3gppnetwork.org. (
+	1 ; serial
+	3600 ; refresh
+	900 ; retry
+	604800 ; expire
+	300 ) ; negative TTL
+
+@                                        IN NS    ns
+ns                                       IN A     127.0.0.1
+
+smf                                      IN A     192.0.2.100
+metrics.smf                              IN A     192.0.2.100
+upf                                      IN A     192.0.2.101
+n3.upf                                   IN A     192.0.2.101
+metrics.upf                              IN A     192.0.2.101
+amf                                      IN A     192.0.2.104
+n2.amf                                   IN A     192.0.2.104
+metrics.amf                              IN A     192.0.2.104
+nrf                                      IN A     192.0.2.105
+metrics.nrf                              IN A     127.0.9.9
+scp                                      IN A     192.0.2.106
+metrics.scp                              IN A     127.0.9.10
+ausf                                     IN A     192.0.2.107
+metrics.ausf                             IN A     127.0.9.11
+udm                                      IN A     192.0.2.108
+metrics.udm                              IN A     127.0.9.12
+udr                                      IN A     192.0.2.109
+metrics.udr                              IN A     127.0.9.13
+pcf                                      IN A     192.0.2.110
+metrics.pcf                              IN A     192.0.2.110
+nssf                                     IN A     192.0.2.111
+metrics.nssf                             IN A     127.0.9.15
+bsf                                      IN A     192.0.2.112
+metrics.bsf                              IN A     127.0.9.16
+pt04.set001.region02.amfi                IN A     192.0.2.104
+set001.region02.amfset                   IN A     192.0.2.104

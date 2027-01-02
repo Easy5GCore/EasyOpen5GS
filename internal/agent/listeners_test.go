@@ -27,8 +27,8 @@ func TestParseSockLine(t *testing.T) {
 }
 
 func TestParseSCTPLine(t *testing.T) {
-	ino, sis := parseSCTPLine("ffff8f0b4a0e5000 ffff8f0b45ad6c00 2   10  40   38412     0 28733 10.0.50.104 ")
-	if ino != 28733 || len(sis) != 1 || sis[0] != (sockInfo{proto: "sctp", addr: "10.0.50.104", port: 38412}) {
+	ino, sis := parseSCTPLine("ffff8f0b4a0e5000 ffff8f0b45ad6c00 2   10  40   38412     0 28733 10.10.50.104 ")
+	if ino != 28733 || len(sis) != 1 || sis[0] != (sockInfo{proto: "sctp", addr: "10.10.50.104", port: 38412}) {
 		t.Fatalf("got %d %+v", ino, sis)
 	}
 	ino, sis = parseSCTPLine("ffff8f0b4a0e5000 ffff8f0b45ad6c00 2   10  40   3868     0 1234 127.0.0.8 127.0.0.9")

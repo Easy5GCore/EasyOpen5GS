@@ -818,7 +818,7 @@ export function ShippingPanel() {
     queryKey: destKey,
     queryFn: () => unwrap(api.GET("/logs/destinations")),
     refetchInterval: (q) =>
-      q.state.data?.some((d) => d.status.running) ? 2_000 : 10_000,
+      q.state.data?.some((d) => d.status.running) ? 2_000 : 5_000,
   });
   const titles = new Map((functions.data ?? []).map((f) => [f.id, f.title]));
   return (

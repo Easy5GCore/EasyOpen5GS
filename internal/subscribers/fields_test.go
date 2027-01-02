@@ -22,7 +22,7 @@ func fullInput(imsi string) SubscriberInput {
 			{SST: 1, Default: true, Sessions: []SubscriberSessionInput{{
 				DNN: "internet", Type: SessionIPv4, QCI: 8, ARPPriority: 3, ARPCapability: PreEmptionEnabled, ARPVulnerability: PreEmptionEnabled,
 				AMBR:       &AMBR{Uplink: Bitrate{512, unitKbps}, Downlink: Bitrate{1, unitTbps}},
-				StaticIPv4: "10.45.0.41", StaticIPv6: ptr("2001:db8::41"), SMFIPv4: ptr("10.0.50.100"), SMFIPv6: ptr("2001:db8:50::100"),
+				StaticIPv4: "10.45.0.41", StaticIPv6: ptr("2001:db8::41"), SMFIPv4: ptr("10.10.50.100"), SMFIPv6: ptr("2001:db8:50::100"),
 				IPv4FramedRoutes: []string{"192.168.41.0/24"}, IPv6FramedRoutes: []string{"2001:db8:41::/48"},
 				LBORoamingAllowed: ptr(true),
 				PCCRules: []PCCRule{{
@@ -57,7 +57,7 @@ func TestEveryFieldRoundTrip(t *testing.T) {
 	ss := got.Slices[0].Sessions[0]
 	want := SubscriberSession{DNN: "internet", Type: SessionIPv4, QCI: 8, ARPPriority: 3, ARPCapability: 2, ARPVulnerability: 2,
 		AMBR: AMBR{Uplink: Bitrate{512, unitKbps}, Downlink: Bitrate{1, unitTbps}}, AMBRULMbps: 0.512, AMBRDLMbps: 1_000_000,
-		StaticIPv4: "10.45.0.41", StaticIPv6: "2001:db8::41", SMFIPv4: "10.0.50.100", SMFIPv6: "2001:db8:50::100",
+		StaticIPv4: "10.45.0.41", StaticIPv6: "2001:db8::41", SMFIPv4: "10.10.50.100", SMFIPv6: "2001:db8:50::100",
 		IPv4FramedRoutes: []string{"192.168.41.0/24"}, IPv6FramedRoutes: []string{"2001:db8:41::/48"},
 		LBORoamingAllowed: true, PCCRules: in.Slices[0].Sessions[0].PCCRules}
 	if !reflect.DeepEqual(ss, want) {

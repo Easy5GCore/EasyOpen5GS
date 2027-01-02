@@ -10,6 +10,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { ShieldAlert } from "lucide-react";
 import { api, errorMessage, unwrap } from "@/lib/api";
+import { useLiveQuery } from "@/lib/live";
 import { useCan } from "@/lib/auth";
 import { has4G, has5G } from "@/lib/core";
 import { BLOCK, blockActions, blockImpact, blockWho, blockedRats, isBlocked, type BlockAction, type BlockRat } from "@/lib/ranblock";
@@ -20,11 +21,10 @@ import { useRAN } from "@/components/ran/parts";
 export function useRanBlock() {
   const can = useCan();
   const qc = useQueryClient();
-  const q = useQuery({
-    queryKey: ["core-ran-block"],
+  const q = useLiveQuery({
+    topic: "status:ran-block", queryKey: ["core-ran-block"],
     queryFn: () => unwrap(api.GET("/core/ran/block")),
     enabled: can("config.read"),
-    refetchInterval: 5000,
   });
   const site = useQuery({ queryKey: ["core-site"], queryFn: () => unwrap(api.GET("/core/site")), enabled: can("config.read") });
   const ct = site.data?.applied?.core_type ?? "both";

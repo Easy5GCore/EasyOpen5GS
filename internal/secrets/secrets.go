@@ -60,6 +60,10 @@ func LoadKEK(credName, file string) ([]byte, error) {
 	return parseKey(b)
 }
 
+// ParseKEK reads a key-encryption key in either form LoadKEK accepts (32
+// raw bytes or 64 hex characters).
+func ParseKEK(b []byte) ([]byte, error) { return parseKey(b) }
+
 func parseKey(b []byte) ([]byte, error) {
 	if len(b) == keyLen {
 		return b, nil

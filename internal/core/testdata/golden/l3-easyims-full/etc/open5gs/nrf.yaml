@@ -21,3 +21,7 @@ nrf:
     server:
       - address: nrf.5gc.mnc001.mcc001.3gppnetwork.org
         port: 7777
+  metrics:
+    server:
+      - address: metrics.nrf.5gc.mnc001.mcc001.3gppnetwork.org
+        port: 9090

@@ -1,7 +1,10 @@
-import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { ExternalLink, LineChart, RefreshCw } from "lucide-react";
+import { SectionLayout } from "@/components/layout/SectionLayout";
+import type { SectionItem } from "@/lib/sectionnav";
 import { api, unwrap, type Schemas } from "@/lib/api";
+import { useLiveQuery } from "@/lib/live";
+import { withBase } from "@/lib/base";
 import { useTheme } from "@/lib/theme";
 import { cn, fmtRelative } from "@/lib/utils";
 import { Page } from "@/components/layout/AppShell";
@@ -14,7 +17,6 @@ import {
   Dot,
   ErrorBox,
   PageHeader,
-  Segmented,
   Spinner,
   Table,
   Td,
@@ -75,10 +77,9 @@ export function DashboardsPage() {
   const [theme] = useTheme();
   const search = useSearch({ strict: false }) as { board?: string };
   const navigate = useNavigate();
-  const q = useQuery({
-    queryKey: ["observability"],
+  const q = useLiveQuery({
+    topic: "status:observability", queryKey: ["observability"],
     queryFn: () => unwrap(api.GET("/observability")),
-    refetchInterval: 15_000,
   });
   const d = q.data;
   const board =
@@ -94,7 +95,10 @@ export function DashboardsPage() {
   const up = targets.filter((t) => t.health === "up").length;
   const grafanaUp = !!st?.grafana.up;
 
+  const boards: SectionItem[] = (d?.dashboards ?? []).map((b) => ({ id: b.uid, label: b.title.replace(/:.*$/, "") }));
+
   return (
+    <SectionLayout id="dashboards" title="Dashboards" sections={boards} current={board?.uid ?? ""} onSelect={choose}>
     <Page wide>
       <PageHeader
         title="Dashboards"
@@ -107,7 +111,7 @@ export function DashboardsPage() {
             </Button>
             {board && grafanaUp && (
               <a
-                href={board.url}
+                href={withBase(board.url)}
                 target="_blank"
                 rel="noopener"
                 className="inline-flex h-8.5 items-center justify-center gap-1.5 rounded-md border border-line bg-surface px-3.5 text-sm font-medium whitespace-nowrap text-fg shadow-xs transition-colors hover:bg-surface-3"
@@ -188,15 +192,6 @@ export function DashboardsPage() {
           {grafanaUp && board && (
             <Card className="overflow-hidden">
               <div className="flex flex-col items-center gap-1.5 border-b border-line px-3 py-2">
-                <Segmented
-                  value={board.uid}
-                  onChange={choose}
-                  options={d.dashboards.map((b) => ({
-                    value: b.uid,
-                    label: b.title.replace(/:.*$/, ""),
-                    title: b.description,
-                  }))}
-                />
                 <span className="max-w-4xl text-center text-xs text-balance text-fg-muted">
                   {board.description}
                 </span>
@@ -204,7 +199,7 @@ export function DashboardsPage() {
               <iframe
                 key={`${board.uid}-${theme}`}
                 title={board.title}
-                src={`${board.url}?orgId=1&kiosk&theme=${theme}`}
+                src={`${withBase(board.url)}?orgId=1&kiosk&theme=${theme}`}
                 className="block h-[calc(100vh-17rem)] min-h-[560px] w-full border-0 bg-bg"
               />
             </Card>
@@ -267,5 +262,6 @@ export function DashboardsPage() {
         </div>
       )}
     </Page>
+    </SectionLayout>
   );
 }

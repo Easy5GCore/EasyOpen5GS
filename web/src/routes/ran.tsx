@@ -6,6 +6,7 @@ import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, Antenna, ChevronDown, ChevronRight, Radio, RadioTower, RefreshCw, Smartphone, Waypoints } from "lucide-react";
 import { api, unwrap } from "@/lib/api";
+import { useLiveQuery } from "@/lib/live";
 import { useCan } from "@/lib/auth";
 import {
   RAT,
@@ -27,10 +28,14 @@ import {
   type RANUE,
 } from "@/lib/ran";
 import { has4G, has5G } from "@/lib/core";
+import { servedPLMNs, tacLabel as plmnTACs } from "@/lib/plmn";
 import { pei } from "@/lib/labels";
 import { cn, fmtRelative } from "@/lib/utils";
 import { Page } from "@/components/layout/AppShell";
-import { Badge, Button, Callout, Card, CardHeader, Dot, Empty, ErrorBox, PageHeader, Segmented, Spinner, Table, Td, Th, Tip } from "@/components/ui";
+import { SectionLayout } from "@/components/layout/SectionLayout";
+import { useSectionTab } from "@/components/layout/useSectionTab";
+import { pageSections } from "@/lib/sections";
+import { Badge, Button, Callout, Card, CardHeader, Dot, Empty, ErrorBox, PageHeader, Spinner, Table, Td, Th, Tip } from "@/components/ui";
 import { KpiCard, N } from "@/components/overview/parts";
 import { LiveState, RatBadge, Tag, useRAN } from "@/components/ran/parts";
 import { RanBlockBanner } from "@/components/ran/RanBlock";
@@ -42,14 +47,16 @@ export function RadioAccessPage() {
   const can = useCan();
   const ran = useRAN();
   const site = useQuery({ queryKey: ["core-site"], queryFn: () => unwrap(api.GET("/core/site")), enabled: can("config.read") });
-  const status = useQuery({ queryKey: ["core-status"], queryFn: () => unwrap(api.GET("/core/status")), refetchInterval: 10_000 });
-  const [tab, setTab] = useState<Tab>("radios");
+  const status = useLiveQuery({ topic: "status:core", queryKey: ["core-status"], queryFn: () => unwrap(api.GET("/core/status")) });
   const d = ran.data;
+  const navItems = pageSections<Tab>("/ran", { hidden: d?.ues_hidden ? ["phones"] : [] });
+  const [tab, onSelect] = useSectionTab<Tab>("/ran", navItems, "radios");
   const applied = site.data?.applied ?? undefined;
   const ct = applied?.core_type ?? "both";
   const down = sourcesDown(d);
 
   return (
+    <SectionLayout id="ran" title="Radio Access" sections={navItems} current={tab} onSelect={onSelect}>
     <Page>
       <PageHeader
         icon={<Antenna className="size-4.5" />}
@@ -79,17 +86,7 @@ export function RadioAccessPage() {
       )}
       {d ? <Kpis d={d} ct={ct} /> : <Spinner />}
 
-      <div className="my-4 flex justify-center">
-        <Segmented<Tab>
-          value={tab}
-          onChange={setTab}
-          options={[
-            { value: "radios", label: <TabLabel icon={<RadioTower />} text="Connected radios" /> },
-            { value: "phones", label: <TabLabel icon={<Smartphone />} text="Phones" />, disabled: !!d?.ues_hidden, title: d?.ues_hidden ? "Needs the subscribers.read permission" : undefined },
-            { value: "connect", label: <TabLabel icon={<Waypoints />} text="How radios connect" /> },
-          ]}
-        />
-      </div>
+      <div className="my-4" />
 
       {tab === "radios" && (d ? <RadiosTab d={d} ct={ct} /> : <TabLoading />)}
       {tab === "phones" && (d ? <PhonesTab d={d} /> : <TabLoading />)}
@@ -100,6 +97,7 @@ export function RadioAccessPage() {
         </div>
       )}
     </Page>
+    </SectionLayout>
   );
 }
 
@@ -110,15 +108,6 @@ function TabLoading() {
         <Spinner /> Reading the MME, AMF and SMF…
       </div>
     </Card>
-  );
-}
-
-function TabLabel({ icon, text }: { icon: React.ReactNode; text: string }) {
-  return (
-    <span className="inline-flex items-center gap-1.5 [&>svg]:size-3.5">
-      {icon}
-      {text}
-    </span>
   );
 }
 
@@ -587,6 +576,15 @@ function RadioValues({ site, status }: { site: Site; status?: Status }) {
       tip: "TACs the MME/AMF serve. A radio broadcasting another TAC fails its S1/NG Setup (Unknown PLMN or TAC).",
       value: (id.tacs ?? []).join(", ") || "—",
       show: true,
+    },
+    {
+      label: "Additional PLMNs",
+      tip: "More PLMNs the MME and AMF serve (Core setup, Additional PLMNs): a radio may broadcast them in its PLMN list with these TACs. No IMS on them.",
+      value: servedPLMNs(site)
+        .filter((p) => !p.primary)
+        .map((p) => `${p.mcc} / ${p.mnc} (${plmnTACs(p)})`)
+        .join(", "),
+      show: (id.extra_plmns ?? []).length > 0,
     },
     {
       label: "MME address (S1-MME)",

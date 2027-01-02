@@ -23,3 +23,8 @@ test("network functions get their bare acronym", () => {
   assert.equal(navTitle("dns", "DNS (BIND)"), "DNS (BIND)");
   assert.equal(groupComponents(comps)[1].entries[0].title, "SMF");
 });
+
+test("BIND has the DNS page instead of a sidebar entry", () => {
+  const g = groupComponents([...comps, { name: "dns", title: "DNS (BIND)" }]);
+  assert.ok(!g.flatMap((x) => x.entries.map((e) => e.name)).includes("dns"));
+});

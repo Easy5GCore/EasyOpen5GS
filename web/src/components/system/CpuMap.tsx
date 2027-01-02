@@ -14,10 +14,11 @@
 // library): a few handlers and document.elementFromPoint find the CPU under
 // the pointer. The pure parts are in lib/cpumap.ts.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Cpu, LayoutGrid, Play, Plus, Save, Trash2, Undo2, X } from "lucide-react";
 import { api, unwrap, type CoreSite } from "@/lib/api";
+import { useLiveQuery } from "@/lib/live";
 import { has4G } from "@/lib/core";
 import { cn, fmtBytes } from "@/lib/utils";
 import {
@@ -105,10 +106,9 @@ function workerName(fn: Fn, i: number | "new") {
 /** CpuNumaTab is System > CPU & NUMA. */
 export function CpuNumaTab() {
   const c = useCoreDraft();
-  const q = useQuery({
-    queryKey: ["system-cpu"],
+  const q = useLiveQuery({
+    topic: "status:cpu", queryKey: ["system-cpu"],
     queryFn: () => unwrap(api.GET("/system/cpu")),
-    refetchInterval: 3000,
   });
   const [stage, setStage] = useState<Stage>("edit");
   const [toReview, setToReview] = useState(false);

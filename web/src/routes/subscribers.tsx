@@ -89,7 +89,7 @@ export function SubscribersPage() {
     queryKey: ["subscribers", q, dnn, slice, status, offset],
     queryFn: () => unwrap(api.GET("/subscribers", { params: { query: { q, dnn, slice, status, offset, limit: pageSize } } })),
     placeholderData: keepPreviousData,
-    refetchInterval: 15_000,
+    refetchInterval: 5_000,
   });
   const facets = useQuery({
     queryKey: ["subscriber-facets"],

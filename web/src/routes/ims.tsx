@@ -14,48 +14,50 @@ import {
   CircleMinus,
   ClipboardCopy,
   Download,
-  ListChecks,
   Phone,
   Play,
-  Rocket,
   Save,
-  Settings2,
-  ShieldCheck,
   TriangleAlert,
   Undo2,
   XCircle,
 } from "lucide-react";
 import { api, unwrap } from "@/lib/api";
+import { useLiveQuery } from "@/lib/live";
 import { useCan } from "@/lib/auth";
 import { checkCounts, checkWord, checklistMarkdown, imsChecklist, type CheckState, type IMSCheck } from "@/lib/imscheck";
 import { sourcesDown } from "@/lib/ran";
 import { cn, fmtDuration, fmtRelative } from "@/lib/utils";
 import { Page } from "@/components/layout/AppShell";
-import { Badge, Button, Callout, Card, CardHeader, Confirm, Dot, Empty, ErrorBox, PageActionBar, PageHeader, Segmented, Spinner, Table, Td, Th, Tip } from "@/components/ui";
+import { SectionLayout } from "@/components/layout/SectionLayout";
+import { useSectionTab } from "@/components/layout/useSectionTab";
+import { pageSections } from "@/lib/sections";
+import { Badge, Button, Callout, Card, CardHeader, Confirm, Dot, Empty, ErrorBox, PageActionBar, PageHeader, Spinner, Table, Td, Th, Tip } from "@/components/ui";
 import { Cell, N, Split, SplitCard } from "@/components/overview/parts";
 import { HistoryButton } from "@/components/history/SettingsHistory";
 import { ImsStep } from "@/components/core/ImsStep";
+import { TwagStep } from "@/components/core/TwagStep";
 import { DeployStep, ProblemList, ReviewStep } from "@/components/core/CoreDeploy";
 import { useCoreDraft } from "@/components/core/useCoreDraft";
 import { IMSLinkBadge, IMSLinkPanel } from "@/components/ims/LinkPanel";
 import { RatBadge, useRAN } from "@/components/ran/parts";
 
-type Tab = "status" | "checklist" | "settings" | "review" | "deploy";
+type Tab = "status" | "checklist" | "settings" | "twag" | "review" | "deploy";
 
 export function IMSVoicePage() {
   const can = useCan();
   const navigate = useNavigate();
   const c = useCoreDraft();
   const ran = useRAN();
-  const imsq = useQuery({ queryKey: ["core-ims"], queryFn: () => unwrap(api.GET("/core/ims")), refetchInterval: 30_000 });
-  const status = useQuery({ queryKey: ["core-status"], queryFn: () => unwrap(api.GET("/core/status")), refetchInterval: 10_000 });
+  const imsq = useLiveQuery({ topic: "status:core-ims", queryKey: ["core-ims"], queryFn: () => unwrap(api.GET("/core/ims")) });
+  const status = useLiveQuery({ topic: "status:core", queryKey: ["core-status"], queryFn: () => unwrap(api.GET("/core/status")) });
   const facets = useQuery({
     queryKey: ["subscriber-facets"],
     queryFn: () => unwrap(api.GET("/subscribers/facets")),
     enabled: can("subscribers.read"),
     retry: false,
   });
-  const [tab, setTab] = useState<Tab>("status");
+  const imsSections = pageSections<Tab>("/ims", { hidden: [...(c.writable ? [] : ["review"]), ...(c.jobId ? [] : ["deploy"])] });
+  const [tab, setTab] = useSectionTab<Tab>("/ims", imsSections, "status", ["review", "deploy"]);
   const [toReview, setToReview] = useState(false);
 
   const st = c.st.data;
@@ -83,18 +85,22 @@ export function IMSVoicePage() {
     );
   }
   const problems = st.problems ?? [];
-  const imsProblems = problems.filter((p) => p.field.startsWith("ims") || p.field.startsWith("dnns"));
+  const imsProblems = problems.filter((p) => p.field.startsWith("ims") || p.field.startsWith("twag") || p.field.startsWith("dnns"));
   const review = async () => {
     setToReview(true);
     const ok = await c.saveNow();
     setToReview(false);
     if (ok) setTab("review");
   };
-  const goStep = (s: string) => (s === "ims" ? setTab("settings") : s === "dnns" ? void navigate({ to: "/dnn" }) : void navigate({ to: "/core" }));
+  const goStep = (s: string) => (s === "ims" ? setTab("settings") : s === "twag" ? setTab("twag") : s === "dnns" ? void navigate({ to: "/dnn" }) : void navigate({ to: "/core" }));
   const counts = checkCounts(checks);
+  const toFix = counts.action + counts.warn;
+  const navItems = imsSections.map((i) => (i.id === "checklist" && toFix ? { ...i, badge: toFix, tone: "warn" as const } : i));
+  const onSelect = (t: Tab) => (t === "review" ? void review() : setTab(t));
   const managed = applied?.ims?.managed_by;
 
   return (
+    <SectionLayout id="ims" title="IMS & Voice" sections={navItems} current={tab} onSelect={onSelect}>
     <Page>
       <PageHeader
         icon={<Phone className="size-4.5" />}
@@ -109,32 +115,11 @@ export function IMSVoicePage() {
         }
       />
       <ErrorBox error={c.save.error} className="mb-4" />
-      {imsProblems.length > 0 && (tab === "settings" || tab === "status") && (
+      {imsProblems.length > 0 && (tab === "settings" || tab === "twag" || tab === "status") && (
         <Callout tone={imsProblems.some((p) => p.severity === "error") ? "warn" : "info"} title="The saved draft has problems here" className="mb-4">
           <ProblemList problems={imsProblems} goStep={goStep} />
         </Callout>
       )}
-      <div className="mb-4 flex justify-center">
-        <Segmented<Tab>
-          value={tab}
-          onChange={(t) => (t === "review" ? void review() : setTab(t))}
-          options={[
-            { value: "status", label: <TabLabel icon={<Phone />} text="Status" /> },
-            {
-              value: "checklist",
-              label: (
-                <TabLabel
-                  icon={<ListChecks />}
-                  text={`EasyIMS checklist${counts.action + counts.warn ? ` · ${counts.action + counts.warn}` : ""}`}
-                />
-              ),
-            },
-            { value: "settings", label: <TabLabel icon={<Settings2 />} text="Settings" /> },
-            { value: "review", label: <TabLabel icon={<ShieldCheck />} text="Review" />, disabled: !c.writable },
-            { value: "deploy", label: <TabLabel icon={<Rocket />} text="Deploy" />, disabled: !c.jobId, title: c.jobId ? undefined : "Starts from Review" },
-          ]}
-        />
-      </div>
 
       {/* L4: link status, pairing and approvals (components/ims/LinkPanel.tsx); brings its own mb-4. */}
       {tab === "status" && <IMSLinkPanel managedBy={managed} onSettings={() => setTab("settings")} />}
@@ -143,6 +128,11 @@ export function IMSVoicePage() {
       {tab === "settings" && (
         <fieldset disabled={!c.writable} className="min-w-0">
           <ImsStep site={c.work} set={c.set} problems={problems} facts={c.facts} writable={c.writable} />
+        </fieldset>
+      )}
+      {tab === "twag" && (
+        <fieldset disabled={!c.writable} className="min-w-0">
+          <TwagStep site={c.work} set={c.set} problems={problems} facts={c.facts} writable={c.writable} />
         </fieldset>
       )}
       {tab === "review" && (
@@ -199,15 +189,7 @@ export function IMSVoicePage() {
         Your IMS settings are not saved and will be lost.
       </Confirm>
     </Page>
-  );
-}
-
-function TabLabel({ icon, text }: { icon: React.ReactNode; text: string }) {
-  return (
-    <span className="inline-flex items-center gap-1.5 [&>svg]:size-3.5">
-      {icon}
-      {text}
-    </span>
+    </SectionLayout>
   );
 }
 

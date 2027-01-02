@@ -85,14 +85,17 @@ type Provisioner struct {
 	db *sql.DB
 	// fileBases records what deployments wrote to files without a component.
 	fileBases fileBaseStore
-	agent     Agent
-	traced    jobs.AgentClient
-	secrets   *secretstore.Store
-	jobs      *jobs.Runner
-	audit     *audit.Logger
-	engine    Engine
-	net       Network
-	log       *slog.Logger
+	// pair reads what the active node of an HA pair recorded of each
+	// managed file (the standby rendering).
+	pair    pairSource
+	agent   Agent
+	traced  jobs.AgentClient
+	secrets *secretstore.Store
+	jobs    *jobs.Runner
+	audit   *audit.Logger
+	engine  Engine
+	net     Network
+	log     *slog.Logger
 	// stateDir holds open5gs-version (written by install.sh).
 	stateDir string
 	// mgmtAddr is the address the web UI listens on.
@@ -105,7 +108,16 @@ type Provisioner struct {
 	settle time.Duration
 	// imsOwner says who owns site.ims ("", "local", "link:<id>"; link.go).
 	imsOwner func(ctx context.Context) string
+	// onSave runs after the plans are saved (SetOnSave).
+	onSave func()
+	// live caches the names hand edits of the NF files need (LiveNames).
+	live liveNamesCache
 }
+
+// SetOnSave installs what runs after every save of the core's plans (a
+// deployment, a rollback, a draft): the link wakes the DNS manifest's long
+// polls with it.
+func (p *Provisioner) SetOnSave(fn func()) { p.onSave = fn }
 
 // Options configure a Provisioner.
 type Options struct {
@@ -144,6 +156,11 @@ func New(o Options) *Provisioner {
 		engine: o.Engine, net: o.Network, log: o.Log, stateDir: o.StateDir, mgmtAddr: host, settle: 15 * time.Second}
 	if o.DB != nil {
 		pr.fileBases = sqlFileBases{o.DB}
+		src := dbPairSource{history: historyOf(o.DB), bases: pr.fileBases}
+		if o.Secrets != nil {
+			src.secrets = o.Secrets
+		}
+		pr.pair = src
 	}
 	return pr
 }
@@ -184,7 +201,8 @@ func (p *Provisioner) load(ctx context.Context) (stored, bool, error) {
 	if err := json.Unmarshal([]byte(raw), &st); err != nil {
 		return stored{}, false, fmt.Errorf("%s: %w", settingName, err)
 	}
-	return st, true, nil
+	// The draft's EasyDNS fields are the plan in force's (easydnsdraft.go).
+	return withEasyDNSOfApplied(st), true, nil
 }
 
 func (p *Provisioner) save(ctx context.Context, st stored) error {
@@ -198,6 +216,9 @@ func (p *Provisioner) save(ctx context.Context, st stored) error {
 		return err
 	}
 	_, err = p.db.ExecContext(ctx, `INSERT INTO app_settings (name, value) VALUES (?, ?) ON DUPLICATE KEY UPDATE value = VALUES(value)`, settingName, string(b))
+	if err == nil && p.onSave != nil {
+		p.onSave()
+	}
 	return err
 }
 
@@ -224,6 +245,9 @@ func bgpNeighbors(s *core.Site) []*core.BGPNeighbor {
 	}
 	if s.IMS.BGP != nil {
 		out = append(out, s.IMS.BGP)
+	}
+	for i := range s.DNS.BGP {
+		out = append(out, &s.DNS.BGP[i])
 	}
 	return out
 }
@@ -307,7 +331,16 @@ func (p *Provisioner) Load(ctx context.Context) (*State, error) {
 	if err := p.withSecrets(ctx, &check); err != nil {
 		return nil, err
 	}
-	out.Problems = nonNil(core.Validate(check, h))
+	// Checked as this node runs it (an HA node: with its own addresses,
+	// halocal.go); shown as stored.
+	out.Problems = []core.Problem{}
+	node, err := haNode()
+	if err != nil {
+		out.Problems = append(out.Problems, core.Problem{Severity: core.SeverityError, Message: err.Error()})
+	}
+	localizeSite(&check, node)
+	out.Problems = append(out.Problems, core.Validate(check, localHost(h, check, node))...)
+	out.Problems = append(out.Problems, haProblems(check, node)...)
 	// Who owns the EasyIMS settings (the link, or the core's admin).
 	if owner := p.imsOwnerOf(ctx); owner != "" {
 		out.Site.IMS.ManagedBy = owner
@@ -346,6 +379,8 @@ func (p *Provisioner) SaveDraft(ctx context.Context, s core.Site) (*State, error
 	// The SUCI keys change only through /core/suci (suci.go); a plan
 	// always has some.
 	carrySUCI(st, &s)
+	// So are its EasyDNS fields: only the handover changes them.
+	carryEasyDNS(st.Applied, &s)
 	if _, err := p.ensureSUCI(ctx, &s, st.Applied); err != nil {
 		return nil, err
 	}
@@ -619,6 +654,8 @@ func component(path string) string {
 		return strings.TrimSuffix(strings.TrimPrefix(path, configengine.Open5GSConfDir+"/"), ".yaml")
 	case strings.HasPrefix(path, "/etc/freeDiameter/"):
 		return "freediameter"
+	case isChronyFile(path):
+		return chronyComponent
 	}
 	return ""
 }

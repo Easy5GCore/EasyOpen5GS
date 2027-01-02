@@ -425,7 +425,7 @@ func netSummary(s core.Site, in core.NetIntent, owned NetOwned, prev NetOwned, a
 	var out []string
 	if len(in.Dummies) > 0 {
 		what := "NF service addresses (/32)"
-		if a := core.DNSServiceAddress(s); a != "" {
+		if a := core.DNSServiceAddress(s); a != "" && !core.EasyDNSMode(s) {
 			what = "service addresses (/32): one per NF, and BIND's " + a + " for EasyIMS's DNS queries"
 		}
 		out = append(out, fmt.Sprintf("%d dummy interfaces (dummy-<name>, one per address) hold the %s", len(in.Dummies), what))

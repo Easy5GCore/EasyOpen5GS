@@ -3,6 +3,7 @@
 // functions only (tested in iperf.test.ts).
 import type { Schemas, CoreIPerf } from './api.ts'
 import { dash, fmtLocal, fmtNum, localToISO, ratWord } from './speedtests.ts'
+import { withBase } from "./base.ts";
 
 export { dash, fmtLocal, RANGES, validateRetention } from './speedtests.ts'
 
@@ -109,7 +110,7 @@ export function filterActive(f: IPerfFilter): boolean {
 /** exportURL is the CSV download for a filter (the API sets the file name). */
 export function exportURL(f: IPerfFilter, now: Date = new Date()): string {
   const s = new URLSearchParams(filterQuery(f, now)).toString()
-  return '/api/v1/iperf/export' + (s ? '?' + s : '')
+  return withBase('/api/v1/iperf/export') + (s ? '?' + s : '')
 }
 
 export type IPerfTab = 'results' | 'live' | 'run' | 'summary' | 'server' | 'help'

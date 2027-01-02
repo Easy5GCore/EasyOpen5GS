@@ -10,8 +10,11 @@ import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { Copy, Download, Activity, Play, RefreshCw, Save, Trash2, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import { api, errorMessage, unwrap } from "@/lib/api";
+import { useLiveQuery } from "@/lib/live";
 import { useCan } from "@/lib/auth";
 import { Page } from "@/components/layout/AppShell";
+import { SectionLayout } from "@/components/layout/SectionLayout";
+import { pageSections } from "@/lib/sections";
 import {
   Badge,
   Button,
@@ -27,7 +30,6 @@ import {
   Input,
   PageActionBar,
   PageHeader,
-  Segmented,
   Select,
   Spinner,
   Table,
@@ -276,11 +278,10 @@ function ResultsTab({ f, write, query }: { f: IPerfFilter; write: boolean; query
   const [del, setDel] = useState<IPerfResult>();
   const key = JSON.stringify(query);
   useEffect(() => setPage(0), [key]);
-  const q = useQuery({
-    queryKey: ["iperf", key, page],
+  const q = useLiveQuery({
+    topic: "status:iperf-tests", mode: "invalidate", queryKey: ["iperf", key, page],
     queryFn: () => unwrap(api.GET("/iperf", { params: { query: { ...query, limit: PAGE, offset: page * PAGE } as never } })),
     placeholderData: (p) => p,
-    refetchInterval: 15_000,
   });
   const remove = useMutation({
     mutationFn: (id: number) => unwrap(api.DELETE("/iperf/{id}", { params: { path: { id } } })),
@@ -416,7 +417,7 @@ function LiveTab({ canRun }: { canRun: boolean }) {
     onSuccess: () => void qc.invalidateQueries({ queryKey: ["iperf-live"] }),
     onError: (e) => toast.error(errorMessage(e)),
   });
-  const q = useQuery({ queryKey: ["iperf-live"], queryFn: () => unwrap(api.GET("/iperf/live")), refetchInterval: 1500 });
+  const q = useLiveQuery({ topic: "status:iperf-live", queryKey: ["iperf-live"], queryFn: () => unwrap(api.GET("/iperf/live")) });
   const live = q.data;
   const tone = (s: string) => (s === "busy" ? "warn" : s === "listening" ? "ok" : "neutral");
   return (
@@ -478,10 +479,9 @@ function LiveTab({ canRun }: { canRun: boolean }) {
 }
 
 function useSummary(query: Record<string, string>) {
-  return useQuery({
-    queryKey: ["iperf-summary", JSON.stringify(query)],
+  return useLiveQuery({
+    topic: "status:iperf-tests", mode: "invalidate", queryKey: ["iperf-summary", JSON.stringify(query)],
     queryFn: () => unwrap(api.GET("/iperf/summary", { params: { query: query as never } })),
-    refetchInterval: 30_000,
   });
 }
 
@@ -645,7 +645,7 @@ function ServerTab({ iperfWrite }: { iperfWrite: boolean }) {
   const c = useCoreDraft();
   const [stage, setStage] = useState<Stage>("edit");
   const [toReview, setToReview] = useState(false);
-  const view = useQuery({ queryKey: ["iperf-server"], queryFn: () => unwrap(api.GET("/iperf/server")), refetchInterval: 10_000 });
+  const view = useLiveQuery({ topic: "status:iperf-server", queryKey: ["iperf-server"], queryFn: () => unwrap(api.GET("/iperf/server")) });
   if (!c.work || !c.st.data) {
     return (
       <>
@@ -751,7 +751,7 @@ function CommandRow({ label, command }: { label: string; command: string }) {
 }
 
 function HelpTab() {
-  const q = useQuery({ queryKey: ["iperf-server"], queryFn: () => unwrap(api.GET("/iperf/server")), refetchInterval: 10_000 });
+  const q = useLiveQuery({ topic: "status:iperf-server", queryKey: ["iperf-server"], queryFn: () => unwrap(api.GET("/iperf/server")) });
   const v = q.data;
   return (
     <div className="space-y-4">
@@ -822,6 +822,7 @@ export function IPerfPage() {
   const setTab = (t: IPerfTab) => void navigate({ to: "/speedtests/iperf", search: t === "results" ? {} : { tab: t }, replace: true });
   const qc = useQueryClient();
   return (
+    <SectionLayout id="iperf" title="iperf3" sections={pageSections<IPerfTab>("/speedtests/iperf")} current={tab} onSelect={setTab}>
     <Page wide>
       <PageHeader
         icon={<Activity className="size-4.5" />}
@@ -847,20 +848,6 @@ export function IPerfPage() {
         }
       />
       <SpeedToolSwitch value="iperf" />
-      <div className="mb-4 flex justify-center">
-        <Segmented
-          value={tab}
-          onChange={setTab}
-          options={[
-            { value: "results", label: "Results" },
-            { value: "live", label: "Live" },
-            { value: "run", label: "Run test" },
-            { value: "summary", label: "Summary" },
-            { value: "server", label: "Server" },
-            { value: "help", label: "Help" },
-          ]}
-        />
-      </div>
       {(tab === "results" || tab === "summary") && <FilterBar f={f} set={set} setups={setups} />}
       {tab === "results" && <ResultsTab f={f} write={write} query={query} />}
       {tab === "live" && <LiveTab canRun={can("iperf.run")} />}
@@ -881,5 +868,6 @@ export function IPerfPage() {
       {tab === "server" && <ServerTab iperfWrite={write} />}
       {tab === "help" && <HelpTab />}
     </Page>
+    </SectionLayout>
   );
 }

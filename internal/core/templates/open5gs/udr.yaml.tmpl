@@ -1,7 +1,8 @@
 [[ template "managed" ]]
-db_uri: mongodb://localhost/open5gs
+db_uri: [[ .DBURI ]]
 [[ template "logger" "udr" ]]
 
 udr:
 [[- template "sbi" "udr" ]]
 [[- template "scp" ]]
+[[- template "metrics" "udr" ]]

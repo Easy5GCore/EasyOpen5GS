@@ -5,6 +5,25 @@ installer's behaviour is also summarised in the [installation guide](installatio
 
 ## Upgrade
 
+The way to upgrade is **by API**: push the release to the node and start the install
+([Upgrade by API](upgrade.md)). EasyManager does it for you, standby first, and the node needs no
+shell:
+
+```sh
+curl -sk -H "Authorization: Bearer $TOKEN" -H "X-Release-SHA256: $(sha256sum easyopen5gs-<version>-linux-amd64.tar.gz | cut -d' ' -f1)" \
+  -H "Content-Type: application/gzip" --data-binary @easyopen5gs-<version>-linux-amd64.tar.gz https://NODE:8443/api/v1/system/releases
+curl -sk -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"version": "<version>"}' https://NODE:8443/api/v1/system/upgrade        # 202 {job_id}
+curl -sk -H "Authorization: Bearer $TOKEN" https://NODE:8443/api/v1/system/upgrade   # progress
+```
+
+The release is checked (signature, sha256, every file) before anything is unpacked, a local safety
+backup is taken, and a release that does not come up healthy is rolled back by the node itself.
+
+## Break-glass: install over SSH
+
+Use this only when the node's API cannot be reached (it is down, or nothing can sign in):
+
 1. Back up first if the core is in use: `sudo easyopen5gsctl backup create` (see
    [Backups](installation.md#backups)). Keep the file and its passphrase off the host.
 2. Download the new `easyopen5gs-<version>-linux-amd64.tar.gz` and `SHA256SUMS` from
@@ -19,11 +38,15 @@ installer's behaviour is also summarised in the [installation guide](installatio
    ```sh
    tar -xzf easyopen5gs-<version>-linux-amd64.tar.gz
    cd easyopen5gs-<version>-linux-amd64
-   sudo ./install.sh --yes
+   sudo ./install.sh --yes --upgrade
    ```
 
+   `--upgrade` refuses a host with no EasyOpen5GS on it. Add `--offline` to use only what the release
+   carries (an `OFFLINE=1` release).
+
 The configuration, the database, the encryption key and a deployed core are kept. Database
-migrations run when the API starts.
+migrations run when the API starts. On a node of a pair the installer puts the pair in maintenance
+mode for the upgrade; upgrade the standby first and do not leave the pair half upgraded.
 
 ## What an upgrade restarts
 
@@ -43,7 +66,8 @@ in the new tarball with the one on the host.
 
 ## Roll back
 
-Database migrations only go forward, so going back to an older release means going back to the data
+By API: `POST /system/upgrade/rollback` reinstalls the previous release ([Upgrade by API](upgrade.md#rollback)).
+By hand (break-glass): database migrations only go forward, so going back to an older release means going back to the data
 from before the upgrade too:
 
 1. Install the old release's tarball (checked against its `SHA256SUMS`) with `sudo ./install.sh --yes`.

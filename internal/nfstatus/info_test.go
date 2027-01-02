@@ -12,7 +12,7 @@ import (
 	"github.com/Easy5GCore/EasyOpen5GS/internal/core"
 )
 
-// Shapes as Globex5GS 2.8 serves them (src/mme/enb-info.c, ue-info.c,
+// Shapes as EasyCore-gOpen5GS 2.8 serves them (src/mme/enb-info.c, ue-info.c,
 // src/amf/gnb-info.c, ue-info.c, src/smf/pdu-info.c).
 const (
 	enbPage0 = `{"items":[{"enb_id":264040,"name":"enb-a","plmn":"00101","network":{"mme_name":"eo-mme"},

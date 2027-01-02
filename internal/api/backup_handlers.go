@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -337,6 +338,39 @@ func (s *Server) registerBackup() {
 			return nil, nil
 		})
 
+	huma.Register(s.api, huma.Operation{OperationID: "listFullBackupItems", Method: http.MethodGet, Path: "/backups/full/inspect/{stage}/items",
+		Summary:     "Mock restore: every file and database part a restore would write, compared with this host (nothing is restored)",
+		Description: "Lists what restoring the staged backup would write, item by item: every file against the live file, the database parts (subscribers per IMSI, MongoDB collections, the application database's tables in groups, Grafana's database by size and digest) and the encryption key. status is added (in the backup, not on this host), removed (on this host, not in the backup; a restore removes it), changed, unchanged or kept (a restore keeps this host's own: listen address, firewall, network records, installed-software stamps). Sorted: changed, added and removed first, then kept, then unchanged. The first call reads the live databases (a fresh read-only dump, made the way a backup is made, parsed and never loaded anywhere) and can take a while. Not available on a standby node. Needs backup.full.", Tags: tags},
+		func(ctx context.Context, in *struct {
+			Stage string `path:"stage" maxLength:"64"`
+		}) (*struct{ Body agentapi.MockItems }, error) {
+			if _, err := require(ctx, auth.PermBackupFull); err != nil {
+				return nil, err
+			}
+			res, err := s.d.Agent.MockItems(ctx, in.Stage)
+			if err != nil {
+				return nil, s.backupErr(err)
+			}
+			return &struct{ Body agentapi.MockItems }{Body: *res}, nil
+		})
+
+	huma.Register(s.api, huma.Operation{OperationID: "getFullBackupItem", Method: http.MethodGet, Path: "/backups/full/inspect/{stage}/items/{id}",
+		Summary:     "Mock restore: one item as text, now and in the backup, for a side-by-side diff",
+		Description: "The item's id (from the list) is URL-escaped: a file's id holds slashes, send them as %2F. current is this host now, backup is what the backup holds, both rendered by the same code, at most 1 MiB each (truncated says so). language is the Monaco language id. Secret values (keys, passwords and their hashes, tokens, K and OPc, private keys, PSKs, sealed keys) never appear: each is replaced by «secret xxxxxxxx», the start of an HMAC-SHA256 under a key made for the stage and held in memory, so a changed secret differs and an unchanged one is equal (masked is true). A certificate shows its subject, names, expiry and public-key pin; a key file only its type and a keyed fingerprint. Needs backup.full.", Tags: tags},
+		func(ctx context.Context, in *struct {
+			Stage string `path:"stage" maxLength:"64"`
+			ID    string `path:"id" maxLength:"600" doc:"The item's id, URL-escaped"`
+		}) (*struct{ Body agentapi.MockItemDetail }, error) {
+			if _, err := require(ctx, auth.PermBackupFull); err != nil {
+				return nil, err
+			}
+			res, err := s.d.Agent.MockItem(ctx, in.Stage, unescapeID(in.ID))
+			if err != nil {
+				return nil, s.backupErr(err)
+			}
+			return &struct{ Body agentapi.MockItemDetail }{Body: *res}, nil
+		})
+
 	type fullRestoreInput struct {
 		Body struct {
 			Stage           string `json:"stage" maxLength:"64" doc:"From the inspection"`
@@ -509,4 +543,15 @@ func networkWait(j *jobs.Job) string {
 		}
 	}
 	return ""
+}
+
+// unescapeID undoes the URL escaping of an item id left in a path value
+// (the router may hand it over still escaped: an id holds slashes).
+func unescapeID(id string) string {
+	if strings.Contains(id, "%") {
+		if u, err := url.PathUnescape(id); err == nil {
+			return u
+		}
+	}
+	return id
 }

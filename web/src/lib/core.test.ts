@@ -28,10 +28,10 @@ import {
 
 const facts: HostFacts = {
   default_interface: "ens18",
-  mgmt_address: "172.16.0.232/24",
+  mgmt_address: "198.51.100.232/24",
   interfaces: [
     { name: "lo", kind: "loopback", mac: "", addresses: ["127.0.0.1/8"], up: true },
-    { name: "ens18", kind: "ethernet", mac: "aa", addresses: ["172.16.0.232/24", "172.16.0.233/24"], up: true },
+    { name: "ens18", kind: "ethernet", mac: "aa", addresses: ["198.51.100.232/24", "198.51.100.233/24"], up: true },
     { name: "ens19", kind: "ethernet", mac: "bb", addresses: [], up: true },
   ],
 };
@@ -46,9 +46,9 @@ function site(over: Partial<Site> = {}): Site {
     network: {
       mode: "l2",
       l2: {
-        s1mme: { interface: "ens18", address: "172.16.0.232/24" },
-        s1u: { interface: "ens18", address: "172.16.0.232/24" },
-        n2: { interface: "ens18", address: "172.16.0.232/24" },
+        s1mme: { interface: "ens18", address: "198.51.100.232/24" },
+        s1u: { interface: "ens18", address: "198.51.100.232/24" },
+        n2: { interface: "ens18", address: "198.51.100.232/24" },
         n3: { interface: "ens18", address: "" },
       },
       nat_interface: "ens18",
@@ -94,45 +94,45 @@ test("every role shown has an explanation", () => {
 });
 
 test("IPv4 helpers", () => {
-  assert.deepEqual(parseCIDR("10.0.50.96/27"), { ip: 0x0a003260, bits: 27 });
-  assert.equal(parseCIDR("10.0.50.96"), null);
+  assert.deepEqual(parseCIDR("10.10.50.96/27"), { ip: 0x0a0a3260, bits: 27 });
+  assert.equal(parseCIDR("10.10.50.96"), null);
   assert.equal(parseCIDR("300.0.0.1/24"), null);
   assert.equal(firstHost("10.45.0.0/16"), "10.45.0.1");
-  assert.equal(firstHost("10.0.50.96/27"), "10.0.50.97");
-  assert.ok(inPrefix("10.0.50.100", "10.0.50.96/27"));
-  assert.ok(!inPrefix("10.0.50.128", "10.0.50.96/27"));
-  assert.equal(blockSize("10.0.50.96/27"), 30);
+  assert.equal(firstHost("10.10.50.96/27"), "10.10.50.97");
+  assert.ok(inPrefix("10.10.50.100", "10.10.50.96/27"));
+  assert.ok(!inPrefix("10.10.50.128", "10.10.50.96/27"));
+  assert.equal(blockSize("10.10.50.96/27"), 30);
   assert.equal(hostAddresses(facts).length, 2);
 });
 
 test("suggestAddress skips the host's own and avoided addresses", () => {
-  assert.equal(suggestAddress(facts, "ens18"), "172.16.0.234/24");
-  assert.equal(suggestAddress(facts, "ens18", ["172.16.0.234/24"]), "172.16.0.235/24");
+  assert.equal(suggestAddress(facts, "ens18"), "198.51.100.234/24");
+  assert.equal(suggestAddress(facts, "ens18", ["198.51.100.234/24"]), "198.51.100.235/24");
   assert.equal(suggestAddress(facts, "ens19"), "");
 });
 
 test("a fresh 4G+5G L2 draft gets a second address for N3", () => {
   const s = withRanBindings(site(), facts);
-  assert.equal(s.network.l2?.n3?.address, "172.16.0.234/24");
+  assert.equal(s.network.l2?.n3?.address, "198.51.100.234/24");
   assert.equal(l2Clash(s), "");
   const clash = site();
-  clash.network.l2!.n3 = { interface: "ens18", address: "172.16.0.232/24" };
+  clash.network.l2!.n3 = { interface: "ens18", address: "198.51.100.232/24" };
   assert.match(l2Clash(clash), /UDP port 2152/);
   // 5G only: N3 may share the management address.
   const five = withRanBindings(site({ core_type: "5g" }), facts);
-  assert.equal(five.network.l2?.n3?.address, "172.16.0.232/24");
+  assert.equal(five.network.l2?.n3?.address, "198.51.100.232/24");
 });
 
 test("toBody drops bindings and /32s the core type doesn't use", () => {
   const s = site({ core_type: "4g" });
   s.network.l3 = {
-    transit_interface: "ens19", transit_address: "", area: "0.0.0.0", block: "10.0.50.96/27",
-    nf_addresses: { mme: "10.0.50.97", amf: "10.0.50.104" }, ospf_priority: 0, hello: 10, dead: 40,
+    transit_interface: "ens19", transit_address: "", area: "0.0.0.0", block: "10.10.50.96/27",
+    nf_addresses: { mme: "10.10.50.97", amf: "10.10.50.104" }, ospf_priority: 0, hello: 10, dead: 40,
     mtu_ignore: false, auth: "none", source_nf: "scp",
   };
   const b = toBody({ ...s, $schema: "x" } as Site);
   assert.deepEqual(Object.keys(b.network.l2!), ["s1mme", "s1u"]);
-  assert.deepEqual(b.network.l3!.nf_addresses, { mme: "10.0.50.97" });
+  assert.deepEqual(b.network.l3!.nf_addresses, { mme: "10.10.50.97" });
   assert.equal(b.dnns[0].gateway, "10.45.0.1");
   assert.ok(!("$schema" in b));
   assert.equal(canon(s), canon(structuredClone(s)));

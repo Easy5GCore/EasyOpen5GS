@@ -19,6 +19,9 @@ const (
 	PurposeData = ""
 	PurposeIMS  = "ims"
 	PurposeUt   = "ut"
+	// PurposeWifi is the trusted Wi-Fi (TWAG, S2a) data network: plain data
+	// defaults (QCI 9, ARP 8), a data network of its own.
+	PurposeWifi = "wifi"
 )
 
 // IMS signalling session defaults.

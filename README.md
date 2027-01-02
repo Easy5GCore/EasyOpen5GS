@@ -8,7 +8,7 @@
 **A complete Open5GS 4G EPC and 5G SA core, installed on one Ubuntu server and run entirely from a web GUI.**
 
 ![Ubuntu 26.04](https://img.shields.io/badge/Ubuntu-26.04%20LTS-E95420?logo=ubuntu&logoColor=white)
-![Open5GS 2.8](https://img.shields.io/badge/Open5GS-2.8%20(Globex5GS%20build)-0B7A75)
+![Open5GS 2.8](https://img.shields.io/badge/Open5GS-2.8%20(EasyCore-gOpen5GS%20build)-0B7A75)
 ![4G + 5G SA](https://img.shields.io/badge/core-4G%20EPC%20%2B%205G%20SA-2D7FC1)
 ![L3 routed](https://img.shields.io/badge/networking-L2%20or%20L3%20(OSPF%2FBGP)-2E8B57)
 ![Status](https://img.shields.io/badge/status-active%20development-orange)
@@ -41,17 +41,20 @@ set the core up with a wizard and keep running it from a web GUI and an HTTP API
 - **Routed (L3) by default.** Every network function gets its own /32 on a dummy interface, and the
   built-in FRR advertises them into OSPF. A site only adds the stack as an OSPF neighbour on its
   router (area 0 on one transit VLAN) and everything is reachable. The UE pools are announced over
-  BGP to EasyIMS alone. A simple **L2** mode (the host's own addresses, no routing) is the
+  BGP to EasyIMS and EasyDNS alone. A simple **L2** mode (the host's own addresses, no routing) is the
   alternative for a single LAN.
 
 EasyOpen5GS is the packet-core sister of [EasyIMS](https://github.com/Easy5GCore/EasyIMS), the IMS
 appliance. They look and work alike, and they can be linked so that voice (VoLTE, VoNR and Wi-Fi
 calling) is set up on both sides from one place. The full stack is deployed together, each part as
-an active/standby pair: **EasyOpen5GS** (the core), **EasyIMS** (voice and messaging), an **ePDG with
+an active/standby pair ([High availability](docs/guides/high-availability.md)): **EasyOpen5GS** (the core), **EasyIMS** (voice and messaging), an **ePDG with
 its AAA** ([EasyCore-ePDG](https://github.com/Easy5GCore/EasyCore-ePDG), EasyCore's fork of VectorCore's
 ePDG, for Wi-Fi calling) and **[EasyDNS](https://github.com/Easy5GCore/EasyDNS)** (two DNS servers, ns1
-and ns2, that the core claims with owner codes and feeds with its records). The
-[reference lab guide](docs/guides/reference-lab.md) builds the stack.
+and ns2, that the core adopts and feeds with its records), with
+**[EasyManager](https://github.com/Easy5GCore/EasyManager)** above them. EasyManager is the start point: it
+owns every pair by API, and the core keeps feeding EasyDNS as EasyManager's delegate. Without EasyManager the
+core is the cluster's hub: it owns EasyDNS and switches every pair. The order of a deployment, for every
+setup, is in EasyManager's [deployment workflows](https://github.com/Easy5GCore/EasyManager/blob/main/docs/guides/deployment-workflows.md).
 
 > **Status (December 2026):** under active development and not yet released. The reference lab
 > ([guide](docs/guides/reference-lab.md)) runs it as the live 4G and 5G core for real radios and
@@ -77,9 +80,9 @@ management, transit and Wi-Fi networks shown as documentation ranges):
 | PLMN (MCC / MNC), TAC, slices | 001 / 01, TAC 1, SST 1 SD 19cde1 and SST 1 |
 | Transit VLAN and router address | a tagged VLAN, 192.0.2.0/24, router 192.0.2.1 |
 | Management network | 198.51.100.0/24 |
-| Service /32 blocks (one /24 per product, from .30) | core 10.0.51.0/24, EasyIMS 10.0.50.0/24, ePDG 10.0.52.0/24 |
+| Service /32 blocks (one /24 per product, from .30) | core 10.10.51.0/24, EasyIMS 10.10.50.0/24, ePDG 10.10.52.0/24, EasyDNS 10.10.57.0/24, EasyManager 10.10.59.0/24 |
 | UE pools | 10.45.0.0/24 internet, 10.46.0.0/24 ims, 10.47.0.0/24 xcap |
-| BGP AS numbers and loopbacks | core 65030 (10.0.51.47), EasyIMS 65010 (10.0.50.36) |
+| BGP AS numbers and loopbacks | core 65030 (10.10.51.47), EasyIMS 65010 (10.10.50.36): the products' default AS numbers |
 | Radios | eNodeB and gNodeB on their own subnet, routed to the core's /32s |
 | Wi-Fi phone subnet | 203.0.113.0/24 |
 | Admin passwords, subscriber keys, SUCI keys | yours: never reuse an example |
@@ -94,7 +97,8 @@ management, transit and Wi-Fi networks shown as documentation ranges):
 | **Subscribers** | The SIM list in the GUI: add from a template, generate batches, import and export CSV, slices, data networks with QoS, static IPs, live attach state. |
 | **SUCI keys** | Home-network keys for 5G SUCI concealment (profiles A and B): generate, import, retire, delete, and the values to program into SIMs. |
 | **Data networks** | `internet`, `ims` and `xcap` with their own UE pools, NAT or routed, MTU and DNS. A native multithreaded UPF backend for throughput. |
-| **DNS** | BIND on the core answers for phones and Wi-Fi networks, delegates the IMS zone to EasyIMS and carries local records such as an ePDG name. |
+| **DNS** | The core feeds the EasyDNS pair its records (phones' and Wi-Fi networks' names, the IMS zone delegated to EasyIMS, local records such as an ePDG name) and hands its DNS /32 over to it. Until that handover BIND on the core answers itself; after it, BIND stays as a forward-only cache for the core. |
+| **EasyManager** | One console and API above the whole cluster: EasyManager owns the core by its owner code and runs every page of it. Without EasyManager the core is the cluster's hub. |
 | **EasyIMS link** | Voice settings (the `ims` and `xcap` networks, P-CSCF, Rx and N5 policy, BGP, SMS over IMS) can be set by hand or kept in step by a paired EasyIMS. |
 | **ePDG and Wi-Fi calling** | The ePDG and its AAA are part of the stack. The core peers with the AAA (SWx, S6b), answers the ePDG's names in DNS, and its build carries the fixes Wi-Fi calling needs. |
 | **Radio access** | Connected eNodeBs, gNodeBs and phones, and the exact values to enter on the radios. |
@@ -104,19 +108,19 @@ management, transit and Wi-Fi networks shown as documentation ranges):
 
 ## Reference architecture
 
-EasyCore deploys as one HA cluster of eight hosts on one routed network: an active/standby pair each
-for the core, EasyIMS, the ePDG and EasyDNS. Every EasyCore repository shows the same two HA
-diagrams.
+EasyCore deploys as one HA cluster on one routed network: an active/standby pair each for the core,
+EasyIMS, the ePDG and EasyDNS, and EasyManager, nine hosts (ten with an EasyManager pair). Every
+EasyCore repository shows the same two HA diagrams.
 
 **HA, L3 logical.** Every service is a /32 on a dummy interface, announced over OSPF, and the /32s
-float on the active node of each pair. The UE pools go to EasyIMS alone, over eBGP from loopback to
-loopback.
+float on the active node of each pair. The core announces the UE pools to EasyIMS and EasyDNS alone,
+over eBGP from loopback to loopback, and accepts nothing back.
 
 ![HA L3 logical: four active/standby pairs, OSPF for every service /32, eBGP for the UE pools](docs/images/architecture/ha-l3-logical.png)
 
 **HA, L3 physical.** Every host has a management NIC and a transit NIC.
 
-![HA L3 physical: eight hosts, each with a management NIC and a transit NIC](docs/images/architecture/ha-l3-physical.png)
+![HA L3 physical: nine hosts, each with a management NIC and a transit NIC](docs/images/architecture/ha-l3-physical.png)
 
 **Standalone.** A single EasyOpen5GS host, in L3 (OSPF) or L2 (a shared subnet with the router as
 gateway). The rest of the stack is drawn as external boxes. Select an image to see it at full size.
@@ -154,11 +158,13 @@ flowchart LR
     SESS["SMF · UPF"]
     MONGO["MongoDB<br/>(subscribers)"]
     FRR["FRR<br/>OSPF · BGP"]
-    BIND["BIND DNS"]
+    BIND["BIND<br/>(cache after the EasyDNS handover)"]
     GUI["Web GUI · API · agent<br/>Prometheus · Grafana"]
   end
   IMS["EasyIMS<br/>(P-CSCF)"]
   EPDG["ePDG + AAA"]
+  EDNS["EasyDNS<br/>(ns1, ns2)"]
+  EM["EasyManager"]
   NET["Your routers"]
 
   ENB -- "S1-MME / S1-U" --> EPC
@@ -172,7 +178,9 @@ flowchart LR
   EPDG -- "S2b · S6b · SWx" --> SESS
   FRR -- "OSPF: every /32" --> NET
   FRR -- "BGP: UE pools" --> IMS
-  BIND -- "ims zone" --> IMS
+  GUI -- "records (HTTPS)" --> EDNS
+  FRR -- "BGP: UE pools" --> EDNS
+  EM -- "owner API (HTTPS)" --> GUI
 ```
 
 `easyopen5gs-api` serves the GUI and the REST API and runs unprivileged. `easyopen5gs-agent` is a small
@@ -196,7 +204,7 @@ sudo ./install.sh                 # --listen ADDRESS, --port PORT, --yes
 ```
 
 The installer sets up everything:
-- Open5GS 2.8 as the Globex5GS fork, built on the host from a pinned commit (the first run takes
+- Open5GS 2.8 as the EasyCore-gOpen5GS fork, built on the host from a pinned commit (the first run takes
   several minutes; every network function stays stopped until you deploy a core);
 - MongoDB 8.0, MariaDB, chrony, nftables, FRR and BIND;
 - Prometheus and Grafana;
@@ -206,24 +214,27 @@ It then prints the web GUI's address and a one-time setup token. Open the addres
 administrator and run **Core setup**. Running the installer again upgrades EasyOpen5GS in place and
 keeps the configuration, the database, the encryption key and a deployed core.
 
-Download a tarball from [Releases](https://github.com/Easy5GCore/EasyOpen5GS/releases), check it against
-`SHA256SUMS`, and run `install.sh`. Full walkthrough: **[Installation guide](docs/guides/installation.md)**.
+Build from `main` as above until the next release: the `v0.1.0` tarball on
+[Releases](https://github.com/Easy5GCore/EasyOpen5GS/releases) predates the HA pairs, EasyDNS and
+EasyManager. Full walkthrough: **[Installation guide](docs/guides/installation.md)**. A whole cluster,
+EasyManager first: **[Deployment workflows](https://github.com/Easy5GCore/EasyManager/blob/main/docs/guides/deployment-workflows.md)**.
 
 ## Guides
 
 | Guide | What it covers |
 |---|---|
+| [Deployment workflows](https://github.com/Easy5GCore/EasyManager/blob/main/docs/guides/deployment-workflows.md) (EasyManager) | The start point for a whole cluster: every setup, the order, the API calls |
 | [Installation](docs/guides/installation.md) | Requirements, building, installing, first sign-in, the appliance CA, upgrades, ports, backups, troubleshooting |
 | [Upgrade and roll back](docs/guides/upgrading.md) | Updating to a new release, what restarts, rolling back |
 | [Build the reference lab](docs/guides/reference-lab.md) | The whole lab by hand: three VMs, OSPF to a router, a /32 per network function, BGP to EasyIMS, DNS, the ePDG's addresses, radios, subscribers and SUCI keys |
-| [Reference architecture](docs/guides/reference-architecture.md) | The HA cluster and a standalone core as diagrams: who routes what, every service address, the eight hosts (four active/standby pairs), L3 and L2 |
+| [Reference architecture](docs/guides/reference-architecture.md) | The HA cluster and a standalone core as diagrams: who routes what, every service address, the nine hosts (four active/standby pairs and EasyManager), L3 and L2 |
 | [Built-in documentation](web/src/docs/README.md) | The full manual shipped in the GUI: first setup, L2 and L3, network, subscribers, SUCI, backups |
 
 ## Components
 
 | Component | Role | Version |
 |---|---|---|
-| [Open5GS](https://open5gs.org) (Globex5GS fork) | The 4G and 5G network functions | 2.8, built from a pinned commit ([packaging/open5gs](packaging/open5gs/README.md)) |
+| [Open5GS](https://open5gs.org) (EasyCore-gOpen5GS fork) | The 4G and 5G network functions | 2.8, built from a pinned commit ([packaging/open5gs](packaging/open5gs/README.md)) |
 | [MongoDB](https://www.mongodb.com/) | Subscriber store | 8.0 |
 | [FRRouting](https://frrouting.org/) | OSPF, BGP and BFD | Ubuntu 26.04 package |
 | [BIND](https://www.isc.org/bind/) | DNS for phones and the core's names | Ubuntu 26.04 package |

@@ -35,6 +35,7 @@
   /* Trace method families: registration and messaging. */
   --violet: #7c3aed;
   --violet-soft: #f1ebfe;
+  --orange: #ea580c;
   --pink: #be185d;
   --pink-soft: #fce8f2;
   --focus: #2563eb;
@@ -69,6 +70,7 @@
   --neutral-soft: #1e2635;
   --violet: #b197fc;
   --violet-soft: #231b3d;
+  --orange: #fb923c;
   --pink: #f472b6;
   --pink-soft: #33162a;
   --focus: #6a9dff;
@@ -112,6 +114,7 @@
   --color-neutral-soft: var(--neutral-soft);
   --color-violet: var(--violet);
   --color-violet-soft: var(--violet-soft);
+  --color-orange: var(--orange);
   --color-pink: var(--pink);
   --color-pink-soft: var(--pink-soft);
 

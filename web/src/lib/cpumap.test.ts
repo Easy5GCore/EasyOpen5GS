@@ -291,7 +291,7 @@ test("nic nodes: the UPF follows N3 and N6, the SGW-U S1-U", () => {
 
 test("live plan: the workers as they run, for readers without the core plan", () => {
   const w = (worker: number, allowed: number[]) =>
-    ({ role: "upf-worker", nf: "upf", pid: 1, tid: 2 + worker, name: `glbx-fwd-${worker}`, worker, allowed, last_cpu: allowed[0], threads: 1 }) as CpuMap["threads"][number];
+    ({ role: "upf-worker", nf: "upf", pid: 1, tid: 2 + worker, name: `ecg-fwd-${worker}`, worker, allowed, last_cpu: allowed[0], threads: 1 }) as CpuMap["threads"][number];
   assert.deepEqual(livePlan([w(1, [5]), w(0, [4])], "upf"), plan(2, [4, 5]));
   assert.deepEqual(livePlan([w(0, [4, 5])], "upf"), plan(1, []));
   assert.equal(livePlan([w(0, [4])], "sgwu"), undefined);

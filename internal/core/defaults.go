@@ -140,6 +140,7 @@ func Normalize(s *Site) {
 		sd := strings.ToLower(strings.TrimSpace(id.Slices[i].SD))
 		id.Slices[i].SD = strings.TrimPrefix(sd, "0x")
 	}
+	normalizeExtraPLMNs(id)
 
 	u := &s.UPF
 	u.Backend = strings.ToLower(strings.TrimSpace(u.Backend))
@@ -232,6 +233,8 @@ func Normalize(s *Site) {
 			}
 			l3.DNSAddress = DNSAllocate(l3.Block, l3.NFAddresses, l3.DNSAddress)
 		}
+		// The NTP service address is never allocated here (see L3.NTPAddress).
+		l3.NTPAddress = strings.TrimSpace(l3.NTPAddress)
 	}
 
 	if b := s.BGP; b != nil {
@@ -265,6 +268,18 @@ func Normalize(s *Site) {
 		ims.AAAPeers = []AAAPeer{}
 	}
 	ims.EPDG = strings.TrimSpace(ims.EPDG)
+	ims.EPDGNodes = trimAll(ims.EPDGNodes)
+	ims.EPDGSWu = trimAll(ims.EPDGSWu)
+	if len(ims.EPDGNodes) == 0 {
+		ims.EPDGNodes = nil
+	}
+	if len(ims.EPDGSWu) == 0 {
+		ims.EPDGSWu = nil
+	}
+	if ims.EPDGS2b != nil && *ims.EPDGS2b == (EPDGS2b{}) {
+		ims.EPDGS2b = nil
+	}
+	normalizeTWAG(&s.TWAG)
 	s.DNS.Clients = trimAll(s.DNS.Clients)
 	if s.DNS.Clients == nil {
 		s.DNS.Clients = []string{}
@@ -273,9 +288,29 @@ func Normalize(s *Site) {
 		r := &s.DNS.Records[i]
 		r.Name = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(r.Name), "."))
 		r.Address = strings.TrimSpace(r.Address)
+		r.Type = strings.ToUpper(strings.TrimSpace(r.Type))
+		if r.Type == "A" {
+			r.Type = ""
+		}
+		r.Data = strings.Join(strings.Fields(r.Data), " ")
 	}
 	if s.DNS.Records == nil {
 		s.DNS.Records = []DNSRecord{}
+	}
+	s.DNS.Mode = strings.ToLower(strings.TrimSpace(s.DNS.Mode))
+	if s.DNS.Mode == DNSModeLocal {
+		s.DNS.Mode = ""
+	}
+	s.DNS.Servers = trimAll(s.DNS.Servers)
+	s.DNS.Recursive = strings.TrimSpace(s.DNS.Recursive)
+	for i := range s.DNS.BGP {
+		nb := &s.DNS.BGP[i]
+		nb.Address = strings.TrimSpace(nb.Address)
+		nb.UpdateSource = strings.TrimSpace(nb.UpdateSource)
+		nb.Description = strings.TrimSpace(nb.Description)
+	}
+	if len(s.DNS.BGP) == 0 {
+		s.DNS.BGP = nil
 	}
 	ims.Sources = trimAll(ims.Sources)
 	if ims.Sources == nil {
@@ -307,6 +342,10 @@ func Normalize(s *Site) {
 			case ims.XCAP && strings.EqualFold(d.Name, XCAPDNN):
 				d.Purpose = DNNPurposeUt
 			}
+		}
+		// The data network called wifi is the trusted Wi-Fi pool (twag.go).
+		if d.Purpose == "" && strings.EqualFold(d.Name, WifiDNNName) {
+			d.Purpose = DNNPurposeWifi
 		}
 		d.Subnet = strings.TrimSpace(d.Subnet)
 		d.Gateway = strings.TrimSpace(d.Gateway)
@@ -352,6 +391,7 @@ func normalizePerNF(s *Site, pn *L2PerNF) {
 	pn.Subnet = strings.TrimSpace(pn.Subnet)
 	pn.Start = strings.TrimSpace(pn.Start)
 	pn.DNSAddress = strings.TrimSpace(pn.DNSAddress)
+	pn.NTPAddress = strings.TrimSpace(pn.NTPAddress)
 	for k, v := range pn.NFAddresses {
 		pn.NFAddresses[k] = strings.TrimSpace(v)
 	}

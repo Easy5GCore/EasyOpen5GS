@@ -11,6 +11,8 @@ import {
   parsePairingLink,
   parseSources,
   peerChecks,
+  peerKinds,
+  peerStateInfo,
   pendingApprovals,
   remaining,
   scopeTitle,
@@ -142,11 +144,24 @@ test("pending approvals, scopes and managed_by", () => {
   assert.equal(linkIDOf(undefined), "");
 });
 
+test("peer kinds and the EasyDNS link's words", () => {
+  assert.deepEqual(Object.keys(peerKinds), ["easyims", "easydns"]);
+  assert.equal(scopeTitle("dns.read"), "Read the DNS manifest");
+  assert.equal(peerStateInfo("easydns", "pairing").word, "waiting for EasyDNS");
+  assert.ok(peerStateInfo("easydns", "linked").explain.includes("EasyDNS"));
+  assert.ok(!peerStateInfo("easydns", "unlinked").explain.includes("EasyIMS"));
+  // States EasyDNS never reaches fall back to the IMS words with a DNS
+  // explanation; EasyIMS keeps its own words.
+  assert.ok(!peerStateInfo("easydns", "overridden").explain.includes("EasyIMS"));
+  assert.equal(peerStateInfo("easyims", "pairing").word, "waiting for EasyIMS");
+  assert.equal(peerStateInfo(undefined, "linked"), linkStateInfo("linked"));
+});
+
 test("allowed sources parse addresses and CIDRs", () => {
   assert.deepEqual(
-    parseSources("172.16.0.233\n198.51.100.0/24, 172.16.0.233  2001:db8::1"),
+    parseSources("198.51.100.233\n198.51.100.0/24, 198.51.100.233  2001:db8::1"),
     {
-      sources: ["172.16.0.233/32", "198.51.100.0/24", "2001:db8::1/128"],
+      sources: ["198.51.100.233/32", "198.51.100.0/24", "2001:db8::1/128"],
       bad: [],
     },
   );

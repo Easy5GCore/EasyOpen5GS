@@ -30,6 +30,7 @@ test("names follow the API's rule", () => {
 
 test("the link's role is reserved with a reason", () => {
   assert.ok(RESERVED_ROLES["ims-link"].includes("IMS & voice"));
+  assert.ok(RESERVED_ROLES["dns-link"].includes("EasyDNS"));
 });
 
 test("permissions of roles are unique and sorted", () => {

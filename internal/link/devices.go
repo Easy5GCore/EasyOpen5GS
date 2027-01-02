@@ -310,7 +310,7 @@ func (s *Service) DevicesView(ctx context.Context) (*DevicesView, error) {
 		}
 		v.Devices, v.TACs = devs, tacs
 	}
-	l, err := s.active(ctx)
+	l, err := s.active(ctx, PeerEasyIMS)
 	if err != nil {
 		return nil, err
 	}

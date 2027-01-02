@@ -60,13 +60,22 @@ func TestNetMonViewNeedsPermission(t *testing.T) {
 	if r := api.Get("/netmon"); r.Code != http.StatusForbidden {
 		t.Errorf("without netmon.read: %d", r.Code)
 	}
-	for _, role := range auth.BuiltinRoles {
-		run := false
-		for _, p := range role.Permissions {
-			run = run || p == auth.PermNetMonRun
+	// netmon's RBAC mirrors iperf's: a role has netmon.run exactly when it has
+	// iperf.run, and netmon.read exactly when it has iperf.read.
+	has := func(perms []auth.Permission, p auth.Permission) bool {
+		for _, x := range perms {
+			if x == p {
+				return true
+			}
 		}
-		if want := role.Name == "admin" || role.Name == "operator"; run != want {
-			t.Errorf("role %s has netmon.run = %v, want %v", role.Name, run, want)
+		return false
+	}
+	for _, role := range auth.BuiltinRoles {
+		if has(role.Permissions, auth.PermNetMonRun) != has(role.Permissions, auth.PermIPerfRun) {
+			t.Errorf("role %s: netmon.run=%v but iperf.run=%v (they must match)", role.Name, has(role.Permissions, auth.PermNetMonRun), has(role.Permissions, auth.PermIPerfRun))
+		}
+		if has(role.Permissions, auth.PermNetMonRead) != has(role.Permissions, auth.PermIPerfRead) {
+			t.Errorf("role %s: netmon.read=%v but iperf.read=%v (they must match)", role.Name, has(role.Permissions, auth.PermNetMonRead), has(role.Permissions, auth.PermIPerfRead))
 		}
 	}
 }

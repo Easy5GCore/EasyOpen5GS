@@ -2,6 +2,8 @@ package provision
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"strings"
 	"testing"
 	"time"
@@ -87,14 +89,62 @@ func TestMergeEditsZoneBaseSerial(t *testing.T) {
 	}
 }
 
+// memBases is core_file_bases in memory: the base of each path, and its
+// live content in live (when recorded).
 type memBases map[string]string
 
-func (m memBases) load(_ context.Context, p string) (string, bool, error) {
+func (m memBases) load(_ context.Context, p string) (fileRecord, bool, error) {
 	c, ok := m[p]
-	return c, ok, nil
+	r := fileRecord{base: c}
+	if l, has := m[liveKey(p)]; has {
+		r.live, r.liveSHA = l, shaOf(l)
+	}
+	return r, ok, nil
 }
-func (m memBases) save(_ context.Context, p, c string) error { m[p] = c; return nil }
-func (m memBases) delete(_ context.Context, p string) error  { delete(m, p); return nil }
+func (m memBases) save(_ context.Context, p string, r fileRecord) error {
+	m[p] = r.base
+	delete(m, liveKey(p))
+	if r.liveSHA != "" {
+		m[liveKey(p)] = r.live
+	}
+	return nil
+}
+func (m memBases) delete(_ context.Context, p string) error {
+	delete(m, p)
+	delete(m, liveKey(p))
+	return nil
+}
+func (m memBases) lives(context.Context) (map[string]string, error) {
+	out := map[string]string{}
+	for p := range m {
+		if strings.HasPrefix(p, "live:") {
+			continue
+		}
+		out[p] = ""
+		if l, ok := m[liveKey(p)]; ok {
+			out[p] = shaOf(l)
+		}
+	}
+	return out, nil
+}
+func (m memBases) updateLive(_ context.Context, p, live, sha, expect string) (bool, error) {
+	cur := ""
+	if l, ok := m[liveKey(p)]; ok {
+		cur = shaOf(l)
+	}
+	if _, ok := m[p]; !ok || cur != expect {
+		return false, nil
+	}
+	m[liveKey(p)] = live
+	return true, nil
+}
+
+func liveKey(p string) string { return "live:" + p }
+
+func shaOf(s string) string {
+	h := sha256.Sum256([]byte(s))
+	return hex.EncodeToString(h[:])
+}
 
 // A file without a component (a systemd network file) keeps hand edits too,
 // from the base the deployment recorded; with no base yet the rendering
@@ -143,12 +193,20 @@ func TestRecordFileBase(t *testing.T) {
 	p := &Provisioner{fileBases: bases}
 	pl := &plan{rendered: map[string]string{path: "rendering\n"}}
 	prev := map[string]fileBase{}
-	p.recordFileBase(context.Background(), pl, core.File{Path: path, Content: "rendering\n# mine\n"}, prev)
-	if bases[path] != "rendering\n" || prev[path] != (fileBase{"old\n", true}) {
+	p.recordFileBase(context.Background(), pl, core.File{Path: path, Content: "rendering\n# mine\n"}, shaOf("rendering\n# mine\n"), prev)
+	if bases[path] != "rendering\n" || prev[path] != (fileBase{fileRecord{base: "old\n"}, true}) {
 		t.Errorf("base %q prev %+v", bases[path], prev[path])
 	}
+	// The file as written is its live content, recorded with the base.
+	if bases[liveKey(path)] != "rendering\n# mine\n" {
+		t.Errorf("live %q", bases[liveKey(path)])
+	}
+	// A rollback puts the earlier row back: base and live content.
+	if err := p.restoreFileBase(context.Background(), path, prev[path]); err != nil || bases[path] != "old\n" || hasKey(bases, liveKey(path)) {
+		t.Errorf("restored %q live %v err %v", bases[path], hasKey(bases, liveKey(path)), err)
+	}
 	// A component file is left to the configuration history.
-	p.recordFileBase(context.Background(), pl, core.File{Path: "/etc/open5gs/nrf.yaml", Content: "x"}, prev)
+	p.recordFileBase(context.Background(), pl, core.File{Path: "/etc/open5gs/nrf.yaml", Content: "x"}, "", prev)
 	if _, ok := bases["/etc/open5gs/nrf.yaml"]; ok {
 		t.Error("recorded a component file")
 	}

@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Easy5GCore/EasyOpen5GS/internal/agentapi"
@@ -28,6 +29,13 @@ type stage struct {
 	expires time.Time
 	upload  string
 	name    string
+
+	// maskKey keys the hashes that stand in for secrets in a mock restore
+	// (items.go): made for this stage, held in memory only.
+	maskKey []byte
+	// itemsMu guards items, built on the first request.
+	itemsMu sync.Mutex
+	items   *itemSet
 }
 
 type stagedEntry struct {
@@ -156,7 +164,7 @@ func (e *Engine) Inspect(ctx context.Context, upload, name, passphrase string) (
 	if err != nil {
 		return nil, err
 	}
-	st := &stage{id: id, sp: sp, m: m, upload: upload, name: name}
+	st := &stage{id: id, sp: sp, m: m, upload: upload, name: name, maskKey: newMaskKey()}
 	ok := false
 	defer func() {
 		if !ok {

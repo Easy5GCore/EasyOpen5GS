@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"time"
 )
 
@@ -260,4 +261,72 @@ func (e *Engine) LiveRecorded(ctx context.Context, component, path, liveSHA stri
 		return liveSHA == "", nil
 	}
 	return last.RawSHA == liveSHA, nil
+}
+
+// FileRecord is what the history holds of one file for the standby node of
+// a high-availability pair (read from its replica of the active node's
+// database): the newest rendering a core deployment recorded (Base) and the
+// newest state the live file had, hand edits included (Live, secrets as
+// placeholders, or the raw content a deployment recorded).
+type FileRecord struct {
+	Base    string
+	BaseID  uint64
+	HasBase bool
+	Live    string
+	LiveID  uint64
+	// HasLive is false when the history has no state of the file, or the
+	// newest is its removal.
+	HasLive bool
+}
+
+// RowQuerier runs a query that returns at most one row (*sql.DB).
+type RowQuerier interface {
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
+// ReadFileRecord reads the FileRecord of one component file. It only reads.
+func ReadFileRecord(ctx context.Context, q RowQuerier, component, path string) (FileRecord, error) {
+	var r FileRecord
+	err := q.QueryRowContext(ctx, `SELECT id, content FROM config_revisions WHERE component = ? AND path = ? AND source = ? AND NOT deleted ORDER BY id DESC LIMIT 1`,
+		component, path, SourceBase).Scan(&r.BaseID, &r.Base)
+	switch {
+	case err == nil:
+		r.HasBase = true
+	case !errors.Is(err, sql.ErrNoRows):
+		return r, err
+	}
+	var deleted bool
+	err = q.QueryRowContext(ctx, `SELECT id, content, deleted FROM config_revisions WHERE component = ? AND path = ? AND `+liveState+` ORDER BY id DESC LIMIT 1`,
+		component, path).Scan(&r.LiveID, &r.Live, &deleted)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return r, nil
+	case err != nil:
+		return r, err
+	}
+	r.HasLive = !deleted
+	if deleted {
+		r.Live = ""
+	}
+	return r, nil
+}
+
+// FillPlaceholders replaces the «secret:NAME» placeholders of content with
+// the values in vals. A name without a value is an error (the content would
+// not be the file's).
+func FillPlaceholders(content string, vals map[string]string) (string, error) {
+	var missing []string
+	out := placeholderRe.ReplaceAllStringFunc(content, func(m string) string {
+		name := placeholderRe.FindStringSubmatch(m)[1]
+		v, ok := vals[name]
+		if !ok {
+			missing = append(missing, name)
+			return m
+		}
+		return v
+	})
+	if len(missing) > 0 {
+		return "", fmt.Errorf("no value for secret placeholder(s) %v", missing)
+	}
+	return out, nil
 }

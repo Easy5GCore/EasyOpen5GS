@@ -66,7 +66,7 @@ func (s *Server) registerCPUMap() {
 			"hypervisor presents. topology: sockets (physical_package_id), NUMA nodes, physical cores (core_id, " +
 			"thread_siblings) and logical CPUs, online, offline and isolated CPUs, memory per node. nics: each device-backed " +
 			"interface's NUMA node (-1: unknown), queues and queue IRQs with their smp_affinity_list, and the roles the core " +
-			"plan gives it (s1u, n3, n6). threads: the UPF's and SGW-U's main threads and workers (glbx-fwd-N, glbx-relay-N) " +
+			"plan gives it (s1u, n3, n6). threads: the UPF's and SGW-U's main threads and workers (ecg-fwd-N, ecg-relay-N) " +
 			"with the CPUs each may run on and the one it last ran on, then the other Open5GS functions (control) and " +
 			"MongoDB (database). usage: per-CPU utilisation from /proc/stat over the last sample. Pinning is changed in the " +
 			"core plan (upf.cpu_affinity, sgwu.cpu_affinity); control-plane pinning and IRQ affinity are shown only."},

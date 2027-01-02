@@ -22,8 +22,8 @@ smf:
       - address: smf.5gc.mnc001.mcc001.3gppnetwork.org
         port: 7777
     client:
-#      nrf:
-#        - uri: http://nrf.5gc.mnc001.mcc001.3gppnetwork.org:7777
+      nrf:
+        - uri: http://nrf.5gc.mnc001.mcc001.3gppnetwork.org:7777
       scp:
         - uri: http://scp.5gc.mnc001.mcc001.3gppnetwork.org:7777
   pfcp:
@@ -54,7 +54,7 @@ smf:
     - 1.1.1.1
   mtu: 1400
   p-cscf:
-    - 10.0.50.11
+    - 10.10.50.11
 #  ctf:
 #    enabled: auto   # auto(default)|yes|no
   freeDiameter: /etc/freeDiameter/smf.conf

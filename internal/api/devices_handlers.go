@@ -25,7 +25,7 @@ func (s *Server) registerDevices() {
 			"the same model is named too. Optional: an EasyIMS that never calls it changes nothing. 422 link.devices_too_many above 5000 devices; " +
 			"entries with a bad IMSI or no name are skipped."},
 		func(ctx context.Context, in *putIn) (*struct{ Body *link.DevicesResult }, error) {
-			l, err := s.linkPeer(ctx)
+			l, err := s.imsPeer(ctx)
 			if err != nil {
 				return nil, err
 			}

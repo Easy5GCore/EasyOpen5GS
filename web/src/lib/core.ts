@@ -197,7 +197,7 @@ export function parseCIDR(s: string): { ip: number; bits: number } | null {
 /** The address without its prefix length. */
 export const cidrIP = (s: string) => s.split('/')[0].trim()
 
-/** The network of a CIDR with its prefix length ("10.0.51.30/24" -> "10.0.51.0/24"); "" when it is not one. */
+/** The network of a CIDR with its prefix length ("10.10.51.30/24" -> "10.10.51.0/24"); "" when it is not one. */
 export function maskedCIDR(s: string): string {
   const p = parseCIDR(s)
   if (!p) return ''
@@ -337,6 +337,8 @@ export function toBody(s: Site): Site {
     out.network.l3.nf_addresses = m
   }
   out.dnns = out.dnns.map((d) => ({ ...d, gateway: d.gateway || firstHost(d.subnet) }))
+  // No additional PLMN is no field (the server leaves it out too).
+  if (!out.identity.extra_plmns?.length) delete out.identity.extra_plmns
   return out
 }
 
@@ -387,7 +389,7 @@ export type WizardStep = (typeof WIZARD_STEPS)[number]
 /** The wizard step where a problem's field is edited. */
 export function stepOfField(field: string): WizardStep {
   if (field.startsWith('network.nat_interface') || field.startsWith('dnns')) return 'dnns'
-  if (field.startsWith('ims') || field.startsWith('bgp')) return 'ims'
+  if (field.startsWith('ims') || field.startsWith('twag') || field.startsWith('bgp')) return 'ims'
   if (field.startsWith('network')) return 'networking'
   return 'core'
 }

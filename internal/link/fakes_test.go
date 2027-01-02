@@ -32,8 +32,8 @@ func testHost() core.HostFacts {
 	return core.HostFacts{
 		Interfaces: []core.HostIf{
 			{Name: "lo", Kind: "loopback", Addresses: []string{"127.0.0.1/8"}, Up: true},
-			{Name: "ens18", Kind: "ethernet", MAC: "bc:24:11:00:00:01", Addresses: []string{"198.51.100.20/24"}, Up: true},
-			{Name: "ens19", Kind: "ethernet", MAC: "bc:24:11:00:00:02", Up: true},
+			{Name: "ens18", Kind: "ethernet", MAC: "02:00:00:00:00:01", Addresses: []string{"198.51.100.20/24"}, Up: true},
+			{Name: "ens19", Kind: "ethernet", MAC: "02:00:00:00:00:02", Up: true},
 		},
 		DefaultInterface: "ens18",
 		MgmtAddress:      "198.51.100.20",
@@ -416,7 +416,7 @@ func (r *rig) pair(t *testing.T, src string, m *IMSManifest) *PairResult {
 
 func (r *rig) link(t *testing.T) *Link {
 	t.Helper()
-	l, err := r.store.ActiveLink(context.Background())
+	l, err := r.store.ActiveLink(context.Background(), PeerEasyIMS)
 	if err != nil {
 		t.Fatal(err)
 	}

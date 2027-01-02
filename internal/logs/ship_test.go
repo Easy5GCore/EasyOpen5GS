@@ -520,3 +520,20 @@ func TestDestinationInputValidate(t *testing.T) {
 		t.Errorf("ipv6 host: %v %s", err, HostAddr(v6.Host, 22))
 	}
 }
+
+// The system function is a valid destination selection, and a destination
+// with nothing selected ships the whole journal.
+func TestDestinationSystemFunction(t *testing.T) {
+	c := NewCatalog(configengine.DefaultComponents())
+	d := DestinationInput{Name: "Central syslog", Host: "logs.example.net", Port: 22, User: "easyopen5gs", RemoteDir: "/srv/logs/core01/",
+		Functions: []string{"system"}, MaxPriority: 6, IntervalSeconds: 60, Format: FormatJSONL}
+	if err := d.Validate(c); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, all, err := c.Resolve(d.Functions, nil, true); err != nil || !all {
+		t.Errorf("system destination: all=%v err=%v", all, err)
+	}
+	if _, _, all, err := c.Resolve(nil, nil, true); err != nil || !all {
+		t.Errorf("empty destination: all=%v err=%v", all, err)
+	}
+}

@@ -7,6 +7,7 @@ export const NAME_RE = /^[A-Za-z0-9._-]{2,64}$/;
 /** Roles a person can't give a service account here, with the reason. */
 export const RESERVED_ROLES: Record<string, string> = {
   "ims-link": "Granted only by pairing with EasyIMS on IMS & voice; the link creates and removes its own account.",
+  "dns-link": "Granted only by pairing with EasyDNS on IMS & voice; the link creates and removes its own account.",
 };
 
 function v4(s: string): boolean {

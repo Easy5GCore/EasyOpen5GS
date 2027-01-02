@@ -1,9 +1,9 @@
 ---
 title: IMS and voice
-summary: Running the core next to EasyIMS for VoLTE, VoNR and VoWiFi: the ims and xcap data networks, the P-CSCF, Rx and N5 policy, BGP and DNS, the EasyIMS checklist, and pairing the two appliances end to end, from the pairing link to approvals, take-over and unlinking.
+summary: Running the core next to EasyIMS for VoLTE, VoNR and VoWiFi: the ims and xcap data networks, the P-CSCF, Rx and N5 policy, BGP and DNS, the EasyIMS checklist, and pairing the two appliances end to end, from the pairing link to approvals, take-over and unlinking, and pairing EasyDNS for central DNS.
 order: 4
 routes: [/ims]
-tags: [ePDG address, IMS, EasyIMS, voice, VoLTE, VoNR, VoWiFi, P-CSCF, SIP, Rx, N5, PCRF, PCF, SCP, Gx, Diameter, dedicated bearer, QCI 1, 5QI 1, ims DNN, xcap, Ut, XCAP, BGP, DNS, delegation, SMS over IMS, SMSC, ePDG, AAA, SWx, S6b, pairing, pairing link, pairing code, link token, pin, heartbeat, take over, unlink, detach, link changes, approval]
+tags: [ePDG address, IMS, EasyIMS, voice, VoLTE, VoNR, VoWiFi, P-CSCF, SIP, Rx, N5, PCRF, PCF, SCP, Gx, Diameter, dedicated bearer, QCI 1, 5QI 1, ims DNN, xcap, Ut, XCAP, BGP, DNS, delegation, SMS over IMS, SMSC, ePDG, AAA, SWx, S6b, pairing, pairing link, pairing code, link token, pin, heartbeat, take over, unlink, detach, link changes, approval, EasyDNS, DNS manifest, dns-link]
 ---
 
 The **IMS & voice** page connects this core to EasyIMS, the IMS appliance, for voice: VoLTE, VoNR and VoWiFi. It sets this core's side (the `ims` and `xcap` data networks, the P-CSCF handed to phones, Rx and N5 policy, BGP and DNS), checks EasyIMS's requirements against the live core, and pairs the two appliances so EasyIMS keeps these settings in step with its own. Changes made here go to the core draft; nothing is live until you deploy.
@@ -40,9 +40,9 @@ EasyIMS and EasyOpen5GS each own their own host. The **link** between them lets 
 
 The IMS settings are one part of the core plan, `ims` (shown as `site.ims` in the API), with the data networks they name. Three ways change it:
 
-- by hand on the **Settings** tab, then **Review & deploy**;
+- by hand on the **Settings** section, then **Review & deploy**;
 - by EasyIMS through the API (`PUT /core/ims`), without a link;
-- by EasyIMS through the **link**, once paired. While linked the Settings tab is read-only.
+- by EasyIMS through the **link**, once paired. While linked the Settings section is read-only.
 
 Turning the IMS settings on and deploying changes this core as follows:
 
@@ -67,11 +67,11 @@ In **L2** mode with **an address per function** (the default for new plans) ever
 - **History**: the core's versions, shared with Core settings and [Data networks](/docs/packet-core/data-networks), each with a diff and one-click rollback. Every change EasyIMS applies is a version here too.
 - The bottom bar: `deployed` or `not deployed`, **IMS on** or **IMS off** in the core in force, `read-only`, `unsaved changes`, **Discard**, **Save draft** and **Review & deploy**.
 
-The tabs: **Status**, **EasyIMS checklist** (with the number of items to fix), **Settings**, **Review**, **Deploy**.
+The sections: **Status**, **EasyIMS checklist** (with the number of items to fix), **Settings**, **Review**, **Deploy**.
 
-### Status tab
+### Status section
 
-The **EasyIMS link** card comes first; see [Pairing with EasyIMS](#pairing-with-easyims). Below it, "EasyIMS settings are off in the core in force" when the core runs without IMS.
+The **EasyIMS link** card comes first; see [Pairing with EasyIMS](#pairing-with-easyims). One line below it points to the [DNS page](/docs/network/dns), where the EasyDNS link and the EasyDNS servers this core owns are (see [Pairing with EasyDNS](#pairing-with-easydns)). Below them, "EasyIMS settings are off in the core in force" when the core runs without IMS.
 
 **Core status for IMS**, with a badge "N met · N to fix · N outside the core" that opens the checklist:
 
@@ -99,7 +99,7 @@ The **EasyIMS link** card comes first; see [Pairing with EasyIMS](#pairing-with-
 
 **Phones on the IMS data network**: **IMSI** (International Mobile Subscriber Identity), **Access** (4G or 5G), **Address** (the one its SIP REGISTER comes from), **QoS** (QCI or 5QI) and **Since**. EasyIMS maps a SIP source address to its subscriber through the link's lookup by address. Listing phones needs `subscribers.read`.
 
-### EasyIMS checklist tab
+### EasyIMS checklist section
 
 **EasyIMS core requirements**: what EasyIMS needs from the packet core, checked against the core in force (or the draft, before the first deployment) and the live state. **Expand all**, **Copy as Markdown** and **Download** hand it to whoever runs EasyIMS. Each item has its state, what it is needed for (VoLTE, VoNR, QoS, SMS…) and, opened, the detail, what to do and a link.
 
@@ -113,9 +113,9 @@ The **EasyIMS link** card comes first; see [Pairing with EasyIMS](#pairing-with-
 
 The items: an `ims` APN/DNN with a QCI/5QI 5 default bearer in every voice subscriber's profile; the P-CSCF handed out; IP routing between the IMS pool and EasyIMS without NAT; "IMS voice over PS supported"; a QCI 1 / 5QI 1 bearer on the radios; a PCRF that accepts the P-CSCF over Rx (4G); freeDiameter's message dump extension off; a PCF reachable over N5 (5G); the same SIM credentials in the core and EasyIMS; an `xcap` APN/DNN; the IMS domain resolved through EasyIMS; Wi-Fi calling's AAA peers; SMS over IMS.
 
-### Settings tab
+### Settings section
 
-Off, the tab offers **Work next to EasyIMS**, which turns the settings on with their defaults. While linked it is read-only, headed **Managed by EasyIMS**: the API answers `409 link.managed`.
+Off, the section offers **Work next to EasyIMS**, which turns the settings on with their defaults. While linked it is read-only, headed **Managed by EasyIMS**: the API answers `409 link.managed`.
 
 **Next to EasyIMS** (with the **Work next to EasyIMS** switch to turn it off):
 
@@ -159,9 +159,20 @@ Off, the tab offers **Work next to EasyIMS**, which turns the settings on with t
 
 **What EasyIMS configures on its side** sums up the realm, the PCRF, N5 and BGP values EasyIMS needs.
 
-### Review and Deploy tabs
+### TWAG / Hotspot 2.0 section
 
-The same review and deployment as [Data networks](/docs/packet-core/data-networks#review-and-deploy-tabs). An IMS change restarts the SMF when the P-CSCF list changes (every data session drops for a moment) and the PCRF or PCF when Rx or N5 changes.
+Trusted Wi-Fi (Hotspot 2.0, Passpoint) reaches the core through a TWAG over S2a. This section is the core's side of it. It sits in the core plan's own `twag` block (not in `ims`, which EasyIMS owns while paired):
+
+- **Serve Trusted Wi-Fi** turns it on. The firewall then lets the TWAG nodes reach the SMF's GTP-C (UDP 2123) and the UPF's GTP-U (UDP 2152), the same addresses the ePDG uses for S2b, and nobody else.
+- **TWAG Node Addresses** are the nodes' own addresses (the node loopbacks), one per node.
+- **Advanced options** (replace a session across nodes, clean up after a restart, path failure hold, echo interval) render the SMF's `smf.s2a` block with the same four keys as `smf.s2b`. All off by default; with all off there is no `s2a` key in `smf.yaml`, and the `s2b` block never changes.
+- **Wi-Fi Data Network** is the APN `wifi` with a pool of its own (proposed: the first free /24 from 10.64.0.0). Its gateway, the pool's `.1`, is the TWAG's virtual gateway on the access points' VLAN: the SMF never hands it out, so the first phone gets `.2`. It is NATed like the internet APN, is never advertised into OSPF and is not announced over BGP (EasyIMS does not need to reach these phones; Wi-Fi calling goes through the ePDG).
+
+A subscriber uses the APN once its profile has a session on `wifi` (add it on the subscriber's page, in a CSV import, or through the link's IMS access call with `wifi` in its `dnns`).
+
+### Review and Deploy sections
+
+The same review and deployment as [Data networks](/docs/packet-core/data-networks#review-and-deploy-sections). An IMS change restarts the SMF when the P-CSCF list changes (every data session drops for a moment) and the PCRF or PCF when Rx or N5 changes.
 
 ## Pairing with EasyIMS
 
@@ -287,7 +298,7 @@ A change that waits for you shows "N changes from EasyIMS wait for you" above th
 ### Link settings, take-over and drift
 
 - **Link settings**: **Applied without a person**, **Ask me first**, **Share metrics** (turning it off changes the metrics addresses on EasyIMS's next plan, which is disruptive) and **Where the link token works from** (one address or CIDR block, address/prefix length, per line; add EasyIMS's second management address if it has one). Takes effect at once; nothing is deployed.
-- **Take over locally**: for an emergency on the core. The Settings tab unlocks, you edit and deploy the IMS settings yourself, and the link stays paired but paused: EasyIMS's changes get `link.overridden` and it shows the settings as managed on the core. **Give back** (or **Give back to EasyIMS** in the notice) returns them: EasyIMS's next sync sends its settings as a plan, and whatever you changed that differs is replaced when that plan is applied.
+- **Take over locally**: for an emergency on the core. The Settings section unlocks, you edit and deploy the IMS settings yourself, and the link stays paired but paused: EasyIMS's changes get `link.overridden` and it shows the settings as managed on the core. **Give back** (or **Give back to EasyIMS** in the notice) returns them: EasyIMS's next sync sends its settings as a plan, and whatever you changed that differs is replaced when that plan is applied.
 - **The core no longer matches the link** appears when a rollback in History or a hand edit changed the IMS settings. EasyIMS sees it on its next heartbeat and offers **Re-apply** (a new plan) or **Accept** (it adopts the core's values). <!-- verify: EasyIMS's Re-apply and Accept -->
 
 ### Unpairing
@@ -296,10 +307,24 @@ A change that waits for you shows "N changes from EasyIMS wait for you" above th
 
 | Mode | On this core | On EasyIMS |
 |---|---|---|
-| **Detach (keep the settings)** (the default) | The IMS settings, the `ims` and `xcap` data networks, BGP, DNS and the firewall stay exactly as they are and voice keeps working; they become ordinary settings you edit on the Settings tab. Nothing restarts | EasyIMS stops managing this core; its Rx, N5, BGP and DNS settings stay as they were, now manual |
+| **Detach (keep the settings)** (the default) | The IMS settings, the `ims` and `xcap` data networks, BGP, DNS and the firewall stay exactly as they are and voice keeps working; they become ordinary settings you edit on the Settings section. Nothing restarts | EasyIMS stops managing this core; its Rx, N5, BGP and DNS settings stay as they were, now manual |
 | **Remove (turn the IMS settings off)** | **Review the removal** shows a plan that removes the P-CSCF list, the Rx peer and BGP neighbour, the IMS DNS delegation, the NAT exemption, SMS over IMS, the AAA servers and metrics sharing. The SMF restarts: every data session drops and VoLTE and VoNR stop. Tick the acknowledgement, then **Remove and unlink**; the job runs in the dialog | EasyIMS offers to remove its own half with its own review |
 
 The link token is revoked (EasyIMS gets `401 link.token_revoked`): at once with Detach, when the removal job finishes with Remove. History keeps every version. EasyIMS can also unpair from its side (**Unlink** on its Packet core page). <!-- verify: EasyIMS's Unlink --> To pair again, make a new pairing link; EasyIMS's settings come back as a plan to review.
+
+## Pairing with EasyDNS
+
+EasyDNS, the DNS appliance, can serve this core's DNS centrally. It pairs with the same kind of one-time pairing link, on its own link beside EasyIMS's: a core has at most one EasyIMS link and one EasyDNS link at a time (a second of the same kind gets `409 link.already_linked`), and each has its own token, status and unlink.
+
+1. **Make the pairing link.** The **EasyDNS link** card on the **DNS** page's **EasyDNS Servers** section reads `not linked`; **Pair with EasyDNS** opens the pairing dialog with EasyDNS chosen (the dialog's **Pair with** switch picks EasyIMS or EasyDNS). There is nothing to choose for EasyDNS: it only reads, so its one grant, **Read the DNS manifest** (`dns.read`), is always given and there is no policy. **Valid for** and **Address EasyDNS reaches this core at** work as for EasyIMS.
+2. **Paste it on EasyDNS** (add this core as a source). EasyDNS checks the pin, pairs, and gets a link token held by a service account named `link:dns-<EasyDNS name>` with the `dns-link` role. The token works only from the address EasyDNS paired from, and only for the heartbeat, status, token rotation, unpairing, this core's manifest and the DNS manifest; every EasyIMS operation answers `403 link.scope_missing`. A pairing link made for EasyIMS doesn't pair EasyDNS, nor the other way round (`401 link.code_invalid`).
+3. **Linked.** The card shows the EasyDNS name and version, the **Last heartbeat**, the **DNS manifest** revision and ETag, the **Grants**, where the token works from, and the link checks (the core is deployed, the DNS manifest, the clocks agree, and EasyDNS's own checks from its heartbeat). **Link settings** changes only where the token works from.
+
+The DNS manifest (`GET /link/dns`) is what EasyDNS reads: every zone this core's BIND serves, in BIND's order, with its SOA and every record (absolute names, the rule that made it and the plan field behind it), BIND's listen addresses, the recursion clients, the DNS servers each data network hands to UEs, the IMS delegations, the plan facts and the addresses this core asks from. It describes the core in force only: before the first deployment it says `deployed: false` and has no zones. Its revision changes whenever a deployment changes any of it; EasyDNS long-polls it and gets each new revision within seconds. Nothing in it is secret: no keys, TSIG secrets or subscribers. Anyone on this core with **config.read** can read it too.
+
+**The IMS zones on EasyDNS.** EasyIMS publishes the records of the IMS zones it serves to this core over its link (`PUT /link/ims/dns`, schema `easyims.dns/v1`: absolute names; A, AAAA, CNAME, SRV, NAPTR, TXT, MX and PTR; the SOA and NS are EasyDNS's). Only the IMS domain and the ims subdomains of the PLMN zones are taken (`422 link.dns_zone_foreign` for any other zone, this core's own above all). While this core owns EasyDNS the zones go into the DNS manifest (purpose `ims`, rule `ims.zone`) with EasyDNS as their name server, the PLMN zones' ims delegation points at EasyDNS instead of EasyIMS's DNS, and the core manifest's `dns.easydns` says `ims_zones: true` with the name servers. EasyIMS checks the answers through the core (`POST /link/dns/lookup` at ns1 and ns2) and then hands its own DNS over: its BIND becomes a forward-only cache for its host, like this core's. `GET /link/ims/dns` shows what was stored.
+
+**Unlink** on the EasyDNS card revokes EasyDNS's token at once and changes nothing on this core: its BIND keeps serving its zones. EasyDNS can also unpair from its side. Neither touches the EasyIMS link.
 
 ## Troubleshooting
 
@@ -311,6 +336,7 @@ The link token is revoked (EasyIMS gets `401 link.token_revoked`): at once with 
 | IMS names don't resolve | No **EasyIMS DNS**, or in L2 no IMS-facing address | Set them, deploy |
 | iPhones drop IMS | No `xcap` data network | Turn on **xcap data network (Ut)** |
 | `link.code_invalid` on EasyIMS | The code is wrong, expired or used, or five wrong attempts closed it | Make a new pairing link |
+| `link.code_invalid` on EasyDNS | As for EasyIMS, or the pairing link was made for EasyIMS | Make a new pairing link with **Pair with** set to EasyDNS |
 | `link.source_not_allowed` | EasyIMS calls from an address the token doesn't accept | Add it under **Link settings** |
 | `link.plmn_mismatch` | The two appliances use different PLMNs | Align them |
 | **not heard from** | EasyIMS is down, or the path between the two is broken | Check EasyIMS and the route; nothing on the core is undone |

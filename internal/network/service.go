@@ -6,9 +6,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/netip"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/Easy5GCore/EasyOpen5GS/internal/agentapi"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/audit"
@@ -43,9 +45,15 @@ type Services struct {
 	// plan: the services open to them reach nobody else.
 	EPDGPeers []string
 	AAAPeers  []string
+	// TWAGPeers are the trusted Wi-Fi gateways' addresses (S2a GTP-C/GTP-U
+	// sources), from the core plan.
+	TWAGPeers []string
 	// UEPools are the core plan's UE pools (CIDRs): they join the firewall's
 	// "UE pools" set, so a service open to UEs answers them alone.
 	UEPools []string
+	// UIListen is host:port the web UI and API listen on now: a change that
+	// moves its address is followed (listen-follow) instead of warned about.
+	UIListen string
 }
 
 // Service manages the host network.
@@ -69,6 +77,33 @@ type Service struct {
 	rt routingWatch
 	// corePools reads the core plan's UE pools (see SetCorePools).
 	corePools func(ctx context.Context) []CorePool
+	// haLoad reads this host's HA identity; nil means LoadHA (tests set it).
+	haLoad func() (*HA, error)
+}
+
+// ha is this host's HA view: nil on a single node.
+func (s *Service) ha() (*HA, error) {
+	if s.haLoad != nil {
+		return s.haLoad()
+	}
+	return LoadHA()
+}
+
+// haOrNil is ha for the callers that cannot fail: every path that applies
+// something has asked for the rendering before and has already failed on an
+// unusable node.yaml.
+func (s *Service) haOrNil() *HA {
+	h, _ := s.ha()
+	return h
+}
+
+// render is Render for this host (HA aware).
+func (s *Service) render(m Model) ([]Rendered, error) {
+	h, err := s.ha()
+	if err != nil {
+		return nil, err
+	}
+	return RenderHA(m, h), nil
 }
 
 // HistoryFunc records a confirmed model in the settings history. before is
@@ -87,7 +122,7 @@ func NewService(db *sql.DB, agent Agent, al *audit.Logger, services func(ctx con
 }
 
 func (s *Service) auto(svc Services) map[string][]string {
-	return map[string][]string{"core": svc.CorePeers, "carriers": svc.CarrierPeers, "epdg": svc.EPDGPeers, "aaa": svc.AAAPeers, "ue": svc.UEPools}
+	return map[string][]string{"core": svc.CorePeers, "carriers": svc.CarrierPeers, "epdg": svc.EPDGPeers, "aaa": svc.AAAPeers, "twag": svc.TWAGPeers, "ue": svc.UEPools}
 }
 
 // State is everything the network pages show.
@@ -191,6 +226,15 @@ func (s *Service) saved(ctx context.Context) (*Model, error) {
 		return nil, err
 	}
 	m.Normalize()
+	// On an HA node this node's own identity wins over what the replicated
+	// model says (it may come from the peer).
+	h, err := s.ha()
+	if err != nil {
+		return nil, err
+	}
+	if h != nil {
+		m = h.identity(m)
+	}
 	return &m, nil
 }
 
@@ -383,7 +427,10 @@ func (s *Service) preview(ctx context.Context, st *agentapi.NetState, m Model, a
 	if len(p.Problems) > 0 {
 		return p, nil, nil
 	}
-	files := Render(m)
+	files, err := s.render(m)
+	if err != nil {
+		return nil, nil, err
+	}
 	prev := map[string]string{}
 	for _, f := range st.ManagedFiles {
 		prev[f.Name] = f.Content
@@ -462,7 +509,7 @@ func (s *Service) firewallRuleset(ctx context.Context, m Model) *string {
 		return nil
 	}
 	svc := s.services(ctx)
-	r := RenderFirewall(m, svc.Bindings, s.auto(svc))
+	r := RenderFirewallHA(m, svc.Bindings, s.auto(svc), s.haOrNil())
 	return &r
 }
 
@@ -515,6 +562,22 @@ func (s *Service) risks(ctx context.Context, st *agentapi.NetState, old, m Model
 		}
 		return false, false
 	}
+	// kept: the address is on a link this change does not configure (the
+	// UPF's tunnel with the UE pools' gateways, a link another program
+	// runs), so the change leaves it where it is.
+	kept := func(a netip.Addr) bool {
+		for _, l := range st.Links {
+			if m.Find(l.Name) != nil || old.Find(l.Name) != nil {
+				continue
+			}
+			for _, la := range l.Addresses {
+				if p, err := netip.ParsePrefix(la.CIDR); err == nil && p.Addr() == a {
+					return true
+				}
+			}
+		}
+		return false
+	}
 	if sa, err := netip.ParseAddr(admin.ServerAddr); err == nil && !sa.IsLoopback() {
 		sa = sa.Unmap()
 		static, dyn := has(sa)
@@ -536,12 +599,16 @@ func (s *Service) risks(ctx context.Context, st *agentapi.NetState, old, m Model
 			w = append(w, fmt.Sprintf("%s is active and has its own rules; packets must pass both. Disable it so EasyOpen5GS's rules are the only ones.", o))
 		}
 	}
+	follow := s.listenFollow(ctx, old, m)
 	for _, b := range s.services(ctx).Bindings {
 		a, err := netip.ParseAddr(b.Address)
 		if err != nil || a.IsLoopback() || a.IsUnspecified() {
 			continue
 		}
-		if static, dyn := has(a); !static && !dyn {
+		if follow != nil && b.Address == hostAddr(follow.From).String() && b.Ports == portOf(follow.From) {
+			continue // the web UI moves with the change; the confirm must come in on the new address
+		}
+		if static, dyn := has(a); !static && !dyn && !kept(a) {
 			w = append(w, fmt.Sprintf("%s listens on %s, which this change removes; it will stop working until its address is changed.", b.UsedBy, a))
 		}
 	}
@@ -628,12 +695,19 @@ func (s *Service) Apply(ctx context.Context, req ApplyRequest) (*Tx, *Preview, e
 	}
 	req.Model.Normalize()
 	files := []agentapi.NetFile{}
-	for _, f := range Render(req.Model) {
+	rendered, err := s.render(req.Model)
+	if err != nil {
+		return nil, p, err
+	}
+	for _, f := range rendered {
 		files = append(files, agentapi.NetFile{Name: f.Name, Content: f.Content})
 	}
 	meta := txMeta{Model: req.Model, RollbackOf: req.RollbackOf, Actor: req.Actor.Name}
 	areq := agentapi.NetApplyRequest{Files: files, Delete: p.Plan.Delete, Reconfigure: p.Plan.Reconfigure,
 		Takeover: p.Takeover, TimeoutSec: req.TimeoutSec, Firewall: s.firewallRuleset(ctx, req.Model)}
+	if curModel, _, _, cerr := s.current(ctx, st); cerr == nil {
+		areq.ListenFollow = s.listenFollow(ctx, curModel, req.Model)
+	}
 	if ra != nil {
 		areq.Routing = ra.req
 		meta.RoutingConf, meta.RoutingTouched = ra.conf, true
@@ -754,6 +828,9 @@ func (s *Service) Confirm(ctx context.Context, id string, actor audit.Actor) (*T
 	if err := json.Unmarshal([]byte(st.Pending.Meta), &meta); err != nil {
 		return nil, fmt.Errorf("network change %s: %w", id, err)
 	}
+	if err := checkConfirmAddr(ctx, st.Pending.ListenFollow, st.Pending.Created, time.Now()); err != nil {
+		return nil, err
+	}
 	before, err := s.saved(ctx)
 	if err != nil {
 		return nil, err
@@ -836,7 +913,11 @@ func (s *Service) RefreshFirewall(ctx context.Context, actor audit.Actor) (bool,
 		return false, nil
 	}
 	files := []agentapi.NetFile{}
-	for _, f := range Render(*m) {
+	rendered, err := s.render(*m)
+	if err != nil {
+		return false, err
+	}
+	for _, f := range rendered {
 		files = append(files, agentapi.NetFile{Name: f.Name, Content: f.Content})
 	}
 	meta, _ := json.Marshal(txMeta{Model: *m})
@@ -858,4 +939,9 @@ func (s *Service) RefreshFirewall(ctx context.Context, actor audit.Actor) (bool,
 	_ = s.audit.Write(context.WithoutCancel(ctx), audit.Entry{Actor: actor, Action: "network.firewall_refresh", TargetType: "network", TargetID: id,
 		Result: result, Error: errText})
 	return err == nil, err
+}
+
+func portOf(hostport string) string {
+	_, p, _ := net.SplitHostPort(hostport)
+	return p
 }

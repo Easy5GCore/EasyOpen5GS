@@ -1,9 +1,9 @@
 ---
 title: CPU and NUMA
-summary: The CPU & NUMA tab of the System page. It shows the host's sockets, NUMA nodes, physical cores and logical CPUs, each NIC on its NUMA node, per-CPU load, NIC queue IRQs and where the UPF's workers, the SGW-U's relays and the control plane run. You can move, add and remove workers by drag and drop. The page also covers the checks, the suggested layout and what a VM sees.
+summary: The CPU & NUMA section of the System page. It shows the host's sockets, NUMA nodes, physical cores and logical CPUs, each NIC on its NUMA node, per-CPU load, NIC queue IRQs and where the UPF's workers, the SGW-U's relays and the control plane run. You can move, add and remove workers by drag and drop. The page also covers the checks, the suggested layout and what a VM sees.
 order: 6.5
 routes: [/system]
-tags: [CPU, NUMA, socket, core, SMT, hyper-threading, thread siblings, pinning, CPU affinity, cpu_affinity, workers, relay, glbx-fwd, glbx-relay, IRQ, smp_affinity, queues, isolated, isolcpus, offline, utilisation, heat, drag and drop, VM, hypervisor, suggested layout, reserved CPUs, control plane, MongoDB]
+tags: [CPU, NUMA, socket, core, SMT, hyper-threading, thread siblings, pinning, CPU affinity, cpu_affinity, workers, relay, ecg-fwd, ecg-relay, IRQ, smp_affinity, queues, isolated, isolcpus, offline, utilisation, heat, drag and drop, VM, hypervisor, suggested layout, reserved CPUs, control plane, MongoDB]
 ---
 
 **System → CPU & NUMA** draws this host's processors as a grid and shows how the user plane uses them. It also lets you change where the [UPF's workers and the SGW-U's relays](/docs/packet-core/upf-data-plane) are pinned. Those are the `workers` and `cpu_affinity` fields of the UPF and SGW-U data plane cards in [Core setup](/core), and the same draft: a change made on either page shows on the other.
@@ -48,8 +48,8 @@ The grid nests **sockets**, then **NUMA nodes** inside each socket, then **physi
 
 | Chip | Meaning |
 |---|---|
-| Blue **UPF n** (**Un** when compact) | UPF worker *n*, a `glbx-fwd-n` thread, where the draft pins it. |
-| Violet **SGW-U n** (**Sn**) | SGW-U relay *n*, a `glbx-relay-n` thread. |
+| Blue **UPF n** (**Un** when compact) | UPF worker *n*, a `ecg-fwd-n` thread, where the draft pins it. |
+| Violet **SGW-U n** (**Sn**) | SGW-U relay *n*, a `ecg-relay-n` thread. |
 | Dashed amber outline | Not deployed yet: the draft puts the worker here, but the running thread is pinned elsewhere or doesn't exist. |
 | Dashed outline, no fill | Where that worker runs now, until the next deployment. |
 | **UPF·m**, **SGW-U·m** (outline) | The function's main thread, on the CPU it last ran on. It handles signalling, timers and the bearers that stay off the workers. |

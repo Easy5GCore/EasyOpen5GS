@@ -70,6 +70,7 @@ func perfNotes(site core.Site, h core.HostFacts, nf, path, content string, perf 
 // performance fields (draft and in force) follow the file's block. Nothing
 // else of the plan is touched.
 func (p *Provisioner) FileChanged(ctx context.Context, component, path, content string) {
+	p.nfFileChanged(path)
 	nf := perfNF(component, path)
 	if nf == "" {
 		return

@@ -41,9 +41,11 @@ import {
   UploadProgress,
   type RestoreTicket,
 } from "./common";
+import { MockRestore } from "./MockRestore";
 import { RestorePhases } from "./RestoreProgress";
 import { ScheduledBackups } from "./ScheduledBackups";
 import { SystemTabStack } from "@/components/system/SystemTabStack";
+import { withBase } from "@/lib/base";
 
 type BackupInfo = Schemas["BackupInfo"];
 type Inspection = Schemas["BackupInspection"];
@@ -366,7 +368,7 @@ function BackupRow({
       </Td>
       <Td className="text-right whitespace-nowrap">
         <a
-          href={`/api/v1/backups/full/${encodeURIComponent(b.name)}/download`}
+          href={withBase(`/api/v1/backups/full/${encodeURIComponent(b.name)}/download`)}
           download={b.name}
           className="inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium hover:bg-surface-3"
         >
@@ -550,7 +552,7 @@ function RestoreDialog({
       };
       sessionStorage.setItem(RESTORE_KEY, JSON.stringify(t));
       // The restore ends every session: follow it on its own page.
-      window.location.assign("/restore");
+      window.location.assign(withBase("/restore"));
     },
   });
   const m = ins?.manifest;
@@ -680,6 +682,7 @@ function RestoreDialog({
               </div>
             </dl>
             <RestorePreview changes={ins.changes} />
+            <MockRestore stage={ins.stage} />
             {ins.warnings.length > 0 && (
               <Callout tone="warn" title="Before you restore">
                 <ul className="list-disc space-y-1 pl-4">

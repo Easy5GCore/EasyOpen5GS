@@ -11,7 +11,7 @@ import { check } from './engine.mjs';
 import { page } from './page.mjs';
 import { browser } from './render.mjs';
 import { REPOS } from './model.mjs';
-import { haLogical, haPhysical, standaloneLogical, standalonePhysical } from './scenes.mjs';
+import { haLogical, haPhysical, standaloneLogical, standalonePhysical, managedSingleLogical, managedSinglePhysical } from './scenes.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
@@ -23,9 +23,10 @@ const SCALE = 2;
 function plan() {
   const ha = [haLogical(), haPhysical()];
   const sets = {};
-  for (const [repo, { product, modes }] of Object.entries(REPOS)) {
+  for (const [repo, { product, modes, managed }] of Object.entries(REPOS)) {
     const own = [];
     for (const m of modes) own.push(standaloneLogical(product, m === 'l2'), standalonePhysical(product, m === 'l2'));
+    if (managed) own.push(managedSingleLogical(), managedSinglePhysical());
     sets[repo] = own;
   }
   return { ha, sets };

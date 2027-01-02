@@ -15,6 +15,9 @@ func TestAllowList(t *testing.T) {
 		"/etc/systemd/network/05-easyopen5gs-dummy-sgwc.netdev",
 		"/etc/systemd/network/05-easyopen5gs-dummy-sgwc.network",
 		"/etc/systemd/system/open5gs-amfd.service.d/override.conf",
+		// The HA drop-in of BIND (hanet.DropInPath(core.DNSUnit)): a pair's
+		// redeploy writes it (found on the throwaway pair, adopt step 7).
+		"/etc/systemd/system/named.service.d/20-easyopen5gs-ha.conf",
 		"/etc/default/prometheus-frr-exporter",
 		"/etc/prometheus/easyopen5gs-frr-targets.json",
 		// The monitoring stack is the appliance's too.
@@ -33,6 +36,11 @@ func TestAllowList(t *testing.T) {
 		"/etc/sysctl.d/99-other.conf",
 		"/etc/mongod.conf.d/x",
 		"/etc/systemd/system/ssh.service",
+		// Only BIND's drop-in directory, never its unit or a deeper path.
+		"/etc/systemd/system/named.service",
+		"/etc/systemd/system/named.service.d",
+		"/etc/systemd/system/named.service.d/x/y.conf",
+		"/etc/systemd/system/named-other.service.d/x.conf",
 		"/etc/default/grub",
 		"/etc/grafana/provisioning/datasources/x.yaml",
 		"/etc/shadow",

@@ -23,6 +23,8 @@ import (
 const (
 	SourceLink = "link"
 	SourceAPI  = "api"
+	// SourceEasyDNS: the EasyDNS handover (DNS mode easydns and back).
+	SourceEasyDNS = "easydns"
 )
 
 // planExpect hashes the plan in force, the target and the preview, so a
