@@ -56,6 +56,7 @@ const DashboardsPage = page(() => import("@/routes/dashboards"), (m) => m.Dashbo
 const RadioAccessPage = page(() => import("@/routes/ran"), (m) => m.RadioAccessPage);
 const DataNetworksPage = page(() => import("@/routes/dnn"), (m) => m.DataNetworksPage);
 const IPerfPage = page(() => import("@/routes/iperf"), (m) => m.IPerfPage);
+const MonitorPage = page(() => import("@/routes/monitor"), (m) => m.MonitorPage);
 const SpeedTestsPage = page(() => import("@/routes/speedtests"), (m) => m.SpeedTestsPage);
 const IMSVoicePage = page(() => import("@/routes/ims"), (m) => m.IMSVoicePage);
 const DNSPage = page(() => import("@/routes/dns"), (m) => m.DNSPage);
@@ -222,6 +223,7 @@ export function makeRouter(qc: QueryClient) {
         component: () => <IPerfPage />,
         validateSearch: validateIPerfSearch,
       }),
+      route("/speedtests/monitor", () => <MonitorPage />),
       // iperf3 lives under Speed tests; the old address still works.
       createRoute({
         getParentRoute: () => app,

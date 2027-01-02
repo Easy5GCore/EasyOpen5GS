@@ -1,9 +1,9 @@
 import { Link } from "@tanstack/react-router";
 
-/** The two speed test tools under the one "Speed tests" nav item. */
-export type SpeedTool = "browser" | "iperf";
+/** The speed test tools under the one "Speed tests" nav item. */
+export type SpeedTool = "browser" | "iperf" | "monitor";
 
-const tools: { value: SpeedTool; to: "/speedtests" | "/speedtests/iperf"; label: string; title: string }[] = [
+const tools: { value: SpeedTool; to: "/speedtests" | "/speedtests/iperf" | "/speedtests/monitor"; label: string; title: string }[] = [
   {
     value: "browser",
     to: "/speedtests",
@@ -15,6 +15,12 @@ const tools: { value: SpeedTool; to: "/speedtests" | "/speedtests/iperf"; label:
     to: "/speedtests/iperf",
     label: "iperf3",
     title: "The iperf3 server phones test against, and tests the core runs at a rate you choose",
+  },
+  {
+    value: "monitor",
+    to: "/speedtests/monitor",
+    label: "Monitor",
+    title: "A continuous download or upload with live throughput, latency and jitter, until you stop it",
   },
 ];
 

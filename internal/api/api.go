@@ -36,6 +36,7 @@ import (
 	"github.com/Easy5GCore/EasyOpen5GS/internal/link"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/live"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/logs"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/netmon"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/network"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/observability"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/osnode"
@@ -97,6 +98,8 @@ type Deps struct {
 	IPerfLog *iperflog.Service
 	// IPerfRun runs the core's own iperf3 client toward a phone (nil: the run endpoints answer 503).
 	IPerfRun *iperfrun.Manager
+	// NetMon runs the continuous network monitor toward a phone (nil: the /netmon endpoints answer 503).
+	NetMon *netmon.Manager
 	// HA reaches this node's high-availability controller (the zero value
 	// uses the default paths; a single node has none and answers paired=false).
 	HA hactl.Control
@@ -348,6 +351,7 @@ func (s *Server) handler() http.Handler {
 		s.registerDevices()
 		s.registerSpeedTests()
 		s.registerIPerf()
+		s.registerNetMon()
 		s.registerServiceAccounts()
 		s.registerHA()
 		s.registerHAEndpoint()

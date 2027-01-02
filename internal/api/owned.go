@@ -104,6 +104,7 @@ var exemptOps = map[string]string{
 	// Diagnostics and tools.
 	"deleteIPerfTests": exDiag, "startIPerfRun": exDiag, "stopIPerfRun": exDiag, "changeIPerfSettings": exDiag,
 	"deleteIPerfTest": exDiag, "deleteSpeedTests": exDiag, "changeSpeedTestSettings": exDiag, "deleteSpeedTest": exDiag,
+	"startNetMon": exDiag, "stopNetMon": exDiag,
 	"shipLogDestination": exDiag, "testLogDestination": exDiag, "fetchLogDestinationHostKey": exDiag,
 	"testBackupTarget": exDiag, "fetchBackupTargetHostKey": exDiag, "runLinkChecks": exDiag, "linkDNSLookup": exDiag,
 	"refreshBGPNeighbor": exDiag, "lookupEasyDNS": exDiag,

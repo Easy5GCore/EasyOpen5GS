@@ -46,6 +46,10 @@ const (
 	// PermIPerfRun starts and stops iperf3 tests from the core toward a
 	// phone (admin and operator only).
 	PermIPerfRun Permission = "iperf.run"
+	// PermNetMonRead views the continuous network monitors and their live
+	// samples; run starts and stops them (admin and operator only).
+	PermNetMonRead Permission = "netmon.read"
+	PermNetMonRun  Permission = "netmon.run"
 	// PermHARead views the high-availability status (viewer and up);
 	// PermHAWrite switches the pair over, sets maintenance mode and tests
 	// fencing. Admin only.
@@ -131,6 +135,8 @@ var AllPermissions = []struct {
 	{PermIPerfRead, "View and export the iperf3 test results and the live view"},
 	{PermIPerfWrite, "Delete iperf3 test results and set how long they are kept"},
 	{PermIPerfRun, "Start and stop iperf3 tests from the core toward a connected phone (the core sends traffic through the user plane)"},
+	{PermNetMonRead, "View the continuous network monitors and their live throughput, latency, jitter and loss samples"},
+	{PermNetMonRun, "Start and stop continuous network monitors from the core toward a connected phone (the core sends traffic through the user plane)"},
 	{PermHARead, "View the high-availability status of the core pair"},
 	{PermHAWrite, "Switch the core pair over, set maintenance mode and test fencing (every UE re-attaches on a switchover)"},
 	{PermEasyDNSRead, "View the EasyDNS servers this core owns: their claim, network, pair, source and verification"},
@@ -162,6 +168,7 @@ var BuiltinRoles = []BuiltinRole{
 			PermNetworkRead, PermNetworkWrite, PermJobsRead, PermSUCIKeys, PermSubscribersKeys,
 			PermSpeedTestsRead, PermSpeedTestsWrite, PermIPerfRead, PermIPerfWrite, PermIPerfRun, PermHARead,
 			PermEasyDNSRead, PermDiagRun,
+			PermNetMonRead, PermNetMonRun,
 		},
 	},
 	{
@@ -170,7 +177,7 @@ var BuiltinRoles = []BuiltinRole{
 		Permissions: []Permission{
 			PermSystemRead, PermServicesRead, PermLogsRead, PermConfigRead,
 			PermSubscribersRead, PermNetworkRead, PermJobsRead, PermSpeedTestsRead, PermIPerfRead, PermHARead,
-			PermEasyDNSRead,
+			PermEasyDNSRead, PermNetMonRead,
 		},
 	},
 }

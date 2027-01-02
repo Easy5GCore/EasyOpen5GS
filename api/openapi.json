@@ -22838,6 +22838,136 @@
         ],
         "type": "object"
       },
+      "Live": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/Live.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "command": {
+            "description": "The iperf3 command line that runs (no shell is involved)",
+            "type": "string"
+          },
+          "direction": {
+            "enum": [
+              "download",
+              "upload"
+            ],
+            "type": "string"
+          },
+          "dnn": {
+            "type": "string"
+          },
+          "elapsed_s": {
+            "description": "Seconds since the monitor started",
+            "format": "int64",
+            "type": "integer"
+          },
+          "gateway": {
+            "description": "The core's address both commands bind (iperf3 -B, ping -I)",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "ip": {
+            "type": "string"
+          },
+          "jitter_ms": {
+            "$ref": "#/components/schemas/Series",
+            "description": "RFC 3550 interarrival jitter of the round-trip time, milliseconds"
+          },
+          "loss_pct": {
+            "description": "Cumulative ping loss, percent",
+            "format": "double",
+            "type": "number"
+          },
+          "ping_ok": {
+            "description": "ping is running; false means throughput only (ping is missing or lacks ICMP privileges)",
+            "type": "boolean"
+          },
+          "protocol": {
+            "enum": [
+              "tcp",
+              "udp"
+            ],
+            "type": "string"
+          },
+          "reason": {
+            "description": "Why a monitor did not finish cleanly",
+            "type": "string"
+          },
+          "rtt_ms": {
+            "$ref": "#/components/schemas/Series",
+            "description": "Ping round-trip time in milliseconds"
+          },
+          "samples": {
+            "description": "Per-second samples taken so far",
+            "format": "int64",
+            "type": "integer"
+          },
+          "started_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "started_by": {
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "running",
+              "stopping",
+              "done"
+            ],
+            "type": "string"
+          },
+          "status": {
+            "description": "ok, aborted or failed once done",
+            "type": "string"
+          },
+          "stopped": {
+            "description": "A user stopped it",
+            "type": "boolean"
+          },
+          "throughput_mbps": {
+            "$ref": "#/components/schemas/Series",
+            "description": "Throughput in Mbit/s"
+          },
+          "ue": {
+            "$ref": "#/components/schemas/SpeedTestUE"
+          }
+        },
+        "required": [
+          "id",
+          "state",
+          "started_at",
+          "started_by",
+          "ip",
+          "dnn",
+          "gateway",
+          "protocol",
+          "direction",
+          "ue",
+          "elapsed_s",
+          "samples",
+          "command",
+          "status",
+          "reason",
+          "stopped",
+          "ping_ok",
+          "loss_pct",
+          "throughput_mbps",
+          "rtt_ms",
+          "jitter_ms"
+        ],
+        "type": "object"
+      },
       "LogDestination": {
         "additionalProperties": false,
         "properties": {
@@ -24111,6 +24241,57 @@
           "setup",
           "addresses",
           "stats"
+        ],
+        "type": "object"
+      },
+      "NetMonView": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/NetMonView.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "available": {
+            "description": "iperf3 is installed on this host",
+            "type": "boolean"
+          },
+          "defaults": {
+            "additionalProperties": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "description": "Values the form starts with: duration_s is the safety cap a monitor runs to when none is asked for",
+            "type": "object"
+          },
+          "limits": {
+            "$ref": "#/components/schemas/IPerfRunLimits"
+          },
+          "monitors": {
+            "description": "Monitors running now and the last finished ones, newest first",
+            "items": {
+              "$ref": "#/components/schemas/Live"
+            },
+            "type": "array"
+          },
+          "targets": {
+            "description": "Sessions whose IPv4 address is in a UE pool of the plan in force",
+            "items": {
+              "$ref": "#/components/schemas/IPerfTarget"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "available",
+          "limits",
+          "targets",
+          "monitors",
+          "defaults"
         ],
         "type": "object"
       },
@@ -31326,6 +31507,43 @@
         ],
         "type": "object"
       },
+      "Series": {
+        "additionalProperties": false,
+        "properties": {
+          "avg": {
+            "description": "Mean value this session (round-trip time only)",
+            "format": "double",
+            "type": "number"
+          },
+          "current": {
+            "format": "double",
+            "type": "number"
+          },
+          "history": {
+            "description": "The last 300 per-second samples, oldest first",
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "type": "array"
+          },
+          "max": {
+            "description": "Largest value this session (round-trip time only)",
+            "format": "double",
+            "type": "number"
+          },
+          "min": {
+            "description": "Smallest value this session (round-trip time only)",
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "current",
+          "history"
+        ],
+        "type": "object"
+      },
       "ServiceAccount": {
         "additionalProperties": false,
         "properties": {
@@ -32724,6 +32942,82 @@
           "staged_at",
           "key_changed",
           "acks"
+        ],
+        "type": "object"
+      },
+      "StartRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/StartRequest.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "direction": {
+            "description": "download: the core sends and the phone receives. upload: the phone's server sends (iperf3 -R)",
+            "enum": [
+              "download",
+              "upload"
+            ],
+            "type": "string"
+          },
+          "duration_s": {
+            "description": "How long to run before the safety cap stops it, seconds; 0: the cap. The monitor is meant to be stopped by the user before then",
+            "format": "int64",
+            "maximum": 3600,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "ip": {
+            "description": "The UE's IPv4 address, from the live sessions; it must be in a UE pool and held by a live session",
+            "maxLength": 45,
+            "type": "string"
+          },
+          "length": {
+            "description": "Bytes per read or write (-l); 0: iperf3's default",
+            "format": "int64",
+            "maximum": 1048576,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "port": {
+            "description": "The port the phone's iperf3 server listens on; 0: 5201",
+            "format": "int64",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "protocol": {
+            "default": "tcp",
+            "description": "TCP or UDP (-u); TCP when unset",
+            "enum": [
+              "tcp",
+              "udp"
+            ],
+            "type": "string"
+          },
+          "rate_mbit": {
+            "description": "Rate in Mbit/s (-b) the sender holds. Required for UDP; 0 for TCP: as fast as possible",
+            "format": "double",
+            "maximum": 10000,
+            "minimum": 0,
+            "type": "number"
+          },
+          "streams": {
+            "description": "Parallel streams (-P); 0: 1",
+            "format": "int64",
+            "maximum": 32,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ip",
+          "direction"
         ],
         "type": "object"
       },
@@ -47582,6 +47876,169 @@
         ],
         "x-permission": "logs.read",
         "x-standby": true
+      }
+    },
+    "/netmon": {
+      "get": {
+        "description": "The network monitor runs a continuous one-way iperf3 throughput test and a ping (for round-trip time, jitter and loss) toward a connected phone, and streams per-second samples for a live chart. The phone must run an iperf3 server app. Poll GET /netmon/{id} about once a second while a monitor runs. Limits are the iperf3 plan's longest test and bit rate limit when set, else the built-in bounds.",
+        "operationId": "getNetMon",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NetMonView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Connected UEs a network monitor can run toward, the limits, and the monitors running now",
+        "tags": [
+          "netmon"
+        ],
+        "x-permission": "netmon.read"
+      }
+    },
+    "/netmon/start": {
+      "post": {
+        "description": "Runs iperf3 -c \u003cUE address\u003e in one direction (download: the core sends; upload: the phone's server sends, iperf3 -R) and a ping, both bound to the gateway address of the UE's data network. The target must be an IPv4 address inside a UE pool that a live session holds; one monitor per UE at a time and a cap on monitors at once. It runs until you stop it with POST /netmon/{id}/stop, or until the safety cap. Follow it with GET /netmon/{id} for live samples; nothing is stored.",
+        "operationId": "startNetMon",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Live"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Start a continuous network monitor from the core toward a connected phone",
+        "tags": [
+          "netmon"
+        ],
+        "x-permission": "netmon.run"
+      }
+    },
+    "/netmon/{id}": {
+      "get": {
+        "operationId": "getNetMonRun",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{12}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Live"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "One monitor: its state and the latest per-second samples",
+        "tags": [
+          "netmon"
+        ],
+        "x-permission": "netmon.read"
+      }
+    },
+    "/netmon/{id}/stop": {
+      "post": {
+        "description": "Both commands are signalled and the monitor is marked aborted (stopped by the user).",
+        "operationId": "stopNetMon",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{12}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Live"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Stop a running network monitor",
+        "tags": [
+          "netmon"
+        ],
+        "x-permission": "netmon.run"
       }
     },
     "/network": {
