@@ -305,8 +305,14 @@ function toggleTheme(){
 	#startStopBtn:before{content:"Start"}
 	#startStopBtn.running{background:var(--err-soft);color:var(--err);box-shadow:inset 0 0 0 1.5px var(--err)}
 	#startStopBtn.running:before{content:"Abort"}
-	.altlink{display:inline-block;margin:.9rem auto 0;font-size:.85rem;font-weight:600;color:var(--accent);text-decoration:none;border-bottom:1px solid transparent;transition:border-color .15s}
-	.altlink:hover{border-color:var(--accent)}
+	.altlink{appearance:none;display:inline-flex;align-items:center;justify-content:center;gap:.4rem;margin:.75rem auto 0;
+		min-width:11rem;height:3rem;padding:0 1.75rem;border-radius:999px;cursor:pointer;
+		font:inherit;font-size:.95rem;font-weight:700;letter-spacing:.02em;
+		color:var(--accent);background:transparent;border:0;box-shadow:inset 0 0 0 1.5px var(--accent);
+		text-decoration:none;transition:transform .15s,box-shadow .2s,background .2s,filter .2s}
+	.altlink:hover{background:var(--accent-soft);filter:brightness(1.04)}
+	.altlink:active{transform:scale(.98)}
+	.altlink:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 
 	.conn{margin-top:1rem;padding:1.15rem 1.25rem 1.25rem}
 	.conn-h{display:flex;align-items:baseline;justify-content:space-between;gap:.75rem;flex-wrap:wrap;margin-bottom:.9rem}
@@ -399,7 +405,7 @@ function toggleTheme(){
 		<div class="bar" aria-hidden="true"><i id="bar"></i></div>
 		<div class="phase" id="phase" aria-live="polite">Ready</div>
 		<button id="startStopBtn" type="button" onclick="startStop()" aria-label="Start"></button>
-		<a class="altlink" href="monitor.html">Live monitor (continuous download / upload) &rarr;</a>
+		<a class="altlink" href="monitor.html">Live Monitor &rarr;</a>
 	</section>
 
 	<section class="glass conn" aria-label="Your connection">
