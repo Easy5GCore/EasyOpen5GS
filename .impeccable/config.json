@@ -1,0 +1,53 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "gradient-text",
+        "value": "*",
+        "files": [
+          "internal/speedtest/ui/monitor.html"
+        ],
+        "createdAt": "2027-01-02T08:55:46.278Z",
+        "reason": "brand wordmark gradient copied verbatim from the shipped owner-branded speedtest index.html; user branded this page and asked the monitor to match it"
+      },
+      {
+        "rule": "dark-glow",
+        "value": "*",
+        "files": [
+          "internal/speedtest/ui/monitor.html"
+        ],
+        "createdAt": "2027-01-02T08:55:46.395Z",
+        "reason": "aqua brand glow on logo and primary button copied verbatim from the shipped owner-branded index.html; user branded this page and asked the monitor to match it"
+      },
+      {
+        "rule": "gradient-text",
+        "value": "*",
+        "files": [
+          "internal/speedtest/ui/index.html"
+        ],
+        "createdAt": "2027-01-02T08:56:57.930Z",
+        "reason": "pre-existing owner-branded styling in the shipped speedtest page (brand wordmark gradient / aqua accent glow); this change only adds a link and does not alter the brand design"
+      },
+      {
+        "rule": "dark-glow",
+        "value": "*",
+        "files": [
+          "internal/speedtest/ui/index.html"
+        ],
+        "createdAt": "2027-01-02T08:56:58.031Z",
+        "reason": "pre-existing owner-branded styling in the shipped speedtest page (brand wordmark gradient / aqua accent glow); this change only adds a link and does not alter the brand design"
+      },
+      {
+        "rule": "low-contrast",
+        "value": "*",
+        "files": [
+          "internal/speedtest/ui/index.html"
+        ],
+        "createdAt": "2027-01-02T08:56:58.133Z",
+        "reason": "pre-existing secondary-text contrast in the already-shipped speedtest page; not introduced by this change (which only adds a link); restyling the owner's branded page is out of scope for this feature"
+      }
+    ]
+  }
+}
