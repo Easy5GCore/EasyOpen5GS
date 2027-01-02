@@ -4569,83 +4569,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/netmon": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Connected UEs a network monitor can run toward, the limits, and the monitors running now
-         * @description The network monitor runs a continuous one-way iperf3 throughput test and a ping (for round-trip time, jitter and loss) toward a connected phone, and streams per-second samples for a live chart. The phone must run an iperf3 server app. Poll GET /netmon/{id} about once a second while a monitor runs. Limits are the iperf3 plan's longest test and bit rate limit when set, else the built-in bounds.
-         */
-        get: operations["getNetMon"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/netmon/start": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Start a continuous network monitor from the core toward a connected phone
-         * @description Runs iperf3 -c <UE address> in one direction (download: the core sends; upload: the phone's server sends, iperf3 -R) and a ping, both bound to the gateway address of the UE's data network. The target must be an IPv4 address inside a UE pool that a live session holds; one monitor per UE at a time and a cap on monitors at once. It runs until you stop it with POST /netmon/{id}/stop, or until the safety cap. Follow it with GET /netmon/{id} for live samples; nothing is stored.
-         */
-        post: operations["startNetMon"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/netmon/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** One monitor: its state and the latest per-second samples */
-        get: operations["getNetMonRun"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/netmon/{id}/stop": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Stop a running network monitor
-         * @description Both commands are signalled and the monitor is marked aborted (stopped by the user).
-         */
-        post: operations["stopNetMon"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/network": {
         parameters: {
             query?: never;
@@ -15694,60 +15617,6 @@ export interface components {
             /** Format: int64 */
             total: number;
         };
-        Live: {
-            /**
-             * Format: uri
-             * @description A URL to the JSON Schema for this object.
-             * @example /api/v1/schemas/Live.json
-             */
-            readonly $schema?: string;
-            /** @description The iperf3 command line that runs (no shell is involved) */
-            command: string;
-            /** @enum {string} */
-            direction: "download" | "upload";
-            dnn: string;
-            /**
-             * Format: int64
-             * @description Seconds since the monitor started
-             */
-            elapsed_s: number;
-            /** @description The core's address both commands bind (iperf3 -B, ping -I) */
-            gateway: string;
-            id: string;
-            ip: string;
-            /** @description RFC 3550 interarrival jitter of the round-trip time, milliseconds */
-            jitter_ms: components["schemas"]["Series"];
-            /**
-             * Format: double
-             * @description Cumulative ping loss, percent
-             */
-            loss_pct: number;
-            /** @description ping is running; false means throughput only (ping is missing or lacks ICMP privileges) */
-            ping_ok: boolean;
-            /** @enum {string} */
-            protocol: "tcp" | "udp";
-            /** @description Why a monitor did not finish cleanly */
-            reason: string;
-            /** @description Ping round-trip time in milliseconds */
-            rtt_ms: components["schemas"]["Series"];
-            /**
-             * Format: int64
-             * @description Per-second samples taken so far
-             */
-            samples: number;
-            /** Format: date-time */
-            started_at: string;
-            started_by: string;
-            /** @enum {string} */
-            state: "running" | "stopping" | "done";
-            /** @description ok, aborted or failed once done */
-            status: string;
-            /** @description A user stopped it */
-            stopped: boolean;
-            /** @description Throughput in Mbit/s */
-            throughput_mbps: components["schemas"]["Series"];
-            ue: components["schemas"]["SpeedTestUE"];
-        };
         LogDestination: {
             /**
              * Format: uri
@@ -16215,25 +16084,6 @@ export interface components {
             up: boolean;
             /** Format: int64 */
             vlan_id: number;
-        };
-        NetMonView: {
-            /**
-             * Format: uri
-             * @description A URL to the JSON Schema for this object.
-             * @example /api/v1/schemas/NetMonView.json
-             */
-            readonly $schema?: string;
-            /** @description iperf3 is installed on this host */
-            available: boolean;
-            /** @description Values the form starts with: duration_s is the safety cap a monitor runs to when none is asked for */
-            defaults: {
-                [key: string]: number;
-            };
-            limits: components["schemas"]["IPerfRunLimits"];
-            /** @description Monitors running now and the last finished ones, newest first */
-            monitors: components["schemas"]["Live"][];
-            /** @description Sessions whose IPv4 address is in a UE pool of the plan in force */
-            targets: components["schemas"]["IPerfTarget"][];
         };
         NetRoute: {
             destination: string;
@@ -19025,27 +18875,6 @@ export interface components {
             setup_required: boolean;
             totp_enabled: boolean;
         };
-        Series: {
-            /**
-             * Format: double
-             * @description Mean value this session (round-trip time only)
-             */
-            avg?: number;
-            /** Format: double */
-            current: number;
-            /** @description The last 300 per-second samples, oldest first */
-            history: number[];
-            /**
-             * Format: double
-             * @description Largest value this session (round-trip time only)
-             */
-            max?: number;
-            /**
-             * Format: double
-             * @description Smallest value this session (round-trip time only)
-             */
-            min?: number;
-        };
         ServiceAccount: {
             /**
              * Format: uri
@@ -19636,52 +19465,6 @@ export interface components {
             spki: string;
             /** Format: date-time */
             staged_at: string;
-        };
-        StartRequest: {
-            /**
-             * Format: uri
-             * @description A URL to the JSON Schema for this object.
-             * @example /api/v1/schemas/StartRequest.json
-             */
-            readonly $schema?: string;
-            /**
-             * @description download: the core sends and the phone receives. upload: the phone's server sends (iperf3 -R)
-             * @enum {string}
-             */
-            direction: "download" | "upload";
-            /**
-             * Format: int64
-             * @description How long to run before the safety cap stops it, seconds; 0: the cap. The monitor is meant to be stopped by the user before then
-             */
-            duration_s?: number;
-            /** @description The UE's IPv4 address, from the live sessions; it must be in a UE pool and held by a live session */
-            ip: string;
-            /**
-             * Format: int64
-             * @description Bytes per read or write (-l); 0: iperf3's default
-             */
-            length?: number;
-            /**
-             * Format: int64
-             * @description The port the phone's iperf3 server listens on; 0: 5201
-             */
-            port?: number;
-            /**
-             * @description TCP or UDP (-u); TCP when unset
-             * @default tcp
-             * @enum {string}
-             */
-            protocol: "tcp" | "udp";
-            /**
-             * Format: double
-             * @description Rate in Mbit/s (-b) the sender holds. Required for UDP; 0 for TCP: as fast as possible
-             */
-            rate_mbit?: number;
-            /**
-             * Format: int64
-             * @description Parallel streams (-P); 0: 1
-             */
-            streams?: number;
         };
         Stats: {
             /** Format: int64 */
@@ -29177,130 +28960,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LogFunction"][];
-                };
-            };
-            /** @description Error */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    getNetMon: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["NetMonView"];
-                };
-            };
-            /** @description Error */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    startNetMon: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["StartRequest"];
-            };
-        };
-        responses: {
-            /** @description Accepted */
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Live"];
-                };
-            };
-            /** @description Error */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    getNetMonRun: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Live"];
-                };
-            };
-            /** @description Error */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    stopNetMon: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Live"];
                 };
             };
             /** @description Error */

@@ -275,9 +275,6 @@ func run(cfgPath string) error {
 	// The core's own iperf3 client (Run test) toward a phone's iperf3 server.
 	deps.IPerfRun = api.NewIPerfRun(deps)
 	defer deps.IPerfRun.StopAll()
-	// The continuous network monitor (throughput + ping) toward a phone.
-	deps.NetMon = api.NewNetMon(deps)
-	defer deps.NetMon.StopAll()
 	go func() {
 		if err := iperflog.ServeIngest(ctx, iperflog.IngestSocket, deps.IPerfLog); err != nil {
 			log.Warn("iperf3 result socket", "path", iperflog.IngestSocket, "err", err)
