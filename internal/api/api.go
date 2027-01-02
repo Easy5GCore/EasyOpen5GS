@@ -29,6 +29,7 @@ import (
 	"github.com/Easy5GCore/EasyOpen5GS/internal/jobs"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/link"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/logs"
+	"github.com/Easy5GCore/EasyOpen5GS/internal/netmon"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/network"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/provision"
 	"github.com/Easy5GCore/EasyOpen5GS/internal/secretstore"
@@ -78,6 +79,8 @@ type Deps struct {
 	IPerfLog *iperflog.Service
 	// IPerfRun runs the core's own iperf3 client toward a phone (nil: the run endpoints answer 503).
 	IPerfRun *iperfrun.Manager
+	// NetMon runs the continuous network monitor toward a phone (nil: the /netmon endpoints answer 503).
+	NetMon *netmon.Manager
 }
 
 // Server holds the router and dependencies.
@@ -302,6 +305,7 @@ func (s *Server) handler() http.Handler {
 		s.registerDevices()
 		s.registerSpeedTests()
 		s.registerIPerf()
+		s.registerNetMon()
 		s.registerServiceAccounts()
 	})
 

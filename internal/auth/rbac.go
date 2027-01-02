@@ -46,6 +46,10 @@ const (
 	// PermIPerfRun starts and stops iperf3 tests from the core toward a
 	// phone (admin and operator only).
 	PermIPerfRun Permission = "iperf.run"
+	// PermNetMonRead views the continuous network monitors and their live
+	// samples; run starts and stops them (admin and operator only).
+	PermNetMonRead Permission = "netmon.read"
+	PermNetMonRun  Permission = "netmon.run"
 )
 
 // Link scopes: held only by the EasyIMS link's service principal (role
@@ -111,6 +115,8 @@ var AllPermissions = []struct {
 	{PermIPerfRead, "View and export the iperf3 test results and the live view"},
 	{PermIPerfWrite, "Delete iperf3 test results and set how long they are kept"},
 	{PermIPerfRun, "Start and stop iperf3 tests from the core toward a connected phone (the core sends traffic through the user plane)"},
+	{PermNetMonRead, "View the continuous network monitors and their live throughput, latency, jitter and loss samples"},
+	{PermNetMonRun, "Start and stop continuous network monitors from the core toward a connected phone (the core sends traffic through the user plane)"},
 	{PermBackupFull, "Create, download, schedule and restore full backups (they hold every secret: the encryption key, SUCI private keys, subscriber keys)"},
 }
 
@@ -136,6 +142,7 @@ var BuiltinRoles = []BuiltinRole{
 			PermConfigRead, PermConfigWrite, PermSubscribersRead, PermSubscribersWrite,
 			PermNetworkRead, PermNetworkWrite, PermJobsRead, PermSUCIKeys, PermSubscribersKeys,
 			PermSpeedTestsRead, PermSpeedTestsWrite, PermIPerfRead, PermIPerfWrite, PermIPerfRun,
+			PermNetMonRead, PermNetMonRun,
 		},
 	},
 	{
@@ -143,7 +150,7 @@ var BuiltinRoles = []BuiltinRole{
 		Description: "Read-only access",
 		Permissions: []Permission{
 			PermSystemRead, PermServicesRead, PermLogsRead, PermConfigRead,
-			PermSubscribersRead, PermNetworkRead, PermJobsRead, PermSpeedTestsRead, PermIPerfRead,
+			PermSubscribersRead, PermNetworkRead, PermJobsRead, PermSpeedTestsRead, PermIPerfRead, PermNetMonRead,
 		},
 	},
 }
